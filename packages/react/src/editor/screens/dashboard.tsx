@@ -1,27 +1,38 @@
 import {
   atLeast,
   type Base,
+  type Choice,
   type Dashboard,
   inOrder,
+  isChart,
+  lostIn,
   nudged,
+  type Only,
   type Place,
   type Placed,
   placesOf,
+  type Reviewed,
   type Row,
+  reviewed,
+  reviewedName,
+  reviewFor,
   rulesIn,
+  tableOf,
   type Widget,
   withPlace,
 } from '@agent-tables/engine'
 import { type CSSProperties, type PointerEvent, type ReactNode, useState } from 'react'
-import type { Act } from '../../cells/input.tsx'
 import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
-import type { BaseView } from '../../host.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { Chart } from './chart.tsx'
-import { type OpenRecord, RecordsDialog } from './record-list.tsx'
-import { type Draft, draftOf, type FinishedWidget, WidgetDialog } from './widget-dialog.tsx'
+import { ButtonShow, FormShow, HeaderShow, type OnPage } from './page-widgets.tsx'
+import type { OpenRows } from './reader.tsx'
+import { RecordsDialog } from './record-list.tsx'
+import { ReviewShow } from './review.tsx'
+import { WidgetDialog } from './widget-dialog.tsx'
+import { type Draft, draftOf, type FinishedWidget, finished } from './widget-draft.ts'
 
 type Way = 'move' | 'size'
 interface Drag {
@@ -45,24 +56,29 @@ const steps: Readonly<Record<string, readonly [across: number, down: number]>> =
   ArrowDown: [0, 1],
 }
 
+/** A page: widgets on a grid. Editors also build it here, except in the app. */
 export function DashboardScreen({
+  host,
   act,
-  now: { base, role },
+  now: view,
   dashboard,
   open,
-}: {
-  readonly act: Act
-  readonly now: BaseView
+  goTo,
+  isApp = false,
+}: Omit<OnPage, 'page' | 'openRecord'> & {
   readonly dashboard: Dashboard
-  readonly open: OpenRecord
+  readonly open: OnPage['openRecord']
+  readonly isApp?: boolean
 }): ReactNode {
-  const [editing, edit] = useState<Draft>(),
+  const { base, role } = view
+  const [choices, setChoices] = useState<Readonly<Record<string, Choice>>>({}),
+    [editing, edit] = useState<Draft>(),
     [asNumbers, showNumbers] = useState<readonly string[]>([]),
     [drag, setDrag] = useState<Drag>(),
     [own, filterForMe] = useState<Dashboard['filters']>(),
     [shown, show] = useState<{ readonly title: string; readonly table: string; readonly rows: readonly Row[] }>(),
     [said, say] = useState('')
-  const mayEdit = atLeast(role, 'editor'),
+  const mayBuild = !isApp && atLeast(role, 'editor'),
     { widgets } = dashboard,
     filters = own ?? dashboard.filters,
     [table] = inOrder(base.tables)
@@ -79,7 +95,7 @@ export function DashboardScreen({
         const place = places.get(widget.id)
         return place === undefined ? widget : { ...widget, place }
       }),
-      'Arrange a dashboard',
+      'Arrange a page',
     )
   }
   const grab = (id: string, way: Way) => (event: PointerEvent<HTMLElement>) => {
@@ -108,7 +124,7 @@ export function DashboardScreen({
     setDrag(undefined)
   }
   const handle = (widget: Widget, way: Way) => {
-    const name = widget.title || 'the text'
+    const name = widgetSaid(widget)
     return (
       <button
         type="button"
@@ -140,7 +156,7 @@ export function DashboardScreen({
     )
   }
   const menu = (widget: Widget) => (
-    <PopupPress icon="more" says={`Menu of ${widget.title || 'the text'}`} shown={false}>
+    <PopupPress icon="more" says={`Menu of ${widgetSaid(widget)}`} shown={false}>
       {(close) => {
         const run = (work: () => void) => () => {
           close()
@@ -158,15 +174,15 @@ export function DashboardScreen({
                 )}
               />
             )}
-            {!mayEdit ? null : (
+            {!mayBuild ? null : (
               <>
-                <MenuItem icon="settings" says="Change" onPress={run(() => edit(draftOf(base, widget)))} />
+                <MenuItem icon="settings" says="Change" onPress={run(() => edit(draftOf(base, dashboard, widget)))} />
                 <MenuItem
                   icon="duplicate"
                   says="Duplicate"
                   onPress={run(() => {
-                    const { id: _id, place: _place, ...copy } = widget
-                    save([...widgets, copy as FinishedWidget], 'Duplicate a chart')
+                    const { id: _id, place: _place, ...copy } = draftOf(base, dashboard, widget)
+                    save([...widgets, finished(copy, base.tables[tableOf(widget)])], 'Duplicate a part of a page')
                   })}
                 />
                 <MenuItem
@@ -175,7 +191,7 @@ export function DashboardScreen({
                   onPress={run(() =>
                     save(
                       widgets.filter((one) => one !== widget),
-                      'Remove a chart',
+                      'Remove a part of a page',
                     ),
                   )}
                 />
@@ -186,6 +202,8 @@ export function DashboardScreen({
       }}
     </PopupPress>
   )
+  const seen = reviewed(base, { ...dashboard, ...(filters === undefined ? {} : { filters }) }, choices),
+    onPage: OnPage = { host, act, now: view, page: dashboard, openRecord: open, goTo }
   const known = new Map(widgets.map((widget) => [widget.id, widget])),
     of = shown === undefined ? undefined : base.tables[shown.table]
   return (
@@ -197,10 +215,10 @@ export function DashboardScreen({
         isOwn={own !== undefined}
         change={filterForMe}
         save={
-          mayEdit
+          mayBuild
             ? () => {
                 const next = filters?.filter((one) => base.tables[one.table] !== undefined) ?? []
-                if (act([{ edit: 'changeDashboard', dashboard: dashboard.id, filters: next }], 'Filter a dashboard'))
+                if (act([{ edit: 'changeDashboard', dashboard: dashboard.id, filters: next }], 'Filter a page'))
                   filterForMe(undefined)
               }
             : undefined
@@ -213,44 +231,48 @@ export function DashboardScreen({
             const widget = known.get(id),
               place = placeOf.get(id)
             if (widget === undefined || place === undefined) return null
-            const from = widget.kind === 'text' ? undefined : base.tables[widget.table]
+            const review = reviewFor(dashboard, widget),
+              name = widget.kind === 'header' || widget.kind === 'button' ? undefined : widget.title,
+              hasMenu = mayBuild || hasChart(widget)
             return (
               <section
                 key={id}
                 className="at-widget"
                 data-kind={widget.kind}
                 data-dragged={drag?.id === id}
-                aria-label={widget.title || 'Text'}
+                aria-label={widget.title || widgetSaid(widget)}
                 style={styleOf(place)}
               >
-                <header>
-                  {mayEdit ? handle(widget, 'move') : null}
-                  <h3 className="at-cut">{widget.title}</h3>
-                  {widget.kind === 'text' && !mayEdit ? null : menu(widget)}
-                </header>
+                {name === undefined && !hasMenu ? null : (
+                  <header>
+                    {mayBuild ? handle(widget, 'move') : null}
+                    {name === undefined ? <span className="ao-spread" /> : <h3 className="at-cut">{name}</h3>}
+                    {review === undefined ? null : (
+                      <span className="ao-quiet at-cut">
+                        {reviewedName(base, review, seen.get(review.id)) ?? 'No record chosen'}
+                      </span>
+                    )}
+                    {hasMenu ? menu(widget) : null}
+                  </header>
+                )}
                 <div className="at-widget-body">
-                  {widget.kind === 'text' ? (
-                    <Markdown text={widget.text} />
-                  ) : from === undefined ? (
-                    <p className="ao-empty">The table of this chart is gone.</p>
-                  ) : (
-                    <Chart
-                      base={base}
-                      table={from}
-                      widget={widget}
-                      filters={filters}
-                      asNumbers={asNumbers.includes(id)}
-                      open={(title, rows) => show({ title, table: from.id, rows })}
-                      openRecord={open}
-                    />
-                  )}
+                  <WidgetShow
+                    {...onPage}
+                    widget={widget}
+                    mayBuild={mayBuild}
+                    filters={filters}
+                    seen={seen}
+                    choose={(choice) => setChoices({ ...choices, [id]: choice })}
+                    asNumbers={asNumbers.includes(id)}
+                    openRows={(title, rows) => show({ title, table: tableOf(widget), rows })}
+                  />
                 </div>
-                {mayEdit ? handle(widget, 'size') : null}
+                {mayBuild ? handle(widget, 'size') : null}
               </section>
             )
           })}
         </div>
-        {!mayEdit ? null : (
+        {!mayBuild ? null : (
           <button
             type="button"
             className="ao-drop-files at-new-widget"
@@ -262,7 +284,7 @@ export function DashboardScreen({
               )
             }
           >
-            <b>Add a number, chart, list or text</b>
+            <b>Add a chart, records to go through, a button, a form or text</b>
           </button>
         )}
         <p className="at-unseen" role="status">
@@ -272,12 +294,13 @@ export function DashboardScreen({
       {editing === undefined ? null : (
         <WidgetDialog
           base={base}
+          page={dashboard}
           start={editing}
           close={() => edit(undefined)}
           save={(next) =>
             save(
               next.id === undefined ? [...widgets, next] : widgets.map((one) => (one.id === next.id ? next : one)),
-              next.id === undefined ? 'Add a chart' : 'Change a chart',
+              next.id === undefined ? 'Add a part to a page' : 'Change a part of a page',
             )
           }
         />
@@ -288,8 +311,66 @@ export function DashboardScreen({
     </>
   )
 }
-const hasChart = ({ kind }: Widget): boolean =>
-  kind !== 'number' && kind !== 'text' && kind !== 'list' && kind !== 'pivot'
+/** Charts that also show as a table of numbers. */
+const hasChart = (widget: Widget): boolean =>
+  isChart(widget) && !['number', 'gauge', 'list', 'pivot'].includes(widget.kind)
+/** How buttons and messages call a widget. */
+const widgetSaid = ({ title, kind }: Widget): string => title || (kind === 'text' ? 'the text' : `the ${kind}`)
+
+/** What a widget shows, or what it lost. */
+function WidgetShow({
+  widget,
+  mayBuild,
+  filters,
+  seen,
+  choose,
+  asNumbers,
+  openRows,
+  ...onPage
+}: OnPage & {
+  readonly widget: Widget
+  readonly mayBuild: boolean
+  readonly filters: Dashboard['filters']
+  readonly seen: ReadonlyMap<string, Reviewed>
+  readonly choose: (choice: Choice) => void
+  readonly asNumbers: boolean
+  readonly openRows: OpenRows
+}): ReactNode {
+  const { base } = onPage.now,
+    lost = lostIn(base, onPage.page, widget)
+  if (lost !== undefined)
+    return (
+      <p className="ao-empty">
+        {lost}
+        {mayBuild ? ' Change it, or remove it.' : ''}
+      </p>
+    )
+  if (widget.kind === 'text') return <Markdown text={widget.text} />
+  if (widget.kind === 'header') return <HeaderShow {...widget} />
+  if (widget.kind === 'review') {
+    const own = seen.get(widget.id)
+    return own === undefined ? null : <ReviewShow {...onPage} widget={widget} seen={own} choose={choose} />
+  }
+  const review = reviewFor(onPage.page, widget),
+    only: Only | undefined =
+      review === undefined ? undefined : { link: widget.follows?.link, record: seen.get(review.id)?.row?.id }
+  // What a button said was about the record before.
+  if (widget.kind === 'button') return <ButtonShow key={only?.record} {...onPage} widget={widget} only={only} />
+  if (widget.kind === 'form') return <FormShow {...onPage} widget={widget} only={only} />
+  const table = base.tables[widget.table]
+  return table === undefined ? null : (
+    <Chart
+      base={base}
+      table={table}
+      widget={widget}
+      filters={filters}
+      only={only}
+      asNumbers={asNumbers}
+      open={openRows}
+      openRecord={onPage.openRecord}
+    />
+  )
+}
 
 /** Filters for all charts of a table. They hold for the person alone until an editor saves them. */
 function FilterBar({
@@ -307,7 +388,9 @@ function FilterBar({
   readonly change: (filters: Dashboard['filters']) => void
   readonly save: (() => void) | undefined
 }): ReactNode {
-  const used = new Set(dashboard.widgets.flatMap((widget) => (widget.kind === 'text' ? [] : [widget.table]))),
+  const used = new Set(
+      dashboard.widgets.map((widget) => ('table' in widget && widget.kind !== 'form' ? widget.table : '')),
+    ),
     tables = inOrder(base.tables).filter(({ id }) => used.has(id)),
     count = filters.reduce((sum, { filter }) => sum + rulesIn(filter).length, 0)
   if (tables.length === 0) return null

@@ -12,7 +12,7 @@ import type { Actor } from './people.ts'
 const maxRequestBodySize = 12 * 1024 * 1024
 const instructions = `A base is a set of tables that people and agents work on together: customers, tasks, stock, anything with records and fields.
 
-Start with read_base. It lists the tables with their fields and views, and the forms, dashboards and workflows. read_records reads records with a filter, a search or a view, and summarize_records counts and adds up without reading everything.
+Start with read_base. It lists the tables with their fields and views, and the forms, pages (called dashboards) and workflows. A page can be a dashboard of charts, or an app page where people go through records, press buttons and fill in forms. read_records reads records with a filter, a search or a view, and summarize_records counts and adds up without reading everything.
 
 To change a base, send edit_base the revision you read and a batch of edits: it happens completely or not at all, and people can undo it in one step. list_edits shows every edit; name some to get their exact input. Tables, fields, views and options go by name or by ID. If somebody changed the same thing meanwhile, the batch is refused: read again and redo it on top.
 

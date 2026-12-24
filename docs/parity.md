@@ -15,9 +15,8 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 
 1. **Permission for single records and fields.** Six and five of the others have them. See [Access](#access).
 2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
-3. **Custom app pages** with buttons and record review.
-4. **Public links to a view, synced tables, AI fields and scripts.**
-5. Notifications, file questions in forms, printing, maps, more chart kinds and other languages.
+3. **Public links to a view, synced tables, AI fields and scripts.**
+4. Notifications, file questions in forms, printing, maps and other languages.
 
 ## Fields
 
@@ -71,7 +70,7 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Locked views | paid | view switch | 4 | yes | |
 | Personal views | paid | ? | 6 | yes, but not secret | |
 | Map | no | no | 3 | no | later |
-| Chart as a view | no | pivot | 2 | no, only on dashboards | later |
+| Chart as a view | no | pivot | 2 | yes, every chart kind | |
 | Public link to a view | yes | no | 5 | no | decide |
 
 ## Records
@@ -116,8 +115,8 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Pivot table | paid | yes | 2 | yes | |
 | Dashboard filters, click through to records | yes | table filter | ? | yes | |
 | Free layout | yes | yes | ? | yes | |
-| Radar, funnel, treemap, sankey and similar | no | yes | 2 have some | no | later |
-| Custom app pages with buttons and record review | yes | no | ? | no | later: largest gap we could build |
+| Radar, funnel, treemap, sankey and similar | no | yes | 2 have some | yes, also gauge, heatmap, waterfall and columns with a line | |
+| Custom app pages with buttons and record review | yes | no | ? | yes, also as an app at its own address. No pictures on pages | |
 
 ## Workflows
 

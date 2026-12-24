@@ -53,6 +53,8 @@ export function Toolbar({
   const isLocked = view.locked === true,
     groups = groupsOf(table, view)
   const isDated = view.kind === 'calendar' || view.kind === 'timeline' || view.kind === 'gantt'
+  // A chart has one color for each part, and shows no fields.
+  const isChart = view.kind === 'chart'
   return (
     <div className="at-tools">
       {!isLocked ? null : mayEdit ? (
@@ -74,7 +76,7 @@ export function Toolbar({
               />
             )}
           </PopupPress>
-          {view.kind === 'calendar' ? null : (
+          {view.kind === 'calendar' || isChart ? null : (
             <PopupPress
               icon="sort"
               says={view.sorts.length === 0 ? 'Sort' : `Sort (${view.sorts.length})`}
@@ -182,18 +184,20 @@ export function Toolbar({
               pick={(end) => change({ end }, 'Change the end')}
             />
           )}
-          <PopupPress icon="color" says="Color" on={view.colorBy !== undefined} wide>
-            {() => (
-              <ColorMenu
-                base={base}
-                table={table}
-                view={view}
-                change={(colorBy) => change({ colorBy }, 'Change the colors')}
-              />
-            )}
-          </PopupPress>
+          {isChart ? null : (
+            <PopupPress icon="color" says="Color" on={view.colorBy !== undefined} wide>
+              {() => (
+                <ColorMenu
+                  base={base}
+                  table={table}
+                  view={view}
+                  change={(colorBy) => change({ colorBy }, 'Change the colors')}
+                />
+              )}
+            </PopupPress>
+          )}
           <ViewSetup base={base} table={table} view={view} change={change} />
-          {isDated ? null : (
+          {isDated || isChart ? null : (
             <PopupPress icon="settings" says={hidden === 0 ? 'Fields' : `Fields (${hidden} hidden)`} on={hidden > 0}>
               {() => (
                 <div className="at-menu at-ticks">

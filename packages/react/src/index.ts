@@ -1,5 +1,6 @@
 export { ChooseFiles } from './controls/choose-files.tsx'
 export { IconPress, Press } from './controls/press.tsx'
+export { BaseApp } from './editor/base-app.tsx'
 export { BaseEditor } from './editor/base-editor.tsx'
 export { FormPage } from './editor/form-page.tsx'
 export type { Opened } from './editor/record-panel.tsx'

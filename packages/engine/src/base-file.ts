@@ -15,6 +15,7 @@ import {
   type Template,
   type Value,
   type View,
+  type Widget,
   type Written,
 } from './model.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
@@ -141,6 +142,25 @@ function bareStep(base: Base, trigger: Table | undefined, step: Step, tables: Re
   return step.kind === 'repeat' ? { ...step, steps: step.steps.map(plain) } : plain(step)
 }
 
+function bareWidget(base: Base, widget: Widget): Widget {
+  if (widget.kind === 'text' || widget.kind === 'header') return widget
+  if (widget.kind === 'button') {
+    const { does } = widget
+    return does.kind === 'add'
+      ? { ...widget, does: { ...does, values: bareValues(base.tables[does.table], does.values) } }
+      : widget
+  }
+  const table = base.tables[widget.table]
+  if (widget.kind === 'form')
+    return widget.values === undefined ? widget : { ...widget, values: bareValues(table, widget.values) }
+  if (widget.kind === 'review' && widget.buttons !== undefined)
+    return withBare(table, {
+      ...widget,
+      buttons: widget.buttons.map((one) => ({ ...one, values: bareValues(table, one.values) })),
+    })
+  return withBare(table, widget)
+}
+
 /**
  * A base without people and what only they should know: no comments, no names of who made a record, no files,
  * no secrets of workflows, and no values of fields that were deleted. Forms are closed and workflows are off.
@@ -188,9 +208,7 @@ function bare({ people: _people, ...base }: Base): Base {
     })),
     dashboards: map(base.dashboards, (dashboard) => ({
       ...dashboard,
-      widgets: dashboard.widgets.map((widget) =>
-        widget.kind === 'text' ? widget : withBare(base.tables[widget.table], widget),
-      ),
+      widgets: dashboard.widgets.map((widget) => bareWidget(base, widget)),
       ...(dashboard.filters === undefined
         ? {}
         : {
@@ -298,7 +316,7 @@ function checked(base: Base, field: Field, value: Value): Value | null | Refusal
 }
 /** What the shape alone does not say: IDs that match their places, and parts that point at each other. */
 function wrongIn(base: Base): string | undefined {
-  const { zone, people: _people, ...parts } = base
+  const { zone, people: _people, app: _app, ...parts } = base
   if (zone !== undefined && !isZone(zone)) return `there is no time zone ${zone}`
   for (const [what, items] of Object.entries(parts))
     for (const [id, item] of Object.entries(items as Base['tables'])) if (item.id !== id) return `${what}/${id}`
@@ -324,8 +342,5 @@ function wrongIn(base: Base): string | undefined {
   }
   for (const part of [...Object.values(base.forms), ...Object.values(base.workflows)])
     if (base.tables[part.table] === undefined) return `${part.name} belongs to no table`
-  for (const { widgets, name } of Object.values(base.dashboards))
-    if (widgets.some((widget) => widget.kind !== 'text' && base.tables[widget.table] === undefined))
-      return `${name} shows a table that is not there`
   return undefined
 }

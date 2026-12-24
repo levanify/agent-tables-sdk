@@ -211,6 +211,7 @@ export class LiveBase implements BaseHost {
     return new URL(this.#server === '' ? '/' : this.#server, location.href).origin
   }
   readonly formAddress = (form: string): string => `${this.#origin}/#form/${this.#id}/${form}`
+  readonly appAddress = (): string => `${this.#origin}/app/${this.#id}`
   readonly recordAddress = (table: string, record: string): string => `${this.#origin}/#${this.#id}/${table}/${record}`
   readonly recordHistory = (table: string, record: string, before?: number) =>
     get(

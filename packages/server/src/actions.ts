@@ -151,7 +151,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'read_base',
-      says: 'The tables with their fields and views, and the forms, dashboards and workflows. Not the records. Pass revision on to edit_base.',
+      says: 'The tables with their fields and views, and the forms, pages (as "dashboards") and workflows. Not the records. Pass revision on to edit_base.',
       reads: true,
       method: 'GET',
       path: '/bases/:base',
@@ -525,12 +525,12 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'run_workflow',
-      says: 'Run a workflow with "when": "pressed" on some records, as a person does with a button. The reply says what each step did.',
+      says: 'Run a workflow with "when": "pressed" on some records, as a person does with a button. One that has nothing to do with a record runs once without any. The reply says what each step did.',
       reads: false,
       method: 'POST',
       path: '/bases/:base/workflows/run',
     },
-    { base, workflow, records: z.array(z.string()).min(1).max(1_000).describe('IDs of records, r_...') },
+    { base, workflow, records: z.array(z.string()).max(1_000).default([]).describe('IDs of records, r_...') },
     ({ automation }, actor, { base, workflow, records }) => automation.press(actor, base, workflow, records),
   ),
   action(

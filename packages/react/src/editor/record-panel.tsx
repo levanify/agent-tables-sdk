@@ -122,7 +122,7 @@ export function RecordPanel({
     </aside>
   )
 }
-function FieldOfRecord({
+export function FieldOfRecord({
   host,
   act,
   view: { base },

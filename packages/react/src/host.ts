@@ -70,6 +70,8 @@ export interface BaseHost {
   readonly forget: (notice: string) => void
   /** The address where people fill in a form. Without it, forms cannot be shared from here. */
   readonly formAddress?: (form: string) => string
+  /** The address of the pages as an app of their own. */
+  readonly appAddress?: () => string
   /** What workflows did lately. */
   readonly runs?: () => Promise<readonly Run[]>
   /** Hosts that workflows may send to. */
@@ -100,5 +102,5 @@ export interface BaseHost {
   /** Puts things from the trash back, and says what could not come with them. */
   readonly bringBack?: (items: readonly string[]) => Promise<readonly string[]>
 }
-export const useBase = (host: BaseHost): BaseView => useSyncExternalStore(host.subscribe, host.view)
+export const useBase = (host: BaseHost): BaseView => useSyncExternalStore(host.subscribe, host.view, host.view)
 export const newId = (): string => crypto.randomUUID().replaceAll('-', '')
