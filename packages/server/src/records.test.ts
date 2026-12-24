@@ -209,6 +209,8 @@ test('a database of the first version opens, and knows what was deleted before',
   // Everything the first version did not have.
   for (const table of ['touches', 'gone', 'trails', 'left_people', 'files', 'contents']) db.exec(`DROP TABLE ${table}`)
   for (const table of ['sends', 'schedules', 'webhooks', 'secret_headers']) db.exec(`DROP TABLE ${table}`)
+  for (const table of ['connections', 'mail_days', 'script_runs', 'reports', 'change_hooks'])
+    db.exec(`DROP TABLE ${table}`)
   db.exec('DROP INDEX runs_id')
   for (const column of ['id', 'took', 'steps']) db.exec(`ALTER TABLE runs DROP COLUMN ${column}`)
   db.exec('PRAGMA user_version = 1')

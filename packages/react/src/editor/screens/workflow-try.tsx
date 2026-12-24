@@ -1,4 +1,5 @@
 import {
+  apps,
   hasRecord,
   idsFrom,
   isRefusal,
@@ -6,7 +7,10 @@ import {
   nameOf,
   type RawEdit,
   type Refusal,
+  refuse,
   request,
+  type Script,
+  type ScriptAnswer,
   type Shown,
   type Table,
   type Tried,
@@ -18,6 +22,7 @@ import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
+import { messageOf } from '../../resource.ts'
 
 /** Lets somebody choose records of a table from a list. */
 function RecordPicker({
@@ -50,13 +55,16 @@ function RecordPicker({
     </PopupPress>
   )
 }
+const keyOf = ({ code, input }: Script): string => JSON.stringify([code, input])
 /** Shows what the workflow would do, as it is on the screen now. Nothing is saved or sent. */
 export function TryIt({
+  host: { runScripts },
   now,
   table,
   draft,
   saving,
 }: {
+  readonly host: BaseHost
   readonly now: BaseView
   readonly table: Table
   readonly draft: Workflow
@@ -65,23 +73,36 @@ export function TryIt({
 }): ReactNode {
   const [record, setRecord] = useState<string>(),
     [data, setData] = useState('{\n  "name": "Ada"\n}'),
-    [tried, setTried] = useState<Tried | Refusal>()
+    [tried, setTried] = useState<Tried | Refusal>(),
+    [isBusy, setBusy] = useState(false)
   const needsRecord = hasRecord(draft.when),
     chosen = record !== undefined && table.records[record] !== undefined ? record : undefined
-  const run = (): Tried | Refusal => {
+  const run = async (): Promise<Tried | Refusal> => {
     const at = new Date().toISOString(),
       { me, role } = now,
       context = { id: idsFrom('trying'), by: me.id, byName: me.name, isOwner: role === 'owner', now: at }
     const saved = saving === undefined ? undefined : request(now.base, [saving], context, role)
     if (isRefusal(saved) && saved.refused !== 'no_change') return saved
     const base = saved === undefined || isRefusal(saved) ? now.base : saved.base,
-      until = performance.now() + 3_000
-    return tryOut(
-      base,
-      base.workflows[draft.id] ?? draft,
-      { record: chosen, ...(draft.when === 'webhook' ? { data: JSON.parse(data) as Json } : {}) },
-      { now: at, isLate: () => performance.now() > until },
-    )
+      answers = new Map<string, ScriptAnswer>()
+    for (;;) {
+      const until = performance.now() + 3_000
+      const tried = tryOut(
+        base,
+        base.workflows[draft.id] ?? draft,
+        { record: chosen, ...(draft.when === 'webhook' ? { data: JSON.parse(data) as Json } : {}) },
+        {
+          now: at,
+          isLate: () => performance.now() > until,
+          ...(runScripts === undefined ? {} : { answer: (script: Script) => answers.get(keyOf(script)) }),
+        },
+      )
+      if (isRefusal(tried) || tried.wants === undefined || runScripts === undefined) return tried
+      const { wants } = tried,
+        gave = await runScripts(wants)
+      for (const [index, script] of wants.entries())
+        answers.set(keyOf(script), gave[index] ?? { problem: 'The server gave no answer' })
+    }
   }
   const isJson = draft.when !== 'webhook' || parses(data)
   return (
@@ -103,8 +124,16 @@ export function TryIt({
         <Press
           look="plain"
           says="Show what it would do"
-          off={(needsRecord && chosen === undefined) || !isJson}
-          onPress={() => setTried(run())}
+          off={(needsRecord && chosen === undefined) || !isJson || isBusy}
+          onPress={() => {
+            setBusy(true)
+            void run()
+              .catch((error: unknown) => refuse('invalid', messageOf(error)))
+              .then((next) => {
+                setTried(next)
+                setBusy(false)
+              })
+          }}
         />
       </div>
       <p className="ao-quiet">Nothing is saved or sent.</p>
@@ -174,6 +203,16 @@ function inWords(one: Shown): string {
       const headers = Object.entries(one.headers).map(([name, value]) => `${name}: ${value}`)
       return [`${one.method} ${one.url}`, ...headers, one.body ?? ''].filter((line) => line !== '').join('\n')
     }
+    case 'emailed':
+      return [`To ${one.to}`, one.subject, one.text, one.problem ?? ''].filter((line) => line !== '').join('\n')
+    case 'posted': {
+      const fields = apps[one.app].fields.flatMap(({ key, name }) =>
+        (one.fields[key] ?? '') === '' ? [] : [`${name}: ${one.fields[key]}`],
+      )
+      return [...fields, one.problem ?? ''].filter((line) => line !== '').join('\n')
+    }
+    case 'gave':
+      return `Output: ${JSON.stringify(one.output)}`
     default: {
       const values = Object.entries(one.values ?? {}).map(([name, value]) => `${name} is ${valueInWords(value)}`)
       return [one.record, ...values].join(' · ')

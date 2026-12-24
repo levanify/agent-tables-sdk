@@ -7,6 +7,8 @@
 # MAX_FILE_MB and MAX_BASE_FILES_MB say how large a file, and all files of a base, may be.
 #
 # SEND_TO=hooks.example.com lets workflows send records to that host. They can send nowhere without it.
+#
+# SMTP_URL=smtps://user:password@smtp.example.com and MAIL_FROM=tables@example.com let workflows send email.
 services:
   server:
     build: .
@@ -15,6 +17,8 @@ services:
     environment:
       ORIGIN: ${ORIGIN:-http://localhost:${PORT:-4500}}
       SEND_TO: ${SEND_TO:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       MAX_FILE_MB: ${MAX_FILE_MB:-}
       MAX_BASE_FILES_MB: ${MAX_BASE_FILES_MB:-}
     volumes: ["data:/data"]

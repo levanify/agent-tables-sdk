@@ -14,10 +14,9 @@ Lark Base, Notion and SmartSuite. Vendor columns come from the vendors' document
 Of what both Airtable and Univer have, only files in comments are missing. The gaps, largest first:
 
 1. **Permission for single records and fields.** Six and five of the others have them. See [Access](#access).
-2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
-3. **Custom app pages** with buttons and record review.
-4. **Public links to a view, synced tables, AI fields and scripts.**
-5. Notifications, file questions in forms, printing, maps, more chart kinds and other languages.
+2. **Custom app pages** with buttons and record review.
+3. **Public links to a view, synced tables and AI fields.**
+4. Notifications, file questions in forms, printing, maps, more chart kinds and other languages.
 
 ## Fields
 
@@ -129,10 +128,10 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Incoming webhook | yes | no | 5 | yes | |
 | Set values, add a record, send a request | yes, requests by script | no | 6 | yes | |
 | Find, change, delete, comment | yes | no | ? | yes | |
-| Branches and loops | yes | no | 5 | yes, not inside each other | |
+| Branches and loops | yes | no | 5 | yes, inside each other up to 3 deep | |
 | Try it, retries, run details | yes | no | ? | yes | |
-| Email, Slack, Google, Microsoft, Jira and others | yes, some paid | no | ? | no | decide |
-| Scripts | yes, free plan unclear | no | 5 | no | decide |
+| Email, Slack, Google, Microsoft, Jira and others | yes, some paid | no | ? | email, Slack, Teams, Discord, Google Chat, Jira, GitHub, Linear and Notion; no Google Sheets, which needs OAuth | |
+| Scripts | yes, free plan unclear | no | 5 | yes, JavaScript for a second without network | |
 
 ## Access
 
@@ -155,7 +154,7 @@ updates, history, undo and links. It cannot be added by hiding things in the pag
 | Whole base as a file | no | ? | 1 | yes, JSON without people, files and comments | |
 | REST API | yes | no | 6 | yes, with OpenAPI | |
 | Update or add by matching fields | yes | ? | ? | yes | |
-| Webhooks that report changes | yes | no, in-page events | 3 | only through a workflow | later |
+| Webhooks that report changes | yes | no, in-page events | 3 | yes, signed and in order | |
 | MCP that reads and edits bases | yes | no, documentation only | 6 | yes | |
 | Synced tables | paid | no, needs an own agent | 4 | no | decide |
 | Extensions | paid, about 35 | plugins in code | ? | no | later |

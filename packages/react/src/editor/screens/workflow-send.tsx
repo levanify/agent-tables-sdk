@@ -1,11 +1,11 @@
-import { methods, type PlainStep, type Scope } from '@agent-tables/engine'
+import { methods, type Scope, type Step } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
 import type { BaseHost, Secrets } from '../../host.ts'
 import { Text } from './form.tsx'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
 
-type Send = Extract<PlainStep, { readonly kind: 'send' }>
+type Send = Step & { readonly kind: 'send' }
 export function SendEditor({
   host,
   scope,

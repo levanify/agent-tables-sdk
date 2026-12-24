@@ -35,6 +35,15 @@ const steps = [
    CREATE TABLE gone (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, place TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (base, place)) STRICT, WITHOUT ROWID;
    CREATE INDEX gone_at ON gone (base, at);
    CREATE TABLE trails (base TEXT PRIMARY KEY REFERENCES bases ON DELETE CASCADE, revision INTEGER NOT NULL) STRICT;`,
+  // Connections to other services, emails of a day, runs that wait for a script, and who hears about changes.
+  `CREATE TABLE connections (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, name TEXT NOT NULL COLLATE NOCASE, app TEXT NOT NULL, kept TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY (base, name)) STRICT;
+   CREATE TABLE mail_days (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (base, day)) STRICT;
+   CREATE TABLE script_runs (id TEXT PRIMARY KEY, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, due TEXT NOT NULL, started INTEGER NOT NULL, tries INTEGER NOT NULL) STRICT;
+   CREATE INDEX script_runs_base ON script_runs (base);
+   CREATE TABLE change_hooks (id TEXT PRIMARY KEY, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, address TEXT NOT NULL, wanted TEXT NOT NULL, secret TEXT NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, created TEXT NOT NULL, stopped TEXT) STRICT;
+   CREATE INDEX change_hooks_base ON change_hooks (base);
+   CREATE TABLE reports (id TEXT PRIMARY KEY, hook TEXT NOT NULL REFERENCES change_hooks ON DELETE CASCADE, turn INTEGER NOT NULL, body TEXT NOT NULL, tries INTEGER NOT NULL, next INTEGER NOT NULL, problem TEXT) STRICT;
+   CREATE UNIQUE INDEX reports_hook ON reports (hook, turn);`,
 ]
 
 type Row = Record<string, SQLOutputValue>

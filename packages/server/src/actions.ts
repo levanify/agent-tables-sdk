@@ -33,6 +33,8 @@ import {
 } from '@agent-tables/engine'
 import { z } from 'zod'
 import { trashItems } from './bases.ts'
+import { hookInput } from './change-hooks.ts'
+import { connectionInput } from './connections.ts'
 import { csvOf } from './csv.ts'
 import { excelOf, planImport, tablesFromExcel } from './exchange.ts'
 import type { Parts } from './http.ts'
@@ -227,7 +229,7 @@ export const actions: readonly Action[] = [
           example: { edit: edit.name, ...edit.example },
           ...(names === undefined
             ? {}
-            : { input: z.toJSONSchema(edit.input, { io: 'input', unrepresentable: 'any' }) }),
+            : { input: z.toJSONSchema(edit.input, { io: 'input', unrepresentable: 'any', reused: 'ref' }) }),
         })),
     }),
   ),
@@ -509,7 +511,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'try_workflow',
-      says: 'What a workflow would do, step by step, for one record or with some JSON. Nothing is saved or sent. It can be off.',
+      says: 'What a workflow would do, step by step, for one record or with some JSON. Nothing is saved or sent, but its scripts do run and show what they give. It can be off.',
       reads: true,
       method: 'POST',
       path: '/bases/:base/workflows/try',
@@ -659,6 +661,77 @@ export const actions: readonly Action[] = [
       const no = automation.setSecret(actor, base, host, name, value)
       return no ?? automation.secrets(base)
     },
+  ),
+  action(
+    {
+      name: 'list_connections',
+      says: 'What the steps "app", "email" and "send" of workflows can reach here: the services with their fields and what a connection to each needs, the connections of this base, the hosts this server sends to, and whether it can send email.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/workflows/connections',
+    },
+    { base },
+    ({ bases, automation }, actor, { base }) => {
+      const role = bases.access(actor, base)
+      return isRefusal(role) ? role : automation.reach(base)
+    },
+  ),
+  action(
+    {
+      name: 'set_connection',
+      says: 'Keep a connection to Slack, Teams, Discord, Google Chat, Jira, GitHub, Linear or Notion under a name, for the workflow step "app". It replaces one of the same name. Nobody can read its address or token again. list_connections says what each needs.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/workflows/connections',
+    },
+    { base, ...connectionInput.shape },
+    ({ automation }, actor, { base, ...given }) =>
+      automation.setConnection(actor, base, given) ?? { connections: automation.secrets(base).connections },
+  ),
+  action(
+    {
+      name: 'remove_connection',
+      says: 'Take a connection away. Steps that use it send nothing until there is one of this name again.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/workflows/connections/remove',
+    },
+    { base, name: z.string().describe('From list_connections') },
+    ({ automation }, actor, { base, name }) =>
+      automation.removeConnection(actor, base, name) ?? { connections: automation.secrets(base).connections },
+  ),
+  action(
+    {
+      name: 'add_change_webhook',
+      says: 'Have every change of a base sent to an address, as it happens and in order: which records were added, changed or deleted, which fields changed with their new values, and new comments. The host has to be allowed by this server. The reply has a secret, shown this once. Each report is signed with it as standardwebhooks.com says: webhook-signature is "v1," and the base64 of the HMAC with SHA-256 of "{webhook-id}.{webhook-timestamp}.{body}", and the key is the base64 after "whsec_".',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/change-webhooks',
+    },
+    { base, ...hookInput },
+    ({ automation }, actor, { base, ...asked }) => automation.addChangeHook(actor, base, asked),
+  ),
+  action(
+    {
+      name: 'list_change_webhooks',
+      says: 'Who hears about changes of a base, how many reports still wait, what went wrong, and why one stopped. One that stopped has to be removed and added again.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/change-webhooks',
+    },
+    { base },
+    ({ automation }, actor, { base }) => automation.changeHooks(actor, base),
+  ),
+  action(
+    {
+      name: 'remove_change_webhook',
+      says: 'Stop sending changes to an address. Reports that still wait are dropped.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/change-webhooks/remove',
+    },
+    { base, hook: z.string().describe('From list_change_webhooks, l_...') },
+    ({ automation }, actor, { base, hook }) => automation.removeChangeHook(actor, base, hook) ?? {},
   ),
   action(
     {

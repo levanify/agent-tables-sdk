@@ -1,8 +1,10 @@
 import { z } from 'zod'
+import { appProblem, apps } from '../apps.ts'
 import { dayOf } from '../days.ts'
 import { rulesIn } from '../filters.ts'
-import { afterStep, hasRecord, isMixed, mixedIn, type Scope, scopeOf, sourceIn } from '../mixed.ts'
+import { afterStep, allSteps, hasRecord, isMixed, mixedIn, type Scope, scopeOf, sourceIn } from '../mixed.ts'
 import {
+  appNames,
   type Base,
   type Filter,
   inOrder,
@@ -14,6 +16,7 @@ import {
   type Step,
   schedule,
   stepId,
+  stepLevels,
   type Table,
   value,
   type Workflow,
@@ -37,7 +40,7 @@ const of = z
   .describe('The ID of an earlier find or add step. Without it, the record that set this off')
 const places =
   '{Name} is a field of the record that set this off, {record} its ID, {s_x.Name} a field of the records of step s_x, ' +
-  '{s_x} how many those are, {hook.customer.email} a part of the JSON of a webhook, {comment.text} and {comment.by} the comment'
+  '{s_x} how many those are, {s_x.output.total} a part of what the script s_x gave, {hook.customer.email} a part of the JSON of a webhook, {comment.text} and {comment.by} the comment'
 const mixed = z.string().describe(`Text that may hold values. ${places}`)
 const writtenInput = z
   .union([
@@ -93,30 +96,103 @@ const plainInputs = [
   }),
   z.strictObject({ id, kind: z.literal('delete'), of }),
   z.strictObject({ id, kind: z.literal('comment'), of, text: mixed.min(1).max(10_000) }),
+  z.strictObject({
+    id,
+    kind: z.literal('email'),
+    to: mixed
+      .max(2_000)
+      .describe(
+        `Addresses with commas in between. An email field gives its address and a person field that of the person. Everybody gets an email of their own. ${places}`,
+      ),
+    subject: mixed.max(300),
+    text: mixed.max(20_000).describe('Plain text'),
+  }),
+  z.strictObject({
+    id,
+    kind: z.literal('app'),
+    app: z.enum(appNames),
+    connection: z
+      .string()
+      .trim()
+      .min(1, 'Choose a connection')
+      .max(100)
+      .describe('The name of a connection, from list_connections'),
+    fields: z
+      .record(z.string().max(60), mixed.max(20_000))
+      .describe(
+        `What the service gets: ${appNames.map((app) => `${app}: ${apps[app].fields.map(({ key, needed }) => (needed === true ? key : `${key}?`)).join(', ')}`).join('. ')}`,
+      ),
+  }),
+  z.strictObject({
+    id,
+    kind: z.literal('script'),
+    input: z
+      .record(z.string().regex(/^[A-Za-z_]\w{0,59}$/, 'Name it with letters, digits and _'), mixed.max(10_000))
+      .default({})
+      .describe('Values for the script. "{Deal}" alone stays a number'),
+    code: z
+      .string()
+      .min(1)
+      .max(20_000)
+      .describe(
+        'JavaScript. It reads input.name and sets output, such as output = { total: input.deal * 2 }. It runs once for each record, for at most a second, and reaches no network, files or records',
+      ),
+  }),
 ] as const
-const plainInput = z.discriminatedUnion('kind', plainInputs)
-const branch = z.array(plainInput).max(20)
-const stepInput = z.discriminatedUnion('kind', [
-  ...plainInputs,
-  z.strictObject({
-    id,
-    kind: z.literal('if'),
-    of,
-    filter: filterInput.nullable().optional().describe('Whether the record, or any record of the step in "of", passes'),
-    text: mixed.max(2_000).nullable().optional().describe('Compared with "is", such as {hook.type}'),
-    is: mixed.max(2_000).nullable().optional(),
-    yes: branch.default([]),
-    no: branch.default([]),
-  }),
-  z.strictObject({
-    id,
-    kind: z.literal('repeat'),
-    of: z.string().max(62).describe('The ID of an earlier find step'),
-    steps: branch,
-  }),
-])
-type PlainInput = z.output<typeof plainInput>
-type StepInput = z.output<typeof stepInput>
+type PlainInput = z.output<(typeof plainInputs)[number]>
+type FilterGiven = z.output<typeof filterInput> | null | undefined
+type StepInput =
+  | PlainInput
+  | {
+      readonly id?: string | undefined
+      readonly kind: 'if'
+      readonly of?: string | undefined
+      readonly filter?: FilterGiven
+      readonly text?: string | null | undefined
+      readonly is?: string | null | undefined
+      readonly yes: readonly StepInput[]
+      readonly no: readonly StepInput[]
+    }
+  | {
+      readonly id?: string | undefined
+      readonly kind: 'repeat'
+      readonly of: string
+      readonly steps: readonly StepInput[]
+    }
+const stepInputWith = (inside: z.ZodType<StepInput>): z.ZodType<StepInput> => {
+  const branch = z.array(inside).max(20)
+  return z.discriminatedUnion('kind', [
+    ...plainInputs,
+    z.strictObject({
+      id,
+      kind: z.literal('if'),
+      of,
+      filter: filterInput
+        .nullable()
+        .optional()
+        .describe('Whether the record, or any record of the step in "of", passes'),
+      text: mixed.max(2_000).nullable().optional().describe('Compared with "is", such as {hook.type}'),
+      is: mixed.max(2_000).nullable().optional(),
+      yes: branch.default([]),
+      no: branch.default([]),
+    }),
+    z.strictObject({
+      id,
+      kind: z.literal('repeat'),
+      of: z.string().max(62).describe('The ID of an earlier find step'),
+      steps: branch,
+    }),
+  ])
+}
+/** Named, so that the description for agents has each level once and not once for every place it can stand in. */
+const innermost = z
+  .discriminatedUnion('kind', plainInputs, {
+    error: `This is no step that can stand here. "if" and "repeat" go into each other at most ${stepLevels} deep`,
+  })
+  .meta({ id: 'PlainStep' })
+const stepInput = stepInputWith(
+  stepInputWith(stepInputWith(innermost).meta({ id: 'StepInTwo' })).meta({ id: 'StepInOne' }),
+)
 
 const workflowParts = {
   name: name.optional(),
@@ -140,7 +216,7 @@ const workflowParts = {
     .max(20)
     .optional()
     .describe(
-      'set: write fields of the record. add: make a record. find: find records for later steps. change: write fields of found or linked records. delete: delete them. comment: comment on them. send: send to an address. if: steps for yes and for no. repeat: steps for each found record',
+      'set: write fields of the record. add: make a record. find: find records for later steps. change: write fields of found or linked records. delete: delete them. comment: comment on them. send: send to an address. email: send an email. app: post to Slack, Teams, Discord or Google Chat, or make an issue in Jira, GitHub or Linear, or a page in Notion. script: work something out in JavaScript. if: steps for yes and for no. repeat: steps for each found record. "if" and "repeat" can hold each other, up to three levels in all',
     ),
 }
 type WorkflowParts = { readonly [Part in keyof typeof workflowParts]?: z.output<(typeof workflowParts)[Part]> }
@@ -241,19 +317,28 @@ function parses(text: string): boolean {
     return false
   }
 }
-/** The filters of steps, those inside other steps included. */
-const filtersOf = (steps: readonly (Step | PlainStep)[]): readonly (Filter | undefined)[] =>
-  steps.flatMap((step) => {
-    if (step.kind === 'if') return [step.filter, ...filtersOf(step.yes), ...filtersOf(step.no)]
-    if (step.kind === 'repeat') return filtersOf(step.steps)
-    return step.kind === 'find' ? [step.filter] : []
-  })
 /**
  * Options and records that are gone by now may stay in the rules. A rule about a gone field has to be taken out
  * by hand: without it, a step that deletes would reach more records than anybody meant.
  */
 const heldIn = (old: Workflow | undefined): Held =>
-  new Set([old?.filter, ...filtersOf(old?.steps ?? [])].flatMap(rulesIn).flatMap(({ value, to }) => [value, to].flat()))
+  new Set(
+    [old?.filter, ...allSteps(old?.steps ?? []).map((step) => ('filter' in step ? step.filter : undefined))]
+      .flatMap(rulesIn)
+      .flatMap(({ value, to }) => [value, to].flat()),
+  )
+const emailAddress = z.email().max(254)
+export const isEmailAddress = (text: string): boolean => emailAddress.safeParse(text).success
+/** Turns the names in every text into IDs. */
+function textsIn(scope: Scope, texts: Readonly<Record<string, string>>): Readonly<Record<string, string>> | Refusal {
+  const kept: Record<string, string> = {}
+  for (const [key, given] of Object.entries(texts)) {
+    const text = mixedIn(scope, given)
+    if (isRefusal(text)) return refuse(text.refused, `${key}: ${text.message}`)
+    kept[key] = text
+  }
+  return kept
+}
 function plainIn(base: Base, scope: Scope, step: PlainInput, held: Held): PlainStep | Refusal {
   switch (step.kind) {
     case 'send':
@@ -309,6 +394,33 @@ function plainIn(base: Base, scope: Scope, step: PlainInput, held: Held): PlainS
       if (isRefusal(source)) return source
       return isRefusal(text) ? text : { ...step, text }
     }
+    case 'email': {
+      const texts = textsIn(scope, { to: step.to, subject: step.subject, text: step.text })
+      if (isRefusal(texts)) return texts
+      const parts = step.to.split(/[,;\n]/).flatMap((part) => (part.trim() === '' ? [] : [part.trim()])),
+        wrong = parts.find((part) => !isMixed(part) && !isEmailAddress(part))
+      if (parts.length === 0) return refuse('invalid', 'Say in "to" who gets the email')
+      if (wrong !== undefined) return refuse('invalid', `"${wrong}" is not an email address`)
+      const { to = '', subject = '', text = '' } = texts
+      return { ...step, to, subject, text }
+    }
+    case 'app': {
+      const app = apps[step.app],
+        unknown = Object.keys(step.fields).find((key) => !app.fields.some((field) => field.key === key)),
+        fields = textsIn(scope, step.fields)
+      if (isRefusal(fields)) return fields
+      if (unknown !== undefined)
+        return refuse(
+          'invalid',
+          `${app.title} has no field "${unknown}". It has ${app.fields.map(({ key }) => key).join(', ')}`,
+        )
+      const problem = appProblem(step.app, fields)
+      return problem === undefined ? { ...step, fields } : refuse('invalid', problem)
+    }
+    case 'script': {
+      const input = textsIn(scope, step.input)
+      return isRefusal(input) ? input : { ...step, id: step.id ?? '', input }
+    }
   }
 }
 function stepsIn(
@@ -320,27 +432,21 @@ function stepsIn(
 ): readonly Step[] | Refusal {
   const taken: Record<string, true> = {}
   /** Reads steps in order, where each one sees the ones before it. */
-  function list<Input extends { readonly id?: string | undefined }, Read extends Step | PlainStep>(
-    scope: Scope,
-    inputs: readonly Input[],
-    read: (scope: Scope, step: Input) => Read | Refusal,
-  ): readonly Read[] | Refusal {
+  function list(scope: Scope, inputs: readonly StepInput[]): readonly Step[] | Refusal {
     let seen = scope
     return each(inputs, (input) => {
       const id = idFor(input.id, stepId, 's_', taken, context)
       if (isRefusal(id)) return id
       taken[id] = true
-      const step = read(seen, { ...input, id })
+      const step = stepIn(seen, { ...input, id })
       if (!isRefusal(step)) seen = afterStep(base, seen, step)
       return step
     })
   }
-  const plain = (scope: Scope, inputs: readonly PlainInput[]) =>
-    list(scope, inputs, (seen, step) => plainIn(base, seen, step, held))
-  const steps = list<StepInput, Step>(start, given, (scope, step) => {
+  function stepIn(scope: Scope, step: StepInput): Step | Refusal {
     if (step.kind === 'repeat') {
       const source = sourceIn(scope, step.of),
-        steps = isRefusal(source) ? source : plain(scope, step.steps)
+        steps = isRefusal(source) ? source : list(scope, step.steps)
       return isRefusal(steps) ? steps : { ...step, steps }
     }
     if (step.kind !== 'if') return plainIn(base, scope, step, held)
@@ -360,8 +466,8 @@ function stepsIn(
     if (isRefusal(filter)) return filter
     if (isRefusal(text)) return text
     if (isRefusal(is)) return is
-    const yes = plain(scope, step.yes),
-      no = plain(scope, step.no)
+    const yes = list(scope, step.yes),
+      no = list(scope, step.no)
     if (isRefusal(yes)) return yes
     if (isRefusal(no)) return no
     return {
@@ -373,7 +479,8 @@ function stepsIn(
       yes,
       no,
     }
-  })
+  }
+  const steps = list(start, given)
   return Object.keys(taken).length > mostSteps
     ? refuse('too_large', `A workflow has at most ${mostSteps} steps, those inside others included`)
     : steps

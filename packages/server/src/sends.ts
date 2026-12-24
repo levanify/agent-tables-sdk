@@ -1,6 +1,9 @@
-import type { Message } from '@agent-tables/engine'
+import { appNames, appRequest, apps, isEmailAddress, isRefusal, type Letter, type Sending } from '@agent-tables/engine'
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
+import type { Connections } from './connections.ts'
+import { type Mail, refusedFor } from './mail.ts'
+import { type Answer, post } from './post.ts'
 import type { Runs } from './runs.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
@@ -9,17 +12,36 @@ import { newId } from './tokens.ts'
 const waits = [10_000, 60_000, 10 * 60_000, 60 * 60_000]
 const mostWaiting = 1_000,
   atOnce = 32,
-  atOnceForABase = 2
+  atOnceForABase = 2,
+  /** Emails of one base in a day. */
+  mostMail = 500
+export const noMail = 'This server has no mail set up. Its owner can do that with SMTP_URL and MAIL_FROM'
 const request = z.object({
   method: z.string(),
   url: z.string(),
   headers: z.record(z.string(), z.string()),
   body: z.string().optional(),
 })
-interface Answer {
-  readonly problem?: string
-  /** Whether it may work later. */
-  readonly tryAgain?: boolean
+const letter = z.object({
+  to: z.union([z.object({ address: z.string() }), z.object({ person: z.string() })]),
+  subject: z.string(),
+  text: z.string(),
+})
+const posting = z.object({ app: z.enum(appNames), connection: z.string(), fields: z.record(z.string(), z.string()) })
+const waiting = z.union([request, letter, posting])
+const isLetter = (one: Sending): one is Letter => 'subject' in one
+/** What the sends are made of and go out with. */
+export interface Means {
+  readonly store: Store
+  readonly runs: Runs
+  readonly clock: Clock
+  readonly connections: Connections
+  /** Undefined if this server has no mail set up. */
+  readonly mail: Mail | undefined
+  /** The hosts that may be sent to. */
+  readonly sendTo: readonly string[]
+  /** The email address of somebody who can open the base. */
+  readonly addressOf: (base: string, person: string) => string | undefined
 }
 
 /**
@@ -30,7 +52,9 @@ export class Sends {
   readonly #store: Store
   readonly #runs: Runs
   readonly #clock: Clock
-  /** The hosts that may be sent to. Without this list, a workflow could reach the server's own network. */
+  readonly #connections: Connections
+  readonly #mail: Mail | undefined
+  readonly #addressOf: Means['addressOf']
   readonly #sendTo: readonly string[]
   readonly #isOn: (base: string, workflow: string) => boolean
   readonly #settled: () => void
@@ -38,14 +62,16 @@ export class Sends {
   readonly #going = new Map<string, string>()
   readonly #stop = new AbortController()
   constructor(
-    { store, runs, clock }: { readonly store: Store; readonly runs: Runs; readonly clock: Clock },
-    sendTo: readonly string[],
+    { store, runs, clock, connections, mail, sendTo, addressOf }: Means,
     isOn: (base: string, workflow: string) => boolean,
     settled: () => void,
   ) {
     this.#store = store
     this.#runs = runs
     this.#clock = clock
+    this.#connections = connections
+    this.#mail = mail
+    this.#addressOf = addressOf
     this.#sendTo = sendTo
     this.#isOn = isOn
     this.#settled = settled
@@ -55,14 +81,31 @@ export class Sends {
   }
 
   /** Why these cannot be taken on, if they cannot. */
-  tooMany(base: string, messages: readonly Message[]): string | undefined {
+  tooMany(base: string, messages: readonly Sending[]): string | undefined {
     if (messages.length === 0) return undefined
     const waiting = Number(this.#store.one('SELECT count(*) AS count FROM sends WHERE base = ?', base)?.count)
-    return waiting + messages.length > mostWaiting
-      ? `A base has at most ${mostWaiting} messages waiting to be sent, and there are ${waiting}. Nothing was done`
+    if (waiting + messages.length > mostWaiting)
+      return `A base has at most ${mostWaiting} messages waiting to be sent, and there are ${waiting}. Nothing was done`
+    const letters = messages.filter(isLetter).length,
+      today = this.#mailToday(base)
+    return letters > 0 && today + letters > mostMail
+      ? `A base sends at most ${mostMail} emails a day, and today there were ${today}. Nothing was done`
       : undefined
   }
-  add(base: string, workflow: string, run: string, messages: readonly Message[]): void {
+  get #day(): string {
+    return new Date(this.#clock.now()).toISOString().slice(0, 10)
+  }
+  #mailToday(base: string): number {
+    const row = this.#store.one('SELECT count FROM mail_days WHERE base = ? AND day = ?', base, this.#day)
+    return Number(row?.count ?? 0)
+  }
+  add(base: string, workflow: string, run: string, messages: readonly Sending[]): void {
+    const letters = messages.filter(isLetter).length
+    if (letters > 0) {
+      const count = this.#mailToday(base) + letters
+      this.#store.run('DELETE FROM mail_days WHERE base = ?', base)
+      this.#store.run('INSERT INTO mail_days VALUES (?, ?, ?)', base, this.#day, count)
+    }
     for (const { step, ...message } of messages)
       this.#store.run(
         'INSERT INTO sends VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
@@ -109,7 +152,7 @@ export class Sends {
     this.#going.set(id, base)
     try {
       const { problem, tryAgain = false } = this.#isOn(base, String(row.workflow))
-        ? await this.#post(base, id, request.parse(JSON.parse(String(row.request))))
+        ? await this.#deliver(base, id, waiting.parse(JSON.parse(String(row.request))))
         : { problem: 'The workflow was turned off before this was sent' }
       if (this.#stop.signal.aborted) return
       const wait = tryAgain ? waits[tries] : undefined,
@@ -127,25 +170,46 @@ export class Sends {
     this.#going.delete(id)
     this.#settled()
   }
-  async #post(base: string, id: string, { method, url, headers, body }: z.output<typeof request>): Promise<Answer> {
-    const { host } = new URL(url)
-    if (!this.#sendTo.includes(host))
-      return { problem: `This server does not send to ${host}. Its owner can allow that with SEND_TO` }
+  #deliver(base: string, id: string, what: z.output<typeof waiting>): Promise<Answer> | Answer {
+    if ('url' in what)
+      return post(
+        {
+          ...what,
+          headers: this.#headersFor(base, new URL(what.url).host, { ...what.headers, 'Idempotency-Key': id }),
+        },
+        this.#sendTo,
+        this.#stop.signal,
+      )
+    if ('subject' in what) return this.#mailTo(base, what)
+    const { app, connection, fields } = what,
+      found = this.#connections.find(base, connection),
+      { title, wrong } = apps[app]
+    if (found === undefined) return { problem: `There is no connection called ${connection} in this base` }
+    if (found.app !== app)
+      return { problem: `The connection ${connection} is for ${apps[found.app].title}, not ${title}` }
+    const made = appRequest(app, found.kept, fields)
+    if (isRefusal(made)) return { problem: made.message }
+    const headers = { 'Content-Type': 'application/json', ...made.headers, 'Idempotency-Key': id }
+    return post(
+      { method: 'POST', url: made.url, headers, body: JSON.stringify(made.body) },
+      this.#sendTo,
+      this.#stop.signal,
+      wrong,
+    )
+  }
+  async #mailTo(base: string, { to, subject, text }: z.output<typeof letter>): Promise<Answer> {
+    if (this.#mail === undefined) return { problem: noMail }
+    const address = 'person' in to ? this.#addressOf(base, to.person) : to.address
+    if (address === undefined) return { problem: 'This person can no longer open the base' }
+    if (!isEmailAddress(address)) return { problem: `"${address.slice(0, 100)}" is not an email address` }
     try {
-      const response = await fetch(url, {
-        method,
-        headers: this.#headersFor(base, host, { ...headers, 'Idempotency-Key': id }),
-        ...(body === undefined ? {} : { body }),
-        redirect: 'manual',
-        signal: AbortSignal.any([this.#stop.signal, AbortSignal.timeout(10_000)]),
-      })
-      await response.body?.cancel()
-      if (response.ok) return {}
-      const { status } = response
-      if (status >= 300 && status < 400) return { problem: `${host} wants this sent somewhere else, which is not done` }
-      return { problem: `${host} answered ${status}`, tryAgain: status >= 500 || [408, 425, 429].includes(status) }
-    } catch {
-      return { problem: `${host} did not answer`, tryAgain: true }
+      await this.#mail({ to: address, subject, text })
+      return {}
+    } catch (error) {
+      const code = refusedFor(error)
+      return code === undefined
+        ? { problem: 'The mail server did not take this', tryAgain: true }
+        : { problem: `The mail server refused this, with the code ${code}` }
     }
   }
 

@@ -28,7 +28,7 @@ pnpm check    # lint, types and tests: run this before you finish
 - A refusal is a value (`Refusal`) with a reason a person can act on. Exceptions are for bugs.
 - The server decides who may do what, in `bases.ts` and `people.ts`. Hiding a button is not a check.
 - An agent acts as its person, never with more rights, and its changes carry its name.
-- A public form shows and takes only its own questions. Workflows send only to hosts in `SEND_TO`.
+- A public form shows and takes only its own questions. Workflows and change webhooks send only to hosts in `SEND_TO`.
 - No `useEffect`. Load data through `app/src/page/resource.ts`.
 - Stored data outlives the code. Add a step to `store.ts` for a new column; never edit an old step.
 - Tests check what a user or an agent can see.

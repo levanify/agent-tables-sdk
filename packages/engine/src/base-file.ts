@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { mostRecords } from './edits/records.ts'
+import { allSteps } from './mixed.ts'
 import {
   type Base,
   base as baseShape,
@@ -119,6 +120,8 @@ function bareWrites<Writes extends Readonly<Record<string, Written>>>(base: Base
  * and the body can have keys in them too.
  */
 function barePlain(base: Base, step: PlainStep): PlainStep {
+  // Whom it goes to is not said, only which fields say it.
+  if (step.kind === 'email') return { ...step, to: (step.to.match(/\{[^{}\n]+\}/g) ?? []).join(', ') }
   if (step.kind === 'send') {
     const { headers: _headers, body: _body, ...rest } = step
     return { ...rest, url: `${new URL(step.url).origin}/` }
@@ -131,14 +134,14 @@ function barePlain(base: Base, step: PlainStep): PlainStep {
   return 'values' in step ? { ...step, values: bareWrites(base, step.values) } : step
 }
 function bareStep(base: Base, trigger: Table | undefined, step: Step, tables: ReadonlyMap<string, Table>): Step {
-  const plain = (one: PlainStep) => barePlain(base, one)
+  const inside = (one: Step) => bareStep(base, trigger, one, tables)
   if (step.kind === 'if')
     return {
       ...withBare(step.of === undefined ? trigger : tables.get(step.of), step),
-      yes: step.yes.map(plain),
-      no: step.no.map(plain),
+      yes: step.yes.map(inside),
+      no: step.no.map(inside),
     }
-  return step.kind === 'repeat' ? { ...step, steps: step.steps.map(plain) } : plain(step)
+  return step.kind === 'repeat' ? { ...step, steps: step.steps.map(inside) } : barePlain(base, step)
 }
 
 /**
@@ -203,7 +206,7 @@ function bare({ people: _people, ...base }: Base): Base {
     workflows: map(base.workflows, (workflow) => {
       const table = base.tables[workflow.table],
         tables = new Map(
-          workflow.steps.flatMap((step) => {
+          allSteps(workflow.steps).flatMap((step) => {
             const found = step.kind === 'find' || step.kind === 'add' ? base.tables[step.table] : undefined
             return step.id === undefined || found === undefined ? [] : [[step.id, found] as const]
           }),

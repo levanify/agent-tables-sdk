@@ -14,7 +14,6 @@ import {
   fieldsOf,
   inOrder,
   type Measure,
-  type PlainStep,
   type Question,
   type Rule,
   type Sort,
@@ -237,7 +236,7 @@ const describeWritten = (
     ]),
   )
 /** The steps of a workflow in names, each seeing the ones before it. */
-function describeSteps(base: Base, start: Scope, steps: readonly (Step | PlainStep)[]): readonly object[] {
+function describeSteps(base: Base, start: Scope, steps: readonly Step[]): readonly object[] {
   let scope = start
   return steps.map((step) => {
     const said = describeStep(base, scope, step)
@@ -245,7 +244,9 @@ function describeSteps(base: Base, start: Scope, steps: readonly (Step | PlainSt
     return said
   })
 }
-function describeStep(base: Base, scope: Scope, step: Step | PlainStep): object {
+const describeTexts = (scope: Scope, texts: Readonly<Record<string, string>>) =>
+  Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, mixedShown(scope, text)]))
+function describeStep(base: Base, scope: Scope, step: Step): object {
   switch (step.kind) {
     case 'set':
       return { ...step, values: describeWritten(base, scope, step.values, scope.table) }
@@ -280,17 +281,22 @@ function describeStep(base: Base, scope: Scope, step: Step | PlainStep): object 
       return step
     case 'comment':
       return { ...step, text: mixedShown(scope, step.text) }
+    case 'email':
+      return {
+        ...step,
+        to: mixedShown(scope, step.to),
+        subject: mixedShown(scope, step.subject),
+        text: mixedShown(scope, step.text),
+      }
+    case 'app':
+      return { ...step, fields: describeTexts(scope, step.fields) }
+    case 'script':
+      return { ...step, input: describeTexts(scope, step.input) }
     case 'send':
       return {
         ...step,
         url: mixedShown(scope, step.url),
-        ...(step.headers === undefined
-          ? {}
-          : {
-              headers: Object.fromEntries(
-                Object.entries(step.headers).map(([name, text]) => [name, mixedShown(scope, text)]),
-              ),
-            }),
+        ...(step.headers === undefined ? {} : { headers: describeTexts(scope, step.headers) }),
         ...(step.body === undefined ? {} : { body: mixedShown(scope, step.body) }),
       }
     case 'if': {

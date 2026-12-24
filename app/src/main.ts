@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { createTables } from '@agent-tables/server'
+import { createTables, smtpMail } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
@@ -27,8 +27,13 @@ const fileLimits = {
   base: megabytes('MAX_BASE_FILES_MB', 1_000, 1_000_000),
 }
 
+/** The mail server for emails of workflows, such as SMTP_URL=smtps://user:password@smtp.example.com. None without it. */
+const { SMTP_URL: smtp = '', MAIL_FROM: from = '' } = process.env
+if ((smtp === '') !== (from === '')) throw new Error('Set both SMTP_URL and MAIL_FROM, or neither')
+const mail = smtp === '' ? undefined : smtpMail(smtp, from)
+
 mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo, fileLimits })
+const { app, close } = createTables({ database, origin, sendTo, mail, fileLimits })
 
 const policy =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"

@@ -1,4 +1,5 @@
 import {
+  appNames,
   type Base,
   base as baseShape,
   type Change,
@@ -18,15 +19,28 @@ import {
   readChange,
   refuse,
   roles,
+  type Script,
+  type ScriptAnswer,
   sizeText,
 } from '@agent-tables/engine'
 import { z } from 'zod'
-import { type BaseHost, type BaseView, type FileHome, newId, type Run, type Secrets, type TrashItem } from './host.ts'
+import {
+  type BaseHost,
+  type BaseView,
+  type ChangeHook,
+  type FileHome,
+  type NewConnection,
+  newId,
+  type Run,
+  type Secrets,
+  type TrashItem,
+} from './host.ts'
 
 const opened = z.object({ title: z.string(), role: z.enum(roles), revision: z.number(), base: baseShape })
 const signedIn = z.object({
   person: z.object({ id: z.string(), name: z.string() }).nullable(),
   sendTo: z.array(z.string()).default([]),
+  canMail: z.boolean().default(false),
   mostInFile: z.number().default(Number.POSITIVE_INFINITY),
 })
 const keptFile = z.object({ file: heldFile })
@@ -60,6 +74,23 @@ const ran = z.object({
 const secrets = z.object({
   webhooks: z.array(z.object({ workflow: z.string(), created: z.string() })),
   headers: z.array(z.object({ host: z.string(), name: z.string() })),
+  connections: z.array(z.object({ name: z.string(), app: z.enum(appNames), host: z.string() })).default([]),
+})
+const scriptAnswers = z.object({
+  answers: z.array(z.union([z.object({ output: z.json() }), z.object({ problem: z.string() })])),
+})
+const changeHooks = z.object({
+  hooks: z.array(
+    z.object({
+      hook: z.string(),
+      host: z.string(),
+      table: z.string().optional(),
+      addedBy: z.string(),
+      waiting: z.number(),
+      problem: z.string().optional(),
+      stopped: z.string().optional(),
+    }),
+  ),
 })
 const recordHistory = z.object({
   changes: z.array(
@@ -113,6 +144,7 @@ export class LiveBase implements BaseHost {
   readonly #id: string
   readonly #me: Me
   readonly sendTo: readonly string[]
+  readonly canMail: boolean
   readonly #mostInFile: number
   readonly #session = newId()
   readonly #listeners = new Set<() => void>()
@@ -135,7 +167,7 @@ export class LiveBase implements BaseHost {
     server: string,
     id: string,
     me: Me,
-    { sendTo, mostInFile }: Pick<z.output<typeof signedIn>, 'sendTo' | 'mostInFile'>,
+    { sendTo, canMail, mostInFile }: Pick<z.output<typeof signedIn>, 'sendTo' | 'canMail' | 'mostInFile'>,
     { title, role, revision, base }: { title: string; role: Role; revision: number; base: Base },
   ) {
     this.#server = server
@@ -143,6 +175,7 @@ export class LiveBase implements BaseHost {
     this.#id = id
     this.#me = me
     this.sendTo = sendTo
+    this.canMail = canMail
     this.#mostInFile = mostInFile
     this.#title = title
     this.#copy = new LocalCopy(base, revision, me, role)
@@ -243,6 +276,19 @@ export class LiveBase implements BaseHost {
     (await get(`${this.#address}/webhooks`, z.object({ address: z.string() }), { workflow })).address
   readonly setSecret = async (host: string, name: string, value: string | null): Promise<void> => {
     await get(`${this.#address}/secrets`, z.object({}), { host, name, value })
+  }
+  readonly setConnection = async (connection: NewConnection): Promise<void> => {
+    await get(`${this.#address}/connections`, z.object({}), connection)
+  }
+  readonly removeConnection = async (name: string): Promise<void> => {
+    await get(`${this.#address}/connections/remove`, z.object({}), { name })
+  }
+  readonly runScripts = async (scripts: readonly Script[]): Promise<readonly ScriptAnswer[]> =>
+    (await get(`${this.#address}/scripts`, scriptAnswers, { scripts })).answers
+  readonly changeHooks = async (): Promise<readonly ChangeHook[]> =>
+    (await get(`${this.#address}/change-hooks`, changeHooks)).hooks
+  readonly removeChangeHook = async (hook: string): Promise<void> => {
+    await get(`${this.#address}/change-hooks/remove`, z.object({}), { hook })
   }
 
   readonly files: FileHome = {
