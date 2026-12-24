@@ -2,6 +2,10 @@ import {
   atLeast,
   type Comment,
   commentParts,
+  filesIn,
+  type HeldFile,
+  mostInComment,
+  packFile,
   peopleHere,
   type Reaction,
   type Row,
@@ -10,11 +14,14 @@ import {
   threadsOf,
   withMentions,
 } from '@agent-tables/engine'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ClipboardEvent, type ReactNode, useRef, useState } from 'react'
+import { keepFiles, takesFiles } from '../cells/files-input.tsx'
 import type { Act } from '../cells/input.tsx'
+import { ChooseFiles } from '../controls/choose-files.tsx'
 import { PopupPress } from '../controls/popup.tsx'
 import { Press } from '../controls/press.tsx'
-import type { BaseView } from '../host.ts'
+import type { BaseHost, BaseView } from '../host.ts'
+import { CommentFiles } from './comment-files.tsx'
 
 interface Named {
   readonly id: string
@@ -30,11 +37,13 @@ const signs: Readonly<Record<Reaction['with'], { readonly sign: string; readonly
 }
 
 export function Comments({
+  host,
   act,
   view: { base, role, me },
   table,
   row,
 }: {
+  readonly host: BaseHost
   readonly act: Act
   readonly view: BaseView
   readonly table: Table
@@ -49,7 +58,7 @@ export function Comments({
   // Those who have left keep the name they wrote under.
   const nameOf = (person: string) =>
     base.people?.[person]?.name ?? Object.values(base.comments).find(({ by }) => by === person)?.byName
-  const add = (text: string, replyTo?: string) =>
+  const add = (text: string, files: readonly HeldFile[], replyTo?: string) =>
     act(
       [
         {
@@ -57,6 +66,7 @@ export function Comments({
           table: table.id,
           record: row.id,
           text,
+          ...(files.length === 0 ? {} : { files: files.map(packFile) }),
           ...(replyTo === undefined ? {} : { replyTo }),
         },
       ],
@@ -83,15 +93,21 @@ export function Comments({
             writing === comment.id ? (
               <Writing
                 key={comment.id}
+                host={host}
                 says="Change your comment"
                 doneSays="Save"
                 people={people}
                 start={comment.text}
+                startFiles={filesIn(comment.files)}
                 close={() => write(undefined)}
-                send={(text) =>
-                  text === comment.text ||
-                  act([{ edit: 'changeComment', comment: comment.id, text }], 'Change a comment')
-                }
+                send={(text, files) => {
+                  const next = files.map(packFile),
+                    isSame = JSON.stringify(next) === JSON.stringify(comment.files ?? [])
+                  return (
+                    (text === comment.text && isSame) ||
+                    act([{ edit: 'changeComment', comment: comment.id, text, files: next }], 'Change a comment')
+                  )
+                }}
               />
             ) : (
               <article key={comment.id} className="at-comment" aria-label={`Comment by ${comment.byName}`}>
@@ -102,18 +118,21 @@ export function Comments({
                     {new Date(comment.at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
                   </span>
                 </div>
-                <p>
-                  {commentParts(comment.text, nameOf).map(({ text, person }, at) =>
-                    person === undefined ? (
-                      text
-                    ) : (
-                      // The parts of a text have no names of their own.
-                      <b key={`${at} ${person}`} className="at-mention" data-me={person === me.id}>
-                        {text}
-                      </b>
-                    ),
-                  )}
-                </p>
+                {comment.text === '' ? null : (
+                  <p>
+                    {commentParts(comment.text, nameOf).map(({ text, person }, at) =>
+                      person === undefined ? (
+                        text
+                      ) : (
+                        // The parts of a text have no names of their own.
+                        <b key={`${at} ${person}`} className="at-mention" data-me={person === me.id}>
+                          {text}
+                        </b>
+                      ),
+                    )}
+                  </p>
+                )}
+                <CommentFiles files={filesIn(comment.files)} />
                 <Reactions comment={comment} me={me.id} mayReact={mayComment} react={(word) => react(comment, word)} />
                 {!mayComment || (comment.by !== me.id && role !== 'owner') ? null : (
                   <div className="ao-row at-comment-tools">
@@ -129,11 +148,12 @@ export function Comments({
           )}
           {!mayComment ? null : answering === id ? (
             <Writing
+              host={host}
               says="Write an answer"
               doneSays="Answer"
               people={people}
               close={() => answer(undefined)}
-              send={(text) => add(text, comments[0]?.id)}
+              send={(text, files) => add(text, files, comments[0]?.id)}
             />
           ) : (
             <div className="ao-row">
@@ -157,7 +177,9 @@ export function Comments({
           )}
         </div>
       ))}
-      {!mayComment ? null : <Writing says="Write a comment" doneSays="Comment" people={people} send={add} />}
+      {!mayComment ? null : (
+        <Writing host={host} says="Write a comment" doneSays="Comment" people={people} send={add} />
+      )}
     </section>
   )
 }
@@ -221,21 +243,25 @@ function Reactions({
   )
 }
 const mentioned = /(^|\s)@([^\s@]*)$/
-/** A box for a comment. Typing @ offers the people to mention. */
+/** A box for a comment. Typing @ offers the people to mention. Files can be picked, dropped or pasted. */
 function Writing({
+  host,
   says,
   doneSays,
   people,
   start = '',
+  startFiles = [],
   send,
   close,
 }: {
+  readonly host: BaseHost
   readonly says: string
   readonly doneSays: string
   readonly people: readonly Named[]
   readonly start?: string
-  /** Gives false when the text could not be sent, and it stays in the box then. */
-  readonly send: (text: string) => boolean
+  readonly startFiles?: readonly HeldFile[]
+  /** Gives false when the comment could not be sent, and it stays in the box then. */
+  readonly send: (text: string, files: readonly HeldFile[]) => boolean
   readonly close?: () => void
 }): ReactNode {
   const known = (id: string) => people.find((person) => person.id === id)
@@ -252,8 +278,11 @@ function Writing({
     [picked, setPicked] = useState<readonly Named[]>(() =>
       commentParts(start, () => undefined).flatMap(({ person }) => (person === undefined ? [] : (known(person) ?? []))),
     ),
+    [files, setFiles] = useState(startFiles),
+    [adding, setAdding] = useState(0),
     [word, setWord] = useState<string>(),
     [at, setAt] = useState(0)
+  const isReady = adding === 0 && (text.trim() !== '' || files.length > 0)
   const found =
     word === undefined ? [] : people.filter(({ name }) => name.toLowerCase().includes(word.toLowerCase())).slice(0, 6)
   const look = () => {
@@ -272,14 +301,33 @@ function Writing({
     setWord(undefined)
     area.focus()
   }
+  const add = async (chosen: readonly File[]) => {
+    const some = chosen.slice(0, Math.max(0, mostInComment - files.length - adding))
+    if (some.length < chosen.length) host.say(`A comment holds at most ${mostInComment} files`)
+    if (some.length === 0) return
+    setAdding((count) => count + some.length)
+    const added = await keepFiles(host, some)
+    setFiles((before) => [...before, ...added])
+    setAdding((count) => count - some.length)
+  }
+  const take = host.files === undefined ? undefined : (chosen: readonly File[]) => void add(chosen)
+  const paste = (event: ClipboardEvent) => {
+    const { files: pasted, types } = event.clipboardData
+    // Text from a spreadsheet brings a picture of itself along.
+    if (take === undefined || pasted.length === 0 || types.includes('text/plain')) return
+    event.preventDefault()
+    event.stopPropagation()
+    take([...pasted])
+  }
   const done = () => {
-    if (text.trim() === '' || !send(withMentions(text, [...picked, ...people]))) return
+    if (!isReady || !send(withMentions(text, [...picked, ...people]), files)) return
     setText('')
+    setFiles([])
     setPicked([])
     close?.()
   }
   return (
-    <div className="ao-writing">
+    <div className="ao-writing" {...takesFiles(take)} onPaste={paste}>
       <textarea
         ref={box}
         className="ao-input"
@@ -326,9 +374,16 @@ function Writing({
           ))}
         </div>
       )}
+      <CommentFiles files={files} remove={(file) => setFiles(files.filter((one) => one !== file))} />
       <div className="ao-panel-buttons">
+        <span className="ao-quiet" role="status">
+          {adding === 0 ? '' : adding === 1 ? 'Adding a file…' : `Adding ${adding} files…`}
+        </span>
+        {take === undefined ? null : (
+          <ChooseFiles says="Add files" accept="" many off={files.length >= mostInComment} onFiles={take} />
+        )}
         {close === undefined ? null : <Press says="Cancel" onPress={close} />}
-        <Press says={doneSays} look="main" off={text.trim() === ''} onPress={done} />
+        <Press says={doneSays} look="main" off={!isReady} onPress={done} />
       </div>
     </div>
   )

@@ -23,7 +23,7 @@ export interface FileLimits {
   readonly base: number
 }
 export const usualLimits: FileLimits = { file: 25_000_000, base: 1_000_000_000 }
-/** How long a file may wait to be put in a record. After that nobody can have it any more. */
+/** How long a file may wait to be put in a record or a comment. After that nobody can have it any more. */
 const waits = 24 * 60 * 60 * 1000
 
 interface Kept {
@@ -39,8 +39,8 @@ const keptIn = (row: Readonly<Record<string, unknown>>): Kept => ({
 /**
  * The content of files. A base only names them. Callers have checked access to the base.
  *
- * A file that was ever in a record stays, because undo, restore and history can bring it back. One that
- * never got into a record goes after a day.
+ * A file that was ever in a record or a comment stays, because undo, restore and history can bring it back. One
+ * that never got into any goes after a day.
  */
 export class Files {
   readonly #store: Store
@@ -119,7 +119,7 @@ export class Files {
     for (const id of seen.keys()) this.#store.run('UPDATE files SET used = 1 WHERE base = ? AND id = ?', base, id)
     return undefined
   }
-  /** Lets a copy of a base have the files that are in its records. They share the content. */
+  /** Lets a copy of a base have the files that it names. Those of comments stay behind with them. They share the content. */
   share(from: string, to: string, base: Base): void {
     for (const id of new Set(filesNamed(base as unknown as Json).map((file) => file.id)))
       this.#store.run(

@@ -20,6 +20,8 @@ export interface BaseView {
   readonly canUndo: boolean
   readonly canRedo: boolean
   readonly notices: readonly Notice[]
+  /** The records this person watches, each as t_.../r_.... Undefined where nobody can watch any. */
+  readonly watching?: ReadonlySet<string> | undefined
 }
 export interface Run {
   readonly at: string
@@ -44,7 +46,7 @@ export interface Secrets {
 }
 /** Where the content of files is kept. A base only names them. */
 export interface FileHome {
-  /** Keeps a file, so that it can be put in a record. */
+  /** Keeps a file, so that it can be put in a record or a comment. */
   readonly add: (file: File) => Promise<HeldFile | Refusal>
   /** Where its content is, to show or to download. Undefined if it is not there. */
   readonly address: (file: HeldFile, isDownload?: boolean) => string | undefined
@@ -83,6 +85,8 @@ export interface BaseHost {
   readonly makeWebhook?: (workflow: string) => Promise<string>
   /** Keeps a header with a key or password for one host. Null takes it away. */
   readonly setSecret?: (host: string, name: string, value: string | null) => Promise<void>
+  /** Watches a record, or stops. Throws with the reason if that does not work. `view().watching` says how it is. */
+  readonly watch?: (table: string, record: string, on: boolean) => Promise<void>
   /** The address that opens one record. */
   readonly recordAddress?: (table: string, record: string) => string
   /** What changed in one record, newest first. `next` is for the changes before these. */

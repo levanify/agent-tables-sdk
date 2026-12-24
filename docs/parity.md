@@ -11,13 +11,13 @@ Lark Base, Notion and SmartSuite. Vendor columns come from the vendors' document
 
 ## Still missing
 
-Of what both Airtable and Univer have, only files in comments are missing. The gaps, largest first:
+Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 
 1. **Permission for single records and fields.** Six and five of the others have them. See [Access](#access).
 2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
 3. **Custom app pages** with buttons and record review.
 4. **Public links to a view, synced tables, AI fields and scripts.**
-5. Notifications, file questions in forms, printing, maps, more chart kinds and other languages.
+5. File questions in forms, printing, maps, more chart kinds and other languages.
 
 ## Fields
 
@@ -83,15 +83,15 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Find next and previous | yes | yes | ? | yes | |
 | Find and replace | ? | ? | ? | yes | |
 | Comments | yes | yes | 6 | yes | |
-| Mentions | yes | ? | ? | yes, without notifications | |
+| Mentions | yes | ? | ? | yes | |
 | Replies and reactions | not confirmed | yes | ? | yes | |
-| Attachments in comments | yes | yes | ? | no | later |
+| Attachments in comments | yes | yes | ? | yes | |
 | History of a base, with restore | snapshots | yes, needs a server | 5 | yes | |
 | History of one record | yes | yes | 5 | yes | |
 | Trash | 7 to 30 days | ? | 5 | yes, bases and records | |
 | Record templates | paid | no mention | 2 | yes | |
 | Find and merge duplicates | paid | ? | 2 | yes | |
-| Notifications, watching a record | yes | ? | ? | no | later |
+| Notifications, watching a record | yes | ? | ? | yes | |
 | Print | yes | no | ? | no | later |
 
 ## Forms

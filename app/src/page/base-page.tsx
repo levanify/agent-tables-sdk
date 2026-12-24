@@ -2,6 +2,7 @@ import { atLeast } from '@agent-tables/engine'
 import { BaseEditor, IconPress, type LiveBase, type Opened, Press } from '@agent-tables/react'
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
 import { History } from './history.tsx'
+import { Bell } from './inbox.tsx'
 import { useAction, Wrong } from './parts.tsx'
 import { ask, nothing } from './server.ts'
 import { Sharing } from './sharing.tsx'
@@ -57,6 +58,7 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
               {person.name.slice(0, 1).toUpperCase()}
             </span>
           ))}
+        <Bell me={me.id} />
         <Press icon="history" says="History" onPress={() => show('history')} />
         <Press icon="share" says="Share" look="plain" onPress={() => show('sharing')} />
       </header>

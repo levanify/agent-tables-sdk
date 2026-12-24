@@ -1,4 +1,4 @@
-import { form, roles, table } from '@agent-tables/engine'
+import { form, inboxSettings, roles, table } from '@agent-tables/engine'
 import { z } from 'zod'
 
 /** What the server said when it did not do something. */
@@ -39,6 +39,7 @@ export const list = z.object({
   deleted: z.array(z.object({ id: z.string(), title: z.string(), deleted: z.string() })),
 })
 export type Bases = z.output<typeof list>
+export const toldAbout = inboxSettings.extend({ sendsMail: z.boolean() })
 export const made = z.object({ id: z.string() })
 export const members = z.object({ members: z.array(person.extend({ role })) })
 export const invited = z.object({ invite: z.string().optional() })

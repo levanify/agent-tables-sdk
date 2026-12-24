@@ -564,6 +564,8 @@ export const workflow = z
   .readonly()
 export type Workflow = z.output<typeof workflow>
 
+/** A comment holds at most this many files. */
+export const mostInComment = 10
 export const reactions = ['yes', 'love', 'party', 'laugh', 'looking', 'done'] as const
 export const reaction = z.object({ with: z.enum(reactions), by: z.string(), byName: z.string() }).readonly()
 export type Reaction = z.output<typeof reaction>
@@ -576,7 +578,9 @@ export const comment = z
     byName: z.string(),
     at: z.string(),
     /** A person who is mentioned is written as <@u_...>, so the name shown is the one they have now. */
-    text: z.string().trim().min(1).max(10_000),
+    text: z.string().trim().max(10_000),
+    /** Kept as in a files field. A comment that has some can go without text. */
+    files: z.array(z.string()).max(mostInComment).readonly().optional(),
     done: z.boolean(),
     /** The comment that started the thread. */
     replyTo: commentId.optional(),

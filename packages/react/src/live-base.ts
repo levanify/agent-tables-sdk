@@ -125,6 +125,8 @@ export class LiveBase implements BaseHost {
   #notices: BaseView['notices'] = []
   #connected = true
   #closed: BaseView['closed']
+  #watching: BaseView['watching']
+  readonly #told: () => void
   #line: EventSource | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
   #sending: Promise<void> | undefined
@@ -137,7 +139,9 @@ export class LiveBase implements BaseHost {
     me: Me,
     { sendTo, mostInFile }: Pick<z.output<typeof signedIn>, 'sendTo' | 'mostInFile'>,
     { title, role, revision, base }: { title: string; role: Role; revision: number; base: Base },
+    told: () => void,
   ) {
+    this.#told = told
     this.#server = server
     this.#address = addressOf(server, id)
     this.#id = id
@@ -149,15 +153,18 @@ export class LiveBase implements BaseHost {
     this.#view = this.#look()
     this.#listen()
   }
-  /** `server` is the address of the server, or empty for the one that served this page. */
-  static async open(id: string, server = ''): Promise<LiveBase> {
+  /**
+   * `server` is the address of the server, or empty for the one that served this page. `told` is called when there
+   * is something new in the notifications of this person, or when they have read some.
+   */
+  static async open(id: string, server = '', told: () => void = () => undefined): Promise<LiveBase> {
     const [{ person, ...limits }, base, people] = await Promise.all([
       get(`${server}/api/me`, signedIn),
       get(addressOf(server, id), opened),
       peopleOf(addressOf(server, id)),
     ])
     if (person === null) throw new Error('Sign in first')
-    return new LiveBase(server, id, person, limits, { ...base, base: { ...base.base, people } })
+    return new LiveBase(server, id, person, limits, { ...base, base: { ...base.base, people } }, told)
   }
   readonly loadPeople = async (): Promise<void> => {
     // Without an answer the names that are known stay.
@@ -193,6 +200,7 @@ export class LiveBase implements BaseHost {
       canUndo: this.#done.length + waiting > 0,
       canRedo: this.#undone.length > 0,
       notices: this.#notices,
+      watching: this.#watching,
     }
   }
   #tell(): void {
@@ -212,6 +220,9 @@ export class LiveBase implements BaseHost {
   }
   readonly formAddress = (form: string): string => `${this.#origin}/#form/${this.#id}/${form}`
   readonly recordAddress = (table: string, record: string): string => `${this.#origin}/#${this.#id}/${table}/${record}`
+  readonly watch = async (table: string, record: string, on: boolean): Promise<void> => {
+    await get(`${this.#address}/watch`, z.object({}), { table, record, on })
+  }
   readonly recordHistory = (table: string, record: string, before?: number) =>
     get(
       `${this.#address}/tables/${table}/records/${record}/history${before === undefined ? '' : `?before=${before}`}`,
@@ -389,6 +400,8 @@ export class LiveBase implements BaseHost {
       this.#title = event.title
       this.#copy.role = event.role
     }
+    if (event.kind === 'watching') this.#watching = new Set(event.records)
+    if (event.kind === 'inbox') this.#told()
     if (event.kind === 'closed') this.#end(event.why)
   }
   #end(why: NonNullable<BaseView['closed']>): void {

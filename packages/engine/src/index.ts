@@ -38,7 +38,7 @@ export {
   rowsOf,
   type Series,
 } from './charts.ts'
-export { commentParts, mentionsIn, type Thread, threadsOf, withMentions } from './comments.ts'
+export { commentParts, commentWords, mentionsIn, type Thread, threadsOf, withMentions } from './comments.ts'
 export { fieldFor, guessKind, headingsOf, type Input, readCsv, tableFromCsv, writeCsv } from './csv.ts'
 export { daysOf, readWhen } from './days.ts'
 export { type Ask, describeBase, describeRecords, findRecords, summary } from './describe.ts'
@@ -79,6 +79,20 @@ export {
 } from './forms.ts'
 export { type FormulaFunction, formulaFunctions, patternLimit } from './functions/all.ts'
 export { type Column, columnMade, columnsFor, type Imported, importInto, type Problem } from './import.ts'
+export {
+  type Inbox,
+  type InboxItem,
+  type InboxKind,
+  type InboxSettings,
+  inbox,
+  inboxItem,
+  inboxKind,
+  inboxKinds,
+  inboxSettings,
+  inboxText,
+  type Wrote,
+  wroteIn,
+} from './inbox.ts'
 export { columns, nudged, type Placed, placesOf, sizeOf, withPlace } from './layout.ts'
 export { type LiveEvent, liveEvent, type PersonHere, sentChange, sentUndo } from './live.ts'
 export { LocalCopy, type Me, type Waiting } from './local-copy.ts'

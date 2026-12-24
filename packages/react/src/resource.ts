@@ -10,15 +10,23 @@ export class Resource<T> {
   readonly #listeners = new Set<() => void>()
   #now: Answer<T> = {}
   #turn = 0
-  constructor(load: () => Promise<T>) {
+  #timer: ReturnType<typeof setInterval> | undefined
+  readonly #every: number | undefined
+  /** With `every`, it also reads again after so many milliseconds, for as long as somebody shows it. */
+  constructor(load: () => Promise<T>, every?: number) {
     this.#load = load
+    this.#every = every
   }
   readonly read = () => this.#now
   readonly subscribe = (listener: () => void): (() => void) => {
     const isFirst = this.#listeners.size === 0
     this.#listeners.add(listener)
     if (isFirst) void this.refresh()
-    return () => this.#listeners.delete(listener)
+    if (isFirst && this.#every !== undefined) this.#timer = setInterval(() => void this.refresh(), this.#every)
+    return () => {
+      this.#listeners.delete(listener)
+      if (this.#listeners.size === 0) clearInterval(this.#timer)
+    }
   }
   readonly refresh = async (): Promise<void> => {
     const turn = ++this.#turn
@@ -33,7 +41,8 @@ export class Resource<T> {
     for (const listener of this.#listeners) listener()
   }
 }
-export const useResource = <T>(resource: Resource<T>) => useSyncExternalStore(resource.subscribe, resource.read)
+export const useResource = <T>(resource: Resource<T>) =>
+  useSyncExternalStore(resource.subscribe, resource.read, resource.read)
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong')
 /** A long list that is read a part at a time. Reading it again reads as many parts as are shown. */
 export function paged<Item>(

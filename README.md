@@ -21,6 +21,8 @@ same records change as it happens, and the history says who did what.
   on a record first, without saving anything.
 - **Agents as colleagues.** An MCP server and a plain HTTP API do the same things. Agents use names, such
   as "Projects" and "Stage", and can only open what their person can.
+- **You hear what concerns you.** Mentions, answers, records you are put in and changes of records you watch
+  arrive behind a bell. Say for each kind whether you want it.
 - **Nothing gets lost.** Every change is kept. Undo takes back your own change and leaves other
   people's alone. If two edits clash, the later one is told why instead of overwriting.
 - **CSV and Excel in and out**, and a whole base as one JSON file.
@@ -79,7 +81,8 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | `POST /v1/bases/:base/undo` | Take back one change |
 | `GET /v1/bases/:base/history`, `.../record-history` | Who changed what, in the base or in one record |
 | `GET /v1/bases/:base/trash`, `POST /v1/bases/:base/trash` | Deleted records, bring them back |
-| `GET /v1/bases/:base/comments` | Comments on a record |
+| `GET /v1/bases/:base/comments`, `POST .../comments/files` | Comments on a record, add a file to one |
+| `GET /v1/notifications`, `POST /v1/bases/:base/watch` | What your person was told, watch a record for them |
 | `GET /v1/bases/:base/duplicates` | Records that have the same values |
 | `GET /v1/bases/:base/replace`, `POST /v1/bases/:base/replace` | See what a replacement would change, make it |
 | `POST /v1/bases/:base/workflows/try`, `.../run`, `GET .../runs` | Try a workflow, run it, see what it did |

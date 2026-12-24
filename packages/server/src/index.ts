@@ -3,6 +3,8 @@ import { Bases } from './bases.ts'
 import { type Clock, realClock } from './clock.ts'
 import { type FileLimits, Files } from './files.ts'
 import { createApp } from './http.ts'
+import { Inbox } from './inbox.ts'
+import type { Mail } from './inbox-mail.ts'
 import { Rooms } from './live.ts'
 import { People } from './people.ts'
 import { openStore } from './store.ts'
@@ -16,19 +18,32 @@ export interface Settings {
   readonly sendTo?: readonly string[]
   /** How many bytes one file, and all files of one base, may take. 25 MB and 1 GB if left out. */
   readonly fileLimits?: FileLimits
+  /** Sends mail. With it, people get their unread notifications by mail unless they switch that off. */
+  readonly mail?: Mail
   /** For tests, so that nobody has to wait for a schedule. */
   readonly clock?: Clock
 }
-export function createTables({ database, origin, sendTo = [], fileLimits, clock = realClock }: Settings) {
+export function createTables({ database, origin, sendTo = [], fileLimits, mail, clock = realClock }: Settings) {
   const store = openStore(database),
     people = new People(store),
     files = new Files(store, fileLimits),
     bases = new Bases(store, files),
+    // Before the workflows, so that what sets one off is told before what it does.
+    inbox = new Inbox(store, bases, clock, new URL(origin).origin, mail),
     automation = new Automation(store, bases, sendTo, clock),
-    rooms = new Rooms(bases)
+    rooms = new Rooms(bases, inbox)
   return {
-    app: createApp({ people, bases, rooms, automation, mostInFile: files.limits.file, origin: new URL(origin).origin }),
+    app: createApp({
+      people,
+      bases,
+      rooms,
+      automation,
+      inbox,
+      mostInFile: files.limits.file,
+      origin: new URL(origin).origin,
+    }),
     close: () => {
+      inbox.close()
       automation.close()
       store.close()
     },

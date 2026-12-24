@@ -1,4 +1,13 @@
-import { isRefusal, type LiveEvent, type Refusal, roles, sentChange, sentUndo, sizeText } from '@agent-tables/engine'
+import {
+  inboxSettings,
+  isRefusal,
+  type LiveEvent,
+  type Refusal,
+  roles,
+  sentChange,
+  sentUndo,
+  sizeText,
+} from '@agent-tables/engine'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -10,6 +19,7 @@ import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
 import { headersFor } from './files.ts'
+import type { Inbox } from './inbox.ts'
 import type { Rooms } from './live.ts'
 import { handleMcp } from './mcp.ts'
 import type { Actor, People } from './people.ts'
@@ -20,6 +30,7 @@ export interface Parts {
   readonly bases: Bases
   readonly rooms: Rooms
   readonly automation: Automation
+  readonly inbox: Inbox
   /** In bytes. */
   readonly mostInFile: number
   /** The address people open, such as https://tables.example.com. */
@@ -49,7 +60,7 @@ function nameSent(text = ''): string {
 }
 
 export function createApp(parts: Parts): Hono<Env> {
-  const { people, bases, rooms, automation, mostInFile, origin } = parts
+  const { people, bases, rooms, automation, inbox, mostInFile, origin } = parts
   const app = new Hono<Env>()
   const secure = origin.startsWith('https:')
   const answer = (c: Context, result: object | undefined | Refusal) =>
@@ -171,6 +182,23 @@ export function createApp(parts: Parts): Hono<Env> {
     return c.json({})
   })
 
+  app.get('/api/inbox', (c) => {
+    const { id } = c.get('actor').person
+    return c.json(inbox.list(id, { after: revision.parse(c.req.query('after') ?? 0) }))
+  })
+  app.post('/api/inbox/read', async (c) => {
+    const { ids } = await body(c, z.object({ ids: z.array(z.string().max(100)).max(1_000).optional() }))
+    inbox.read(c.get('actor').person.id, ids)
+    return c.json({})
+  })
+  app.get('/api/inbox/settings', (c) =>
+    c.json({ ...inbox.settings(c.get('actor').person.id), sendsMail: inbox.sendsMail }),
+  )
+  app.post('/api/inbox/settings', async (c) => {
+    inbox.change(c.get('actor').person.id, await body(c, inboxSettings))
+    return c.json({})
+  })
+
   app.get('/api/bases', (c) => c.json({ bases: bases.list(c.get('actor')), deleted: bases.deleted(c.get('actor')) }))
   app.post('/api/bases', async (c) => {
     const made = bases.create(c.get('actor'), (await body(c, z.object({ title }))).title)
@@ -263,6 +291,10 @@ export function createApp(parts: Parts): Hono<Env> {
     const asked = await body(c, z.object({ workflow: z.string(), records: z.array(z.string()).max(1_000) }))
     return answer(c, automation.press(c.get('actor'), id(c), asked.workflow, asked.records))
   })
+  app.post('/api/bases/:id/watch', async (c) => {
+    const asked = await body(c, z.object({ table: z.string(), record: z.string(), on: z.boolean() }))
+    return answer(c, inbox.watch(c.get('actor'), id(c), asked))
+  })
   app.post('/api/bases/:id/webhooks', async (c) => {
     const { workflow } = await body(c, z.object({ workflow: z.string() }))
     return answer(c, automation.makeWebhook(c.get('actor'), id(c), workflow, origin))
@@ -289,7 +321,7 @@ export function createApp(parts: Parts): Hono<Env> {
   app.post(
     '/api/bases/:id/files',
     async (c, next) => {
-      const role = bases.access(c.get('actor'), id(c), 'editor')
+      const role = bases.access(c.get('actor'), id(c), 'commenter')
       return isRefusal(role) ? answer(c, role) : next()
     },
     bodyLimit({

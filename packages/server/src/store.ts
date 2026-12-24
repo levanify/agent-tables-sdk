@@ -35,6 +35,12 @@ const steps = [
    CREATE TABLE gone (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, place TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (base, place)) STRICT, WITHOUT ROWID;
    CREATE INDEX gone_at ON gone (base, at);
    CREATE TABLE trails (base TEXT PRIMARY KEY REFERENCES bases ON DELETE CASCADE, revision INTEGER NOT NULL) STRICT;`,
+  // What people are told, what they want to be told, and the records they watch or have stopped watching.
+  `CREATE TABLE notifications (id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, kind TEXT NOT NULL, tbl TEXT NOT NULL, record TEXT NOT NULL, comment TEXT, who TEXT NOT NULL, fields TEXT NOT NULL, more INTEGER NOT NULL, since INTEGER NOT NULL, at INTEGER NOT NULL, read INTEGER NOT NULL, mail TEXT NOT NULL) STRICT;
+   CREATE INDEX notifications_person ON notifications (person, at);
+   CREATE INDEX notifications_mail ON notifications (person) WHERE mail = 'waits' AND read = 0;
+   CREATE TABLE notification_settings (person TEXT PRIMARY KEY REFERENCES people ON DELETE CASCADE, off TEXT NOT NULL, email INTEGER NOT NULL) STRICT;
+   CREATE TABLE watches (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, tbl TEXT NOT NULL, record TEXT NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, watching INTEGER NOT NULL, PRIMARY KEY (base, tbl, record, person)) STRICT, WITHOUT ROWID;`,
 ]
 
 type Row = Record<string, SQLOutputValue>

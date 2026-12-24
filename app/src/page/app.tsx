@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { BasePage } from './base-page.tsx'
 import { Home } from './home.tsx'
+import { hearInbox } from './inbox.tsx'
 import { messageOf, Resource, useResource } from './resource.ts'
 import { ask, type Me, me, nothing, openForm } from './server.ts'
 import { SignIn } from './sign-in.tsx'
@@ -11,18 +12,20 @@ import { SignIn } from './sign-in.tsx'
 type Shown =
   | { readonly at: 'door'; readonly isNew: boolean; readonly invite: string | null }
   | { readonly at: 'home'; readonly person: NonNullable<Me['person']> }
-  | { readonly at: 'base'; readonly base: LiveBase; readonly start: Opened | undefined }
+  | { readonly at: 'base'; readonly base: LiveBase; readonly start: Opened | undefined; readonly turn: number }
   | { readonly at: 'form'; readonly address: string; readonly given: string; readonly form: OpenForm }
   | { readonly at: 'nowhere'; readonly why: string }
 
 let open: LiveBase | undefined
+/** Counts up each time a base or a record is asked for, so that the same record opens again after it was closed. */
+let turn = 0
 
 /** Works out what to show from who is signed in and the address. */
 async function look(): Promise<Shown> {
   const [id = '', table, record] = location.hash.slice(1).split('/')
   // A link to another record of the base that is open leaves it open.
   if (open !== undefined && open.view().closed === undefined && open.view().id === id)
-    return { at: 'base', base: open, start: startIn(open, table, record) }
+    return { at: 'base', base: open, start: startIn(open, table, record), turn: ++turn }
   open?.close()
   open = undefined
   // Answers to start with can stand at the end of the address, or where other sites put them.
@@ -49,9 +52,9 @@ async function look(): Promise<Shown> {
   }
   if (id === '') return { at: 'home', person }
   try {
-    const base = await LiveBase.open(id)
+    const base = await LiveBase.open(id, '', hearInbox)
     open = base
-    return { at: 'base', base, start: startIn(base, table, record) }
+    return { at: 'base', base, start: startIn(base, table, record), turn: ++turn }
   } catch (error) {
     return { at: 'nowhere', why: messageOf(error) }
   }
@@ -91,7 +94,7 @@ export function App(): ReactNode {
         <Home me={value.person} signOut={() => void ask('POST', '/api/sign-out', nothing, {}).then(again, again)} />
       )
     case 'base':
-      return <BasePage key={`${value.base.view().id} ${value.start?.record}`} base={value.base} start={value.start} />
+      return <BasePage key={value.turn} base={value.base} start={value.start} />
     case 'form':
       return (
         <main>
