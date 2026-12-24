@@ -41,6 +41,11 @@ Only the newest release, and `main`.
 - **The password of a form is one for everybody.** Too many wrong tries close it to everybody without a pass
   for up to 15 minutes.
 - **Limits on tries and uploads go by address.** Behind a proxy, `PROXIES` has to say how many there are.
+- **Text in a record may also mislead an AI field.** The model gets that text marked as material and has
+  no tools, and its answer goes into that one field, checked like any other value. The worst it can do
+  there is a wrong value. A workflow that acts on such a field acts on what the model wrote.
+- **AI fields send what their prompts name to the AI service**, and nothing else of the record. An open
+  form can set them off, so `AI_PER_DAY` limits how often a base asks.
 - **A deleted file stays on the server**, because undo and history can bring it back.
 - **Files are not checked for viruses.** Only pictures are shown. All other files are downloads.
 - **Whoever runs the server can read everything in it.** Passwords, keys and the secrets of webhooks are

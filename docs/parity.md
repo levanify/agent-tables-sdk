@@ -40,7 +40,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Unique values | not found | ? | ? | yes | |
 | Location | no | no | 4 | no | later |
 | Signature | no | no | 2 | no | later |
-| AI field | paid | not found | 5 | no | decide |
+| AI field | paid | not found | 5 | yes | done |
 
 ## Links and formulas
 

@@ -44,6 +44,10 @@ const steps = [
   // Passwords of forms, as hashes, and which files came in through which question of a form.
   `CREATE TABLE form_passwords (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, form TEXT NOT NULL, hash TEXT NOT NULL, changed TEXT NOT NULL, PRIMARY KEY (base, form)) STRICT;
    CREATE TABLE form_files (base TEXT NOT NULL, file TEXT NOT NULL, form TEXT NOT NULL, field TEXT NOT NULL, PRIMARY KEY (base, file), FOREIGN KEY (base, file) REFERENCES files (base, id) ON DELETE CASCADE) STRICT;`,
+  // Records that wait for AI, or where it failed if there is no next time, and how often each base asked it on a day.
+  `CREATE TABLE ai_asks (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, table_id TEXT NOT NULL, field TEXT NOT NULL, record TEXT NOT NULL, turn TEXT NOT NULL, by TEXT NOT NULL, name TEXT NOT NULL, by_hand INTEGER NOT NULL, quiet INTEGER NOT NULL, tries INTEGER NOT NULL, next INTEGER, problem TEXT, PRIMARY KEY (base, table_id, field, record)) STRICT;
+   CREATE INDEX ai_asks_next ON ai_asks (next);
+   CREATE TABLE ai_days (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, day TEXT NOT NULL, asked INTEGER NOT NULL, PRIMARY KEY (base, day)) STRICT;`,
 ]
 
 type Row = Record<string, SQLOutputValue>

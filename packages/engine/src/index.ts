@@ -1,3 +1,5 @@
+export { aiOf, cellText, fillPrompt, inputsOf, isByAi, promptIn, promptShown } from './ai.ts'
+export { type AiCell, aiDue } from './ai-due.ts'
 export { type BaseFile, baseFromFile, fileOfBase } from './base-file.ts'
 export {
   type Cell,
@@ -40,7 +42,7 @@ export {
 } from './charts.ts'
 export { commentParts, commentWords, mentionsIn, type Thread, threadsOf, withMentions } from './comments.ts'
 export { fieldFor, guessKind, headingsOf, type Input, readCsv, tableFromCsv, writeCsv } from './csv.ts'
-export { daysOf, readWhen } from './days.ts'
+export { daysOf, readWhen, wallTime } from './days.ts'
 export { type Ask, describeBase, describeRecords, findRecords, summary } from './describe.ts'
 export { durationText, exactDuration, secondsIn } from './durations.ts'
 export { edits } from './edits/all.ts'

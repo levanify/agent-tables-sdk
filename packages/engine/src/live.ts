@@ -21,6 +21,8 @@ export const liveEvent = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('watching'), records: z.array(z.string()) }),
   /** The person was told something, or has read it, in whichever base. */
   z.object({ kind: z.literal('inbox') }),
+  /** Something else waits for AI now. Who shows that asks for it anew. */
+  z.object({ kind: z.literal('ai') }),
   z.object({ kind: z.literal('closed'), why: z.enum(['deleted', 'no_access', 'signed_out']) }),
 ])
 export type LiveEvent =

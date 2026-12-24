@@ -32,7 +32,7 @@ export interface Due {
 
 const rowAt = (base: Base, table: string, id: string): Row | undefined => base.tables[table]?.records[id]
 /** The records that a change touched, by table. A link shows at both ends, so it touches both. */
-function touchedBy(before: Base, after: Base, puts: readonly Put[]): ReadonlyMap<string, ReadonlySet<string>> {
+export function touchedBy(before: Base, after: Base, puts: readonly Put[]): ReadonlyMap<string, ReadonlySet<string>> {
   const touched = new Map<string, Set<string>>()
   const touch = (table: string, record: string) => {
     const records = touched.get(table) ?? new Set()

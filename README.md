@@ -20,6 +20,8 @@ same records change as it happens, and the history says who did what.
 - **Workflows.** When a record changes, a form comes in, a schedule is due, another program calls or you
   press a button: find, change, add, delete and comment on records, or send them to another system. Try one
   on a record first, without saving anything.
+- **AI fields.** Let a language model sum up, sort, translate or pull a value out of other fields of a
+  record, by hand or when they change. What you write over it stays. It needs a key for the Claude API.
 - **Agents as colleagues.** An MCP server and a plain HTTP API do the same things. Agents use names, such
   as "Projects" and "Stage", and can only open what their person can.
 - **You hear what concerns you.** Mentions, answers, records you are put in and changes of records you watch
@@ -89,6 +91,7 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | `POST /v1/bases/:base/forms/password` | Set or take away the password of a form |
 | `POST /v1/bases/:base/workflows/try`, `.../run`, `GET .../runs` | Try a workflow, run it, see what it did |
 | `POST /v1/bases/:base/workflows/webhook`, `.../secrets` | The address that sets one off, keys for what it sends |
+| `POST /v1/bases/:base/ai/run`, `.../ai/cancel`, `GET /v1/bases/:base/ai` | Have AI write a field, take that back, see what waits |
 | `POST /v1/bases/:base/import`, `GET /v1/bases/:base/csv` | CSV in and out |
 | `POST /v1/bases/:base/import-excel`, `GET /v1/bases/:base/excel` | Excel in and out |
 | `POST /v1/bases/:base/import-records` | Rows into a table that is there, with a preview |
@@ -130,6 +133,10 @@ else reach the server: the first one needs no invitation, and all later ones do.
 | `SEND_TO` | Hosts that workflows may send records to, such as `hooks.example.com,localhost:9000`. None by default |
 | `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
 | `MAX_BASE_FILES_MB` | How much the files of one base may take, with those its history keeps. 1000 by default |
+| `AI_KEY` | A key for the Claude API, for AI fields. Without it everything else works |
+| `AI_MODEL` | The model that writes them. `claude-haiku-5-5` by default |
+| `AI_URL` | Another address that takes the same requests, such as a gateway |
+| `AI_PER_DAY` | How often one base may ask AI on one day. 1000 by default. What is over waits for the next day |
 
 A base is held in memory while it is open. With 40,000 records in one, an edit takes about 7 ms and a
 search with sorting about 45 ms on a laptop.

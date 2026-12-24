@@ -18,6 +18,7 @@ import { authorOf } from '../people.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { type Json, type Put, same } from '../tree.ts'
 import { find, type NewOption, valueIn } from '../values.ts'
+import { noteAi } from './ai.ts'
 import {
   before,
   type Context,
@@ -132,6 +133,7 @@ export function writeValues(
     const at = `tables/${table.id}/records/${row.id}/values/${field.id}`
     if (!same(puts.now(at), value)) changed.push(field.id)
     puts.set(at, value)
+    if (context.isAi === true) noteAi(puts, table.id, row.id, field.id, value)
   }
   noteChange(puts, table, row.id, changed, context)
   return undefined

@@ -1,4 +1,4 @@
-import { type Base, type Cell, cell, type Field, type Json, type Row, type Table } from '@agent-tables/engine'
+import { aiOf, type Base, type Cell, cell, type Field, type Json, type Row, type Table } from '@agent-tables/engine'
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -13,6 +13,7 @@ import { Picker } from '../../cells/picker.tsx'
 import { CellShow, isRight } from '../../cells/show.tsx'
 import { Popup } from '../../controls/popup.tsx'
 import type { BaseHost } from '../../host.ts'
+import { AiPress } from '../ai-press.tsx'
 
 /** Where to go when the writing is done. "leave" is for somebody who clicked elsewhere. */
 export type After = 'stay' | 'down' | 'right' | 'left' | 'leave'
@@ -30,6 +31,7 @@ export function GridCell({
   table,
   row,
   field,
+  mayEdit,
   writing,
 }: {
   readonly host: BaseHost
@@ -38,6 +40,7 @@ export function GridCell({
   readonly table: Table
   readonly row: Row
   readonly field: Field
+  readonly mayEdit: boolean
   readonly writing: Writing | undefined
 }): ReactNode {
   const value = cell(base, table, row, field)
@@ -67,9 +70,14 @@ export function GridCell({
     return <TextWriting field={field} value={value} writing={writing} />
   }
   return (
-    <span className="at-cell-shown" data-right={isRight(field, value)}>
-      <CellShow base={base} table={table} field={field} value={value} />
-    </span>
+    <>
+      <span className="at-cell-shown" data-right={isRight(field, value)}>
+        <CellShow base={base} table={table} field={field} value={value} />
+      </span>
+      {aiOf(field) === undefined || host.ai === undefined ? null : (
+        <AiPress host={host} ai={host.ai} table={table} row={row} field={field} mayEdit={mayEdit} />
+      )}
+    </>
   )
 }
 const startWriting = (box: HTMLInputElement | HTMLTextAreaElement | null): void => {

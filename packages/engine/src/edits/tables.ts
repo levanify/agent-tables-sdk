@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isByAi } from '../ai.ts'
 import { cell, lookOf, textOf } from '../cells.ts'
 import { exactDuration } from '../durations.ts'
 import { parseFormula, renameFields } from '../formula.ts'
@@ -30,6 +31,7 @@ import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isZone } from '../schedule.ts'
 import type { Json, Put } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
+import { aiInput, noteAi, withAi } from './ai.ts'
 import {
   before,
   type Context,
@@ -85,6 +87,7 @@ const parts = {
     .optional()
     .describe('What new records start with. A date can be "today" or "today+7", and people "me". Null for nothing'),
   unique: z.boolean().optional().describe('text, email, url, phone and number: no two records may have the same'),
+  ai: aiInput,
   rich: z.boolean().optional().describe('long: the text is Markdown and shows as formatted text'),
   most: z.int().min(1).max(10).optional().describe('rating: the highest, 5 if left out'),
   icon: z.enum(ratingIcons).optional().describe('rating: star if left out'),
@@ -142,7 +145,8 @@ function optionsFrom(
 /** The kept form of a field, with names turned into IDs. A link needs its other half, so it is made elsewhere. */
 function fieldFrom(...[base, table, input, about, old, context]: Parameters<typeof kindFrom>): Field | Refusal {
   const made = kindFrom(base, table, input, about, old, context)
-  return isRefusal(made) ? made : withOptions(base, made, input, old)
+  const next = isRefusal(made) ? made : withOptions(base, made, input, old)
+  return isRefusal(next) ? next : withAi(table, next, input.ai, old)
 }
 function kindFrom(
   base: Base,
@@ -290,7 +294,7 @@ function newField(base: Base, tableKey: string, input: FieldInput, context: Cont
 function linkFrom(
   base: Base,
   link: FieldOf<'link'>,
-  input: Pick<FieldInput, 'filter' | 'single' | 'description' | 'default' | 'unique'>,
+  input: Pick<FieldInput, 'filter' | 'single' | 'description' | 'default' | 'unique' | 'ai'>,
 ): Field | Refusal {
   const { filter, single: _single, description: _description, ...plain } = link,
     target = base.tables[link.table]
@@ -298,12 +302,13 @@ function linkFrom(
   const wanted = input.filter === undefined ? filter : input.filter,
     offers = countingIn(base, target, wanted, link)
   if (isRefusal(offers)) return offers
-  return withOptions(
+  const next = withOptions(
     base,
     { ...plain, ...given({ single: input.single ?? link.single }), ...offers },
     { ...input, description: input.description ?? link.description },
     undefined,
   )
+  return isRefusal(next) ? next : withAi(target, next, input.ai, undefined)
 }
 /** A cell the way it can be read as another kind. */
 function readAgain(base: Base, table: Table, old: Field, next: Field, value: Value): Json {
@@ -334,6 +339,7 @@ function convert(puts: Puts, table: Table, old: Field, next: Field, context: Con
     const value = cell(base, table, row, old),
       read = value === undefined ? null : valueIn(base, next, readAgain(base, table, old, next, value), make)
     puts.set(`tables/${table.id}/records/${row.id}/values/${next.id}`, isRefusal(read) ? null : read)
+    if (isByAi(row, old.id)) noteAi(puts, table.id, row.id, next.id, isRefusal(read) ? null : read)
   }
   puts.set(at(table.id, next.id), next.kind === 'choice' || next.kind === 'choices' ? { ...next, options } : next)
 }

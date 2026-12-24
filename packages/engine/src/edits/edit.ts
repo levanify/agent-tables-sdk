@@ -11,6 +11,8 @@ export interface Context {
   readonly byName: string
   readonly isOwner: boolean
   readonly now: string
+  /** The values come from AI, for an AI field. */
+  readonly isAi?: boolean
 }
 export type Run = (base: Base, input: unknown, context: Context) => readonly Put[] | Refusal
 export interface Edit {

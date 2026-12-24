@@ -1,3 +1,4 @@
+import { promptShown } from './ai.ts'
 import { threadsOf } from './comments.ts'
 import { given } from './edits/field-options.ts'
 import { filterIn, sortsIn } from './edits/screens.ts'
@@ -42,6 +43,9 @@ const describeField = (base: Base, table: Table, field: Field) => ({
     ? { default: describeDefault(base, field, field.default) }
     : {}),
   ...('unique' in field && field.unique === true ? { unique: true } : {}),
+  ...('ai' in field && field.ai !== undefined
+    ? { ai: { prompt: promptShown(table, field.ai), when: field.ai.when } }
+    : {}),
 })
 function describeDefault(base: Base, field: Field, value: Value) {
   const names = (list: readonly string[]) =>

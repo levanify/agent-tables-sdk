@@ -9,6 +9,8 @@
 # PROXIES=1 says that one proxy stands in front, so that limits on forms count each visitor by itself.
 #
 # SEND_TO=hooks.example.com lets workflows send records to that host. They can send nowhere without it.
+#
+# AI_KEY is a key for the Claude API. With it, AI fields write values from other fields of a record.
 services:
   server:
     build: .
@@ -20,6 +22,10 @@ services:
       SEND_TO: ${SEND_TO:-}
       MAX_FILE_MB: ${MAX_FILE_MB:-}
       MAX_BASE_FILES_MB: ${MAX_BASE_FILES_MB:-}
+      AI_KEY: ${AI_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_URL: ${AI_URL:-}
+      AI_PER_DAY: ${AI_PER_DAY:-}
     volumes: ["data:/data"]
     stop_grace_period: 30s
     restart: unless-stopped

@@ -2,6 +2,7 @@ import type { RawEdit } from './change.ts'
 import { filesIn, isPicture } from './files.ts'
 import { asFilter } from './filters.ts'
 import {
+  type AiSetting,
   type Base,
   canAsk,
   emptyBase,
@@ -63,7 +64,13 @@ export function openForm(base: Base, id: string): OpenForm | Refusal {
       const field = isSection(item) ? undefined : table.fields[item.field]
       if (isSection(item)) return true
       if (field === undefined || !isAsked(field, item)) return false
-      fields[field.id] = offered(field, item)
+      // The description and the prompt are for the people who work in the base.
+      const {
+        description: _description,
+        ai: _ai,
+        ...shown
+      } = offered(field, item) as Field & { readonly ai?: AiSetting }
+      fields[field.id] = shown as Field
       return true
     })
   const { limit: _limit, closes: _closes, ...shown } = form,

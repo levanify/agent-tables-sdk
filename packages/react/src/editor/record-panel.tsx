@@ -1,4 +1,5 @@
 import {
+  aiOf,
   atLeast,
   authorName,
   cell,
@@ -21,6 +22,7 @@ import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
 import { type BaseHost, type BaseView, newId } from '../host.ts'
 import { messageOf } from '../resource.ts'
+import { AiLine } from './ai-press.tsx'
 import { Comments } from './comments.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
 import { RecordHistory } from './record-history.tsx'
@@ -110,6 +112,9 @@ export function RecordPanel({
               mayEdit={mayEdit}
               open={open}
             />
+            {aiOf(field) === undefined || host.ai === undefined ? null : (
+              <AiLine host={host} ai={host.ai} table={table} row={row} field={field} mayEdit={mayEdit} />
+            )}
           </div>
         ))}
         <p className="ao-quiet">

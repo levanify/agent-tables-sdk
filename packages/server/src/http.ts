@@ -14,6 +14,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import type { AiFields } from './ai.ts'
 import { apiFor } from './api.ts'
 import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
@@ -35,6 +36,7 @@ export interface Parts {
   readonly automation: Automation
   readonly inbox: Inbox
   readonly forms: Forms
+  readonly aiFields: AiFields
   /** In bytes. */
   readonly mostInFile: number
   /** How many proxies stand in front. */
@@ -54,6 +56,7 @@ const secretHeader = z.object({
   name: z.string().max(100),
   value: z.string().max(4_000).nullable(),
 })
+const aiAsked = z.object({ table: z.string(), field: z.string(), records: z.array(z.string()).min(1).max(50_000) })
 const revision = z.coerce.number().int().nonnegative()
 
 /** Headers hold no letters beyond ASCII, so the name comes percent-encoded. */
@@ -66,7 +69,7 @@ function nameSent(text = ''): string {
 }
 
 export function createApp(parts: Parts): Hono<Env> {
-  const { people, bases, rooms, automation, inbox, forms, mostInFile, proxies, origin } = parts
+  const { people, bases, rooms, automation, inbox, forms, aiFields, mostInFile, proxies, origin } = parts
   const app = new Hono<Env>()
   const secure = origin.startsWith('https:')
   const answer = (c: Context, result: object | undefined | Refusal) =>
@@ -360,6 +363,14 @@ export function createApp(parts: Parts): Hono<Env> {
     const asked = await body(c, z.object({ table: z.string(), record: z.string(), on: z.boolean() }))
     return answer(c, inbox.watch(c.get('actor'), id(c), asked))
   })
+  app.get('/api/bases/:id/ai', (c) => {
+    const role = bases.access(c.get('actor'), id(c))
+    return answer(c, isRefusal(role) ? role : aiFields.state(id(c)))
+  })
+  app.post('/api/bases/:id/ai', async (c) => answer(c, aiFields.run(c.get('actor'), id(c), await body(c, aiAsked))))
+  app.post('/api/bases/:id/ai/cancel', async (c) =>
+    answer(c, aiFields.cancel(c.get('actor'), id(c), await body(c, aiAsked.partial({ records: true })))),
+  )
   app.post('/api/bases/:id/webhooks', async (c) => {
     const { workflow } = await body(c, z.object({ workflow: z.string() }))
     return answer(c, automation.makeWebhook(c.get('actor'), id(c), workflow, origin))

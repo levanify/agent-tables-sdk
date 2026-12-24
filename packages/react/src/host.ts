@@ -1,5 +1,6 @@
 import type { Base, HeldFile, InTrash, PersonHere, RawEdit, RecordChange, Refusal, Role } from '@agent-tables/engine'
 import { useSyncExternalStore } from 'react'
+import type { AiHome } from './ai-host.ts'
 
 export interface Notice {
   readonly id: string
@@ -86,6 +87,8 @@ export interface BaseHost {
   readonly files?: FileHome
   /** Runs a workflow by hand. Throws with the reason if that does not work. */
   readonly press?: (workflow: string, records: readonly string[]) => Promise<void>
+  /** Without it, AI fields can be set up and nothing runs them. */
+  readonly ai?: AiHome
   readonly secrets?: () => Promise<Secrets>
   /** A new address for a webhook. It holds a secret, and cannot be read again. */
   readonly makeWebhook?: (workflow: string) => Promise<string>

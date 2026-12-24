@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { createTables, mayBeFramed } from '@agent-tables/server'
+import { claude, createTables, mayBeFramed } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
@@ -26,13 +26,21 @@ const fileLimits = {
   file: megabytes('MAX_FILE_MB', 25, 500),
   base: megabytes('MAX_BASE_FILES_MB', 1_000, 1_000_000),
 }
+/** Writes AI fields. Without a key there are none to run, and everything else works. */
+const key = process.env['AI_KEY'] || undefined,
+  ai =
+    key === undefined
+      ? undefined
+      : claude({ key, model: process.env['AI_MODEL'] || undefined, url: process.env['AI_URL'] || undefined })
+const aiPerDay = Number(process.env['AI_PER_DAY'] || 1_000)
+if (!(Number.isInteger(aiPerDay) && aiPerDay >= 1)) throw new Error('AI_PER_DAY has to be a whole number from 1')
 
 /** How many proxies stand in front, so that tries and uploads are counted for each visitor and not for the proxy. */
 const proxies = Number(process.env['PROXIES'] || 0)
 if (!Number.isInteger(proxies) || proxies < 0) throw new Error('PROXIES has to be a whole number, such as 1')
 
 mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo, fileLimits, proxies })
+const { app, close } = createTables({ database, origin, sendTo, fileLimits, proxies, ai, aiPerDay })
 
 // A picture that somebody adds to a form is shown from their own browser, at a blob: address.
 const policy =
