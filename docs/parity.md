@@ -11,10 +11,8 @@ Lark Base, Notion and SmartSuite. Vendor columns come from the vendors' document
 
 ## Still missing
 
-Nothing that both Airtable and Univer have is missing. The gaps, largest first:
-
-1. Other languages.
-2. A ready-made connection to Google Sheets in workflows, which needs OAuth.
+Nothing that both Airtable and Univer have is missing. One gap is left: a ready-made connection to Google Sheets in
+workflows, which needs OAuth.
 
 ## What was tried, and what was not
 
@@ -171,7 +169,7 @@ of the whole base. Rules are for roles, not for single people or groups.
 | MCP that reads and edits bases | yes | no, documentation only | 6 | yes | |
 | Synced tables | paid | no, needs an own agent | 4 | yes | |
 | Extensions | paid, about 35 | plugins in code | ? | in code, 2 come with the app | |
-| Languages of the interface | ? | 19 | ? | English | later |
+| Languages of the interface | ? | 19 | ? | 8, translated by AI and not checked by native speakers | |
 | Records in one base | 1,000 free, 50,000 Team, 125,000 Business | ? | ? | 100,000 | |
 
 ## Where the vendors' documents are weak

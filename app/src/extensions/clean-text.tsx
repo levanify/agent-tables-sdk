@@ -120,7 +120,7 @@ function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say: tell }:
               <thead>
                 <tr>
                   <th scope="col">{say('Now')}</th>
-                  <th scope="col">{say('Then')}</th>
+                  <th scope="col">{say('Afterwards')}</th>
                 </tr>
               </thead>
               <tbody>

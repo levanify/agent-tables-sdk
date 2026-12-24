@@ -41,6 +41,9 @@ same records change as it happens, and the history says who did what.
 - **Nothing gets lost.** Every change is kept. Undo takes back your own change and leaves other
   people's alone. If two edits clash, the later one is told why instead of overwriting.
 - **CSV and Excel in and out**, and a whole base as one JSON file.
+- **In your language.** English, Español, Français, Deutsch, Português (Brasil), 日本語, 简体中文 and Tiếng Việt. AI made the
+  translations and no native speaker has checked them yet, so corrections are welcome. Most messages that say why the
+  server refused something, emails and the history are in English.
 
 ## Try it
 
@@ -168,7 +171,7 @@ all later ones do.
 | `ORIGIN` | The address people open, such as `https://tables.example.com`. Put a proxy that ends TLS in front |
 | `PORT`, `HOST` | Where it listens. 4500 and 127.0.0.1, or 0.0.0.0 in Docker |
 | `DATABASE` | The SQLite file |
-| `PROXIES` | How many proxies stand in front, such as `1`. Without it, all visitors of a form or a shared view behind a proxy share one limit on tries and uploads. Set too high, visitors can get round the limits |
+| `PROXIES` | How many proxies stand in front, such as `1`. Without it, everybody behind a proxy shares one limit on wrong passwords, and on tries and uploads of forms and shared views. Set too high, visitors can get round the limits |
 | `SEND_TO` | Hosts that workflows and change webhooks may send to and tables may be filled from, such as `hooks.slack.com,api.github.com`. None by default |
 | `SMTP_URL`, `MAIL_FROM` | The mail server for emails of workflows and notifications, such as `smtps://user:password@smtp.example.com`, and the address they come from. Without them, there is no email |
 | `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |

@@ -92,7 +92,7 @@ describe('the script', () => {
 })
 
 /** While this is true, a list may lack words, which are shown in English. Turn it off once all lists are complete. */
-const mayLackWords = true
+const mayLackWords = false
 const { words, problems } = collect()
 const listOf = (id: string): Words =>
   JSON.parse(readFileSync(new URL(`./${id}.json`, import.meta.url), 'utf8')) as Words
