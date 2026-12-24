@@ -14,6 +14,7 @@ import {
   findRecords,
   formulaFunctions,
   hows,
+  inboxSettings,
   inboxText,
   isPicture,
   isRefusal,
@@ -113,6 +114,7 @@ function connectionsOf(automation: Parts['automation'], actor: Actor, base: stri
   const kept = automation.secrets(actor, base)
   return isRefusal(kept) ? kept : { connections: kept.connections }
 }
+const readOnly = refuse('not_allowed', 'This key is for reading only')
 /** Edits of one agent do not clash with each other, however far apart they are. */
 const sessionOf = (actor: Actor) => `agent ${actor.person.id} ${actor.shownAs}`
 
@@ -141,6 +143,31 @@ export const actions: readonly Action[] = [
     { title },
     ({ bases, origin }, actor, { title }) => {
       const made = bases.create(actor, title)
+      return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
+    },
+  ),
+  action(
+    {
+      name: 'rename_base',
+      says: 'Give a base another name. Everybody in it sees the new one.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/rename',
+    },
+    { base, title },
+    ({ bases }, actor, { base, title }) => bases.rename(actor, base, title) ?? { base, title },
+  ),
+  action(
+    {
+      name: 'duplicate_base',
+      says: 'Make a copy of a base with its records and files. Only this person can open the copy. It has no comments, its forms are closed, its workflows are off and nothing fills its tables from elsewhere.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/duplicate',
+    },
+    { base, title: title.describe('The name of the copy') },
+    ({ bases, origin }, actor, { base, title }) => {
+      const made = bases.duplicate(actor, base, title)
       return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
     },
   ),
@@ -507,6 +534,20 @@ export const actions: readonly Action[] = [
   ),
   action(
     {
+      name: 'restore_version',
+      says: 'Put the whole base back as it was at a revision, also what other people changed since. Ask the person first. To take back one change, use undo_change. This is one new change, so undo_change can take it back.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/restore',
+    },
+    { base, revision: revision.describe('From base_history. What this change did stays'), changeId },
+    ({ bases }, actor, { base, revision, changeId }) => {
+      const change = bases.restore(actor, base, revision, changeId ?? newId(''))
+      return isRefusal(change) ? change : { revision: change.revision, change: change.id }
+    },
+  ),
+  action(
+    {
       name: 'base_history',
       says: 'Who changed what, newest first.',
       reads: true,
@@ -786,6 +827,55 @@ export const actions: readonly Action[] = [
         })),
         ...(next === undefined ? {} : { next }),
       }
+    },
+  ),
+  action(
+    {
+      name: 'mark_notifications_read',
+      says: 'Mark what this person was told as read. They no longer see it as new, so do it only when they ask.',
+      reads: false,
+      method: 'POST',
+      path: '/notifications/read',
+    },
+    {
+      ids: z.array(z.string().max(100)).min(1).max(1_000).optional().describe('From read_notifications'),
+      all: z.literal(true).optional().describe('Everything, instead of ids'),
+    },
+    ({ inbox }, actor, { ids, all }) => {
+      if (!actor.mayEdit) return readOnly
+      if ((ids === undefined) === (all === undefined)) return refuse('invalid', 'Send either ids or "all": true')
+      inbox.read(actor.person.id, ids)
+      return { unread: inbox.list(actor.person.id, { limit: 1 }).unread }
+    },
+  ),
+  action(
+    {
+      name: 'notification_settings',
+      says: 'What this person does not want to be told about, and whether they get emails about the rest.',
+      reads: true,
+      method: 'GET',
+      path: '/notifications/settings',
+    },
+    {},
+    ({ inbox }, actor) => ({ ...inbox.settings(actor.person.id), sendsMail: inbox.sendsMail }),
+  ),
+  action(
+    {
+      name: 'set_notification_settings',
+      says: 'Change what this person is told about, in all of their bases. What you leave out stays. Do it only when they ask.',
+      reads: false,
+      method: 'POST',
+      path: '/notifications/settings',
+    },
+    {
+      off: inboxSettings.shape.off.optional().describe('All the kinds they do not want'),
+      email: z.boolean().optional().describe('Whether they get emails'),
+    },
+    ({ inbox }, actor, { off, email }) => {
+      if (!actor.mayEdit) return readOnly
+      const was = inbox.settings(actor.person.id)
+      inbox.change(actor.person.id, { off: off ?? was.off, email: email ?? was.email })
+      return { ...inbox.settings(actor.person.id), sendsMail: inbox.sendsMail }
     },
   ),
   action(

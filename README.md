@@ -91,16 +91,18 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | --- | --- |
 | `GET /v1/bases`, `POST /v1/bases` | List bases, make one |
 | `GET /v1/bases/:base` | Its tables, fields, views, forms, dashboards and workflows |
+| `POST /v1/bases/:base/rename`, `.../duplicate` | Rename a base, copy it |
 | `GET /v1/bases/:base/records` | Records of a table or view, filtered, sorted and searched |
 | `GET /v1/bases/:base/summary` | Counts, sums and averages, by group |
 | `GET /v1/edits`, `GET /v1/functions` | Every edit and every formula function, with examples |
 | `POST /v1/bases/:base/edits` | Make a batch of edits, all or none |
 | `POST /v1/bases/:base/files`, `GET /v1/bases/:base/files/:file` | Add a file to a record, read a file |
-| `POST /v1/bases/:base/undo` | Take back one change |
+| `POST /v1/bases/:base/undo`, `.../restore` | Take back one change, put the whole base back to a revision |
 | `GET /v1/bases/:base/history`, `.../record-history` | Who changed what, in the base or in one record |
 | `GET /v1/bases/:base/trash`, `POST /v1/bases/:base/trash` | Deleted records, bring them back |
 | `GET /v1/bases/:base/comments`, `POST .../comments/files` | Comments on a record, add a file to one |
 | `GET /v1/notifications`, `POST /v1/bases/:base/watch` | What your person was told, watch a record for them |
+| `POST /v1/notifications/read`, `GET /v1/notifications/settings`, `POST` | Mark them as read, choose what your person is told |
 | `GET /v1/bases/:base/duplicates` | Records that have the same values |
 | `GET /v1/bases/:base/replace`, `POST /v1/bases/:base/replace` | See what a replacement would change, make it |
 | `POST /v1/bases/:base/forms/password` | Set or take away the password of a form |
@@ -117,6 +119,9 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | `POST /v1/bases/import`, `GET /v1/bases/:base/file` | A whole base as JSON |
 
 `GET /v1/openapi.json` describes all of it for code generators.
+
+Inviting and removing people, deleting a base and making keys are only on the page, so that text an agent reads in a
+base cannot talk it into them.
 
 A change webhook sends a `POST` for each change: `{hook, base, change, revision, at, by, via, says, changes}`. Each of
 `changes` has its `kind` (`added`, `changed`, `deleted` or `commented`), its `table` and `record`, and the `values` that

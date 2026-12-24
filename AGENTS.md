@@ -32,6 +32,8 @@ pnpm check    # lint, types and tests: run this before you finish
 - The server decides who may do what, in `bases.ts` and `people.ts`. Hiding a button is not a check.
 - `bases.open` gives a base as its person sees it. What that is stands in `sight.ts` and `access.ts` of the
   engine. Read the whole base only for work that nobody gets to see.
+- What a person can do on the page, an agent can do too, through `actions.ts`. Only giving people access, deleting a
+  base, signing in and making keys stay on the page.
 - An agent acts as its person, never with more rights, and its changes carry its name.
 - A public form shows and takes only its own questions. Workflows and change webhooks send only to hosts in
   `SEND_TO`, and synced tables read only from those.

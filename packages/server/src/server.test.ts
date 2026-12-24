@@ -348,3 +348,45 @@ test('a program does the same over plain HTTP', async () => {
   expect((await ann.send('GET', '/v1/bases')).status).toBe(401)
   expect(Object.keys((await send('GET', '/openapi.json')).body.paths)).toContain('/bases/{base}/records')
 })
+test('an agent renames, copies and restores a base, as far as its person may', async () => {
+  const { app, ann, ben, base, records } = await shared('viewer')
+  const agentOf = async (person: Browser, edits = true) => {
+    const { key } = (await person.send('POST', '/api/keys', { name: 'Claude', edits })).body
+    return async (path: string, body: unknown): Promise<Reply> => {
+      const headers = { Authorization: `Bearer ${key}` }
+      const response = await app.request(`/v1${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
+      return { status: response.status, body: await response.json() }
+    }
+  }
+  const agent = await agentOf(ann)
+  const titles = async () => (await ann.send('GET', '/api/bases')).body.bases.map((one: any) => one.title).sort()
+  const next = await ben.live(base, 1)
+  expect(await next('base')).toMatchObject({ title: 'Sales' })
+  expect((await agent(`/bases/${base}/rename`, { title: ' Clients ' })).body).toEqual({ base, title: 'Clients' })
+  expect(await next('base')).toMatchObject({ title: 'Clients' })
+
+  const copy = (await agent(`/bases/${base}/duplicate`, { title: 'Next year' })).body
+  expect(copy).toMatchObject({ revision: 0, address: `${origin}/#${copy.base}` })
+  const copied = (await ann.send('GET', `/api/bases/${copy.base}`)).body.base
+  expect(copied.tables.t_people.records).toHaveProperty('r_ada')
+  expect((await ben.send('GET', `/api/bases/${copy.base}`)).status).toBe(404)
+
+  await ann.edit(base, 1, set('r_ada', { Name: 'Eva' }), add('r_bob', { Name: 'Bob' }))
+  await ann.edit(base, 2, set('r_ada', { Deal: 3 }))
+  const asked = { revision: 1, changeId: 'back-to-one' }
+  const back = await agent(`/bases/${base}/restore`, asked)
+  expect(back.body).toMatchObject({ revision: 4 })
+  expect((await agent(`/bases/${base}/restore`, asked)).body).toEqual(back.body)
+  expect(await records()).toMatchObject({ r_ada: { values: { f_name: 'Ada' } } })
+  expect(Object.keys(await records())).toEqual(['r_ada'])
+  expect((await ann.send('GET', `/api/bases/${base}/history`)).body.changes[0].byName).toBe('Claude for ann')
+  expect((await agent(`/bases/${base}/undo`, { change: back.body.change })).status).toBe(200)
+  expect(Object.keys(await records()).sort()).toEqual(['r_ada', 'r_bob'])
+
+  for (const other of [await agentOf(ben), await agentOf(ann, false)]) {
+    expect((await other(`/bases/${base}/rename`, { title: 'Mine' })).status).toBe(403)
+    expect((await other(`/bases/${base}/restore`, { revision: 1 })).status).toBe(403)
+  }
+  expect((await (await agentOf(ann, false))(`/bases/${base}/duplicate`, { title: 'Mine' })).status).toBe(403)
+  expect(await titles()).toEqual(['Clients', 'Next year'])
+})

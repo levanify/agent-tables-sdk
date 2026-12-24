@@ -448,6 +448,31 @@ test('an agent reads what its person was told, and watches for them', async () =
   // The person still finds them unread.
   expect((await ben.send('GET', '/api/inbox')).body.unread).toBe(2)
 })
+test('an agent marks what its person was told as read, and says what they want to hear', async () => {
+  const { ann, ben, base } = await shared()
+  await ann.do(base, comment(`<@${ben.id}> one`))
+  await ann.do(base, comment(`<@${ben.id}> two`))
+  await ann.do(base, comment(`<@${ben.id}> three`))
+  const first = (await ben.send('GET', '/v1/notifications?limit=1')).body.notifications[0].id
+  expect((await ben.send('POST', '/v1/notifications/read', { ids: [first] })).body).toEqual({ unread: 2 })
+  // Nobody marks what others were told.
+  const second = (await ben.send('GET', '/v1/notifications?limit=1')).body.notifications[0].id
+  await ann.send('POST', '/v1/notifications/read', { ids: [second] })
+  expect((await ben.send('GET', '/api/inbox')).body.unread).toBe(2)
+
+  expect((await ben.send('GET', '/v1/notifications/settings')).body).toMatchObject({ off: [], email: true })
+  const set = await ben.send('POST', '/v1/notifications/settings', { off: ['change'] })
+  expect(set.body).toMatchObject({ off: ['change'], email: true })
+  expect((await ben.send('POST', '/v1/notifications/settings', { email: false })).body).toMatchObject({
+    ...{ off: ['change'], email: false },
+  })
+  const { body } = await ben.send('POST', '/api/keys', { name: 'Reader', edits: false })
+  ben.key = body.key
+  expect((await ben.send('GET', '/v1/notifications/settings')).body).toMatchObject({ off: ['change'], email: false })
+  expect((await ben.send('POST', '/v1/notifications/settings', { off: [] })).status).toBe(403)
+  expect((await ben.send('POST', '/v1/notifications/read', { all: true })).status).toBe(403)
+  expect((await ann.send('POST', '/v1/notifications/read', {})).status).toBe(400)
+})
 test('what a workflow or a form writes is told too', async () => {
   const { ann, ben, base } = await shared()
   await ann.do(base, {
