@@ -10,9 +10,13 @@ import {
 import { type ReactNode, useRef } from 'react'
 import type { AiHome } from '../../ai-host.ts'
 import { useResource } from '../../resource.ts'
+import { say } from '../../words/say.ts'
 
 const isRead = (field: Field) => field.kind !== 'files' && field.kind !== 'button'
-/** Prompts to start from. They read the field that most likely holds what there is to read. */
+/**
+ * Prompts to start from. They read the field that most likely holds what there is to read. The prompts themselves are
+ * kept in the base, so they stay English. Only their names are translated.
+ */
 export function aiStarts(
   table: Table,
   kind: Kind,
@@ -23,17 +27,17 @@ export function aiStarts(
   if (source === undefined) return []
   const from = `{${source.id}}`
   const own: Partial<Record<Kind, readonly (readonly [string, string])[]>> = {
-    choice: [['Sort into a choice', `Choose the option that fits ${from} best.`]],
-    choices: [['Sort into choices', `Choose every option that ${from} is about.`]],
-    number: [['Pull out a number', `Take the total amount out of ${from}.`]],
-    date: [['Pull out a date', `Take the date by which something has to be done out of ${from}.`]],
-    checkbox: [['Answer yes or no', `Does ${from} ask for an answer?`]],
+    choice: [[say('Sort into a choice'), `Choose the option that fits ${from} best.`]],
+    choices: [[say('Sort into choices'), `Choose every option that ${from} is about.`]],
+    number: [[say('Pull out a number'), `Take the total amount out of ${from}.`]],
+    date: [[say('Pull out a date'), `Take the date by which something has to be done out of ${from}.`]],
+    checkbox: [[say('Answer yes or no'), `Does ${from} ask for an answer?`]],
   }
   const text = [
-    ['Summarize', `Sum up ${from} in one or two short sentences.`],
-    ['Pull out a value', `Take the name of the company out of ${from}.`],
-    ['Translate', `Translate ${from} into English.`],
-    ['Write a draft', `Write a short, friendly reply to ${from}.`],
+    [say('Summarize'), `Sum up ${from} in one or two short sentences.`],
+    [say('Pull out a value'), `Take the name of the company out of ${from}.`],
+    [say('Translate'), `Translate ${from} into English.`],
+    [say('Write a draft'), `Write a short, friendly reply to ${from}.`],
   ] as const
   return (own[kind] ?? (fieldTakes(kind, 'ai') ? text : [])).map(([says, prompt]) => ({
     says,
@@ -71,7 +75,7 @@ export function AiParts({
   }
   return (
     <fieldset className="at-options">
-      <legend>AI</legend>
+      <legend>{say('AI')}</legend>
       <label className="at-tick">
         <input
           type="checkbox"
@@ -80,13 +84,13 @@ export function AiParts({
             change(checked ? { prompt: starts[0]?.prompt ?? '', when: 'hand' } : undefined)
           }
         />
-        AI writes the value from other fields
+        {say('AI writes the value from other fields')}
       </label>
       {ai === undefined ? null : (
         <>
           {home === undefined ? <NoKey /> : <KeyNote home={home} />}
           <label className="ao-field">
-            Start with
+            {say('Start with')}
             <select
               className="ao-input"
               value={starts.find(({ prompt }) => prompt === ai.prompt)?.says ?? ''}
@@ -95,7 +99,7 @@ export function AiParts({
                 if (start !== undefined) change({ ...ai, prompt: start.prompt })
               }}
             >
-              <option value="">My own prompt</option>
+              <option value="">{say('My own prompt')}</option>
               {starts.map(({ says }) => (
                 <option key={says}>{says}</option>
               ))}
@@ -103,24 +107,24 @@ export function AiParts({
           </label>
           <div className="ao-field">
             <label className="ao-field">
-              What AI should write
+              {say('What AI should write')}
               <textarea
                 ref={box}
                 className="ao-input"
                 rows={4}
                 maxLength={4_000}
-                placeholder="Sum up {Notes} in one sentence"
+                placeholder={say('Sum up {field} in one sentence', { field: `{${say('Notes')}}` })}
                 value={ai.prompt}
                 onChange={(event) => change({ ...ai, prompt: event.currentTarget.value })}
               />
             </label>
             <select
               className="ao-input"
-              aria-label="Insert a field into the prompt"
+              aria-label={say('Insert a field into the prompt')}
               value=""
               onChange={(event) => insert(event.currentTarget.value)}
             >
-              <option value="">Insert a field…</option>
+              <option value="">{say('Insert a field…')}</option>
               {fieldsOf(table)
                 .filter((one) => one.id !== field?.id && isRead(one))
                 .map(({ id, name }) => (
@@ -129,22 +133,26 @@ export function AiParts({
                   </option>
                 ))}
             </select>
-            <span className="ao-quiet">AI reads only the fields in braces. They are sent to the AI service.</span>
+            <span className="ao-quiet">
+              {say('AI reads only the fields in braces. They are sent to the AI service.')}
+            </span>
           </div>
           <label className="ao-field">
-            When
+            {say('When')}
             <select
               className="ao-input"
               value={ai.when}
               onChange={(event) => change({ ...ai, when: event.currentTarget.value as AiSetting['when'] })}
             >
-              <option value="hand">When somebody runs it</option>
-              <option value="changed">By itself, when a field in the prompt changes</option>
+              <option value="hand">{say('When somebody runs it')}</option>
+              <option value="changed">{say('By itself, when a field in the prompt changes')}</option>
             </select>
             <span className="ao-quiet">
               {ai.when === 'changed'
-                ? 'It fills blank values and renews its own. What somebody wrote over it stays, until AI is run there by hand.'
-                : 'Run it from the menu of the column, or on one record.'}
+                ? say(
+                    'It fills blank values and renews its own. What somebody wrote over it stays, until AI is run there by hand.',
+                  )
+                : say('Run it from the menu of the column, or on one record.')}
             </span>
           </label>
         </>
@@ -154,7 +162,9 @@ export function AiParts({
 }
 const NoKey = () => (
   <p className="ao-wrong">
-    This server has no key for an AI service, so nothing is written yet. Whoever runs it can set one with AI_KEY.
+    {say(
+      'This server has no key for an AI service, so nothing is written yet. Whoever runs it can set one with AI_KEY.',
+    )}
   </p>
 )
 function KeyNote({ home }: { readonly home: AiHome }): ReactNode {

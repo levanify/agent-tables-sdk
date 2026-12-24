@@ -4,6 +4,7 @@ import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { newId } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { startValues } from '../fields.ts'
 
 /** One menu item for each template. The new record also gets what it needs to show in this view. */
@@ -48,7 +49,7 @@ export function TemplateItems({
 /** Beside the button that adds a record, for tables that have templates. */
 export function AddFromTemplate(asked: Omit<Parameters<typeof TemplateItems>[0], 'close'>): ReactNode {
   return templatesOf(asked.table).length === 0 ? null : (
-    <PopupPress icon="down" says="Add from a template" shown={false}>
+    <PopupPress icon="down" says={say('Add from a template')} shown={false}>
       {(close) => (
         <div className="at-menu">
           <TemplateItems {...asked} close={close} />

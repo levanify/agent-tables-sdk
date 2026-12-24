@@ -14,6 +14,7 @@ import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
+import { say, sayCount } from '../../words/say.ts'
 
 const atOnce = 100
 const keyOf = ({ record, field }: Replaced): string => `${record} ${field}`
@@ -44,13 +45,17 @@ export function FindReplace({
     asked = { find: wanted, replace, matchCase, whole },
     all = replaced(base, table, rows, only === '' ? fields : fields.filter(({ id }) => id === only), asked),
     ready = all.filter((one) => one.problem === undefined && !left.has(keyOf(one)))
-  const cells = (many: number) => `${many.toLocaleString('en-US')} ${many === 1 ? 'cell' : 'cells'}`
+
   return (
     <Dialog
-      title="Find and replace"
+      title={say('Find and replace')}
       wide
       close={close}
-      doneSays={ready.length === 0 ? 'Replace' : `Replace in ${cells(ready.length)}`}
+      doneSays={
+        ready.length === 0
+          ? say('Replace')
+          : sayCount(ready.length, 'Replace in {count} cell', 'Replace in {count} cells')
+      }
       done={() => {
         // Enter can come before the list has caught up with what was typed.
         if (wanted !== find || ready.length === 0) return
@@ -60,7 +65,7 @@ export function FindReplace({
     >
       <div className="ao-pair">
         <label className="ao-field">
-          Find
+          {say('Find')}
           <input
             className="ao-input"
             autoFocus
@@ -70,7 +75,7 @@ export function FindReplace({
           />
         </label>
         <label className="ao-field">
-          Replace with
+          {say('Replace with')}
           <input
             className="ao-input"
             maxLength={10_000}
@@ -80,9 +85,9 @@ export function FindReplace({
         </label>
       </div>
       <label className="ao-field">
-        In
+        {say('In')}
         <select className="ao-input" value={only} onChange={(event) => setOnly(event.currentTarget.value)}>
-          <option value="">All fields with text, numbers, dates or one choice</option>
+          <option value="">{say('All fields with text, numbers, dates or one choice')}</option>
           {fields.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
@@ -92,18 +97,18 @@ export function FindReplace({
       </label>
       <label className="at-tick">
         <input type="checkbox" checked={matchCase} onChange={(event) => setMatchCase(event.currentTarget.checked)} />
-        Match capitals
+        {say('Match capitals')}
       </label>
       <label className="at-tick">
         <input type="checkbox" checked={whole} onChange={(event) => setWhole(event.currentTarget.checked)} />
-        Whole cells only
+        {say('Whole cells only')}
       </label>
       <p role="status">
         {wanted === ''
-          ? 'Looks through the records of this view'
+          ? say('Looks through the records of this view')
           : all.length === 0
-            ? 'Nothing found'
-            : `Found in ${cells(all.length)}`}
+            ? say('Nothing found')
+            : sayCount(all.length, 'Found in {count} cell', 'Found in {count} cells')}
       </p>
       <ul className="ao-list at-long at-ticks">
         {all.slice(0, count).map((one) => {
@@ -125,7 +130,7 @@ export function FindReplace({
                     {nameOf(base, table, record)} · {table.fields[field]?.name}
                   </span>
                   <span>
-                    <del>{before}</del> <ins>{after === '' ? 'Blank' : after}</ins>
+                    <del>{before}</del> <ins>{after === '' ? say('Blank') : after}</ins>
                   </span>
                   {problem === undefined ? null : <span className="ao-wrong">{problem}</span>}
                 </span>
@@ -135,7 +140,10 @@ export function FindReplace({
         })}
       </ul>
       {all.length <= count ? null : (
-        <Press says={`Show more (${all.length - count})`} onPress={() => setCount(count + atOnce)} />
+        <Press
+          says={say('Show more ({count})', { count: all.length - count })}
+          onPress={() => setCount(count + atOnce)}
+        />
       )}
     </Dialog>
   )

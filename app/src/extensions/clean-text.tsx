@@ -1,5 +1,5 @@
 import { recordsOf } from '@agent-tables/engine'
-import { type Extension, type ExtensionProps, newId, Press } from '@agent-tables/react'
+import { type Extension, type ExtensionProps, newId, Press, say, sayCount } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import {
   type CleanWay,
@@ -17,9 +17,8 @@ import {
 const mostShown = 8
 type Task = CleanWay | 'split'
 type Scope = 'all' | 'view' | 'chosen'
-const count = (number: number): string => (number === 1 ? '1 record' : `${number.toLocaleString('en-US')} records`)
 
-function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say }: ExtensionProps): ReactNode {
+function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say: tell }: ExtensionProps): ReactNode {
   const [picked, pick] = useState<string>(),
     [wanted, setTask] = useState<Task>('trim'),
     [separator, setSeparator] = useState<Separator>(' '),
@@ -29,7 +28,7 @@ function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say }: Exten
   const fields = table === undefined ? [] : textFields(table).filter((field) => mayWrite(table, field)),
     field = fields.find(({ id }) => id === picked) ?? fields[0]
   if (table === undefined || field === undefined)
-    return <p className="ao-quiet">Open a table that has a field with text that you can change.</p>
+    return <p className="ao-quiet">{say('Open a table that has a field with text that you can change.')}</p>
   const some = { all: recordsOf(table), view: rows, chosen }[scope],
     changes = task === 'split' ? [] : changesOf(some, field, task),
     split = task === 'split' ? splitOf(table, some, field, separator) : undefined
@@ -42,12 +41,17 @@ function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say }: Exten
       split === undefined
         ? edit(cleanEdits(table, field, changes), `Clean up ${field.name}`)
         : edit(splitEdits(table, split, newId), `Split ${field.name}`)
-    if (isDone) say(split === undefined ? `Changed ${count(changes.length)}` : `Split ${count(split.records.length)}`)
+    if (isDone)
+      tell(
+        split === undefined
+          ? sayCount(changes.length, 'Changed {count} record', 'Changed {count} records')
+          : sayCount(split.records.length, 'Split {count} record', 'Split {count} records'),
+      )
   }
   return (
     <>
       <label className="ao-field">
-        Field
+        {say('Field')}
         <select className="ao-input" value={field.id} onChange={(event) => pick(event.currentTarget.value)}>
           {fields.map(({ id, name }) => (
             <option key={id} value={id}>
@@ -57,61 +61,66 @@ function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say }: Exten
         </select>
       </label>
       <label className="ao-field">
-        What to do
+        {say('What to do')}
         <select className="ao-input" value={task} onChange={(event) => setTask(event.currentTarget.value as Task)}>
-          {(Object.keys(ways) as CleanWay[]).map((way) => (
+          {(Object.keys(ways()) as CleanWay[]).map((way) => (
             <option key={way} value={way}>
-              {ways[way]}
+              {ways()[way]}
             </option>
           ))}
-          {mayBuild ? <option value="split">Split into new fields</option> : null}
+          {mayBuild ? <option value="split">{say('Split into new fields')}</option> : null}
         </select>
       </label>
       {task !== 'split' ? null : (
         <label className="ao-field">
-          Split at
+          {say('Split at')}
           <select
             className="ao-input"
             value={separator}
             onChange={(event) => setSeparator(event.currentTarget.value as Separator)}
           >
-            {(Object.keys(separators) as Separator[]).map((one) => (
+            {(Object.keys(separators()) as Separator[]).map((one) => (
               <option key={one} value={one}>
-                {separators[one]}
+                {separators()[one]}
               </option>
             ))}
           </select>
         </label>
       )}
       <label className="ao-field">
-        In
+        {say('In')}
         <select className="ao-input" value={scope} onChange={(event) => setScope(event.currentTarget.value as Scope)}>
-          <option value="all">All records</option>
-          <option value="view">The records of this view</option>
-          <option value="chosen">The chosen records</option>
+          <option value="all">{say('All records')}</option>
+          <option value="view">{say('The records of this view')}</option>
+          <option value="chosen">{say('The chosen records')}</option>
         </select>
       </label>
       {preview.length === 0 ? (
         <p className="ao-quiet" role="status">
           {scope === 'chosen' && chosen.length === 0
-            ? 'Choose some records in the grid first.'
+            ? say('Choose some records in the grid first.')
             : task === 'split'
-              ? `No text has ${separators[separator]} in it.`
-              : 'Nothing to change. It is clean already.'}
+              ? say('No text has {separator} in it.', { separator: separators()[separator] })
+              : say('Nothing to change. It is clean already.')}
         </p>
       ) : (
         <>
           <p role="status">
             {split === undefined
-              ? `${count(changes.length)} would change:`
-              : `${count(split.records.length)} would fill the new fields ${split.names.join(', ')}, at most ${mostParts}. ${field.name} stays.`}
+              ? sayCount(changes.length, '{count} record would change:', '{count} records would change:')
+              : sayCount(
+                  split.records.length,
+                  '{count} record would fill the new fields {fields}, at most {most}. {name} stays.',
+                  '{count} records would fill the new fields {fields}, at most {most}. {name} stays.',
+                  { fields: split.names.join(', '), most: mostParts, name: field.name },
+                )}
           </p>
           <div className="at-numbers">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Now</th>
-                  <th scope="col">Then</th>
+                  <th scope="col">{say('Now')}</th>
+                  <th scope="col">{say('Then')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -126,11 +135,17 @@ function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say }: Exten
             </table>
           </div>
           {preview.length <= mostShown ? null : (
-            <span className="ao-quiet">{`and ${count(preview.length - mostShown)} more`}</span>
+            <span className="ao-quiet">
+              {sayCount(preview.length - mostShown, 'and {count} more record', 'and {count} more records')}
+            </span>
           )}
           <Press
             look="main"
-            says={split === undefined ? `Change ${count(changes.length)}` : `Split ${count(split.records.length)}`}
+            says={
+              split === undefined
+                ? sayCount(changes.length, 'Change {count} record', 'Change {count} records')
+                : sayCount(split.records.length, 'Split {count} record', 'Split {count} records')
+            }
             onPress={run}
           />
         </>
@@ -140,8 +155,12 @@ function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say }: Exten
 }
 export const cleanText: Extension = {
   id: 'clean-text',
-  name: 'Clean up text',
+  get name() {
+    return say('Clean up text')
+  },
   icon: 'alignLeft',
-  about: 'Takes away extra spaces, changes capitals, or splits a field, and shows first what would change.',
+  get about() {
+    return say('Takes away extra spaces, changes capitals, or splits a field, and shows first what would change.')
+  },
   panel: CleanText,
 }

@@ -16,6 +16,7 @@ import type { Act } from '../../cells/input.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { PrintView } from '../print/print-view.tsx'
 import { saveFile } from '../save-file.ts'
 import type { Look } from '../views/look.ts'
@@ -52,11 +53,11 @@ export function ExchangeMenu({
   const saved = (name: string, bytes: Promise<Uint8Array<ArrayBuffer>>) =>
     void bytes.then(
       (file) => saveFile(name, excelType, file),
-      () => host.say('The file could not be made'),
+      () => host.say(say('The file could not be made')),
     )
   return (
     <>
-      <PopupPress icon="download" says="Export">
+      <PopupPress icon="download" says={say('Export')}>
         {(close) => {
           const item = (does: () => void) => () => {
             close()
@@ -64,32 +65,32 @@ export function ExchangeMenu({
           }
           return (
             <div className="at-menu">
-              <MenuItem icon="print" says="Print or save as PDF" onPress={item(() => setPrinting(true))} />
+              <MenuItem icon="print" says={say('Print or save as PDF')} onPress={item(() => setPrinting(true))} />
               <MenuItem
                 icon="table"
-                says="This view as CSV"
+                says={say('This view as CSV')}
                 onPress={item(() => saveFile(`${table.name}.csv`, 'text/csv', writeCsv(base, table, rows, fields)))}
               />
               <MenuItem
                 icon="table"
-                says="This view as Excel"
+                says={say('This view as Excel')}
                 onPress={item(() => saved(`${table.name}.xlsx`, writeExcel(base, [{ table, rows, fields }])))}
               />
               {limited ? null : (
                 <>
                   <MenuItem
                     icon="duplicate"
-                    says="All tables as Excel"
+                    says={say('All tables as Excel')}
                     onPress={item(() => saved(`${title}.xlsx`, writeBaseExcel(base)))}
                   />
                   <MenuItem
                     icon="file"
-                    says="The whole base as a file"
+                    says={say('The whole base as a file')}
                     onPress={item(() =>
                       saveFile(`${title}.json`, 'application/json', JSON.stringify(fileOfBase(title, base))),
                     )}
                   />
-                  <span className="ao-quiet">The base file has no comments and no names of people.</span>
+                  <span className="ao-quiet">{say('The base file has no comments and no names of people.')}</span>
                 </>
               )}
             </div>
@@ -97,7 +98,7 @@ export function ExchangeMenu({
         }}
       </PopupPress>
       {!mayEdit || table.source !== undefined ? null : (
-        <Press icon="upload" says="Import" onPress={() => setImporting(true)} />
+        <Press icon="upload" says={say('Import')} onPress={() => setImporting(true)} />
       )}
       {!isPrinting ? null : (
         <PrintView

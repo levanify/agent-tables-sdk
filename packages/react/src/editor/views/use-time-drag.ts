@@ -11,6 +11,7 @@ import {
 import { type KeyboardEvent, use, useRef, useState } from 'react'
 import { MayNow, useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
+import { say, sayCount, sayHeard } from '../../words/say.ts'
 import { type Dates, type Part, reshaped } from './days.ts'
 import { focusSoon } from './focus-soon.ts'
 
@@ -42,7 +43,8 @@ export interface TimeDrag {
   readonly hold: (row: Row, spot: Spot, steps: Steps, open: () => void) => HoldProps
 }
 type HoldProps = Pick<React.ComponentProps<'button'>, 'onPointerDown' | 'onClick' | 'onKeyDown'>
-export const dragKeys = 'Alt with the arrow keys moves it. Shift with the arrow keys moves its end, and both its start.'
+export const dragKeys = () =>
+  say('Alt with the arrow keys moves it. Shift with the arrow keys moves its end, and both its start.')
 const arrows: Readonly<Record<string, readonly [side: number, up: number]>> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -59,18 +61,21 @@ export function alongText(moved: Iterable<string>, record: string, shown: Readon
     along++
     if (!shown.has(id)) unseen++
   }
-  const all = along === 1 ? '1 other record moves too' : `${along} other records move too`
   if (along === 0) return undefined
-  if (unseen === 0) return all
-  return along === 1
-    ? `${all}, and this view does not show it`
-    : `${all}, and this view does not show ${unseen} of them`
+  return unseen === 0
+    ? sayCount(along, '{count} other record moves too', '{count} other records move too')
+    : sayCount(
+        along,
+        '{count} other record moves too, and this view does not show it',
+        '{count} other records move too, and this view does not show {unseen} of them',
+        { unseen },
+      )
 }
 
 /** Moving records in time and pulling their ends, with the pointer and with keys. */
 export function useTimeDrag({
   act,
-  say,
+  say: tell,
   base,
   table,
   view,
@@ -128,8 +133,8 @@ export function useTimeDrag({
     if (!act(edits, part === 'all' ? 'Move in time' : part === 'end' ? 'Change the end' : 'Change the start'))
       return undefined
     const note = isRefusal(along) ? undefined : alongText(along.keys(), row.id, inView),
-      notes = [note, ...(limited && push !== 'never' ? [unseenStay] : [])].filter((one) => one !== undefined)
-    if (notes.length > 0) say(notes.join('. '))
+      notes = [note, ...(limited && push !== 'never' ? [sayHeard(unseenStay)] : [])].filter((one) => one !== undefined)
+    if (notes.length > 0) tell(notes.join('. '))
     return dates
   }
   const dragged = drag === undefined || drag.by === 0 ? undefined : rows.find(({ id }) => id === drag.row),
@@ -150,7 +155,7 @@ export function useTimeDrag({
       changed === undefined || dragged === undefined
         ? undefined
         : isRefusal(changed)
-          ? changed.message
+          ? sayHeard(changed.message)
           : alongText(changed.keys(), dragged.id, inView),
     hold: (row, spot, { side, up = 0, grain }, open) => ({
       onPointerDown: (event) => {

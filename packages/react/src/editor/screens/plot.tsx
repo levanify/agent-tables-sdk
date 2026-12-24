@@ -8,6 +8,7 @@ import {
   type Series,
 } from '@agent-tables/engine'
 import { type MouseEvent, type ReactNode, useState } from 'react'
+import { say, sayCount } from '../../words/say.ts'
 import { isDay } from '../fields.ts'
 import { useSeen } from '../views/use-size.ts'
 import { inWords, Legend, type OpenRows, type Readable, Reader, readable, shapeOf } from './reader.tsx'
@@ -36,6 +37,7 @@ export function ticksOf(low: number, high: number, about = 4): readonly number[]
     last = Math.ceil(high / step)
   return Array.from({ length: Math.max(1, last - first) + 1 }, (_, at) => Number(((first + at) * step).toPrecision(12)))
 }
+// The axis is written the way that the values of the chart are, which follow their field.
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const tickText = (tick: number, most: number, field: Field | undefined): string =>
   field?.kind === 'number' && field.format === 'percent'
@@ -219,8 +221,8 @@ export function Plot({
   }
   // Which marks there are does not depend on the size, so the keyboard can count them.
   const { marks } = place(600, 300)
-  if (points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
-  const kind = isColumns ? 'Columns' : widget.kind === 'area' ? 'Areas' : 'Lines'
+  if (points.length === 0) return <p className="ao-empty">{say('There is nothing to show yet.')}</p>
+  const kind = isColumns ? say('Columns') : widget.kind === 'area' ? say('Areas') : say('Lines')
   return (
     <>
       <Legend series={data.series} strong={strong} stress={stress} />
@@ -302,7 +304,7 @@ export function Plot({
           </Drawing>
         )}
       </Reader>
-      {more <= 0 ? null : <p className="ao-quiet">and {more} more</p>}
+      {more <= 0 ? null : <p className="ao-quiet">{say('and {count} more', { count: more })}</p>}
     </>
   )
 }
@@ -362,7 +364,7 @@ export function Scatter({
   const [strong, stress] = useState<string>()
   // Sorted, so that the arrow keys go from left to right.
   const dots = all.slice(0, mostDots).toSorted((a, b) => a.x - b.x || a.y - b.y)
-  if (dots.length === 0) return <p className="ao-empty">No record has both fields yet.</p>
+  if (dots.length === 0) return <p className="ao-empty">{say('No record has both fields yet.')}</p>
   const isTime = isDay(x),
     xs = dots.map((dot) => dot.x),
     ys = dots.map((dot) => dot.y),
@@ -391,7 +393,12 @@ export function Scatter({
     <>
       <Legend series={series} strong={strong} stress={stress} />
       <Reader
-        says={`${all.length} records by ${x.name}, from ${dots[0]?.texts[0]} to ${dots.at(-1)?.texts[0]}, and ${y.name}.`}
+        says={sayCount(
+          all.length,
+          '{count} record by {across}, from {from} to {to}, and {up}.',
+          '{count} records by {across}, from {from} to {to}, and {up}.',
+          { across: x.name, from: dots[0]?.texts[0] ?? '', to: dots.at(-1)?.texts[0] ?? '', up: y.name },
+        )}
         marks={marks}
         open={open}
       >
@@ -442,8 +449,10 @@ export function Scatter({
         )}
       </Reader>
       <p className="ao-quiet">
-        Across: {x.name}. Up: {y.name}.
-        {all.length > dots.length ? ` The first ${mostDots} of ${all.length} records.` : ''}
+        {say('Across: {across}. Up: {up}.', { across: x.name, up: y.name })}
+        {all.length <= dots.length
+          ? null
+          : ` ${say('The first {shown} of {count} records.', { shown: mostDots, count: all.length })}`}
       </p>
     </>
   )

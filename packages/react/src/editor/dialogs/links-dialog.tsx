@@ -4,6 +4,7 @@ import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { LinkSettings, ViewLink, ViewLinks } from '../../host.ts'
 import { Resource, useAction, useResource } from '../../resource.ts'
+import { say, sayWhen } from '../../words/say.ts'
 
 /** The day ends where the person is who chose it. */
 const endOf = (day: string): string | null => (day === '' ? null : new Date(`${day}T23:59:59`).toISOString())
@@ -44,11 +45,11 @@ export function LinksDialog({
     all = [...(value ?? [])].sort((a, b) => Number(isHere(b)) - Number(isHere(a)))
   return (
     <Dialog
-      title={`Links to ${view.name}`}
+      title={say('Links to {name}', { name: view.name })}
       wide
       close={close}
       problem={action.error ?? error}
-      doneSays="Make a link"
+      doneSays={say('Make a link')}
       done={() =>
         run(async () => {
           await links.add(table.id, view.id, {
@@ -63,11 +64,15 @@ export function LinksDialog({
     >
       <p className="ao-quiet">
         {isChart
-          ? 'Whoever has a link sees this chart, without an account, and can change nothing. Their browser draws it from the values of each record, without the names. So somebody who looks closely can read those values too.'
-          : 'Whoever has a link sees the records and fields of the view, without an account, and can change nothing. Hidden fields and filtered records stay here.'}
+          ? say(
+              'Whoever has a link sees this chart, without an account, and can change nothing. Their browser draws it from the values of each record, without the names. So somebody who looks closely can read those values too.',
+            )
+          : say(
+              'Whoever has a link sees the records and fields of the view, without an account, and can change nothing. Hidden fields and filtered records stay here.',
+            )}
       </p>
       <label className="ao-field">
-        Password, if you want one
+        {say('Password, if you want one')}
         <input
           className="ao-input"
           type="password"
@@ -79,16 +84,16 @@ export function LinksDialog({
         />
       </label>
       <label className="ao-field">
-        Last day, if it should end
+        {say('Last day, if it should end')}
         <input className="ao-input" type="date" value={day} onChange={(event) => setDay(event.currentTarget.value)} />
       </label>
       {isChart ? null : (
         <label className="at-tick">
           <input type="checkbox" checked={csv} onChange={(event) => setCsv(event.currentTarget.checked)} />
-          Visitors may download it as CSV
+          {say('Visitors may download it as CSV')}
         </label>
       )}
-      {all.length === 0 ? null : <h3 className="ao-panel-title">Links in this base</h3>}
+      {all.length === 0 ? null : <h3 className="ao-panel-title">{say('Links in this base')}</h3>}
       <ul className="ao-list at-long at-view-links">
         {all.map((link) => (
           <li key={link.id}>
@@ -117,20 +122,20 @@ function OneLink({
 }): ReactNode {
   const [password, setPassword] = useState<string>()
   return (
-    <div className="ao-field" role="group" aria-label={`Link to ${link.name}`}>
+    <div className="ao-field" role="group" aria-label={say('Link to {name}', { name: link.name })}>
       <span>{link.name}</span>
       <span className="ao-quiet">
         {[
-          `Made by ${link.madeBy}`,
-          link.hasPassword ? 'With a password' : 'Without a password',
-          ...(link.ends === undefined
-            ? []
-            : [`Until ${new Date(link.ends).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`]),
+          say('Made by {name}', { name: link.madeBy }),
+          link.hasPassword ? say('With a password') : say('Without a password'),
+          ...(link.ends === undefined ? [] : [say('Until {when}', { when: sayWhen(link.ends) })]),
         ].join(' · ')}
       </span>
       {link.problem === undefined ? null : <span className="ao-wrong">{link.problem}</span>}
-      {link.address === undefined ? null : <CopyLine says="Address" value={link.address} />}
-      {link.embed === undefined ? null : <CopyLine says="To show it in another site" value={inFrame(link.embed)} />}
+      {link.address === undefined ? null : <CopyLine says={say('Address')} value={link.address} />}
+      {link.embed === undefined ? null : (
+        <CopyLine says={say('To show it in another site')} value={inFrame(link.embed)} />
+      )}
       <span className="ao-row">
         <label className="at-tick">
           <input
@@ -139,10 +144,10 @@ function OneLink({
             disabled={off}
             onChange={(event) => change({ csv: event.currentTarget.checked })}
           />
-          CSV
+          {say('CSV')}
         </label>
         <label className="at-tick">
-          Last day
+          {say('Last day')}
           <input
             key={link.ends}
             className="ao-input"
@@ -156,22 +161,22 @@ function OneLink({
           />
         </label>
         {link.hasPassword ? (
-          <Press says="Remove the password" off={off} onPress={() => change({ password: null })} />
+          <Press says={say('Remove the password')} off={off} onPress={() => change({ password: null })} />
         ) : password === undefined ? (
-          <Press says="Set a password" off={off} onPress={() => setPassword('')} />
+          <Press says={say('Set a password')} off={off} onPress={() => setPassword('')} />
         ) : (
           <>
             <input
               className="ao-input"
               type="password"
               autoComplete="new-password"
-              aria-label="New password"
+              aria-label={say('New password')}
               maxLength={200}
               value={password}
               onChange={(event) => setPassword(event.currentTarget.value)}
             />
             <Press
-              says="Set"
+              says={say('Set')}
               off={off || password.length < 6}
               onPress={() => {
                 change({ password })
@@ -180,8 +185,8 @@ function OneLink({
             />
           </>
         )}
-        <Press says="New address" off={off} onPress={() => change({ newAddress: true })} />
-        <Press says="Remove link" off={off} onPress={remove} />
+        <Press says={say('New address')} off={off} onPress={() => change({ newAddress: true })} />
+        <Press says={say('Remove link')} off={off} onPress={remove} />
       </span>
     </div>
   )
@@ -200,7 +205,7 @@ function CopyLine({ says, value }: { readonly says: string; readonly value: stri
       />
       <Press
         look="plain"
-        says={copied ? 'Copied' : 'Copy'}
+        says={copied ? say('Copied') : say('Copy')}
         onPress={() =>
           void navigator.clipboard.writeText(value).then(
             () => setCopied(true),

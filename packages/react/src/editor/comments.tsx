@@ -21,19 +21,20 @@ import { ChooseFiles } from '../controls/choose-files.tsx'
 import { PopupPress } from '../controls/popup.tsx'
 import { Press } from '../controls/press.tsx'
 import type { BaseHost, BaseView } from '../host.ts'
+import { say, sayCount, sayWhen } from '../words/say.ts'
 import { CommentFiles } from './comment-files.tsx'
 
 interface Named {
   readonly id: string
   readonly name: string
 }
-const signs: Readonly<Record<Reaction['with'], { readonly sign: string; readonly name: string }>> = {
-  yes: { sign: '👍', name: 'Yes' },
-  love: { sign: '❤️', name: 'Love it' },
-  party: { sign: '🎉', name: 'Hooray' },
-  laugh: { sign: '😄', name: 'Funny' },
-  looking: { sign: '👀', name: 'Looking' },
-  done: { sign: '✅', name: 'Done' },
+const signs: Readonly<Record<Reaction['with'], { readonly sign: string; readonly name: () => string }>> = {
+  yes: { sign: '👍', name: () => say('Yes') },
+  love: { sign: '❤️', name: () => say('Love it') },
+  party: { sign: '🎉', name: () => say('Hooray') },
+  laugh: { sign: '😄', name: () => say('Funny') },
+  looking: { sign: '👀', name: () => say('Looking') },
+  done: { sign: '✅', name: () => say('Done') },
 }
 
 export function Comments({
@@ -85,8 +86,8 @@ export function Comments({
       'React to a comment',
     )
   return (
-    <section className="ao-panel-part" aria-label="Comments">
-      <h3 className="ao-panel-title">Comments</h3>
+    <section className="ao-panel-part" aria-label={say('Comments')}>
+      <h3 className="ao-panel-title">{say('Comments')}</h3>
       {threads.map(({ id, done, comments }) => (
         <div key={id} className="ao-thread" data-open={done ? 'no' : 'yes'}>
           {comments.map((comment) =>
@@ -94,8 +95,8 @@ export function Comments({
               <Writing
                 key={comment.id}
                 host={host}
-                says="Change your comment"
-                doneSays="Save"
+                says={say('Change your comment')}
+                doneSays={say('Save')}
                 people={people}
                 start={comment.text}
                 startFiles={filesIn(comment.files)}
@@ -110,12 +111,16 @@ export function Comments({
                 }}
               />
             ) : (
-              <article key={comment.id} className="at-comment" aria-label={`Comment by ${comment.byName}`}>
+              <article
+                key={comment.id}
+                className="at-comment"
+                aria-label={say('Comment by {name}', { name: comment.byName })}
+              >
                 <div className="ao-row">
                   <b>{comment.byName}</b>
                   <span className="ao-quiet">
-                    {comment.edited === undefined ? '' : 'Edited · '}
-                    {new Date(comment.at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                    {comment.edited === undefined ? '' : `${say('Edited')} · `}
+                    {sayWhen(comment.at, { dateStyle: 'medium' })}
                   </span>
                 </div>
                 {comment.text === '' ? null : (
@@ -140,10 +145,12 @@ export function Comments({
                     mayReact={mayComment}
                     react={(word) => react(comment, word)}
                   />
-                  {!mayComment || comment.by !== me.id ? null : <Press says="Edit" onPress={() => write(comment.id)} />}
+                  {!mayComment || comment.by !== me.id ? null : (
+                    <Press says={say('Edit')} onPress={() => write(comment.id)} />
+                  )}
                   {!mayComment || (comment.by !== me.id && role !== 'owner') ? null : (
                     <Press
-                      says="Delete"
+                      says={say('Delete')}
                       onPress={() => act([{ edit: 'deleteComment', comment: comment.id }], 'Delete a comment')}
                     />
                   )}
@@ -154,17 +161,17 @@ export function Comments({
           {!mayComment ? null : answering === id ? (
             <Writing
               host={host}
-              says="Write an answer"
-              doneSays="Answer"
+              says={say('Write an answer')}
+              doneSays={say('Answer')}
               people={people}
               close={() => answer(undefined)}
               send={(text, files) => add(text, files, comments[0]?.id)}
             />
           ) : (
             <div className="ao-row">
-              <Press says="Answer" onPress={() => answer(id)} />
+              <Press says={say('Answer')} onPress={() => answer(id)} />
               <Press
-                says={done ? 'Open again' : 'Done'}
+                says={done ? say('Open again') : say('Done')}
                 onPress={() =>
                   act(
                     [
@@ -183,7 +190,7 @@ export function Comments({
         </div>
       ))}
       {!mayComment ? null : (
-        <Writing host={host} says="Write a comment" doneSays="Comment" people={people} send={add} />
+        <Writing host={host} says={say('Write a comment')} doneSays={say('Comment')} people={people} send={add} />
       )}
     </section>
   )
@@ -212,7 +219,7 @@ function Reactions({
             type="button"
             className="at-chip at-reaction"
             title={names}
-            aria-label={`${signs[word].name}: ${names}`}
+            aria-label={`${signs[word].name()}: ${names}`}
             aria-pressed={by.some((one) => one.by === me)}
             disabled={!mayReact}
             onClick={() => react(word)}
@@ -222,7 +229,7 @@ function Reactions({
         )
       })}
       {!mayReact ? null : (
-        <PopupPress icon="plus" says="React" shown={false}>
+        <PopupPress icon="plus" says={say('React')} shown={false}>
           {(close) => (
             <div className="at-chips">
               {reactions.map((word) => (
@@ -230,8 +237,8 @@ function Reactions({
                   key={word}
                   type="button"
                   className="ao-press"
-                  title={signs[word].name}
-                  aria-label={signs[word].name}
+                  title={signs[word].name()}
+                  aria-label={signs[word].name()}
                   onClick={() => {
                     close()
                     react(word)
@@ -308,7 +315,7 @@ function Writing({
   }
   const add = async (chosen: readonly File[]) => {
     const some = chosen.slice(0, Math.max(0, mostInComment - files.length - adding))
-    if (some.length < chosen.length) host.say(`A comment holds at most ${mostInComment} files`)
+    if (some.length < chosen.length) host.say(say('A comment holds at most {count} files', { count: mostInComment }))
     if (some.length === 0) return
     setAdding((count) => count + some.length)
     const added = await keepFiles(host, some)
@@ -363,7 +370,7 @@ function Writing({
         }}
       />
       {found.length === 0 ? null : (
-        <div className="at-menu at-people" role="listbox" aria-label="People to mention">
+        <div className="at-menu at-people" role="listbox" aria-label={say('People to mention')}>
           {found.map((person, index) => (
             <button
               key={person.id}
@@ -382,12 +389,12 @@ function Writing({
       <CommentFiles files={files} remove={(file) => setFiles(files.filter((one) => one !== file))} />
       <div className="ao-panel-buttons">
         <span className="ao-quiet" role="status">
-          {adding === 0 ? '' : adding === 1 ? 'Adding a file…' : `Adding ${adding} files…`}
+          {adding === 0 ? '' : sayCount(adding, 'Adding a file…', 'Adding {count} files…')}
         </span>
         {take === undefined ? null : (
-          <ChooseFiles says="Add files" accept="" many off={files.length >= mostInComment} onFiles={take} />
+          <ChooseFiles says={say('Add files')} accept="" many off={files.length >= mostInComment} onFiles={take} />
         )}
-        {close === undefined ? null : <Press says="Cancel" onPress={close} />}
+        {close === undefined ? null : <Press says={say('Cancel')} onPress={close} />}
         <Press says={doneSays} look="main" off={!isReady} onPress={done} />
       </div>
     </div>

@@ -1,14 +1,14 @@
 import { recordsOf } from '@agent-tables/engine'
 import type { Extension, ExtensionProps } from '@agent-tables/react'
+import { say, sayCount } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { type AboutField, aboutFields } from './about-fields.ts'
 
 const mostShown = 10
-const count = (number: number): string => number.toLocaleString('en-US')
 
 function DescribeTable({ base, table, rows, open }: ExtensionProps): ReactNode {
   const [isView, setView] = useState(false)
-  if (table === undefined) return <p className="ao-quiet">Open a table to see what is in it.</p>
+  if (table === undefined) return <p className="ao-quiet">{say('Open a table to see what is in it.')}</p>
   const all = recordsOf(table),
     records = isView ? rows : all,
     fields = aboutFields(base, table, records)
@@ -17,12 +17,13 @@ function DescribeTable({ base, table, rows, open }: ExtensionProps): ReactNode {
       <p>
         <b>{table.name}</b>
         <br />
-        {`${count(records.length)} records, ${count(fields.length)} fields`}
+        {sayCount(records.length, '{count} record', '{count} records')},{' '}
+        {sayCount(fields.length, '{count} field', '{count} fields')}
       </p>
       {rows.length === all.length ? null : (
         <label className="at-tick">
           <input type="checkbox" checked={isView} onChange={(event) => setView(event.currentTarget.checked)} />
-          {`Only the ${count(rows.length)} records of this view`}
+          {sayCount(rows.length, 'Only the {count} record of this view', 'Only the {count} records of this view')}
         </label>
       )}
       {fields.map((about) => (
@@ -42,13 +43,15 @@ function OneField({
     <section aria-label={field.name}>
       <b>{field.name}</b>
       <br />
-      <span className="ao-quiet">{`${count(filled)} filled, ${count(blank)} blank, ${count(different)} different`}</span>
+      <span className="ao-quiet">
+        {say('{filled} filled, {blank} blank, {different} different', { filled, blank, different })}
+      </span>
       {facts.map((fact) => (
         <div key={fact}>{fact}</div>
       ))}
       {odd.length === 0 ? null : (
         <details>
-          <summary>{odd.length === 1 ? '1 unusual value' : `${count(odd.length)} unusual values`}</summary>
+          <summary>{sayCount(odd.length, '{count} unusual value', '{count} unusual values')}</summary>
           <ul>
             {odd.slice(0, mostShown).map(({ record, value, why }) => (
               <li key={record}>
@@ -60,7 +63,7 @@ function OneField({
             ))}
           </ul>
           {odd.length <= mostShown ? null : (
-            <span className="ao-quiet">{`and ${count(odd.length - mostShown)} more`}</span>
+            <span className="ao-quiet">{say('and {count} more', { count: odd.length - mostShown })}</span>
           )}
         </details>
       )}
@@ -69,8 +72,12 @@ function OneField({
 }
 export const describeTable: Extension = {
   id: 'describe-table',
-  name: 'Describe this table',
+  get name() {
+    return say('Describe this table')
+  },
   icon: 'sum',
-  about: 'Counts, blanks and unusual values in each field.',
+  get about() {
+    return say('Counts, blanks and unusual values in each field.')
+  },
   panel: DescribeTable,
 }

@@ -4,27 +4,35 @@ import { MayNow } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Icon } from '../../controls/icon.tsx'
+import { say } from '../../words/say.ts'
 import { kindIcons } from '../views/kind-icons.ts'
 
 /** Who a rule lets in, by the lowest role that it is for. */
-const who: Readonly<Record<Role, string>> = {
-  viewer: 'Everyone who has this base',
-  commenter: 'Who can comment, edit or owns it',
-  editor: 'Who can edit or owns it',
-  owner: 'Only owners',
-}
+const who = (): Readonly<Record<Role, string>> => ({
+  viewer: say('Everyone who has this base'),
+  commenter: say('Who can comment, edit or owns it'),
+  editor: say('Who can edit or owns it'),
+  owner: say('Only owners'),
+})
 /** Who sees only their own records: everyone below this role. */
-const whose: Readonly<Record<Role, string>> = {
-  viewer: 'Everyone sees all records',
-  commenter: 'Who can only look sees only their own',
-  editor: 'Who can only look or comment sees only their own',
-  owner: 'Everyone but owners sees only their own',
-}
+const whose = (): Readonly<Record<Role, string>> => ({
+  viewer: say('Everyone sees all records'),
+  commenter: say('Who can only look sees only their own'),
+  editor: say('Who can only look or comment sees only their own'),
+  owner: say('Everyone but owners sees only their own'),
+})
+/** Whole sentences, because the words for a role change with their place in one. */
+const seenBy = (): Readonly<Record<Role, string>> => ({
+  viewer: say('Who sees it: everyone who has this base'),
+  commenter: say('Who sees it: who can comment, edit or owns it'),
+  editor: say('Who sees it: who can edit or owns it'),
+  owner: say('Who sees it: only owners'),
+})
 const RoleChoice = ({
   label,
   isHidden = false,
   value,
-  says = who,
+  says = who(),
   from = 'viewer',
   pick,
 }: {
@@ -86,17 +94,19 @@ export function Access({
   const own = nameField(table),
     fields = fieldsOf(table),
     people = [
-      { id: 'maker', says: 'They made it' },
-      ...fields.flatMap(({ id, name, kind }) => (kind === 'person' ? [{ id, says: `They are in ${name}` }] : [])),
+      { id: 'maker', says: say('They made it') },
+      ...fields.flatMap(({ id, name, kind }) =>
+        kind === 'person' ? [{ id, says: say('They are in {name}', { name }) }] : [],
+      ),
     ],
     chosen = by.filter((one) => people.some(({ id }) => id === one)),
     isNobodys = below !== 'viewer' && chosen.length === 0
   return (
     <Dialog
-      title={`Who can see ${table.name}`}
+      title={say('Who can see {name}', { name: table.name })}
       wide
       close={close}
-      problem={isNobodys ? 'Say which records are theirs' : undefined}
+      problem={isNobodys ? say('Say which records are theirs') : undefined}
       done={() => {
         if (isNobodys) return
         const edit = {
@@ -109,11 +119,11 @@ export function Access({
         if (act([edit], `Say who can see ${table.name}`)) close()
       }}
     >
-      <RoleChoice label="Who sees this table" value={see} pick={setSee} />
-      <RoleChoice label="Which records they see" value={below} says={whose} pick={setBelow} />
+      <RoleChoice label={say('Who sees this table')} value={see} pick={setSee} />
+      <RoleChoice label={say('Which records they see')} value={below} says={whose()} pick={setBelow} />
       {below === 'viewer' ? null : (
         <fieldset className="at-options at-ticks">
-          <legend>A record is somebody's own if</legend>
+          <legend>{say("A record is somebody's own if")}</legend>
           {people.map(({ id, says }) => (
             <label key={id}>
               <input
@@ -132,9 +142,9 @@ export function Access({
         <table>
           <thead>
             <tr>
-              <th scope="col">Field</th>
-              <th scope="col">Who sees it</th>
-              <th scope="col">Who changes it</th>
+              <th scope="col">{say('Field')}</th>
+              <th scope="col">{say('Who sees it')}</th>
+              <th scope="col">{say('Who changes it')}</th>
             </tr>
           </thead>
           <tbody>
@@ -151,11 +161,11 @@ export function Access({
                   </th>
                   <td>
                     {field === own ? (
-                      <span className="ao-quiet">Everyone who sees the table</span>
+                      <span className="ao-quiet">{say('Everyone who sees the table')}</span>
                     ) : (
                       <RoleChoice
                         isHidden
-                        label={`Who sees ${field.name}`}
+                        label={say('Who sees {name}', { name: field.name })}
                         value={rule.see}
                         pick={(role) => set({ see: role })}
                       />
@@ -163,11 +173,11 @@ export function Access({
                   </td>
                   <td>
                     {isWorkedOut(field) ? (
-                      <span className="ao-quiet">It is worked out</span>
+                      <span className="ao-quiet">{say('It is worked out')}</span>
                     ) : (
                       <RoleChoice
                         isHidden
-                        label={`Who changes ${field.name}`}
+                        label={say('Who changes {name}', { name: field.name })}
                         value={rule.change}
                         from="editor"
                         pick={(role) => set({ change: role })}
@@ -181,9 +191,9 @@ export function Access({
         </table>
       </div>
       <p className="ao-quiet">
-        Owners always see and change everything. What is worked out from something hidden is hidden as well, and so are
-        views, forms, charts and workflows that rest on it. An editor who may not see or change everything can still
-        change records and make personal views, but not how the base is built.
+        {say(
+          'Owners always see and change everything. What is worked out from something hidden is hidden as well, and so are views, forms, charts and workflows that rest on it. An editor who may not see or change everything can still change records and make personal views, but not how the base is built.',
+        )}
       </p>
     </Dialog>
   )
@@ -195,8 +205,8 @@ export function FieldLock({ table, field }: { readonly table: Table; readonly fi
     { see, change } = ruleOf(table, field)
   if (role !== 'owner' || (see === 'viewer' && change === 'editor')) return null
   const says = [
-    ...(see === 'viewer' ? [] : [`Who sees it: ${who[see].toLowerCase()}`]),
-    ...(change === 'editor' ? [] : [`Who changes it: ${who[change].toLowerCase()}`]),
+    ...(see === 'viewer' ? [] : [seenBy()[see]]),
+    ...(change === 'editor' ? [] : [say('Who changes it: only owners')]),
   ].join('. ')
   return (
     <span className="at-field-lock" role="img" aria-label={says} title={says}>

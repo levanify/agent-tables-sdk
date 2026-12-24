@@ -1,9 +1,10 @@
 import { type FormulaFunction, fieldsOf, formulaFunctions, patternLimit, type Table } from '@agent-tables/engine'
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import { say, sayCount, sayHeard } from '../../words/say.ts'
 
 const namesShown = 4
 const fits = ({ name, kind, says }: FormulaFunction, words: readonly string[]): boolean => {
-  const all = `${name} ${kind} ${says}`.toLowerCase()
+  const all = `${name} ${kind} ${says} ${sayHeard(says)}`.toLowerCase()
   return words.every((word) => all.includes(word))
 }
 /** The functions with these words, those with the first word in their name before the others. */
@@ -51,7 +52,7 @@ export function FormulaBox({
   return (
     <>
       <label className="ao-field">
-        Formula
+        {say('Formula')}
         <textarea
           ref={box}
           className="ao-input at-formula"
@@ -64,21 +65,22 @@ export function FormulaBox({
         />
       </label>
       <span id={hint} className="ao-quiet">
-        Fields go in braces:{' '}
-        {fieldsOf(table)
-          .slice(0, namesShown)
-          .map(({ name }) => `{${name}}`)
-          .join(', ')}
-        {/regex_/i.test(formula) ? `. ${patternLimit}` : null}
+        {say('Fields go in braces: {fields}', {
+          fields: fieldsOf(table)
+            .slice(0, namesShown)
+            .map(({ name }) => `{${name}}`)
+            .join(', '),
+        })}
+        {/regex_/i.test(formula) ? `. ${sayHeard(patternLimit)}` : null}
       </span>
       <fieldset className="at-functions" onKeyDown={move}>
-        <legend>Functions</legend>
+        <legend>{say('Functions')}</legend>
         <input
           ref={search}
           className="ao-input"
           type="search"
-          aria-label="Find a function"
-          placeholder="Find a function"
+          aria-label={say('Find a function')}
+          placeholder={say('Find a function')}
           value={words}
           onChange={(event) => setWords(event.currentTarget.value)}
           onKeyDown={(event) => {
@@ -93,18 +95,22 @@ export function FormulaBox({
             // The arrows lead here, so that Tab does not stop at every function on its way to Save.
             <button key={one.name} type="button" tabIndex={-1} className="at-function" onClick={() => put(one)}>
               <code>{one.written}</code>
-              <span>{one.says}</span>
+              <span>{sayHeard(one.says)}</span>
               <code className="ao-quiet">
                 {one.example}
-                {one.gives === undefined ? '' : ` = ${one.gives === '' ? 'blank' : one.gives}`}
+                {one.gives === undefined ? '' : ` = ${one.gives === '' ? say('blank') : one.gives}`}
               </code>
             </button>
           ))}
         </div>
         <span className="ao-quiet" role="status">
           {shown.length === 0
-            ? 'No function has these words'
-            : `${shown.length} functions. The arrow keys go through them`}
+            ? say('No function has these words')
+            : sayCount(
+                shown.length,
+                '{count} function. The arrow keys go through them',
+                '{count} functions. The arrow keys go through them',
+              )}
         </span>
       </fieldset>
     </>

@@ -1,6 +1,7 @@
 import { colorsIn, type Field, groups, nameOf, planOf } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
+import { say, sayCount } from '../../words/say.ts'
 import { inPages } from '../print/paper.ts'
 import { AddDated } from './add-dated.tsx'
 import { dayNumber, piecesOf } from './days.ts'
@@ -44,7 +45,8 @@ export function Timeline({
   const colorOf = colorsIn(base, table, view)
   const start = table.fields[view.start ?? ''],
     by = table.fields[view.group ?? '']
-  if (start === undefined) return <p className="ao-empty">A timeline needs a date field. Add one, and pick it above.</p>
+  if (start === undefined)
+    return <p className="ao-empty">{say('A timeline needs a date field. Add one, and pick it above.')}</p>
   const { tasks } = planOf(base, table, view, drag.rows),
     byRow = new Map(tasks.map((task) => [task.row.id, task])),
     name = (id: string) => nameOf(base, table, id)
@@ -76,7 +78,7 @@ export function Timeline({
   )
   const laneHeight = ({ lines }: (typeof lanes)[number]) => lines * lineHeight + 10
   const laneOf = (field: Field) => (lane: (typeof lanes)[number]) => {
-    const says = lane.name === '' ? `No ${field.name}` : lane.name
+    const says = lane.name === '' ? say('No {name}', { name: field.name }) : lane.name
     return (
       <section key={lane.key} className="at-time-lane" aria-label={says} style={{ height: laneHeight(lane) }}>
         <span className="at-time-name">
@@ -118,11 +120,13 @@ export function Timeline({
     <div className="at-timeline" data-screen>
       <AxisHead axis={axis}>
         <span className="ao-quiet">
-          {tasks.length === rows.length ? `${rows.length} records` : `${rows.length - tasks.length} without a date`}
+          {tasks.length === rows.length
+            ? sayCount(rows.length, '{count} record', '{count} records')
+            : say('{count} without a date', { count: rows.length - tasks.length })}
         </span>
       </AxisHead>
       <div className="at-scroll">
-        {pages.length > 0 ? null : <p className="ao-empty">No record has a date in this time.</p>}
+        {pages.length > 0 ? null : <p className="ao-empty">{say('No record has a date in this time.')}</p>}
         {pages.map((page, at) => (
           <div key={at} className="at-time" style={{ width: axis.width }}>
             <AxisDays axis={axis} />
@@ -130,7 +134,10 @@ export function Timeline({
             {paper !== undefined ? null : (
               <div className="at-time-foot">
                 {by !== undefined || tasks.length <= count ? null : (
-                  <Press says={`Show more (${tasks.length - count})`} onPress={() => setCount(count + atOnce)} />
+                  <Press
+                    says={say('Show more ({count})', { count: tasks.length - count })}
+                    onPress={() => setCount(count + atOnce)}
+                  />
                 )}
                 <AddDated act={act} base={base} table={table} view={view} mayEdit={mayEdit} open={open} />
               </div>

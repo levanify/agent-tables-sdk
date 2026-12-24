@@ -1,13 +1,5 @@
-import {
-  type Inbox,
-  type InboxItem,
-  type InboxKind,
-  type InboxSettings,
-  inbox,
-  inboxKinds,
-  inboxText,
-} from '@agent-tables/engine'
-import { IconPress, PopupPress, Press } from '@agent-tables/react'
+import { type Inbox, type InboxItem, type InboxKind, type InboxSettings, inbox, inboxKinds } from '@agent-tables/engine'
+import { IconPress, PopupPress, Press, say, sayCount, sayList } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { useAction, Wrong, when } from './parts.tsx'
 import { Resource, useResource } from './resource.ts'
@@ -32,8 +24,8 @@ export function Bell({ me }: { readonly me: string }): ReactNode {
     <span className="aw-bell">
       <PopupPress
         icon="bell"
-        says="Notifications"
-        label={unread === 0 ? 'Notifications' : `Notifications, ${unread} unread`}
+        says={say('Notifications')}
+        label={unread === 0 ? say('Notifications') : say('Notifications, {count} unread', { count: unread })}
         shown={false}
         wide
       >
@@ -80,12 +72,16 @@ export function Told({
   return (
     <section className="aw-told">
       <header className="aw-row">
-        <h2>Notifications</h2>
+        <h2>{say('Notifications')}</h2>
         <span className="ao-spread" />
-        <Press says="Mark all as read" off={(value?.unread ?? 0) === 0 || action.busy} onPress={() => void read()} />
+        <Press
+          says={say('Mark all as read')}
+          off={(value?.unread ?? 0) === 0 || action.busy}
+          onPress={() => void read()}
+        />
         <IconPress
           icon="settings"
-          says="Settings of notifications"
+          says={say('Settings of notifications')}
           on={isSetting}
           onPress={() => setSetting(!isSetting)}
         />
@@ -94,7 +90,7 @@ export function Told({
       {isSetting ? <Settings /> : null}
       {value !== undefined && all.length === 0 ? (
         <p className="ao-empty">
-          Mentions, answers, records you are put in and changes of records you watch appear here.
+          {say('Mentions, answers, records you are put in and changes of records you watch appear here.')}
         </p>
       ) : null}
       <ul className="aw-bases">
@@ -111,7 +107,7 @@ export function Told({
       </ul>
       {next === undefined ? null : (
         <Press
-          says="Show older"
+          says={say('Show older')}
           off={action.busy}
           onPress={() =>
             void action.run(async () => {
@@ -126,7 +122,8 @@ export function Told({
 }
 function Line({ item, open }: { readonly item: InboxItem; readonly open: () => void }): ReactNode {
   const { base, table, record, text = '', tableName, title, at, read } = item,
-    address = `#${base}/${table}/${record}`
+    address = `#${base}/${table}/${record}`,
+    place = { table: tableName, base: title, when: when(at) }
   return (
     <li data-unread={!read}>
       <a
@@ -138,24 +135,57 @@ function Line({ item, open }: { readonly item: InboxItem; readonly open: () => v
           if (isHere) dispatchEvent(new HashChangeEvent('hashchange'))
         }}
       >
-        <b>{inboxText(item)}</b>
+        <b>{inWords(item)}</b>
         {text === '' ? null : <span>{text}</span>}
         <span>
-          {read ? '' : 'Unread · '}
-          {tableName} in {title} · {when(at)}
+          {read ? say('{table} in {base} · {when}', place) : say('Unread · {table} in {base} · {when}', place)}
         </span>
       </a>
     </li>
   )
 }
 
-const kindNames: Readonly<Record<InboxKind, string>> = {
-  mention: 'Somebody mentions me',
-  reply: 'Somebody answers in a thread I am in',
-  comment: 'Somebody comments on a record I watch or made',
-  assigned: 'Somebody puts me in a record',
-  change: 'Somebody changes a record I watch',
+const mostNamed = 3
+/** Who did what to which record. The mails say it in English, with `inboxText` of the engine. */
+function inWords({ kind, who, fields, recordName: record, more }: InboxItem): string {
+  const some = (names: readonly string[], rest: (count: number) => string) =>
+    sayList(names.length <= mostNamed ? names : [...names.slice(0, mostNamed - 1), rest(names.length - mostNamed + 1)])
+  const people = some(who, (count) => say('{count} others', { count })),
+    named = some(fields, (count) => say('{count} more fields', { count }))
+  switch (kind) {
+    case 'mention':
+      return say('{people} mentioned you on {record}', { people, record })
+    case 'reply':
+      return say('{people} answered in a thread on {record}', { people, record })
+    case 'comment':
+      return say('{people} commented on {record}', { people, record })
+    case 'assigned':
+      return more === 0
+        ? say('{people} put you in {fields} of {record}', { people, fields: named, record })
+        : sayCount(
+            more,
+            '{people} put you in {fields} of {record} and {count} more record',
+            '{people} put you in {fields} of {record} and {count} more records',
+            { people, fields: named, record },
+          )
+    case 'change':
+      return more === 0
+        ? say('{people} changed {fields} of {record}', { people, fields: named, record })
+        : sayCount(
+            more,
+            '{people} changed {fields} of {record} and {count} more record',
+            '{people} changed {fields} of {record} and {count} more records',
+            { people, fields: named, record },
+          )
+  }
 }
+const kindNames = (): Readonly<Record<InboxKind, string>> => ({
+  mention: say('Somebody mentions me'),
+  reply: say('Somebody answers in a thread I am in'),
+  comment: say('Somebody comments on a record I watch or made'),
+  assigned: say('Somebody puts me in a record'),
+  change: say('Somebody changes a record I watch'),
+})
 function Settings(): ReactNode {
   const [settings] = useState(() => new Resource(() => ask('GET', '/api/inbox/settings', toldAbout)))
   const { value, error } = useResource(settings),
@@ -169,7 +199,7 @@ function Settings(): ReactNode {
     })
   return (
     <fieldset className="aw-told-settings" disabled={action.busy}>
-      <legend>Tell me when</legend>
+      <legend>{say('Tell me when')}</legend>
       {inboxKinds.map((kind) => (
         <label key={kind}>
           <input
@@ -179,7 +209,7 @@ function Settings(): ReactNode {
               change({ off: off.includes(kind) ? off.filter((one) => one !== kind) : [...off, kind], email })
             }
           />
-          {kindNames[kind]}
+          {kindNames()[kind]}
         </label>
       ))}
       <label>
@@ -189,9 +219,9 @@ function Settings(): ReactNode {
           disabled={!sendsMail}
           onChange={() => change({ off, email: !email })}
         />
-        Also mail me what I have not read after a few minutes
+        {say('Also mail me what I have not read after a few minutes')}
       </label>
-      {sendsMail ? null : <span className="ao-quiet">This server sends no mail.</span>}
+      {sendsMail ? null : <span className="ao-quiet">{say('This server sends no mail.')}</span>}
       <Wrong error={action.error ?? error} />
     </fieldset>
   )

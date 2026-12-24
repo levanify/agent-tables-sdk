@@ -1,4 +1,4 @@
-import { Press } from '@agent-tables/react'
+import { Press, say } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { Dialog, useAction, Wrong, when } from './parts.tsx'
 import { Resource, useResource } from './resource.ts'
@@ -21,9 +21,9 @@ export function History({
   const all = [...(value?.changes ?? []), ...older],
     last = all.at(-1)
   return (
-    <Dialog title="History" close={close}>
+    <Dialog title={say('History')} close={close}>
       <Wrong error={action.error ?? error} />
-      {value?.changes.length === 0 ? <p className="ao-empty">Nothing has changed yet</p> : null}
+      {value?.changes.length === 0 ? <p className="ao-empty">{say('Nothing has changed yet')}</p> : null}
       <ul className="aw-bases aw-long">
         {all.map(({ id, revision, byName, at, says }, place) => (
           <li key={id}>
@@ -35,7 +35,7 @@ export function History({
             </span>
             {isEditor && place > 0 ? (
               <Press
-                says="Restore"
+                says={say('Restore')}
                 off={action.busy}
                 onPress={() =>
                   void action.run(async () => {
@@ -50,7 +50,7 @@ export function History({
       </ul>
       {last !== undefined && last.revision > 1 ? (
         <Press
-          says="Show older"
+          says={say('Show older')}
           off={action.busy}
           onPress={() =>
             void action.run(async () => {

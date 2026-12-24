@@ -19,6 +19,8 @@ import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { type BaseHost, newId } from '../../host.ts'
+import { colorNames } from '../../words/names.ts'
+import { say } from '../../words/say.ts'
 import { howNames, kindNames } from '../fields.ts'
 import { AiParts } from './ai-parts.tsx'
 import { draftOf, FieldParts, partsOf } from './field-parts.tsx'
@@ -84,7 +86,7 @@ export function FieldDialog({
     if (isTaken) Object.assign(parts, { link, ...(kind === 'rollup' ? { how } : {}) })
     if (kind === 'match') {
       const pairs = match.pairs.filter(({ here, there }) => here !== '' && there !== '')
-      if (pairs.length === 0) return setProblem('Choose the fields that have to be the same')
+      if (pairs.length === 0) return setProblem(say('Choose the fields that have to be the same'))
       Object.assign(parts, {
         ...(field === undefined ? { table: match.table } : { fromTable: match.table }),
         pairs,
@@ -93,8 +95,8 @@ export function FieldDialog({
     }
     if ((isTaken || kind === 'match') && linkedTable?.fields[from] !== undefined)
       Object.assign(parts, field === undefined ? { field: from } : { from })
-    if (isTaken && links.length === 0) return setProblem('Add a link to another table first')
-    if (name.trim() === '') return setProblem('Give the field a name')
+    if (isTaken && links.length === 0) return setProblem(say('Add a link to another table first'))
+    if (name.trim() === '') return setProblem(say('Give the field a name'))
     const edit: RawEdit =
       field === undefined
         ? { edit: 'addField', table: table.id, field: { name: name.trim(), kind, ...parts } }
@@ -105,13 +107,13 @@ export function FieldDialog({
     setOptions(options.map((option) => (option.key === key ? { ...option, ...parts } : option)))
   return (
     <Dialog
-      title={field === undefined ? 'New field' : `Change ${field.name}`}
+      title={field === undefined ? say('New field') : say('Change {name}', { name: field.name })}
       close={close}
       done={save}
       problem={problem}
     >
       <label className="ao-field">
-        Name
+        {say('Name')}
         <input
           className="ao-input"
           autoFocus
@@ -121,46 +123,48 @@ export function FieldDialog({
         />
       </label>
       <label className="ao-field">
-        Kind
+        {say('Kind')}
         <select className="ao-input" value={kind} onChange={(event) => setKind(event.currentTarget.value as Kind)}>
           {offered.map((one) => (
             <option key={one} value={one}>
-              {kindNames[one]}
+              {kindNames()[one]}
             </option>
           ))}
         </select>
       </label>
       {field === undefined || field.kind === kind ? null : (
         <p className="ao-quiet">
-          Every value is read again as the new kind. What does not fit becomes blank. You can undo it.
+          {say('Every value is read again as the new kind. What does not fit becomes blank. You can undo it.')}
         </p>
       )}
       {kind !== 'choice' && kind !== 'choices' ? null : (
         <fieldset className="at-options">
-          <legend>Options</legend>
+          <legend>{say('Options')}</legend>
           {options.map((option, at) => (
             <div key={option.key} className="at-option-row">
               <select
                 className="ao-input at-color"
                 data-color={option.color}
-                aria-label={`Color of ${option.name}`}
+                aria-label={say('Color of {name}', { name: option.name })}
                 value={option.color}
                 onChange={(event) => changeOption(option.key, { color: event.currentTarget.value as Option['color'] })}
               >
                 {colors.map((color) => (
-                  <option key={color}>{color}</option>
+                  <option key={color} value={color}>
+                    {colorNames()[color]}
+                  </option>
                 ))}
               </select>
               <input
                 className="ao-input"
-                aria-label={`Option ${at + 1}`}
+                aria-label={say('Option {at}', { at: at + 1 })}
                 value={option.name}
                 maxLength={200}
                 onChange={(event) => changeOption(option.key, { name: event.currentTarget.value })}
               />
               <IconPress
                 icon="up"
-                says="Move up"
+                says={say('Move up')}
                 off={at === 0}
                 onPress={() => {
                   const next = [...options]
@@ -170,14 +174,14 @@ export function FieldDialog({
               />
               <IconPress
                 icon="close"
-                says="Remove"
+                says={say('Remove')}
                 onPress={() => setOptions(options.filter(({ key }) => key !== option.key))}
               />
             </div>
           ))}
           <Press
             icon="plus"
-            says="Add an option"
+            says={say('Add an option')}
             onPress={() =>
               setOptions([
                 ...options,
@@ -190,7 +194,7 @@ export function FieldDialog({
       {kind !== 'number' ? null : (
         <div className="ao-pair">
           <label className="ao-field">
-            Shown as
+            {say('Shown as')}
             <select
               className="ao-input"
               value={format}
@@ -200,13 +204,13 @@ export function FieldDialog({
                 if (next === 'money' && decimals === 0) setDecimals(2)
               }}
             >
-              <option value="plain">Plain</option>
-              <option value="percent">Percent</option>
-              <option value="money">Money</option>
+              <option value="plain">{say('Plain')}</option>
+              <option value="percent">{say('Percent')}</option>
+              <option value="money">{say('Money')}</option>
             </select>
           </label>
           <label className="ao-field">
-            Decimals
+            {say('Decimals')}
             <input
               className="ao-input"
               type="number"
@@ -220,7 +224,7 @@ export function FieldDialog({
           </label>
           {format !== 'money' ? null : (
             <label className="ao-field">
-              Currency
+              {say('Currency')}
               <input
                 className="ao-input"
                 list="at-symbols"
@@ -240,14 +244,18 @@ export function FieldDialog({
       {kind !== 'date' ? null : (
         <label className="at-tick">
           <input type="checkbox" checked={time} onChange={(event) => setTime(event.currentTarget.checked)} />
-          With a time
+          {say('With a time')}
         </label>
       )}
       {kind !== 'link' ? null : field !== undefined ? (
-        <p className="ao-quiet">Links to {field.kind === 'link' ? base.tables[field.table]?.name : ''}</p>
+        <p className="ao-quiet">
+          {say('Links to {table}', {
+            table: (field.kind === 'link' ? base.tables[field.table]?.name : undefined) ?? '',
+          })}
+        </p>
       ) : (
         <label className="ao-field">
-          Links to records in
+          {say('Links to records in')}
           <select
             className="ao-input"
             value={target}
@@ -262,15 +270,15 @@ export function FieldDialog({
               </option>
             ))}
           </select>
-          <span className="ao-quiet">That table gets a field that shows the links from its side.</span>
+          <span className="ao-quiet">{say('That table gets a field that shows the links from its side.')}</span>
         </label>
       )}
       {!isTaken ? null : links.length === 0 ? (
-        <p className="ao-quiet">This takes values from linked records. Add a link to another table first.</p>
+        <p className="ao-quiet">{say('This takes values from linked records. Add a link to another table first.')}</p>
       ) : (
         <>
           <label className="ao-field">
-            Follow the link
+            {say('Follow the link')}
             <select
               className="ao-input"
               value={link}
@@ -289,7 +297,7 @@ export function FieldDialog({
           <div className="ao-pair">
             {kind === 'lookup' ? null : (
               <label className="ao-field">
-                Take the
+                {say('Take')}
                 <select
                   className="ao-input"
                   value={how}
@@ -297,7 +305,7 @@ export function FieldDialog({
                 >
                   {rollupHows.map((one) => (
                     <option key={one} value={one}>
-                      {howNames[one]}
+                      {howNames()[one]}
                     </option>
                   ))}
                 </select>
@@ -305,14 +313,14 @@ export function FieldDialog({
             )}
             {kind === 'rollup' && how === 'count' ? null : (
               <label className="ao-field">
-                {kind === 'lookup' ? 'Show the' : 'of'}
+                {kind === 'lookup' ? say('Show the field') : say('Of the field')}
                 <select
                   className="ao-input"
                   required
                   value={from}
                   onChange={(event) => setFrom(event.currentTarget.value)}
                 >
-                  <option value="">Choose a field</option>
+                  <option value="">{say('Choose a field')}</option>
                   {linkedTable === undefined
                     ? null
                     : fieldsOf(linkedTable).map(({ id, name }) => (

@@ -1,4 +1,4 @@
-import { Press } from '@agent-tables/react'
+import { Press, say } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { z } from 'zod'
 import { CopyField, Dialog, Form, useAction, Wrong, when } from './parts.tsx'
@@ -12,8 +12,8 @@ export function AgentKeys({ close }: { readonly close: () => void }): ReactNode 
   const action = useAction()
   const address = `${location.origin}/mcp`
   return (
-    <Dialog title="Agents" close={close}>
-      <p>An agent with a key can open the same bases as you. It cannot share or delete them.</p>
+    <Dialog title={say('Agents')} close={close}>
+      <p>{say('An agent with a key can open the same bases as you. It cannot share or delete them.')}</p>
       {key === undefined ? (
         <Form
           onSend={(fields) =>
@@ -25,29 +25,29 @@ export function AgentKeys({ close }: { readonly close: () => void }): ReactNode 
           }
         >
           <label className="ao-field">
-            Name of the agent
+            {say('Name of the agent')}
             <input name="name" className="ao-input" required maxLength={120} placeholder="Claude" />
           </label>
           <label className="ao-tick">
             <input name="edits" type="checkbox" defaultChecked />
-            May change bases
+            {say('May change bases')}
           </label>
           <button type="submit" className="ao-press" data-look="main" disabled={action.busy}>
-            Create key
+            {say('Create key')}
           </button>
         </Form>
       ) : (
         <div className="aw-form">
           <p>
-            <b>Copy this now. The key is not shown again.</b>
+            <b>{say('Copy this now. The key is not shown again.')}</b>
           </p>
-          <CopyField label="Key" value={key} />
+          <CopyField label={say('Key')} value={key} />
           <CopyField
             label="Claude Code"
             value={`claude mcp add --transport http agent-tables ${address} --header "Authorization: Bearer ${key}"`}
           />
-          <CopyField label="Address for other agents" value={address} />
-          <Press says="Done" look="plain" onPress={() => setKey(undefined)} />
+          <CopyField label={say('Address for other agents')} value={address} />
+          <Press says={say('Done')} look="plain" onPress={() => setKey(undefined)} />
         </div>
       )}
       <Wrong error={action.error ?? error} />
@@ -57,11 +57,12 @@ export function AgentKeys({ close }: { readonly close: () => void }): ReactNode 
             <span>
               <b>{name}</b>
               <span>
-                {edits ? 'May change bases' : 'Reads only'} · {used === null ? 'Never used' : `Used ${when(used)}`}
+                {edits ? say('May change bases') : say('Reads only')} ·{' '}
+                {used === null ? say('Never used') : say('Used {when}', { when: when(used) })}
               </span>
             </span>
             <Press
-              says="Remove"
+              says={say('Remove')}
               onPress={() =>
                 void action.run(async () => {
                   await ask('DELETE', `/api/keys/${id}`, nothing)

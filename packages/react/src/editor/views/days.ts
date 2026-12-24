@@ -9,6 +9,7 @@ import {
   type Table,
   type View,
 } from '@agent-tables/engine'
+import { language } from '../../words/say.ts'
 
 const long = 86_400_000
 
@@ -19,7 +20,7 @@ export function today(): number {
   return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / long)
 }
 export const said = (day: number, how: Intl.DateTimeFormatOptions): string =>
-  new Date(day * long).toLocaleDateString(undefined, { ...how, timeZone: 'UTC' })
+  new Date(day * long).toLocaleDateString(language(), { ...how, timeZone: 'UTC' })
 export const monthStart = (day: number): number => dayNumber(`${dayText(day).slice(0, 7)}-01`)
 export const addMonths = (day: number, months: number): number => {
   const date = new Date(monthStart(day) * long)

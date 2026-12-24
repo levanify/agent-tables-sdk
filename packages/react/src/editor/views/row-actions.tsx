@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { canDraft } from '../../cells/draft.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { Merge } from '../dialogs/merge.tsx'
 import { SetField } from '../dialogs/set-field.tsx'
 import { PrintRecords } from '../print/print-records.tsx'
@@ -32,14 +33,14 @@ export function RowActions({
     close = () => setDialog(undefined)
   return (
     <>
-      <Press icon="print" says="Print" onPress={() => setDialog({ does: 'print', records })} />
+      <Press icon="print" says={say('Print')} onPress={() => setDialog({ does: 'print', records })} />
       {!mayEdit || canDraft(table).length === 0 ? null : (
-        <Press icon="settings" says="Set a field" onPress={() => setDialog({ does: 'set', records })} />
+        <Press icon="settings" says={say('Set a field')} onPress={() => setDialog({ does: 'set', records })} />
       )}
       {!mayAdd || records.length > 1_000 ? null : (
         <Press
           icon="duplicate"
-          says="Duplicate"
+          says={say('Duplicate')}
           onPress={() =>
             act(
               [{ edit: 'duplicateRecords', table: table.id, records: records.map((id) => ({ id })) }],
@@ -49,7 +50,7 @@ export function RowActions({
         />
       )}
       {!mayAdd || records.length < 2 || records.length > 100 ? null : (
-        <Press icon="group" says="Merge" onPress={() => setDialog({ does: 'merge', records })} />
+        <Press icon="group" says={say('Merge')} onPress={() => setDialog({ does: 'merge', records })} />
       )}
       {dialog?.does === 'print' ? (
         <PrintRecords

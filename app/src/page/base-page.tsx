@@ -1,5 +1,5 @@
 import { atLeast, pagesFor } from '@agent-tables/engine'
-import { BaseEditor, type BaseView, IconPress, type LiveBase, type Opened, Press } from '@agent-tables/react'
+import { BaseEditor, type BaseView, IconPress, type LiveBase, type Opened, Press, say } from '@agent-tables/react'
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
 import { cleanText } from '../extensions/clean-text.tsx'
 import { describeTable } from '../extensions/describe-table.tsx'
@@ -10,20 +10,23 @@ import { ask, nothing } from './server.ts'
 import { Sharing } from './sharing.tsx'
 
 export const extensions = [describeTable, cleanText]
-export const ended = {
-  deleted: 'This base was deleted.',
-  no_access: 'You no longer have access to this base.',
-  signed_out: 'You are signed out. Sign in again to go on.',
-} as const
+export const ended = () =>
+  ({
+    deleted: say('This base was deleted.'),
+    no_access: say('You no longer have access to this base.'),
+    signed_out: say('You are signed out. Sign in again to go on.'),
+  }) as const
 /** Whether what somebody did has reached the server. */
 export const stateOf = ({ closed, connected, waiting }: BaseView): string =>
   closed !== undefined
-    ? 'Closed'
+    ? say('Closed')
     : !connected
-      ? `Offline${waiting === 0 ? '' : ` · ${waiting} not saved`}`
+      ? waiting === 0
+        ? say('Offline')
+        : say('Offline · {count} not saved', { count: waiting })
       : waiting > 0
-        ? 'Saving'
-        : 'Saved'
+        ? say('Saving')
+        : say('Saved')
 export const Notices = ({
   base,
   notices,
@@ -35,7 +38,7 @@ export const Notices = ({
     <p key={notice.id} className="aw-row aw-notice" role="status">
       {notice.message}
       <span className="ao-spread" />
-      <IconPress icon="close" says="Dismiss" onPress={() => base.forget(notice.id)} />
+      <IconPress icon="close" says={say('Dismiss')} onPress={() => base.forget(notice.id)} />
     </p>
   ))
 export function BasePage({ base, start }: { readonly base: LiveBase; readonly start: Opened | undefined }): ReactNode {
@@ -46,13 +49,13 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
   return (
     <div className="ao aw-base">
       <header className="aw-row aw-bar">
-        <a className="ao-press" href="#" aria-label="All bases">
-          All bases
+        <a className="ao-press" href="#" aria-label={say('All bases')}>
+          {say('All bases')}
         </a>
         <input
           key={title}
           className="aw-name"
-          aria-label="Name of the base"
+          aria-label={say('Name of the base')}
           defaultValue={title}
           maxLength={200}
           readOnly={!atLeast(role, 'editor') || limited}
@@ -78,14 +81,14 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
           ))}
         {pagesFor(view.base, role).length === 0 ? null : (
           <a className="ao-press" href={`#app/${id}`}>
-            Open as app
+            {say('Open as app')}
           </a>
         )}
         <Bell me={me.id} />
-        {limited ? null : <Press icon="history" says="History" onPress={() => show('history')} />}
-        <Press icon="share" says="Share" look="plain" onPress={() => show('sharing')} />
+        {limited ? null : <Press icon="history" says={say('History')} onPress={() => show('history')} />}
+        <Press icon="share" says={say('Share')} look="plain" onPress={() => show('sharing')} />
       </header>
-      <Wrong error={action.error ?? (closed === undefined ? undefined : ended[closed])} />
+      <Wrong error={action.error ?? (closed === undefined ? undefined : ended()[closed])} />
       <Notices base={base} notices={view.notices} />
       <BaseEditor host={base} start={start} extensions={extensions} />
       {shows === 'sharing' ? (

@@ -21,6 +21,7 @@ import {
 } from 'react'
 import type { IconName } from '../controls/icon.tsx'
 import { Press } from '../controls/press.tsx'
+import { say } from '../words/say.ts'
 
 /** What every part of an extension gets. New things may come, and nothing here goes away or changes its meaning. */
 export interface ExtensionProps {
@@ -165,9 +166,9 @@ export class Guard extends Component<
     if (!this.state.isBroken) return this.props.children
     return (
       <div className="at-broken" role="alert">
-        <p>{`“${this.props.name}” stopped working. The rest of the page is fine.`}</p>
+        <p>{say('“{name}” stopped working. The rest of the page is fine.', { name: this.props.name })}</p>
         {this.state.problem === '' ? null : <p className="ao-quiet">{this.state.problem}</p>}
-        <Press says="Try again" look="plain" onPress={() => this.setState({ isBroken: false })} />
+        <Press says={say('Try again')} look="plain" onPress={() => this.setState({ isBroken: false })} />
       </div>
     )
   }
@@ -241,7 +242,11 @@ export function CellActions(at: CellSpot): ReactNode {
     try {
       await action.run({ ...at, ...here.common })
     } catch (error) {
-      here.common.say(`“${name}” could not do that${error instanceof Error ? `: ${error.message}` : ''}`)
+      here.common.say(
+        error instanceof Error
+          ? say('“{name}” could not do that: {problem}', { name, problem: error.message })
+          : say('“{name}” could not do that', { name }),
+      )
     } finally {
       setRunning(undefined)
     }

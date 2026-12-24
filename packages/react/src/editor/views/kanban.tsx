@@ -4,6 +4,7 @@ import { useMayBuild, useMayWrite } from '../../cells/base-now.ts'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { NameDialog } from '../dialogs/name-dialog.tsx'
 import { startValues } from '../fields.ts'
 import { allowDrop, Card, dropped, startDrag } from './card.tsx'
@@ -30,7 +31,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
   if (by === undefined || !(canBeLane(by) || (!mayEdit && by.kind === 'choices')))
     return (
       <p className="ao-empty">
-        A kanban needs a field with one choice, people or a link for its lanes. Add one, and pick it above.
+        {say('A kanban needs a field with one choice, people or a link for its lanes. Add one, and pick it above.')}
       </p>
     )
   const lanes = lanesOf(base, table, rows, by),
@@ -101,7 +102,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
     <div className="at-lanes" data-screen>
       {lanes.map((lane, index) => {
         const { key, color, rows: cards } = lane,
-          name = key === '' ? `No ${by.name}` : lane.name,
+          name = key === '' ? say('No {name}', { name: by.name }) : lane.name,
           count = more[key] ?? atOnce,
           sum =
             total === undefined || !isNumeric(total)
@@ -153,7 +154,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                 <button
                   type="button"
                   className="ao-press at-lane-open"
-                  aria-label={`Open ${name}`}
+                  aria-label={say('Open {name}', { name })}
                   onClick={() => setShut(shut.filter((one) => one !== key))}
                 >
                   {title}
@@ -162,12 +163,12 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                 <>
                   {title}
                   {sum === undefined ? null : (
-                    <span className="at-lane-total" title={`Total of ${total?.name}`}>
+                    <span className="at-lane-total" title={say('Total of {name}', { name: total?.name ?? '' })}>
                       {sum}
                     </span>
                   )}
                   <span className="ao-spread" />
-                  <PopupPress icon="more" says={`Menu of the lane ${name}`} shown={false}>
+                  <PopupPress icon="more" says={say('Menu of the lane {name}', { name })} shown={false}>
                     {(close) => {
                       const item = (does: () => void) => () => {
                         close()
@@ -177,24 +178,24 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                         isLast = lanes[index + 1] === undefined || lanes[index + 1]?.key === ''
                       return (
                         <div className="at-menu">
-                          <MenuItem icon="minus" says="Collapse" onPress={item(() => setShut([...shut, key]))} />
+                          <MenuItem icon="minus" says={say('Collapse')} onPress={item(() => setShut([...shut, key]))} />
                           {!mayShape || key === '' ? null : (
                             <>
                               <MenuItem
                                 icon="settings"
-                                says="Rename"
+                                says={say('Rename')}
                                 off={!mayName}
                                 onPress={item(() => setNaming(lane))}
                               />
                               <MenuItem
                                 icon="left"
-                                says="Move left"
+                                says={say('Move left')}
                                 off={isFirst || !mayShift}
                                 onPress={item(() => shift(key, lanes[index - 1]?.key ?? key))}
                               />
                               <MenuItem
                                 icon="right"
-                                says="Move right"
+                                says={say('Move right')}
                                 off={isLast || !mayShift}
                                 onPress={item(() => shift(key, lanes[index + 1]?.key ?? key))}
                               />
@@ -225,14 +226,14 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                 ))}
                 {cards.length <= count ? null : (
                   <Press
-                    says={`Show more (${cards.length - count})`}
+                    says={say('Show more ({count})', { count: cards.length - count })}
                     onPress={() => setMore({ ...more, [key]: count + atOnce })}
                   />
                 )}
                 {!mayEdit || table.source !== undefined || (key !== '' && !mayMove) ? null : (
                   <Press
                     icon="plus"
-                    says="Add"
+                    says={say('Add')}
                     onPress={() => {
                       const id = `r_${newId()}`,
                         values = { ...startValues(table, view, base, mayWrite), ...startInLane(by, key) }
@@ -246,12 +247,14 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
           </section>
         )
       })}
-      {!mayShape || !mayName ? null : <IconPress icon="plus" says="Add a lane" onPress={() => setNaming('new')} />}
+      {!mayShape || !mayName ? null : (
+        <IconPress icon="plus" says={say('Add a lane')} onPress={() => setNaming('new')} />
+      )}
       {naming === undefined ? null : (
         <NameDialog
-          title={naming === 'new' ? 'Add a lane' : `Rename ${naming.name}`}
+          title={naming === 'new' ? say('Add a lane') : say('Rename {name}', { name: naming.name })}
           name={naming === 'new' ? '' : naming.name}
-          doneSays={naming === 'new' ? 'Add' : 'Save'}
+          doneSays={naming === 'new' ? say('Add') : say('Save')}
           close={() => setNaming(undefined)}
           save={(name) => {
             const edit: RawEdit | undefined =

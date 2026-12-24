@@ -1,5 +1,6 @@
 import { fieldsOf, isRefusal, mixedIn, mixedShown, type Scope } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
+import { say, sayHeard } from '../../words/say.ts'
 
 /** What the records of each earlier step are called, by the ID of the step. */
 export type StepNames = ReadonlyMap<string, string>
@@ -47,7 +48,7 @@ export function MixedText({
       {rows === undefined ? <input key={shown} {...shared} /> : <textarea key={shown} rows={rows} {...shared} />}
       <select
         className="ao-input"
-        aria-label={`Insert a value into ${says}`}
+        aria-label={say('Insert a value into {name}', { name: says })}
         value=""
         onChange={(event) => {
           const box = event.currentTarget.parentElement?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
@@ -59,26 +60,26 @@ export function MixedText({
           keep(`${text.slice(0, from)}{${event.currentTarget.value}}${text.slice(to)}`)
         }}
       >
-        <option value="">Insert a value…</option>
+        <option value="">{say('Insert a value…')}</option>
         {scope.table === undefined ? null : (
-          <optgroup label="The record that set this off">
+          <optgroup label={say('The record that set this off')}>
             {fieldsOf(scope.table).map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>
             ))}
-            <option value="record">Its ID</option>
+            <option value="record">{say('Its ID')}</option>
           </optgroup>
         )}
         {scope.data === 'hook' ? (
-          <optgroup label="The JSON that came in">
-            <option value="hook.name">Its part “name”, for you to change</option>
-            <option value="hook">All of it</option>
+          <optgroup label={say('The JSON that came in')}>
+            <option value="hook.name">{say('Its part “name”, for you to change')}</option>
+            <option value="hook">{say('All of it')}</option>
           </optgroup>
         ) : scope.data === 'comment' ? (
-          <optgroup label="The comment">
-            <option value="comment.text">Its text</option>
-            <option value="comment.by">Who wrote it</option>
+          <optgroup label={say('The comment')}>
+            <option value="comment.text">{say('Its text')}</option>
+            <option value="comment.by">{say('Who wrote it')}</option>
           </optgroup>
         ) : null}
         {[...scope.steps].map(([step, table]) => (
@@ -88,20 +89,20 @@ export function MixedText({
                 {name}
               </option>
             ))}
-            <option value={step}>How many</option>
+            <option value={step}>{say('How many')}</option>
           </optgroup>
         ))}
         {scope.scripts.size === 0 ? null : (
-          <optgroup label="What scripts gave">
+          <optgroup label={say('What scripts gave')}>
             {[...scope.scripts].map((step) => (
               <option key={step} value={`${step}.output`}>
-                {capital(names.get(step) ?? 'the output of a script')}
+                {capital(names.get(step) ?? say('the output of a script'))}
               </option>
             ))}
           </optgroup>
         )}
       </select>
-      {isRefusal(read) ? <p className="ao-wrong">{read.message}</p> : null}
+      {isRefusal(read) ? <p className="ao-wrong">{sayHeard(read.message)}</p> : null}
     </div>
   )
 }

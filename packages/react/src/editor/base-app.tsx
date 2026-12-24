@@ -7,6 +7,7 @@ import { actOn } from '../cells/input.tsx'
 import { Icon } from '../controls/icon.tsx'
 import { type Extension, ExtensionsHere, PickedRecords } from '../extensions/extension.tsx'
 import { type BaseHost, useBase } from '../host.ts'
+import { say } from '../words/say.ts'
 import { undoKeys } from './fields.ts'
 import { type Opened, RecordPanel } from './record-panel.tsx'
 import { DashboardScreen } from './screens/dashboard.tsx'
@@ -66,7 +67,7 @@ function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App):
   }
   const app = (
     <div className="ao at-editor at-app" onDragOver={keepPage} onKeyDown={undoKeys(host)}>
-      <nav className="at-app-nav" data-color={base.app?.color ?? 'gray'} aria-label={`Pages of ${name}`}>
+      <nav className="at-app-nav" data-color={base.app?.color ?? 'gray'} aria-label={say('Pages of {name}', { name })}>
         <h1 className="at-cut">{name}</h1>
         {pages.map((group) => (
           <section key={group.name ?? ''} aria-label={group.name}>
@@ -93,8 +94,8 @@ function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App):
       <main className="at-main" aria-label={page?.name}>
         {page === undefined ? (
           <div className="at-welcome">
-            <h2>There are no pages here yet</h2>
-            <p>Pages made in the base appear here.</p>
+            <h2>{say('There are no pages here yet')}</h2>
+            <p>{say('Pages made in the base appear here.')}</p>
           </div>
         ) : (
           <DashboardScreen

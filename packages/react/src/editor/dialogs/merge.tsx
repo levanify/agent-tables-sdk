@@ -4,6 +4,7 @@ import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { CellShow } from '../../cells/show.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
+import { say, sayCount } from '../../words/say.ts'
 
 /** Makes one record of several, with a pick for each field in which they differ. */
 export function Merge({
@@ -40,10 +41,10 @@ export function Merge({
   const said = (id: string) => `#${table.records[id]?.number} ${nameOf(base, table, id)}`
   return (
     <Dialog
-      title={`Merge ${rows.length} records`}
+      title={sayCount(rows.length, 'Merge {count} record', 'Merge {count} records')}
       wide
       close={close}
-      doneSays="Merge"
+      doneSays={say('Merge')}
       done={() => {
         const picked = Object.fromEntries(
           differing.flatMap(({ field, values }) => {
@@ -62,7 +63,7 @@ export function Merge({
       }}
     >
       <label className="ao-field">
-        The record that stays
+        {say('The record that stays')}
         <select className="ao-input" value={stays.id} onChange={(event) => setKeep(event.currentTarget.value)}>
           {rows.map(({ id }) => (
             <option key={id} value={id}>
@@ -92,8 +93,8 @@ export function Merge({
         )
       })}
       <p className="ao-quiet">
-        {differing.length === 0 ? 'The records have no values that differ. ' : ''}
-        All links and comments are kept. The other records are deleted, and you can undo this.
+        {differing.length === 0 ? `${say('The records have no values that differ.')} ` : null}
+        {say('All links and comments are kept. The other records are deleted, and you can undo this.')}
       </p>
     </Dialog>
   )

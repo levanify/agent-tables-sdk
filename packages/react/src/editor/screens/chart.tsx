@@ -20,9 +20,11 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { memo, type ReactNode, useState } from 'react'
+import { say } from '../../words/say.ts'
 import { isDay } from '../fields.ts'
 import { ring } from './arcs.ts'
 import { Combined, Funnel, Gauge, Heatmap, pairOf, Radar, Sankey, Treemap, Waterfall } from './more-charts.tsx'
+import { sayPeriod } from './names.ts'
 import { Plot, Scatter } from './plot.tsx'
 import { inWords, Legend, type OpenRows, Reader, readable } from './reader.tsx'
 import { type OpenRecord, RecordList } from './record-list.tsx'
@@ -60,6 +62,20 @@ export const Chart = memo(
     a.only?.record === b.only?.record &&
     a.only?.link === b.only?.link,
 )
+/** The engine calls what is blank, the rest, periods and the total by English names. */
+function named<Item extends { readonly key: string; readonly name: string }>(item: Item): Item {
+  const { key, name } = item
+  if (key === '') return { ...item, name: say('Blank') }
+  if (key === otherKey) return { ...item, name: say('Other') }
+  // The key of a period is its first day. A name that somebody wrote stays, also if it is “May 2026”.
+  return /^\d{4}-\d\d-\d\d$/.test(key) ? { ...item, name: sayPeriod(name) } : item
+}
+const inLanguage = (data: ChartData): ChartData => ({
+  ...data,
+  points: data.points.map((point) => ({ ...named(point), parts: point.parts.map(named) })),
+  series: data.series.map(named),
+  total: data.total && { ...data.total, name: say('Total'), parts: data.total.parts.map(named) },
+})
 /** A chart of these records, on a page or as a view. Whoever shows it has looked whether it lost a field. */
 export function ChartOf({ asNumbers, ...shown }: Shown): ReactNode {
   const { base, table, widget, rows, open, openRecord } = shown,
@@ -88,7 +104,11 @@ export function ChartOf({ asNumbers, ...shown }: Shown): ReactNode {
         y={y}
         {...dotsOf(base, table, widget, rows)}
         // Where records cannot be opened, their names are not there either.
-        nameOf={({ row }) => (openRecord === undefined ? `Record ${row.number}` : nameOf(base, table, row.id))}
+        nameOf={({ row }) =>
+          openRecord === undefined
+            ? say('Record {number}', { number: String(row.number) })
+            : nameOf(base, table, row.id)
+        }
         open={
           openRecord === undefined ? undefined : (_title, [row]) => row !== undefined && openRecord(table.id, row.id)
         }
@@ -97,7 +117,7 @@ export function ChartOf({ asNumbers, ...shown }: Shown): ReactNode {
   }
   const by = field(widget.by),
     of = widget.measure.how === 'count' ? undefined : field(widget.measure.field),
-    found = chartOf(base, table, widget, rows),
+    found = inLanguage(chartOf(base, table, widget, rows)),
     data =
       kind === 'combined'
         ? pairOf(table, widget, found, lineOf(base, table, widget.line ?? widget.measure, found.points))
@@ -113,7 +133,7 @@ export function ChartOf({ asNumbers, ...shown }: Shown): ReactNode {
         open={open}
       />
     )
-  if (data.points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
+  if (data.points.length === 0) return <p className="ao-empty">{say('There is nothing to show yet.')}</p>
   switch (kind) {
     case 'bars':
       return <Bars widget={widget} data={data} open={open} />
@@ -150,7 +170,7 @@ function Figure({ base, table, widget, rows: all, open }: Omit<Shown, 'asNumbers
       {open === undefined ? (
         <span {...large}>{text}</span>
       ) : (
-        <button type="button" {...large} title="Show the records" onClick={() => open(widget.title, rows)}>
+        <button type="button" {...large} title={say('Show the records')} onClick={() => open(widget.title, rows)}>
           {text}
         </button>
       )}
@@ -158,22 +178,22 @@ function Figure({ base, table, widget, rows: all, open }: Omit<Shown, 'asNumbers
         <p>
           <b>
             {change === undefined
-              ? `${before.now}.`
+              ? `${sayPeriod(before.now)}.`
               : change === 0
-                ? `Same in ${before.now}.`
-                : `${change > 0 ? '▲ Up' : '▼ Down'} ${share(Math.abs(change))} in ${before.now}.`}
+                ? say('Same in {period}.', { period: sayPeriod(before.now) })
+                : change > 0
+                  ? say('▲ Up {share} in {period}.', { share: share(change), period: sayPeriod(before.now) })
+                  : say('▼ Down {share} in {period}.', { share: share(-change), period: sayPeriod(before.now) })}
           </b>{' '}
           <span className="ao-quiet">
-            {before.earlier}: {before.text}
+            {sayPeriod(before.earlier)}: {before.text}
           </span>
         </p>
       )}
       {target === undefined ? null : (
         <label className="at-target">
           <progress max={1} value={Math.max(0, Math.min(1, target.share))} />
-          <span>
-            {share(target.share)} of {target.text}
-          </span>
+          <span>{say('{share} of {whole}', { share: share(target.share), whole: target.text })}</span>
         </label>
       )}
     </div>
@@ -195,7 +215,7 @@ export function Numbers({
   readonly hasSums?: boolean
   readonly open: OpenRows | undefined
 }): ReactNode {
-  if (points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
+  if (points.length === 0) return <p className="ao-empty">{say('There is nothing to show yet.')}</p>
   const line = (point: ChartData['points'][number]) => (
     <tr key={point.key} data-total={point === total}>
       <th scope="row">{point.name}</th>
@@ -234,14 +254,14 @@ export function Numbers({
                   {name}
                 </th>
               ))}
-              {hasSums ? <th scope="col">Total</th> : null}
+              {hasSums ? <th scope="col">{say('Total')}</th> : null}
             </tr>
           </thead>
         )}
         <tbody>{points.map(line)}</tbody>
         {!hasTotal || total === undefined ? null : <tfoot>{line(total)}</tfoot>}
       </table>
-      {more === 0 ? null : <p className="ao-quiet">and {more} more</p>}
+      {more === 0 ? null : <p className="ao-quiet">{say('and {count} more', { count: more })}</p>}
     </div>
   )
 }
@@ -293,7 +313,7 @@ function Bars({
   return (
     <>
       <Legend series={data.series} strong={strong} stress={stress} />
-      <Reader says={inWords('Bars', points, points.length + more)} marks={marks} open={open}>
+      <Reader says={inWords(say('Bars'), points, points.length + more)} marks={marks} open={open}>
         {(at, pointTo) => (
           <div className="at-bars" aria-hidden="true">
             {bars.map(({ point, lines }) => (
@@ -332,7 +352,7 @@ function Bars({
           </div>
         )}
       </Reader>
-      {more === 0 ? null : <p className="ao-quiet">and {more} more</p>}
+      {more === 0 ? null : <p className="ao-quiet">{say('and {count} more', { count: more })}</p>}
     </>
   )
 }
@@ -348,7 +368,7 @@ function Pie({
 }): ReactNode {
   const parts = points.filter(({ value }) => value > 0),
     total = parts.reduce((sum, { value }) => sum + value, 0)
-  if (total === 0) return <p className="ao-empty">There is nothing to show yet.</p>
+  if (total === 0) return <p className="ao-empty">{say('There is nothing to show yet.')}</p>
   // The colour belongs to the name, so a part that is empty today does not shift the others.
   const slices = parts.map((point, at) => {
     const from = parts.slice(0, at).reduce((sum, { value }) => sum + value, 0) / total
@@ -362,7 +382,11 @@ function Pie({
   })
   const marks = slices.map(({ name, text, rows, share }) => ({ name, text: `${text} (${share})`, rows }))
   return (
-    <Reader says={inWords(widget.kind === 'pie' ? 'Pie' : 'Ring', marks, marks.length)} marks={marks} open={open}>
+    <Reader
+      says={inWords(widget.kind === 'pie' ? say('Pie') : say('Ring'), marks, marks.length)}
+      marks={marks}
+      open={open}
+    >
       {(at, pointTo) => (
         <div className="at-pie" aria-hidden="true">
           <svg viewBox="-52 -52 104 104">

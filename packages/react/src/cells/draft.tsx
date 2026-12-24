@@ -2,6 +2,7 @@ import { type Base, type Cell, canType, type Field, fieldsOf, type Json, type Ta
 import { type ReactNode, useState } from 'react'
 import { Popup } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
+import { say } from '../words/say.ts'
 import { typed, ValueInput } from './input.tsx'
 import { Picker } from './picker.tsx'
 import { CellShow } from './show.tsx'
@@ -34,9 +35,14 @@ export function DraftValue({
   const close = () => setOpen(false)
   return (
     <span className="at-anchor at-pick">
-      <button type="button" className="ao-input" aria-label={`Change ${field.name}`} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="ao-input"
+        aria-label={say('Change {name}', { name: field.name })}
+        onClick={() => setOpen(true)}
+      >
         {!Array.isArray(cell) || cell.length === 0 ? (
-          <span className="ao-quiet">Choose</span>
+          <span className="ao-quiet">{say('Choose')}</span>
         ) : (
           <CellShow base={base} table={table} field={field} value={cell} />
         )}
@@ -78,7 +84,7 @@ export function DraftValues({
             />
             <IconPress
               icon="close"
-              says={`Leave out ${field.name}`}
+              says={say('Leave out {name}', { name: field.name })}
               onPress={() => change(Object.fromEntries(Object.entries(values).filter(([id]) => id !== field.id)))}
             />
           </div>
@@ -86,14 +92,14 @@ export function DraftValues({
       {fields.every(({ id }) => id in values) ? null : (
         <select
           className="ao-input"
-          aria-label={`Add a value for ${table.name}`}
+          aria-label={say('Add a value for {name}', { name: table.name })}
           value=""
           onChange={(event) => {
             const field = table.fields[event.currentTarget.value]
             if (field !== undefined) change({ ...values, [field.id]: field.kind === 'checkbox' ? true : null })
           }}
         >
-          <option value="">Add a value</option>
+          <option value="">{say('Add a value')}</option>
           {fields
             .filter(({ id }) => !(id in values))
             .map(({ id, name }) => (

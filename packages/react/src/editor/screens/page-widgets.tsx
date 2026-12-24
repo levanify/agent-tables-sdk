@@ -25,6 +25,8 @@ import { keepFiles } from '../../cells/files-input.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
+import { roleNames } from '../../words/names.ts'
+import { say, sayCount, sayHeard, sayList } from '../../words/say.ts'
 import { FilesAnswer } from '../form-answers.tsx'
 import type { OpenRecord } from './record-list.tsx'
 
@@ -37,7 +39,7 @@ export interface OnPage {
   readonly openRecord: OpenRecord
   readonly goTo: (page: string) => void
 }
-export const onlyEditors = 'Only people who may edit this base can do this.'
+export const onlyEditors = () => say('Only people who may edit this base can do this.')
 
 /** Why something that sets these fields does not work for somebody. The server checks the same. */
 export function lockedOf(table: Table | undefined, fields: readonly string[], mayWrite: MayWrite): string | undefined {
@@ -45,7 +47,9 @@ export function lockedOf(table: Table | undefined, fields: readonly string[], ma
     const field = table?.fields[id]
     return table === undefined || field === undefined || mayWrite(table, field) ? [] : [field.name]
   })
-  return locked.length === 0 ? undefined : `You cannot change ${locked.join(' and ')}, which this sets.`
+  return locked.length === 0
+    ? undefined
+    : say('You cannot change {fields}, which this sets.', { fields: sayList(locked) })
 }
 
 export const HeaderShow = ({ title, text, color }: HeaderWidget): ReactNode => (
@@ -92,7 +96,7 @@ export function ButtonShow({
       () => setState('done'),
       (error: unknown) => {
         setState('ready')
-        setProblem(error instanceof Error ? error.message : String(error))
+        setProblem(error instanceof Error ? sayHeard(error.message) : String(error))
       },
     )
   }
@@ -118,7 +122,13 @@ export function ButtonShow({
       <p className={problem === undefined ? 'ao-quiet' : 'ao-wrong'} role="status">
         {problem ??
           off ??
-          (state === 'busy' ? 'Running' : state !== 'done' ? null : does.kind === 'add' ? 'Added.' : 'Started.')}
+          (state === 'busy'
+            ? say('Running')
+            : state !== 'done'
+              ? null
+              : does.kind === 'add'
+                ? say('Added.')
+                : say('Started.'))}
       </p>
     </div>
   )
@@ -136,11 +146,11 @@ function whyOff(
     const page = base.dashboards[does.page]
     return page?.role === undefined || pagesFor(base, role).includes(page)
       ? undefined
-      : `That page is for people with the role ${page.role}.`
+      : say('That page is for people with the role {role}.', { role: roleNames()[page.role] })
   }
-  if (!atLeast(role, 'editor')) return onlyEditors
-  if (does.kind === 'run' && !canRun) return 'Workflows run on the server, and there is none here.'
-  return isWaiting ? 'Choose a record first.' : undefined
+  if (!atLeast(role, 'editor')) return onlyEditors()
+  if (does.kind === 'run' && !canRun) return say('Workflows run on the server, and there is none here.')
+  return isWaiting ? say('Choose a record first.') : undefined
 }
 
 const isBlank = (value: Json | undefined): boolean =>
@@ -190,7 +200,7 @@ export function FormShow({
   const filesOf = (id: string) => filesIn(answers[id] as Value | undefined)
   const addFiles = async (id: string, chosen: readonly File[]) => {
     const room = chosen.slice(0, mostAsked - filesOf(id).length)
-    if (room.length < chosen.length) host.say(`At most ${mostAsked} files can be added here`)
+    if (room.length < chosen.length) host.say(say('At most {count} files can be added here', { count: mostAsked }))
     setAdding(id)
     const more = (await keepFiles(host, room)).map(packFile)
     setAdding(undefined)
@@ -240,7 +250,7 @@ export function FormShow({
             {field.kind === 'files' ? (
               <FilesAnswer
                 question={{ field: field.id, required }}
-                label={required ? `${field.name}, needed` : field.name}
+                label={required ? say('{label}, needed', { label: field.name }) : field.name}
                 files={filesOf(field.id)}
                 previews={previewsOf(host, filesOf(field.id))}
                 isAdding={adding === field.id}
@@ -260,14 +270,14 @@ export function FormShow({
               <DraftValue
                 base={base}
                 table={table}
-                field={required ? { ...field, name: `${field.name}, needed` } : field}
+                field={required ? { ...field, name: say('{label}, needed', { label: field.name }) } : field}
                 value={answers[field.id]}
                 save={(value) => setAnswers({ ...answers, [field.id]: value })}
               />
             )}
             {isChecked && required && isBlank ? (
               <span className="ao-wrong" role="alert">
-                This one is needed
+                {say('This one is needed')}
               </span>
             ) : null}
           </div>
@@ -280,16 +290,16 @@ export function FormShow({
           data-look="main"
           disabled={!mayEdit || isWaiting || adding !== undefined}
         >
-          {widget.button ?? 'Add'}
+          {widget.button ?? say('Add')}
         </button>
         <span className="ao-quiet" role="status">
           {!mayEdit ? (
-            (locked ?? onlyEditors)
+            (locked ?? onlyEditors())
           ) : isWaiting ? (
-            'Choose a record first.'
+            say('Choose a record first.')
           ) : added === 0 ? null : (
             <>
-              <Icon name="check" /> {added === 1 ? 'Added.' : `${added} records added.`}
+              <Icon name="check" /> {sayCount(added, 'Added.', '{count} records added.')}
             </>
           )}
         </span>

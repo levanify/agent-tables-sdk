@@ -23,6 +23,7 @@ import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
 import { messageOf } from '../../resource.ts'
+import { say, sayCount, sayHeard } from '../../words/say.ts'
 
 /** Lets somebody choose records of a table from a list. */
 function RecordPicker({
@@ -39,7 +40,12 @@ function RecordPicker({
   readonly says: string
 }): ReactNode {
   const [first] = chosen,
-    shown = first === undefined ? says : chosen.length > 1 ? `${chosen.length} records` : nameOf(base, table, first)
+    shown =
+      first === undefined
+        ? says
+        : chosen.length > 1
+          ? sayCount(chosen.length, '{count} record', '{count} records')
+          : nameOf(base, table, first)
   const field = {
     id: 'f_record',
     name: table.name,
@@ -101,14 +107,14 @@ export function TryIt({
       const { wants } = tried,
         gave = await runScripts(wants)
       for (const [index, script] of wants.entries())
-        answers.set(keyOf(script), gave[index] ?? { problem: 'The server gave no answer' })
+        answers.set(keyOf(script), gave[index] ?? { problem: say('The server gave no answer') })
     }
   }
   const isJson = draft.when !== 'webhook' || parses(data)
   return (
-    <section className="at-step" aria-label="Try it">
+    <section className="at-step" aria-label={say('Try it')}>
       <div className="ao-row">
-        <h3>Try it</h3>
+        <h3>{say('Try it')}</h3>
         {needsRecord ? (
           <RecordPicker
             now={now}
@@ -118,12 +124,12 @@ export function TryIt({
               setRecord(ids.at(-1))
               setTried(undefined)
             }}
-            says="Choose a record"
+            says={say('Choose a record')}
           />
         ) : null}
         <Press
           look="plain"
-          says="Show what it would do"
+          says={say('Show what it would do')}
           off={(needsRecord && chosen === undefined) || !isJson || isBusy}
           onPress={() => {
             setBusy(true)
@@ -136,28 +142,28 @@ export function TryIt({
           }}
         />
       </div>
-      <p className="ao-quiet">Nothing is saved or sent.</p>
+      <p className="ao-quiet">{say('Nothing is saved or sent.')}</p>
       {draft.when !== 'webhook' ? null : (
         <label className="ao-field">
-          The JSON that comes in
+          {say('The JSON that comes in')}
           <textarea
             className="ao-input"
             rows={4}
             value={data}
             onChange={(event) => setData(event.currentTarget.value)}
           />
-          {isJson ? null : <span className="ao-wrong">This is not JSON yet.</span>}
+          {isJson ? null : <span className="ao-wrong">{say('This is not JSON yet.')}</span>}
         </label>
       )}
       <div aria-live="polite">
         {tried === undefined ? null : isRefusal(tried) ? (
-          <p className="ao-wrong">{tried.message}</p>
+          <p className="ao-wrong">{sayHeard(tried.message)}</p>
         ) : (
           <>
             {tried.fits ? null : (
-              <p className="ao-wrong">This record does not pass the rules, so it would not run. If it did:</p>
+              <p className="ao-wrong">{say('This record does not pass the rules, so it would not run. If it did:')}</p>
             )}
-            {tried.steps.length === 0 && tried.problem === undefined ? <p>It has no steps yet.</p> : null}
+            {tried.steps.length === 0 && tried.problem === undefined ? <p>{say('It has no steps yet.')}</p> : null}
             <ol className="at-tried">
               {tried.steps.map(({ says, shows = [] }, at) => (
                 <li key={at}>
@@ -173,7 +179,9 @@ export function TryIt({
               ))}
             </ol>
             {tried.problem === undefined ? null : (
-              <p className="ao-wrong">It would stop here and do nothing: {tried.problem}</p>
+              <p className="ao-wrong">
+                {say('It would stop here and do nothing: {problem}', { problem: tried.problem })}
+              </p>
             )}
           </>
         )}
@@ -190,10 +198,10 @@ function parses(text: string): boolean {
   }
 }
 function valueInWords(value: Json): string {
-  if (value === null) return 'blank'
+  if (value === null) return say('blank')
   if (Array.isArray(value)) return value.map((one: Json) => valueInWords(one)).join(', ')
   if (typeof value === 'object') return 'name' in value ? String(value.name) : JSON.stringify(value)
-  return value === true ? 'yes' : String(value)
+  return value === true ? say('yes') : String(value)
 }
 function inWords(one: Shown): string {
   switch (one.did) {
@@ -204,17 +212,21 @@ function inWords(one: Shown): string {
       return [`${one.method} ${one.url}`, ...headers, one.body ?? ''].filter((line) => line !== '').join('\n')
     }
     case 'emailed':
-      return [`To ${one.to}`, one.subject, one.text, one.problem ?? ''].filter((line) => line !== '').join('\n')
+      return [say('To {person}', { person: one.to }), one.subject, one.text, one.problem ?? '']
+        .filter((line) => line !== '')
+        .join('\n')
     case 'posted': {
       const fields = apps[one.app].fields.flatMap(({ key, name }) =>
-        (one.fields[key] ?? '') === '' ? [] : [`${name}: ${one.fields[key]}`],
+        (one.fields[key] ?? '') === '' ? [] : [`${sayHeard(name)}: ${one.fields[key]}`],
       )
       return [...fields, one.problem ?? ''].filter((line) => line !== '').join('\n')
     }
     case 'gave':
-      return `Output: ${JSON.stringify(one.output)}`
+      return say('Output: {value}', { value: JSON.stringify(one.output) })
     default: {
-      const values = Object.entries(one.values ?? {}).map(([name, value]) => `${name} is ${valueInWords(value)}`)
+      const values = Object.entries(one.values ?? {}).map(([name, value]) =>
+        say('{name} is {value}', { name, value: valueInWords(value) }),
+      )
       return [one.record, ...values].join(' · ')
     }
   }
@@ -240,22 +252,26 @@ export function RunByHand({
   if (press === undefined) return null
   const chosen = records.filter((id) => table.records[id] !== undefined)
   const run = () => {
-    setSays('Running')
+    setSays(say('Running'))
     void press(workflow.id, chosen).then(
-      () => setSays(`Done for ${chosen.length} ${chosen.length === 1 ? 'record' : 'records'}`),
-      (error: unknown) => setSays(error instanceof Error ? error.message : 'That did not work'),
+      () => setSays(sayCount(chosen.length, 'Done for {count} record', 'Done for {count} records')),
+      (error: unknown) => setSays(error instanceof Error ? error.message : say('That did not work')),
     )
   }
   return (
-    <section className="at-step" aria-label="Run it">
+    <section className="at-step" aria-label={say('Run it')}>
       <div className="ao-row">
-        <h3>Run it</h3>
-        <RecordPicker now={now} table={table} chosen={chosen} pick={setRecords} says="Choose records" />
-        <Press look="main" says="Run" off={chosen.length === 0 || !workflow.on || !isSaved} onPress={run} />
+        <h3>{say('Run it')}</h3>
+        <RecordPicker now={now} table={table} chosen={chosen} pick={setRecords} says={say('Choose records')} />
+        <Press look="main" says={say('Run')} off={chosen.length === 0 || !workflow.on || !isSaved} onPress={run} />
       </div>
       <p className="ao-quiet" role="status">
         {says ??
-          (!isSaved ? 'Save it first.' : workflow.on ? 'This changes the records you choose.' : 'Turn it on first.')}
+          (!isSaved
+            ? say('Save it first.')
+            : workflow.on
+              ? say('This changes the records you choose.')
+              : say('Turn it on first.'))}
       </p>
     </section>
   )

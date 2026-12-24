@@ -13,13 +13,14 @@ import { type ReactNode, useId, useRef, useState } from 'react'
 import { DropFiles } from '../controls/choose-files.tsx'
 import { Icon } from '../controls/icon.tsx'
 import { IconPress } from '../controls/press.tsx'
+import { say, sayHeard } from '../words/say.ts'
 
 const accepted = { any: '', pictures: pictureTypes.join(','), pdf: 'application/pdf,.pdf' } as const
 /** What a file question takes, in words. */
 function wish({ takes, most = mostAsked }: Question): string {
-  if (takes === 'pictures') return most === 1 ? 'One picture' : `Pictures, at most ${most}`
-  if (takes === 'pdf') return most === 1 ? 'One PDF' : `PDF files, at most ${most}`
-  return most === 1 ? 'One file' : `At most ${most} files`
+  if (takes === 'pictures') return most === 1 ? say('One picture') : say('Pictures, at most {most}', { most })
+  if (takes === 'pdf') return most === 1 ? say('One PDF') : say('PDF files, at most {most}', { most })
+  return most === 1 ? say('One file') : say('At most {most} files', { most })
 }
 /** The files of one answer. A picture is shown from the file itself, because nothing sent can be read back. */
 export function FilesAnswer({
@@ -59,15 +60,15 @@ export function FilesAnswer({
             )}
             <span className="at-cut">{file.name}</span>
             <span className="ao-quiet">{sizeText(file.size)}</span>
-            <IconPress icon="close" says={`Remove ${file.name}`} onPress={() => remove(file)} />
+            <IconPress icon="close" says={say('Remove {name}', { name: file.name })} onPress={() => remove(file)} />
           </li>
         ))}
       </ul>
       {add === undefined ? (
-        <span className="ao-quiet">Files cannot be added here</span>
+        <span className="ao-quiet">{say('Files cannot be added here')}</span>
       ) : files.length >= most ? null : (
         <DropFiles
-          says={most === 1 ? 'Choose a file' : 'Choose files'}
+          says={most === 1 ? say('Choose a file') : say('Choose files')}
           accept={accepted[question.takes ?? 'any']}
           many={most > 1}
           off={isBusy}
@@ -75,7 +76,7 @@ export function FilesAnswer({
         />
       )}
       <span className="ao-quiet" role="status">
-        {isAdding ? 'Sending…' : wish(question)}
+        {isAdding ? say('Sending…') : wish(question)}
       </span>
       {problem === undefined ? null : (
         <span className="ao-wrong" role="alert">
@@ -112,7 +113,7 @@ export function RecordsAnswer({
   const list = useId(),
     turn = useRef(0),
     timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  if (find === undefined) return <span className="ao-quiet">Records cannot be found here</span>
+  if (find === undefined) return <span className="ao-quiet">{say('Records cannot be found here')}</span>
   const look = (text: string, wait: number) => {
     const mine = ++turn.current
     clearTimeout(timer.current)
@@ -122,7 +123,7 @@ export function RecordsAnswer({
         if (mine !== turn.current) return
         setAt(0)
         setFound(isRefusal(answer) ? undefined : answer)
-        setProblem(isRefusal(answer) ? answer.message : undefined)
+        setProblem(isRefusal(answer) ? sayHeard(answer.message) : undefined)
       })
     }, wait)
   }
@@ -144,13 +145,13 @@ export function RecordsAnswer({
       {chosen.length === 0 ? null : (
         <ul className="at-chosen">
           {chosen.map((id) => {
-            const name = names[id] ?? 'A record'
+            const name = names[id] ?? say('A record')
             return (
               <li key={id} className="ao-row">
                 <span className="at-cut">{name}</span>
                 <IconPress
                   icon="close"
-                  says={`Take out ${name}`}
+                  says={say('Take out {name}', { name })}
                   onPress={() => pick(chosen.filter((one) => one !== id))}
                 />
               </li>
@@ -167,8 +168,8 @@ export function RecordsAnswer({
         aria-activedescendant={found?.records[at] === undefined ? undefined : `${list}-${at}`}
         autoComplete="off"
         maxLength={200}
-        aria-label={`Find in ${label}`}
-        placeholder="Find"
+        aria-label={say('Find in {label}', { label })}
+        placeholder={say('Find')}
         value={words}
         onFocus={() => {
           if (found === undefined) look(words, 0)
@@ -217,7 +218,11 @@ export function RecordsAnswer({
       )}
       {found === undefined ? null : (
         <p className="ao-quiet" role="status">
-          {found.records.length === 0 ? 'Nothing found' : found.more ? 'There are more. Type to find them' : ''}
+          {found.records.length === 0
+            ? say('Nothing found')
+            : found.more
+              ? say('There are more. Type to find them')
+              : ''}
         </p>
       )}
       {problem === undefined ? null : (

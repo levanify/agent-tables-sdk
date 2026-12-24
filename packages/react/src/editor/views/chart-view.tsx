@@ -10,6 +10,7 @@ import {
 import { type ReactNode, useState } from 'react'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { changeView } from '../fields.ts'
 import { ChartOf } from '../screens/chart.tsx'
 import { type ChartDraft, ChartParts, Choose, chartDraft, chartOfDraft, missingIn } from '../screens/chart-fields.tsx'
@@ -17,7 +18,7 @@ import { kindNames } from '../screens/names.ts'
 import { RecordsDialog } from '../screens/record-list.tsx'
 import type { ViewProps } from './grid.tsx'
 
-const kinds = (Object.keys(kindNames) as (keyof typeof kindNames)[]).filter(
+const kinds = (Object.keys(kindNames()) as (keyof ReturnType<typeof kindNames>)[]).filter(
   (kind): kind is ViewChart['kind'] => kind in partsOfChart,
 )
 /** One chart of the records of a view. */
@@ -26,7 +27,7 @@ export function ChartView({ host, act, base, table, view, rows, mayArrange, open
     [isSetting, setSetting] = useState(false),
     [shown, show] = useState<{ readonly title: string; readonly rows: readonly Row[] }>()
   const { chart } = view,
-    lost = chart === undefined ? 'This view has no chart yet.' : lostInChart(table, chart),
+    lost = chart === undefined ? say('This view has no chart yet.') : lostInChart(table, chart),
     maySet = mayArrange && view.locked !== true,
     // Visitors have only what the chart draws with, so there are no records to look at.
     mayOpen = host.visits === undefined,
@@ -36,21 +37,21 @@ export function ChartView({ host, act, base, table, view, rows, mayArrange, open
     <div className="at-scroll at-chart-view">
       {paper !== undefined ? null : (
         <div className="ao-row">
-          <h3 className="at-cut">{chart === undefined ? '' : kindNames[chart.kind]}</h3>
+          <h3 className="at-cut">{chart === undefined ? '' : kindNames()[chart.kind]}</h3>
           {!hasNumbers || lost !== undefined ? null : (
             <Press
               icon={asNumbers ? 'chart' : 'table'}
-              says={asNumbers ? 'Show the chart' : 'Show the numbers'}
+              says={asNumbers ? say('Show the chart') : say('Show the numbers')}
               onPress={() => showNumbers(!asNumbers)}
             />
           )}
-          {maySet ? <Press icon="settings" says="Set up the chart" onPress={() => setSetting(true)} /> : null}
+          {maySet ? <Press icon="settings" says={say('Set up the chart')} onPress={() => setSetting(true)} /> : null}
         </div>
       )}
       {chart === undefined || lost !== undefined ? (
         <p className="ao-empty">
           {lost}
-          {maySet ? ' Set it up to choose what it shows.' : ''}
+          {maySet ? ` ${say('Set it up to choose what it shows.')}` : ''}
         </p>
       ) : (
         <ChartOf
@@ -95,7 +96,7 @@ function ChartDialog({
     [problem, setProblem] = useState<string>()
   return (
     <Dialog
-      title="Set up the chart"
+      title={say('Set up the chart')}
       close={close}
       problem={problem}
       wide
@@ -104,13 +105,13 @@ function ChartDialog({
         if (missing !== undefined) return setProblem(missing)
         return save({ kind: draft.kind, ...chartOfDraft(table, draft) })
           ? close()
-          : setProblem('This could not be saved')
+          : setProblem(say('This could not be saved'))
       }}
     >
       <Choose
-        says="Shown as"
+        says={say('Shown as')}
         value={draft.kind}
-        options={kinds.map((one) => [one, kindNames[one]])}
+        options={kinds.map((one) => [one, kindNames()[one]])}
         change={(next) => next !== undefined && setDraft({ ...draft, kind: next as ViewChart['kind'] })}
       />
       <ChartParts
@@ -122,7 +123,7 @@ function ChartDialog({
           setDraft((value === undefined ? rest : { ...rest, [part]: value }) as ChartDraft)
         }}
       />
-      <span className="ao-quiet">It draws the records that pass the filter of this view.</span>
+      <span className="ao-quiet">{say('It draws the records that pass the filter of this view.')}</span>
     </Dialog>
   )
 }

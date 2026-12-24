@@ -1,5 +1,5 @@
 import { opensAsApp } from '@agent-tables/engine'
-import { LiveBase, type Opened, VisitedView } from '@agent-tables/react'
+import { LiveBase, type Opened, say, VisitedView } from '@agent-tables/react'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { AppPage } from './app-page.tsx'
@@ -64,7 +64,7 @@ async function look(): Promise<Shown> {
     } catch (error) {
       return { at: 'nowhere', why: messageOf(error), isAlone: isEmbedded }
     }
-  if (isEmbedded) return { at: 'nowhere', why: 'There is nothing to show at this address', isAlone: true }
+  if (isEmbedded) return { at: 'nowhere', why: say('There is nothing to show at this address'), isAlone: true }
   const { person, isNew } = await ask('GET', '/api/me', me)
   const invite = new URLSearchParams(location.search).get('invite')
   if (person === null) return { at: 'door', isNew, invite }
@@ -95,7 +95,7 @@ function leave(): void {
 function startIn(base: LiveBase, table = '', record = ''): Opened | undefined {
   if (record === '') return undefined
   if (base.view().base.tables[table]?.records[record] !== undefined) return { table, record }
-  base.say('The record in this link is not in the base. It may have been deleted')
+  base.say(say('The record in this link is not in the base. It may have been deleted'))
   return undefined
 }
 const shown = new Resource<Shown>(look)
@@ -113,7 +113,7 @@ export function App(): ReactNode {
         <h1>Agent Tables</h1>
         <p role="alert">{error}</p>
         <button type="button" className="ao-press" data-look="main" onClick={again}>
-          Try again
+          {say('Try again')}
         </button>
       </main>
     )
@@ -145,7 +145,7 @@ export function App(): ReactNode {
         <main className="ao aw-door">
           <h1>Agent Tables</h1>
           <p role="alert">{value.why}</p>
-          {value.isAlone === true ? null : <a href="#">All bases</a>}
+          {value.isAlone === true ? null : <a href="#">{say('All bases')}</a>}
         </main>
       )
   }

@@ -14,6 +14,7 @@ import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress } from '../../controls/press.tsx'
 import { type BaseHost, newId, type Secrets } from '../../host.ts'
 import type { Resource } from '../../resource.ts'
+import { say } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { Text } from './form.tsx'
 import { AppEditor } from './workflow-app.tsx'
@@ -23,20 +24,20 @@ import { ScriptEditor } from './workflow-script.tsx'
 import { SendEditor } from './workflow-send.tsx'
 import { WritesEditor } from './workflow-writes.tsx'
 
-const titles: Readonly<Record<Step['kind'], string>> = {
-  set: 'Change the record',
-  add: 'Add a record',
-  find: 'Find records',
-  change: 'Change found or linked records',
-  delete: 'Delete records',
-  comment: 'Comment on records',
-  send: 'Send to an address',
-  email: 'Send an email',
-  app: 'Use Slack, Jira or another service',
-  script: 'Run a script',
-  if: 'If',
-  repeat: 'Repeat for each record',
-}
+const titles = (): Readonly<Record<Step['kind'], string>> => ({
+  set: say('Change the record'),
+  add: say('Add a record'),
+  find: say('Find records'),
+  change: say('Change found or linked records'),
+  delete: say('Delete records'),
+  comment: say('Comment on records'),
+  send: say('Send to an address'),
+  email: say('Send an email'),
+  app: say('Use Slack, Jira or another service'),
+  script: say('Run a script'),
+  if: say('If'),
+  repeat: say('Repeat for each record'),
+})
 const plainKinds = ['set', 'add', 'find', 'change', 'delete', 'comment', 'send', 'email', 'app', 'script'] as const
 /** What people call the records of each step: "found in step 2". */
 export function namesOf(base: Base, steps: readonly Step[], within = ''): StepNames {
@@ -46,10 +47,17 @@ export function namesOf(base: Base, steps: readonly Step[], within = ''): StepNa
       if (step.kind === 'if')
         return [...namesOf(base, step.yes, `${number}.`), ...namesOf(base, step.no, `${number}.no `)]
       if (step.kind === 'repeat') return [...namesOf(base, step.steps, `${number}.`)]
-      if (step.kind === 'script') return [[step.id, `the output of step ${number}`]]
+      if (step.kind === 'script') return [[step.id, say('the output of step {number}', { number })]]
       if (step.id === undefined || (step.kind !== 'find' && step.kind !== 'add')) return []
-      const table = base.tables[step.table]?.name ?? 'a deleted table'
-      return [[step.id, `${table} ${step.kind === 'find' ? 'found' : 'added'} in step ${number}`]]
+      const table = base.tables[step.table]?.name ?? say('a deleted table')
+      return [
+        [
+          step.id,
+          step.kind === 'find'
+            ? say('{table} found in step {number}', { table, number })
+            : say('{table} added in step {number}', { table, number }),
+        ],
+      ]
     }),
   )
 }
@@ -149,22 +157,22 @@ export function Steps({
         <section
           key={step.id ?? `${at} ${step.kind}`}
           className="at-step"
-          aria-label={`${at + 1}. ${titles[step.kind]}`}
+          aria-label={`${at + 1}. ${titles()[step.kind]}`}
         >
           <div className="ao-row">
             <h3>
-              {at + 1}. {titles[step.kind]}
+              {at + 1}. {titles()[step.kind]}
             </h3>
-            <IconPress icon="up" says="Move this step up" off={at === 0} onPress={() => move(at, at - 1)} />
+            <IconPress icon="up" says={say('Move this step up')} off={at === 0} onPress={() => move(at, at - 1)} />
             <IconPress
               icon="down"
-              says="Move this step down"
+              says={say('Move this step down')}
               off={at === steps.length - 1}
               onPress={() => move(at, at + 1)}
             />
             <IconPress
               icon="close"
-              says="Remove this step"
+              says={say('Remove this step')}
               onPress={() => change(steps.filter((_, index) => index !== at))}
             />
           </div>
@@ -184,7 +192,7 @@ export function Steps({
               {kinds.map((kind) => (
                 <MenuItem
                   key={kind}
-                  says={titles[kind]}
+                  says={titles()[kind]}
                   onPress={() => {
                     close()
                     const step = newStep(kind, base, end)
@@ -214,7 +222,7 @@ function TableSelect({
     <label className="ao-field">
       {says}
       <select className="ao-input" value={value} onChange={(event) => pick(event.currentTarget.value)}>
-        {base.tables[value] === undefined ? <option value={value}>A deleted table</option> : null}
+        {base.tables[value] === undefined ? <option value={value}>{say('A deleted table')}</option> : null}
         {inOrder(base.tables).map(({ id, name }) => (
           <option key={id} value={id}>
             {name}
@@ -250,13 +258,13 @@ function SourceSelect({
         value={value ?? ''}
         onChange={(event) => pick(event.currentTarget.value === '' ? undefined : event.currentTarget.value)}
       >
-        {isKnown ? null : <option value={value ?? ''}>Choose a step</option>}
+        {isKnown ? null : <option value={value ?? ''}>{say('Choose a step')}</option>}
         {scope.table === undefined ? (
           nobody === undefined ? null : (
             <option value="">{nobody}</option>
           )
         ) : (
-          <option value="">the record that set this off</option>
+          <option value="">{say('the record that set this off')}</option>
         )}
         {[...scope.steps.keys()].map((id) => (
           <option key={id} value={id}>
@@ -297,7 +305,7 @@ function StepEditor({
         <>
           <TableSelect
             base={base}
-            says="to"
+            says={say('to')}
             value={step.table}
             pick={(table) => change({ ...step, table, values: {} })}
           />
@@ -316,7 +324,7 @@ function StepEditor({
         <>
           <TableSelect
             base={base}
-            says="in"
+            says={say('in')}
             value={step.table}
             pick={(next) => {
               const { filter: _filter, equals: _equals, ...rest } = step
@@ -326,7 +334,7 @@ function StepEditor({
           {table === undefined ? null : (
             <>
               <div className="ao-field">
-                that pass these rules
+                {say('that pass these rules')}
                 <Rules
                   base={base}
                   table={table}
@@ -335,20 +343,20 @@ function StepEditor({
                 />
               </div>
               <div className="ao-field">
-                and hold the same as the trigger or an earlier step
+                {say('and hold the same as the trigger or an earlier step')}
                 <WritesEditor
                   {...shared}
                   target={table}
                   values={equals}
                   change={(next) => change({ ...step, equals: next })}
-                  addSays="Compare a field…"
+                  addSays={say('Compare a field')}
                 />
               </div>
               <FindOrder table={table} sorts={sorts} change={(next) => change({ ...step, sorts: next })} />
             </>
           )}
           <Text
-            says="At most, up to 1,000"
+            says={say('At most, up to 1,000')}
             value={String(limit)}
             save={(text) => change({ ...step, limit: Math.min(1_000, Math.max(1, Math.round(Number(text)) || 100)) })}
           />
@@ -363,7 +371,7 @@ function StepEditor({
         <>
           <SourceSelect
             {...shared}
-            says="These records"
+            says={say('These records')}
             value={step.of}
             pick={(of) => {
               const { of: _of, ...own } = rest
@@ -372,7 +380,7 @@ function StepEditor({
           />
           {source === undefined ? null : (
             <label className="ao-field">
-              or records they link to
+              {say('or records they link to')}
               <select
                 className="ao-input"
                 value={step.link ?? ''}
@@ -381,12 +389,12 @@ function StepEditor({
                   change({ ...rest, ...(next === '' ? {} : { link: next }), values: {} })
                 }}
               >
-                <option value="">the records themselves</option>
+                <option value="">{say('the records themselves')}</option>
                 {inOrder(source.fields)
                   .filter(({ kind }) => kind === 'link')
                   .map(({ id, name }) => (
                     <option key={id} value={id}>
-                      those in {name}
+                      {say('those in {name}', { name })}
                     </option>
                   ))}
               </select>
@@ -402,12 +410,20 @@ function StepEditor({
       )
     }
     case 'delete':
-      return <SourceSelect {...shared} says="These records" value={step.of} pick={(of) => change(withOf(step, of))} />
+      return (
+        <SourceSelect {...shared} says={say('These records')} value={step.of} pick={(of) => change(withOf(step, of))} />
+      )
     case 'comment':
       return (
         <>
-          <SourceSelect {...shared} says="On" value={step.of} pick={(of) => change(withOf(step, of))} />
-          <MixedText {...shared} says="Comment" rows={2} value={step.text} save={(text) => change({ ...step, text })} />
+          <SourceSelect {...shared} says={say('Comment on')} value={step.of} pick={(of) => change(withOf(step, of))} />
+          <MixedText
+            {...shared}
+            says={say('Comment')}
+            rows={2}
+            value={step.text}
+            save={(text) => change({ ...step, text })}
+          />
         </>
       )
     case 'send':
@@ -416,7 +432,7 @@ function StepEditor({
       return <EmailEditor canMail={host.canMail === true} {...shared} step={step} change={change} />
     case 'app':
       return kept === undefined ? (
-        <p className="ao-wrong">This needs a server that keeps connections.</p>
+        <p className="ao-wrong">{say('This needs a server that keeps connections.')}</p>
       ) : (
         <AppEditor host={host} kept={kept} {...shared} step={step} change={change} />
       )
@@ -428,20 +444,20 @@ function StepEditor({
       return (
         <>
           <SourceSelect
-            says="For each of"
+            says={say('For each of')}
             scope={{ ...scope, table: undefined }}
             names={names}
             value={step.of}
             pick={(of) => of !== undefined && change({ ...step, of })}
           />
-          <p className="ao-quiet">Inside, the values of that step are those of one record at a time.</p>
+          <p className="ao-quiet">{say('Inside, the values of that step are those of one record at a time.')}</p>
           <div className="at-inside">
             <Steps
               about={about}
               scope={scope}
               steps={step.steps}
               change={(steps) => change({ ...step, steps })}
-              says="Add a step to repeat"
+              says={say('Add a step to repeat')}
               level={level + 1}
             />
           </div>
@@ -466,7 +482,7 @@ function FindOrder({
   return (
     <div className="ao-pair">
       <label className="ao-field">
-        First by
+        {say('First by')}
         <select
           className="ao-input"
           value={first?.field ?? ''}
@@ -478,7 +494,7 @@ function FindOrder({
             )
           }
         >
-          <option value="">the order of the table</option>
+          <option value="">{say('the order of the table')}</option>
           {inOrder(table.fields).map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
@@ -493,7 +509,7 @@ function FindOrder({
             checked={first.down}
             onChange={(event) => change([{ ...first, down: event.currentTarget.checked }])}
           />
-          Highest or latest first
+          {say('Highest or latest first')}
         </label>
       )}
     </div>
@@ -518,11 +534,11 @@ function IfEditor({
   return (
     <>
       <SourceSelect
-        says="Look at"
+        says={say('Look at')}
         scope={scope}
         names={names}
         value={step.of}
-        nobody="no record, only a text"
+        nobody={say('no record, only a text')}
         pick={(of) => {
           const { of: _of, filter: _filter, ...own } = step
           change({ ...own, ...(of === undefined ? {} : { of }) })
@@ -531,14 +547,14 @@ function IfEditor({
       {table === undefined ? null : (
         <div className="ao-field">
           {step.of === undefined
-            ? 'and whether it passes these rules'
-            : 'and whether there is one that passes these rules'}
+            ? say('and whether it passes these rules')
+            : say('and whether there is one that passes these rules')}
           <Rules base={base} table={table} filter={step.filter} change={(filter) => change({ ...step, filter })} />
         </div>
       )}
       <div className="ao-pair at-top">
         <MixedText
-          says={table === undefined ? 'Whether this text' : 'And, if you like, whether this text'}
+          says={table === undefined ? say('Whether this text') : say('And, if you like, whether this text')}
           scope={scope}
           names={names}
           value={text ?? ''}
@@ -546,7 +562,7 @@ function IfEditor({
         />
         {text === undefined ? null : (
           <MixedText
-            says="is the same as"
+            says={say('is the same as')}
             scope={scope}
             names={names}
             value={is ?? ''}
@@ -555,14 +571,14 @@ function IfEditor({
         )}
       </div>
       {(['yes', 'no'] as const).map((way) => (
-        <div key={way} className="at-inside" role="group" aria-label={`If ${way}`}>
-          <h4>{way === 'yes' ? 'Then' : 'Otherwise'}</h4>
+        <div key={way} className="at-inside" role="group" aria-label={way === 'yes' ? say('If yes') : say('If no')}>
+          <h4>{way === 'yes' ? say('Then') : say('Otherwise')}</h4>
           <Steps
             about={about}
             scope={scope}
             steps={step[way]}
             change={(steps) => change({ ...step, [way]: steps })}
-            says={way === 'yes' ? 'Add a step for yes' : 'Add a step for no'}
+            says={way === 'yes' ? say('Add a step for yes') : say('Add a step for no')}
             level={level + 1}
           />
         </div>

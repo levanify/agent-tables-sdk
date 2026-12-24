@@ -17,6 +17,7 @@ import { Icon } from '../../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { FieldLock } from '../dialogs/access.tsx'
 import { AiRun } from '../dialogs/ai-run.tsx'
 import { FieldDialog } from '../dialogs/field-dialog.tsx'
@@ -106,7 +107,7 @@ export function GridHead({
         </span>
         <FieldLock table={table} field={field} />
         {!mayBuild && !mayArrange && !mayRun ? null : (
-          <PopupPress icon="down" says={`Menu of ${field.name}`} shown={false}>
+          <PopupPress icon="down" says={say('Menu of {name}', { name: field.name })} shown={false}>
             {(close) => {
               const run = (work: () => void) => () => {
                 close()
@@ -119,18 +120,26 @@ export function GridHead({
               return (
                 <div className="at-menu">
                   {!mayRun ? null : (
-                    <MenuItem icon="robot" says="Write with AI" onPress={run(() => setDialog({ runs: field }))} />
+                    <MenuItem
+                      icon="robot"
+                      says={say('Write with AI')}
+                      onPress={run(() => setDialog({ runs: field }))}
+                    />
                   )}
                   {!mayBuild ? null : (
                     <>
                       {field.synced === true ? (
-                        <span className="ao-quiet">Comes from {table.source?.name}</span>
+                        <span className="ao-quiet">{say('Comes from {name}', { name: table.source?.name ?? '' })}</span>
                       ) : (
-                        <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
+                        <MenuItem
+                          icon="settings"
+                          says={say('Change field')}
+                          onPress={run(() => setDialog({ field }))}
+                        />
                       )}
                       <MenuItem
                         icon="duplicate"
-                        says="Duplicate field"
+                        says={say('Duplicate field')}
                         onPress={run(() =>
                           act(
                             [{ edit: 'duplicateField', table: table.id, field: field.id }],
@@ -143,7 +152,7 @@ export function GridHead({
                   {!mayBuild || isWorkedOut(field) ? null : (
                     <MenuItem
                       icon="duplicate"
-                      says="Duplicate without values"
+                      says={say('Duplicate without values')}
                       onPress={run(() =>
                         act(
                           [{ edit: 'duplicateField', table: table.id, field: field.id, values: false }],
@@ -154,11 +163,11 @@ export function GridHead({
                   )}
                   {!mayArrange ? null : (
                     <>
-                      <MenuItem icon="up" says="Sort up" onPress={sort(false)} />
-                      <MenuItem icon="down" says="Sort down" onPress={sort(true)} />
+                      <MenuItem icon="up" says={say('Sort up')} onPress={sort(false)} />
+                      <MenuItem icon="down" says={say('Sort down')} onPress={sort(true)} />
                       <MenuItem
                         icon="group"
-                        says="Group by this"
+                        says={say('Group by this')}
                         onPress={run(() =>
                           act(
                             [changeView(table, view, { groups: [{ field: field.id, down: false }] })],
@@ -168,7 +177,7 @@ export function GridHead({
                       />
                       <MenuItem
                         icon="freeze"
-                        says={at + 1 === frozen ? 'Let all columns scroll' : 'Freeze up to here'}
+                        says={at + 1 === frozen ? say('Let all columns scroll') : say('Freeze up to here')}
                         onPress={run(() =>
                           act([changeView(table, view, { frozen: at + 1 === frozen ? 0 : at + 1 })], 'Freeze columns'),
                         )}
@@ -179,13 +188,13 @@ export function GridHead({
                     <>
                       <MenuItem
                         icon="left"
-                        says="Move left"
+                        says={say('Move left')}
                         off={at < 2}
                         onPress={run(() => place(field.id, fields[at - 1]?.id ?? null))}
                       />
                       <MenuItem
                         icon="right"
-                        says="Move right"
+                        says={say('Move right')}
                         off={at + 1 >= fields.length}
                         onPress={run(() =>
                           place(field.id, all[all.findIndex((one) => one === fields[at + 1]) + 1]?.id ?? null),
@@ -193,7 +202,7 @@ export function GridHead({
                       />
                       <MenuItem
                         icon="minus"
-                        says="Hide in this view"
+                        says={say('Hide in this view')}
                         onPress={run(() =>
                           act([changeView(table, view, { hidden: [...view.hidden, field.id] })], `Hide ${field.name}`),
                         )}
@@ -203,7 +212,7 @@ export function GridHead({
                   {!mayBuild || isFirst(field) || field.synced === true ? null : (
                     <MenuItem
                       icon="bin"
-                      says="Delete field"
+                      says={say('Delete field')}
                       onPress={run(() =>
                         act([{ edit: 'deleteField', table: table.id, field: field.id }], `Delete ${field.name}`),
                       )}
@@ -243,8 +252,8 @@ export function GridHead({
       <div className="at-edge" style={{ width: edgeWidth }}>
         {shutAll === undefined ? null : (
           <>
-            <IconPress icon="collapse" says="Collapse all groups" onPress={() => shutAll(true)} />
-            <IconPress icon="unfold" says="Expand all groups" onPress={() => shutAll(false)} />
+            <IconPress icon="collapse" says={say('Collapse all groups')} onPress={() => shutAll(true)} />
+            <IconPress icon="unfold" says={say('Expand all groups')} onPress={() => shutAll(false)} />
           </>
         )}
       </div>
@@ -255,8 +264,8 @@ export function GridHead({
         <button
           type="button"
           className="ao-press at-add-field"
-          title="Add a field"
-          aria-label="Add a field"
+          title={say('Add a field')}
+          aria-label={say('Add a field')}
           onClick={() => setDialog({})}
         >
           <Icon name="plus" />

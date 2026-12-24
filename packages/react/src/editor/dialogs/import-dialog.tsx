@@ -17,12 +17,12 @@ import type { Act } from '../../cells/input.tsx'
 import { DropFiles } from '../../controls/choose-files.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
+import { say, sayCount } from '../../words/say.ts'
 import { kindNames } from '../fields.ts'
 import { readTableFile, type TableFile, tableFiles } from '../read-file.ts'
 
 const samples = 3,
   problemsShown = 5
-const many = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 
 /** Brings rows of a file, or rows copied from a spreadsheet, into a table that is there already. */
 export function ImportDialog({
@@ -41,7 +41,7 @@ export function ImportDialog({
   const read = async (chosen: File) => {
     const next = await readTableFile(chosen)
     if (isRefusal(next)) setProblem(next.message)
-    else if (next.sheets.length === 0) setProblem('There is nothing in this file')
+    else if (next.sheets.length === 0) setProblem(say('There is nothing in this file'))
     else {
       setProblem(undefined)
       setFile(next)
@@ -50,16 +50,16 @@ export function ImportDialog({
   if (file !== undefined)
     return <Mapping act={act} base={base} table={table} file={file} back={() => setFile(undefined)} close={close} />
   return (
-    <Dialog title={`Import into ${table.name}`} close={close} problem={problem}>
+    <Dialog title={say('Import into {name}', { name: table.name })} close={close} problem={problem}>
       <DropFiles
-        says="Choose a CSV, TSV or Excel file"
+        says={say('Choose a CSV, TSV or Excel file')}
         accept={tableFiles}
         onFiles={([chosen]) => {
           if (chosen !== undefined) void read(chosen)
         }}
       />
       <label className="ao-field">
-        Or paste rows from a spreadsheet, with their headings
+        {say('Or paste rows from a spreadsheet, with their headings')}
         <textarea
           className="ao-input"
           rows={4}
@@ -128,17 +128,17 @@ function Mapping({
   }
   return (
     <Dialog
-      title={`Import into ${table.name}`}
+      title={say('Import into {name}', { name: table.name })}
       wide
       close={close}
-      doneSays="Import"
+      doneSays={say('Import')}
       problem={isRefusal(plan) ? plan.message : undefined}
       done={() => {
         if (isRefusal(plan)) return
         const total = plan.added + plan.changed
         if (
           plan.edits.length === 0 ||
-          act(plan.edits, `Import ${many(total, 'record')} into ${table.name}`.slice(0, 300))
+          act(plan.edits, `Import ${total} ${total === 1 ? 'record' : 'records'} into ${table.name}`.slice(0, 300))
         )
           close()
       }}
@@ -147,7 +147,7 @@ function Mapping({
         <span className="at-tick">
           {sheets.length === 1 ? null : (
             <label className="at-tick">
-              Sheet
+              {say('Sheet')}
               <select
                 className="ao-input"
                 value={sheet}
@@ -173,18 +173,18 @@ function Mapping({
                 start()
               }}
             />
-            The first row has the headings
+            {say('The first row has the headings')}
           </label>
         </span>
-        <Press says="Another file" onPress={back} />
+        <Press says={say('Another file')} onPress={back} />
       </div>
       <div className="at-import">
         <table>
           <thead>
             <tr>
-              <th scope="col">Column</th>
-              <th scope="col">Goes to</th>
-              <th scope="col">First values</th>
+              <th scope="col">{say('Column')}</th>
+              <th scope="col">{say('Goes to')}</th>
+              <th scope="col">{say('First values')}</th>
             </tr>
           </thead>
           <tbody>
@@ -194,16 +194,19 @@ function Mapping({
                 <td>
                   <select
                     className="ao-input"
-                    aria-label={`Where ${names[at]} goes`}
+                    aria-label={say('Where {name} goes', { name: names[at] ?? '' })}
                     value={column === undefined ? '' : 'make' in column ? 'new' : column.field}
                     onChange={(event) => pick(at, event.currentTarget.value)}
                   >
-                    <option value="">Leave out</option>
+                    <option value="">{say('Leave out')}</option>
                     {!mayBuild ? null : (
                       <option value="new">
                         {column !== undefined && 'make' in column
-                          ? `New field: ${column.make.name} (${kindNames[column.make.kind]})`
-                          : 'New field'}
+                          ? say('New field: {name} ({kind})', {
+                              name: column.make.name,
+                              kind: kindNames()[column.make.kind],
+                            })
+                          : say('New field')}
                       </option>
                     )}
                     {fields.map(({ id, name }) => (
@@ -227,14 +230,14 @@ function Mapping({
         </table>
       </div>
       <label className="ao-field">
-        Records that are in the table already
+        {say('Records that are in the table already')}
         <select className="ao-input" value={by ?? ''} onChange={(event) => setMatch(event.currentTarget.value)}>
-          <option value="">Add every row as a new record</option>
+          <option value="">{say('Add every row as a new record')}</option>
           {fields
             .filter(({ id }) => used.includes(id))
             .map(({ id, name }) => (
               <option key={id} value={id}>
-                Change the record with the same {name}
+                {say('Change the record with the same {name}', { name })}
               </option>
             ))}
         </select>
@@ -242,22 +245,30 @@ function Mapping({
       {isRefusal(plan) ? null : (
         <div role="status">
           <p>
-            <b>{many(plan.added, 'new record')}</b>
-            {by === undefined ? null : `, ${plan.changed} changed, ${plan.same} the same as before`}
-            {plan.problems.length === 0 ? '.' : `, and ${many(plan.problems.length, 'problem')}:`}
+            <b>{sayCount(plan.added, '{count} new record', '{count} new records')}</b>
+            {by === undefined
+              ? null
+              : ` · ${say('{changed} changed, {same} the same as before', { changed: plan.changed, same: plan.same })}`}
+            {plan.problems.length === 0
+              ? null
+              : ` · ${sayCount(plan.problems.length, '{count} problem', '{count} problems')}`}
           </p>
           {plan.problems.length === 0 ? null : (
             <ul className="at-import-problems">
               {plan.problems.slice(0, problemsShown).map(({ line, message }, at) => (
                 <li key={at}>
-                  Row {hasHeadings ? line : line - 1}: {message}
+                  {say('Row {row}: {problem}', { row: hasHeadings ? line : line - 1, problem: message })}
                 </li>
               ))}
-              {plan.problems.length <= problemsShown ? null : <li>And {plan.problems.length - problemsShown} more</li>}
-              <li className="ao-quiet">What does not fit is left blank.</li>
+              {plan.problems.length <= problemsShown ? null : (
+                <li>{say('and {count} more', { count: plan.problems.length - problemsShown })}</li>
+              )}
+              <li className="ao-quiet">{say('What does not fit is left blank.')}</li>
             </ul>
           )}
-          {by === undefined ? null : <p className="ao-quiet">Blank cells in the file leave what is in the table.</p>}
+          {by === undefined ? null : (
+            <p className="ao-quiet">{say('Blank cells in the file leave what is in the table.')}</p>
+          )}
         </div>
       )}
     </Dialog>

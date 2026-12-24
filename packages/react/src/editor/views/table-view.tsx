@@ -7,6 +7,7 @@ import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import { ExtensionsHere, ExtensionView } from '../../extensions/extension.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { ExchangeMenu } from '../dialogs/exchange-menu.tsx'
 import { LinksDialog } from '../dialogs/links-dialog.tsx'
 import { NameDialog } from '../dialogs/name-dialog.tsx'
@@ -27,17 +28,20 @@ import { Timeline } from './timeline.tsx'
 import { Toolbar } from './toolbar.tsx'
 
 const screens: Readonly<
-  Record<View['kind'], { readonly icon: IconName; readonly name: string; readonly Show: ComponentType<ViewProps> }>
+  Record<
+    View['kind'],
+    { readonly icon: IconName; readonly name: () => string; readonly Show: ComponentType<ViewProps> }
+  >
 > = {
-  grid: { icon: 'table', name: 'Grid', Show: Grid },
-  kanban: { icon: 'kanban', name: 'Kanban', Show: Kanban },
-  calendar: { icon: 'calendar', name: 'Calendar', Show: Calendar },
-  timeline: { icon: 'timeline', name: 'Timeline', Show: Timeline },
-  gallery: { icon: 'gallery', name: 'Gallery', Show: Gallery },
-  gantt: { icon: 'gantt', name: 'Gantt', Show: Gantt },
-  list: { icon: 'bullets', name: 'List', Show: List },
-  chart: { icon: 'chart', name: 'Chart', Show: ChartView },
-  map: { icon: 'map', name: 'Map', Show: MapView },
+  grid: { icon: 'table', name: () => say('Grid'), Show: Grid },
+  kanban: { icon: 'kanban', name: () => say('Kanban'), Show: Kanban },
+  calendar: { icon: 'calendar', name: () => say('Calendar'), Show: Calendar },
+  timeline: { icon: 'timeline', name: () => say('Timeline'), Show: Timeline },
+  gallery: { icon: 'gallery', name: () => say('Gallery'), Show: Gallery },
+  gantt: { icon: 'gantt', name: () => say('Gantt'), Show: Gantt },
+  list: { icon: 'bullets', name: () => say('List'), Show: List },
+  chart: { icon: 'chart', name: () => say('Chart'), Show: ChartView },
+  map: { icon: 'map', name: () => say('Map'), Show: MapView },
 }
 /** The views of a table that a person sees. The ones of others stay out. */
 export const viewsOf = (table: Table, me: string): readonly View[] =>
@@ -99,7 +103,8 @@ export function TableView({
   const add = (kind: View['kind']) => {
     const id = `v_${newId()}`,
       names = new Set(views.map(({ name }) => name)),
-      wanted = screens[kind].name
+      // Everybody reads the name of a view, so it starts in English.
+      wanted = `${kind.slice(0, 1).toUpperCase()}${kind.slice(1)}`
     let name = wanted
     for (let count = 2; names.has(name); count++) name = `${wanted} ${count}`
     if (
@@ -112,12 +117,12 @@ export function TableView({
   }
   return (
     <>
-      <div className="at-views" role="tablist" aria-label="Views">
+      <div className="at-views" role="tablist" aria-label={say('Views')}>
         {views.map((one) => (
           <Press
             key={one.id}
             icon={screens[one.kind].icon}
-            says={one.owner === undefined ? one.name : `${one.name} (only you)`}
+            says={one.owner === undefined ? one.name : say('{name} (only you)', { name: one.name })}
             on={one === view && extension === undefined}
             onPress={() => {
               extend(undefined)
@@ -131,12 +136,12 @@ export function TableView({
         {!mayEdit ? null : (
           <>
             {!mayArrange ? null : (
-              <PopupPress icon="more" says={`Menu of ${view.name}`} shown={false}>
+              <PopupPress icon="more" says={say('Menu of {name}', { name: view.name })} shown={false}>
                 {(close) => (
                   <div className="at-menu">
                     <MenuItem
                       icon="settings"
-                      says="Rename view"
+                      says={say('Rename view')}
                       off={view.locked === true}
                       onPress={() => {
                         close()
@@ -145,7 +150,7 @@ export function TableView({
                     />
                     <MenuItem
                       icon="duplicate"
-                      says="Duplicate view"
+                      says={say('Duplicate view')}
                       onPress={() => {
                         close()
                         const id = `v_${newId()}`
@@ -157,7 +162,7 @@ export function TableView({
                     />
                     <MenuItem
                       icon={view.locked === true ? 'unlock' : 'lock'}
-                      says={view.locked === true ? 'Unlock view' : 'Lock view'}
+                      says={view.locked === true ? say('Unlock view') : say('Lock view')}
                       onPress={() => {
                         close()
                         act(
@@ -169,7 +174,7 @@ export function TableView({
                     {limited ? null : (
                       <MenuItem
                         icon="settings"
-                        says={view.owner === undefined ? 'Make it only mine' : 'Share it with everyone'}
+                        says={view.owner === undefined ? say('Make it only mine') : say('Share it with everyone')}
                         off={view.locked === true || isOnlyShared}
                         onPress={() => {
                           close()
@@ -183,7 +188,7 @@ export function TableView({
                     {host.links === undefined || view.owner !== undefined ? null : (
                       <MenuItem
                         icon="link"
-                        says="Links for people without an account"
+                        says={say('Links for people without an account')}
                         onPress={() => {
                           close()
                           setDialog('links')
@@ -192,7 +197,7 @@ export function TableView({
                     )}
                     <MenuItem
                       icon="bin"
-                      says="Delete view"
+                      says={say('Delete view')}
                       off={isOnlyShared || view.locked === true}
                       onPress={() => {
                         close()
@@ -203,14 +208,14 @@ export function TableView({
                 )}
               </PopupPress>
             )}
-            <PopupPress icon="plus" says={limited ? 'Add a view only for you' : 'Add view'}>
+            <PopupPress icon="plus" says={limited ? say('Add a view only for you') : say('Add view')}>
               {(close) => (
                 <div className="at-menu">
                   {viewKinds.map((kind) => (
                     <MenuItem
                       key={kind}
                       icon={screens[kind].icon}
-                      says={screens[kind].name}
+                      says={screens[kind].name()}
                       onPress={() => {
                         close()
                         add(kind)
@@ -250,7 +255,7 @@ export function TableView({
           ) : host.visits.csv === undefined ? null : (
             <a className="ao-press" href={host.visits.csv} download={`${view.name}.csv`}>
               <Icon name="download" />
-              Download CSV
+              {say('Download CSV')}
             </a>
           )
         }
@@ -278,7 +283,7 @@ export function TableView({
       )}
       {dialog === 'rename' ? (
         <NameDialog
-          title="Rename view"
+          title={say('Rename view')}
           name={view.name}
           close={() => setDialog(undefined)}
           save={(name) => act([{ edit: 'changeView', table: table.id, view: view.id, name }], 'Rename a view')}
@@ -289,9 +294,9 @@ export function TableView({
       ) : null}
       {dialog === 'delete' ? (
         <Confirm
-          title={`Delete ${view.name}?`}
-          says="Only the view goes. The records stay."
-          doneSays="Delete view"
+          title={say('Delete {name}?', { name: view.name })}
+          says={say('Only the view goes. The records stay.')}
+          doneSays={say('Delete view')}
           close={() => setDialog(undefined)}
           done={() => act([{ edit: 'deleteView', table: table.id, view: view.id }], 'Delete a view')}
         />

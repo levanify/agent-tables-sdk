@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { useMayWrite } from '../../cells/base-now.ts'
 import { Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { startValues } from '../fields.ts'
 import { Card } from './card.tsx'
 import type { ViewProps } from './grid.tsx'
@@ -19,12 +20,16 @@ export function Gallery({ act, base, table, view, rows, mayEdit, open, paper }: 
       </div>
       <div className="at-after">
         {rows.length <= count ? null : (
-          <Press look="plain" says={`Show more (${rows.length - count})`} onPress={() => setCount(count + atOnce)} />
+          <Press
+            look="plain"
+            says={say('Show more ({count})', { count: rows.length - count })}
+            onPress={() => setCount(count + atOnce)}
+          />
         )}
         {!mayEdit || table.source !== undefined ? null : (
           <Press
             icon="plus"
-            says="Add a record"
+            says={say('Add a record')}
             onPress={() => {
               const id = `r_${newId()}`
               if (

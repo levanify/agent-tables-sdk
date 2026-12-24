@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
+import { say, sayHeard } from './words/say.ts'
 
 interface Answer<T> {
   readonly value?: T
@@ -43,7 +44,8 @@ export class Resource<T> {
 }
 export const useResource = <T>(resource: Resource<T>) =>
   useSyncExternalStore(resource.subscribe, resource.read, resource.read)
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong')
+export const messageOf = (error: unknown): string =>
+  error instanceof Error ? sayHeard(error.message) : say('Something went wrong')
 /** Reads again and again while somebody shows it. */
 export function polled<T>(load: () => Promise<T>, every: number): Resource<T> {
   const resource = new Resource(load),

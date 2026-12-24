@@ -11,6 +11,7 @@ import {
 } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { howNames } from '../fields.ts'
 
 /** What somebody has chosen so far. An empty text is nothing yet, and an empty `how` shows each value. */
@@ -55,7 +56,7 @@ function FieldChoice({
       value={fields.some(({ id }) => id === value) ? value : ''}
       onChange={(event) => pick(event.currentTarget.value)}
     >
-      <option value="">Choose a field</option>
+      <option value="">{say('Choose a field')}</option>
       {fields.map(({ id, name }) => (
         <option key={id} value={id}>
           {name}
@@ -90,7 +91,7 @@ export function MatchParts({
   return (
     <>
       <label className="ao-field">
-        Look in
+        {say('Look in')}
         <select
           className="ao-input"
           required
@@ -103,7 +104,7 @@ export function MatchParts({
             })
           }
         >
-          {other === undefined ? <option value="">Choose a table</option> : null}
+          {other === undefined ? <option value="">{say('Choose a table')}</option> : null}
           {inOrder(base.tables).map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
@@ -112,18 +113,18 @@ export function MatchParts({
         </select>
       </label>
       <fieldset className="at-options">
-        <legend>Records count where</legend>
+        <legend>{say('Records count where')}</legend>
         {match.pairs.map((pair, at) => (
           <div key={at} className="at-match-pair">
             <FieldChoice
-              says={`Field ${at + 1} of ${table.name}`}
+              says={say('Field {at} of {name}', { at: at + 1, name: table.name })}
               fields={ours}
               value={pair.here}
               pick={(here) => setPair(at, { here })}
             />
-            <span>is the same as</span>
+            <span>{say('is the same as')}</span>
             <FieldChoice
-              says={`Field ${at + 1} of ${other?.name ?? 'the other table'}`}
+              says={say('Field {at} of {name}', { at: at + 1, name: other?.name ?? say('the other table') })}
               fields={theirs.filter(canPair)}
               value={pair.there}
               pick={(there) => setPair(at, { there })}
@@ -131,7 +132,7 @@ export function MatchParts({
             {match.pairs.length === 1 ? null : (
               <IconPress
                 icon="close"
-                says={`Remove pair ${at + 1}`}
+                says={say('Remove pair {at}', { at: at + 1 })}
                 onPress={() => change({ ...match, pairs: match.pairs.filter((_, index) => index !== at) })}
               />
             )}
@@ -140,32 +141,32 @@ export function MatchParts({
         {match.pairs.length >= mostPairs ? null : (
           <Press
             icon="plus"
-            says="Add a pair"
+            says={say('Add a pair')}
             onPress={() => change({ ...match, pairs: [...match.pairs, { here: '', there: '' }] })}
           />
         )}
-        <p className="ao-quiet">Capitals do not count, and a blank field finds nothing.</p>
+        <p className="ao-quiet">{say('Capitals do not count, and a blank field finds nothing.')}</p>
       </fieldset>
       <div className="ao-pair">
         <label className="ao-field">
-          Show
+          {say('Show')}
           <select
             className="ao-input"
             value={match.how}
             onChange={(event) => change({ ...match, how: event.currentTarget.value as MatchDraft['how'] })}
           >
-            <option value="">Each value</option>
+            <option value="">{say('Each value')}</option>
             {rollupHows.map((one) => (
               <option key={one} value={one}>
-                {howNames[one]}
+                {howNames()[one]}
               </option>
             ))}
           </select>
         </label>
         {match.how === 'count' ? null : (
           <div className="ao-field">
-            of
-            <FieldChoice says="The field to show" fields={theirs} value={from} pick={take} />
+            {say('Of the field')}
+            <FieldChoice says={say('The field to show')} fields={theirs} value={from} pick={take} />
           </div>
         )}
       </div>

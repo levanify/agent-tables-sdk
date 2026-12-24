@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 import { IconPress } from '../../controls/press.tsx'
+import { say, sayCount } from '../../words/say.ts'
 
 /** What the search box above the grid asks of it. */
 export interface Find {
@@ -26,23 +27,22 @@ export function FindBar({
   readonly at: number
   readonly step: (way: 1 | -1) => void
 }): ReactNode {
-  const all = count.toLocaleString('en-US')
   return (
-    <div className="at-find" role="group" aria-label="Matches of the search">
+    <div className="at-find" role="group" aria-label={say('Matches of the search')}>
       <label className="at-tick">
         <input type="checkbox" checked={hides} onChange={(event) => setHides(event.currentTarget.checked)} />
-        Hide other records
+        {say('Hide other records')}
       </label>
       <span className="ao-spread" />
       <output>
         {count === 0
-          ? 'No match in the fields shown'
+          ? say('No match in the fields shown')
           : at < 0
-            ? `${all} ${count === 1 ? 'match' : 'matches'}`
-            : `${(at + 1).toLocaleString('en-US')} of ${all}`}
+            ? sayCount(count, '{count} match', '{count} matches')
+            : say('{at} of {count}', { at: at + 1, count })}
       </output>
-      <IconPress icon="up" says="Previous match (Shift+Enter)" off={count === 0} onPress={() => step(-1)} />
-      <IconPress icon="down" says="Next match (Enter)" off={count === 0} onPress={() => step(1)} />
+      <IconPress icon="up" says={say('Previous match (Shift+Enter)')} off={count === 0} onPress={() => step(-1)} />
+      <IconPress icon="down" says={say('Next match (Enter)')} off={count === 0} onPress={() => step(1)} />
     </div>
   )
 }

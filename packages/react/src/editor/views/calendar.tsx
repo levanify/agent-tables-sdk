@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useState } from 'react'
 import { useMayWrite } from '../../cells/base-now.ts'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { startValues } from '../fields.ts'
 import { hoursSeen, type Paper } from '../print/paper.ts'
 import {
@@ -21,9 +22,15 @@ import {
 import type { ViewProps } from './grid.tsx'
 import { dragKeys, type Spot, type Steps, type TimeDrag, useTimeDrag } from './use-time-drag.ts'
 
-const modes = { month: 'Month', week: 'Week', day: 'Day', list: 'List' } as const
-type Mode = keyof typeof modes
-const isMode = (scale: Scale | undefined): scale is Mode => scale !== undefined && scale in modes
+const modes = () => ({ month: say('Month'), week: say('Week'), day: say('Day'), list: say('List') }) as const
+const besideNames = () =>
+  ({
+    month: [say('Month before'), say('Month after')],
+    week: [say('Week before'), say('Week after')],
+    day: [say('Day before'), say('Day after')],
+  }) as const
+type Mode = keyof ReturnType<typeof modes>
+const isMode = (scale: Scale | undefined): scale is Mode => scale !== undefined && scale in modes()
 const aDay = 1_440,
   linesInWeek = 4,
   hourHeight = 44,
@@ -75,7 +82,8 @@ export function Calendar({
     },
   })
   const field = table.fields[view.start ?? '']
-  if (field === undefined) return <p className="ao-empty">A calendar needs a date field. Add one, and pick it above.</p>
+  if (field === undefined)
+    return <p className="ao-empty">{say('A calendar needs a date field. Add one, and pick it above.')}</p>
   const colorOf = colorsIn(base, table, view)
   const { spans, undated } = spansOf(base, table, view, drag.rows)
   const add = (on: number, minute?: number) => {
@@ -97,6 +105,7 @@ export function Calendar({
   const months = { month: 'long', year: 'numeric' } as const
   const step = (way: 1 | -1) =>
     setDay(mode === 'month' || mode === 'list' ? addMonths(day, way) : day + way * (mode === 'week' ? 7 : 1))
+  const [before, after] = besideNames()[mode === 'list' ? 'month' : mode]
   return (
     <div className="at-calendar" data-screen>
       <div className="ao-row at-calendar-head">
@@ -105,13 +114,13 @@ export function Calendar({
             ? said(first, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
             : said(first, months)}
         </b>
-        {undated === 0 ? null : <span className="ao-quiet">{undated} without a date</span>}
-        {(Object.keys(modes) as Mode[]).map((one) => (
-          <Press key={one} says={modes[one]} on={one === mode} onPress={() => setLook({ ...look, scale: one })} />
+        {undated === 0 ? null : <span className="ao-quiet">{say('{count} without a date', { count: undated })}</span>}
+        {(Object.keys(modes()) as Mode[]).map((one) => (
+          <Press key={one} says={modes()[one]} on={one === mode} onPress={() => setLook({ ...look, scale: one })} />
         ))}
-        <Press says="Today" onPress={() => setDay(today())} />
-        <IconPress icon="left" says={`${modes[mode === 'list' ? 'month' : mode]} before`} onPress={() => step(-1)} />
-        <IconPress icon="right" says={`${modes[mode === 'list' ? 'month' : mode]} after`} onPress={() => step(1)} />
+        <Press says={say('Today')} onPress={() => setDay(today())} />
+        <IconPress icon="left" says={before} onPress={() => step(-1)} />
+        <IconPress icon="right" says={after} onPress={() => step(1)} />
       </div>
       {mode === 'month' ? (
         <Month key={first} shown={shown} month={first} />
@@ -165,7 +174,13 @@ function CalendarEvent({
   const name = nameOf(row),
     medium = { dateStyle: 'medium' } as const,
     time = from === undefined ? '' : `${timeText(from)}`,
-    when = `${said(first, medium)}${last > first ? ` to ${said(last, medium)}` : from === undefined ? '' : `, ${time} to ${timeText(to)}`}`
+    day = said(first, medium),
+    when =
+      last > first
+        ? say('{from} to {to}', { from: day, to: said(last, medium) })
+        : from === undefined
+          ? day
+          : say('{day}, {from} to {to}', { day, from: time, to: timeText(to) })
   return (
     <button
       type="button"
@@ -176,7 +191,7 @@ function CalendarEvent({
       style={style}
       title={`${name}\n${when}`}
       aria-label={`${name}, ${when}`}
-      aria-description={drag.mayMove ? dragKeys : undefined}
+      aria-description={drag.mayMove ? dragKeys() : undefined}
       {...drag.hold(row, isTimed ? hourSpot : daySpot, isTimed ? inHours : inDays, () => open(row.id))}
     >
       {drag.mayStretch && !isTimed && (ends === 'start' || ends === 'both') ? <i data-part="start" /> : null}
@@ -196,7 +211,7 @@ function DayHead({ day, add }: { readonly day: number; readonly add: Shown['add'
       {add === undefined ? null : (
         <IconPress
           icon="plus"
-          says={`Add on ${said(day, { day: 'numeric', month: 'long' })}`}
+          says={say('Add on {day}', { day: said(day, { day: 'numeric', month: 'long' }) })}
           onPress={() => add(day)}
         />
       )}
@@ -282,7 +297,7 @@ function Week({
           }}
         >
           <DayHead day={day} add={add} />
-          {count === 0 ? null : <Press says={`${count} more`} onPress={more} />}
+          {count === 0 ? null : <Press says={say('{count} more', { count })} onPress={more} />}
         </div>
       ))}
       {pieces.flatMap(({ item, first, last, line }) =>
@@ -400,7 +415,7 @@ function Coming({ shown, from }: { readonly shown: Shown; readonly from: number 
     const day = Math.max(from, span.first)
     byDay.set(day, [...(byDay.get(day) ?? []), span])
   }
-  if (coming.length === 0) return <p className="ao-empty">Nothing is coming from this day on.</p>
+  if (coming.length === 0) return <p className="ao-empty">{say('Nothing is coming from this day on.')}</p>
   return (
     <div className="at-scroll at-coming">
       {[...byDay].map(([day, spans]) => (
@@ -416,7 +431,10 @@ function Coming({ shown, from }: { readonly shown: Shown; readonly from: number 
         </section>
       ))}
       {coming.length <= count ? null : (
-        <Press says={`Show more (${coming.length - count})`} onPress={() => setCount(count + atOnce)} />
+        <Press
+          says={say('Show more ({count})', { count: coming.length - count })}
+          onPress={() => setCount(count + atOnce)}
+        />
       )}
     </div>
   )

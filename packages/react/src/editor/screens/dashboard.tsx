@@ -26,9 +26,11 @@ import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import { ExtensionsHere, ExtensionWidget } from '../../extensions/extension.tsx'
+import { language, say } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { Printing } from '../print/printing.tsx'
 import { Chart } from './chart.tsx'
+import { kindNames } from './names.ts'
 import { ButtonShow, FormShow, HeaderShow, type OnPage } from './page-widgets.tsx'
 import type { OpenRows } from './reader.tsx'
 import { RecordList, RecordsDialog } from './record-list.tsx'
@@ -79,7 +81,7 @@ export function DashboardScreen({
     [drag, setDrag] = useState<Drag>(),
     [own, filterForMe] = useState<Dashboard['filters']>(),
     [shown, show] = useState<{ readonly title: string; readonly table: string; readonly rows: readonly Row[] }>(),
-    [said, say] = useState(''),
+    [told, tell] = useState(''),
     [isPrinting, setPrinting] = useState(false)
   const extensions = useContext(ExtensionsHere)?.list.filter(({ widget }) => widget !== undefined) ?? [],
     mayBuild = !isApp && mayBuildIn(view),
@@ -134,8 +136,12 @@ export function DashboardScreen({
         type="button"
         className="at-handle"
         data-way={way}
-        title={way === 'move' ? 'Drag to move' : 'Drag to resize'}
-        aria-label={way === 'move' ? `Move ${name} with the arrow keys` : `Resize ${name} with the arrow keys`}
+        title={way === 'move' ? say('Drag to move') : say('Drag to resize')}
+        aria-label={
+          way === 'move'
+            ? say('Move {name} with the arrow keys', { name })
+            : say('Resize {name} with the arrow keys', { name })
+        }
         onPointerDown={grab(widget.id, way)}
         onPointerMove={pull}
         onPointerUp={drop}
@@ -150,17 +156,21 @@ export function DashboardScreen({
             place = next.find(({ id }) => id === widget.id)?.place
           if (next !== placed) settle(next)
           if (place !== undefined)
-            say(
+            tell(
               way === 'move'
-                ? `${name}: column ${place.x + 1}, row ${place.y + 1}`
-                : `${name}: ${place.w} columns wide, ${place.h} rows high`,
+                ? say('{name}: column {column}, row {row}', { name, column: place.x + 1, row: place.y + 1 })
+                : say('{name}: {width} columns wide, {height} rows high', {
+                    name,
+                    width: place.w,
+                    height: place.h,
+                  }),
             )
         }}
       />
     )
   }
   const menu = (widget: Widget) => (
-    <PopupPress icon="more" says={`Menu of ${widgetSaid(widget)}`} shown={false}>
+    <PopupPress icon="more" says={say('Menu of {name}', { name: widgetSaid(widget) })} shown={false}>
       {(close) => {
         const run = (work: () => void) => () => {
           close()
@@ -172,7 +182,7 @@ export function DashboardScreen({
             {!hasChart(widget) ? null : (
               <MenuItem
                 icon={isNumbers ? 'chart' : 'table'}
-                says={isNumbers ? 'Show the chart' : 'Show the numbers'}
+                says={isNumbers ? say('Show the chart') : say('Show the numbers')}
                 onPress={run(() =>
                   showNumbers(isNumbers ? asNumbers.filter((id) => id !== widget.id) : [...asNumbers, widget.id]),
                 )}
@@ -180,10 +190,14 @@ export function DashboardScreen({
             )}
             {!mayBuild ? null : (
               <>
-                <MenuItem icon="settings" says="Change" onPress={run(() => edit(draftOf(base, dashboard, widget)))} />
+                <MenuItem
+                  icon="settings"
+                  says={say('Change')}
+                  onPress={run(() => edit(draftOf(base, dashboard, widget)))}
+                />
                 <MenuItem
                   icon="duplicate"
-                  says="Duplicate"
+                  says={say('Duplicate')}
                   onPress={run(() => {
                     const { id: _id, place: _place, ...copy } = draftOf(base, dashboard, widget)
                     save([...widgets, finished(copy, base.tables[tableOf(widget)])], 'Duplicate a part of a page')
@@ -191,7 +205,7 @@ export function DashboardScreen({
                 />
                 <MenuItem
                   icon="bin"
-                  says="Remove"
+                  says={say('Remove')}
                   onPress={run(() =>
                     save(
                       widgets.filter((one) => one !== widget),
@@ -254,7 +268,7 @@ export function DashboardScreen({
                     {name === undefined ? <span className="ao-spread" /> : <h3 className="at-cut">{name}</h3>}
                     {review === undefined ? null : (
                       <span className="ao-quiet at-cut">
-                        {reviewedName(base, review, seen.get(review.id)) ?? 'No record chosen'}
+                        {reviewedName(base, review, seen.get(review.id)) ?? say('No record chosen')}
                       </span>
                     )}
                     {hasMenu ? menu(widget) : null}
@@ -289,7 +303,7 @@ export function DashboardScreen({
               )
             }
           >
-            <b>Add a chart, records to go through, a button, a form or text</b>
+            <b>{say('Add a chart, records to go through, a button, a form or text')}</b>
           </button>
         )}
         {!mayBuild || extensions.length === 0 ? null : (
@@ -298,7 +312,7 @@ export function DashboardScreen({
               <Press
                 key={id}
                 icon={icon ?? 'extension'}
-                says={`Add ${name}`}
+                says={say('Add {name}', { name })}
                 look="plain"
                 onPress={() =>
                   save(
@@ -311,13 +325,13 @@ export function DashboardScreen({
           </div>
         )}
         <p className="at-unseen" role="status">
-          {said}
+          {told}
         </p>
       </div>
       {!isPrinting ? null : (
         <Printing
           title={dashboard.name}
-          about={new Date().toLocaleDateString(undefined, { dateStyle: 'long' })}
+          about={new Date().toLocaleDateString(language(), { dateStyle: 'long' })}
           start="landscape"
           close={() => setPrinting(false)}
         >
@@ -348,7 +362,7 @@ export function DashboardScreen({
 const hasChart = (widget: Widget): boolean =>
   isChart(widget) && !['number', 'gauge', 'list', 'pivot'].includes(widget.kind)
 /** How buttons and messages call a widget. */
-const widgetSaid = ({ title, kind }: Widget): string => title || (kind === 'text' ? 'the text' : `the ${kind}`)
+const widgetSaid = ({ title, kind }: Widget): string => title || kindNames()[kind]
 
 /** What a widget shows, or what it lost. */
 function WidgetShow({
@@ -375,7 +389,7 @@ function WidgetShow({
     return (
       <p className="ao-empty">
         {lost}
-        {mayBuild ? ' Change it, or remove it.' : ''}
+        {mayBuild ? ` ${say('Change it, or remove it.')}` : ''}
       </p>
     )
   if (widget.kind === 'text') {
@@ -384,7 +398,7 @@ function WidgetShow({
       <Markdown text={text} />
     ) : (
       <ExtensionWidget key={extension} extension={extension} title={title} text={text}>
-        <Markdown text={text || `This needs the extension “${extension}”, which is not here.`} />
+        <Markdown text={text || say('This needs the extension “{extension}”, which is not here.', { extension })} />
       </ExtensionWidget>
     )
   }
@@ -452,7 +466,7 @@ export function PrintedPage({
                 <h3>{widget.title}</h3>
                 {review === undefined ? null : (
                   <span className="ao-quiet">
-                    {reviewedName(base, review, seen.get(review.id)) ?? 'No record chosen'}
+                    {reviewedName(base, review, seen.get(review.id)) ?? say('No record chosen')}
                   </span>
                 )}
               </header>
@@ -514,11 +528,16 @@ function FilterBar({
   return (
     <div className="at-tools">
       {tables.length === 0 ? null : (
-        <PopupPress icon="filter" says={count === 0 ? 'Filter' : `Filter (${count})`} on={count > 0} wide>
+        <PopupPress
+          icon="filter"
+          says={count === 0 ? say('Filter') : say('Filter ({count})', { count })}
+          on={count > 0}
+          wide
+        >
           {() => (
             <div className="at-wide-filters">
               {tables.map((table) => (
-                <section key={table.id} className="ao-field" aria-label={`Filter ${table.name}`}>
+                <section key={table.id} className="ao-field" aria-label={say('Filter {name}', { name: table.name })}>
                   {table.name}
                   <Rules
                     base={base}
@@ -534,12 +553,12 @@ function FilterBar({
           )}
         </PopupPress>
       )}
-      {print === undefined ? null : <Press icon="print" says="Print" onPress={print} />}
+      {print === undefined ? null : <Press icon="print" says={say('Print')} onPress={print} />}
       {!isOwn ? null : (
         <>
-          <span className="ao-quiet">Only you see this filter.</span>
-          {save === undefined ? null : <Press says="Save for everyone" look="plain" onPress={save} />}
-          <Press says="Take it back" onPress={() => change(undefined)} />
+          <span className="ao-quiet">{say('Only you see this filter.')}</span>
+          {save === undefined ? null : <Press says={say('Save for everyone')} look="plain" onPress={save} />}
+          <Press says={say('Take it back')} onPress={() => change(undefined)} />
         </>
       )}
     </div>

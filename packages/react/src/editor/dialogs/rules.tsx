@@ -16,6 +16,7 @@ import { ValueInput } from '../../cells/input.tsx'
 import { Picker } from '../../cells/picker.tsx'
 import { Popup } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { freshRule, isDay, isYesOrNo, shapeOf, testName, testsFor, withTest } from '../fields.ts'
 import { isCounted, saidIn, type WhenKey, whenGroups, whenValue } from '../when.ts'
 
@@ -80,9 +81,9 @@ function DayInput({
         value={said.key}
         onChange={(event) => save(whenValue({ ...said, key: event.currentTarget.value as WhenKey }, value))}
       >
-        <option value="date">Exact date</option>
-        {hasTime ? <option value="time">Exact date and time</option> : null}
-        {whenGroups.map(({ name, keys }) => (
+        <option value="date">{say('Exact date')}</option>
+        {hasTime ? <option value="time">{say('Exact date and time')}</option> : null}
+        {whenGroups().map(({ name, keys }) => (
           <optgroup key={name} label={name}>
             {keys.map(([key, says]) => (
               <option key={key} value={key}>
@@ -96,14 +97,14 @@ function DayInput({
         <ValueInput
           field={{ id, name, order, kind: 'date', time: said.key === 'time' }}
           value={value}
-          label={`${label}: the date`}
+          label={say('{label}: the date', { label })}
           save={(next) => save(kept(field, next))}
         />
       ) : isCounted(said.key) ? (
         <ValueInput
           field={{ id, name, order, kind: 'number', format: 'plain', decimals: 0, symbol: '' }}
           value={said.days}
-          label={`${label}: how many days`}
+          label={say('{label}: how many days', { label })}
           save={(next) => save(whenValue({ key: said.key, days: Number(next) }))}
         />
       ) : null}
@@ -133,7 +134,7 @@ function RecordsInput({
         onClick={() => setOpen(true)}
       >
         <span className={names.length === 0 ? 'ao-quiet' : 'at-cut'}>
-          {names.length > 0 ? names.join(', ') : ids.length > 0 ? 'A deleted record' : 'Choose records'}
+          {names.length > 0 ? names.join(', ') : ids.length > 0 ? say('A deleted record') : say('Choose records')}
         </span>
       </button>
       {isOpen ? (
@@ -176,17 +177,21 @@ function RuleRow({
       ...(to === undefined ? {} : { to }),
     })
   return (
-    <div className="at-rule" role="group" aria-label={field === undefined ? 'A rule' : `Rule about ${field.name}`}>
+    <div
+      className="at-rule"
+      role="group"
+      aria-label={field === undefined ? say('A rule') : say('Rule about {name}', { name: field.name })}
+    >
       <select
         className="ao-input"
-        aria-label="Field"
+        aria-label={say('Field')}
         value={rule.field}
         onChange={(event) => {
           const next = table.fields[event.currentTarget.value]
           if (next !== undefined) change(freshRule(next))
         }}
       >
-        {field === undefined ? <option value={rule.field}>A deleted field</option> : null}
+        {field === undefined ? <option value={rule.field}>{say('A deleted field')}</option> : null}
         {fields.map(({ id, name }) => (
           <option key={id} value={id}>
             {name}
@@ -197,7 +202,7 @@ function RuleRow({
         <>
           <select
             className="ao-input"
-            aria-label="Test"
+            aria-label={say('Test')}
             value={test}
             onChange={(event) => change(withTest(field, rule, event.currentTarget.value as Rule['test']))}
           >
@@ -215,7 +220,11 @@ function RuleRow({
                 field={field}
                 test={test}
                 value={value}
-                label={test === 'between' ? `${field.name} from` : `Value of ${field.name}`}
+                label={
+                  test === 'between'
+                    ? say('{name} from', { name: field.name })
+                    : say('Value of {name}', { name: field.name })
+                }
                 save={(next) => setEnds(next, to)}
               />
             )}
@@ -227,25 +236,25 @@ function RuleRow({
                   type="number"
                   min={0}
                   step="any"
-                  aria-label={`${field.name}: at most this many kilometres away`}
+                  aria-label={say('{name}: at most this many kilometres away', { name: field.name })}
                   defaultValue={to === undefined ? '' : String(to)}
                   onBlur={(event) => {
                     const far = event.currentTarget.valueAsNumber
                     if (far > 0 && far !== to) setEnds(value, far)
                   }}
                 />
-                km
+                {say('km')}
               </label>
             )}
             {test !== 'between' ? null : (
               <>
-                <span>and</span>
+                <span>{say('and')}</span>
                 <EndInput
                   base={base}
                   field={field}
                   test={test}
                   value={to}
-                  label={`${field.name} up to`}
+                  label={say('{name} up to', { name: field.name })}
                   save={(next) => setEnds(value, next)}
                 />
               </>
@@ -253,7 +262,7 @@ function RuleRow({
           </span>
         </>
       )}
-      <IconPress icon="close" says="Remove this rule" onPress={remove} />
+      <IconPress icon="close" says={say('Remove this rule')} onPress={remove} />
     </div>
   )
 }
@@ -285,14 +294,14 @@ export function Rules({
     <div className="at-rules">
       {rules.length + groups.length < 2 ? null : (
         <label className="ao-row">
-          <span>Match</span>
+          <span>{say('Match')}</span>
           <select
             className="ao-input"
             value={match}
             onChange={(event) => change({ ...filter, match: event.currentTarget.value as Filter['match'] })}
           >
-            <option value="all">all of these</option>
-            <option value="any">any of these</option>
+            <option value="all">{say('all of these')}</option>
+            <option value="any">{say('any of these')}</option>
           </select>
         </label>
       )}
@@ -313,7 +322,7 @@ export function Rules({
           key={at}
           className="at-rule-group"
           role="group"
-          aria-label={`Group ${at + 1} of rules, level ${level + 1}`}
+          aria-label={say('Group {at} of rules, level {level}', { at: at + 1, level: level + 1 })}
         >
           <Rules
             base={base}
@@ -324,16 +333,16 @@ export function Rules({
             // A group goes with its last rule.
             change={(next) => setGroup(at, next.rules.length + (next.groups?.length ?? 0) === 0 ? undefined : next)}
           />
-          <IconPress icon="close" says="Remove this group" onPress={() => setGroup(at, undefined)} />
+          <IconPress icon="close" says={say('Remove this group')} onPress={() => setGroup(at, undefined)} />
         </div>
       ))}
       {first === undefined ? null : (
         <div className="ao-sides">
-          <Press icon="plus" says="Add a rule" onPress={() => set([...rules, freshRule(first)], groups)} />
+          <Press icon="plus" says={say('Add a rule')} onPress={() => set([...rules, freshRule(first)], groups)} />
           {level === mostLevels ? null : (
             <Press
               icon="group"
-              says="Add a group"
+              says={say('Add a group')}
               onPress={() =>
                 // A group that matched the same way would change nothing.
                 set(rules, [...groups, { match: match === 'all' ? 'any' : 'all', rules: [freshRule(first)] }])

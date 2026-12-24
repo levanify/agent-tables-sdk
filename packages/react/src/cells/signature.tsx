@@ -11,6 +11,7 @@ import {
 import { type PointerEvent, type ReactNode, useState } from 'react'
 import { Dialog } from '../controls/dialog.tsx'
 import { Press } from '../controls/press.tsx'
+import { say } from '../words/say.ts'
 import { inkFrom, inkPath } from './ink.ts'
 
 const sheet = `0 0 ${inkSheet.width} ${inkSheet.height}`
@@ -20,12 +21,12 @@ export function SignatureShow({ value }: { readonly value: Cell }): ReactNode {
     ink = inkOf(value)
   if (name !== undefined)
     return (
-      <span className="at-signed-name" title={`Signed with a typed name: ${name}`}>
+      <span className="at-signed-name" title={say('Signed with a typed name: {name}', { name })}>
         {name}
       </span>
     )
   return ink === undefined ? null : (
-    <svg className="at-ink" viewBox={sheet} role="img" aria-label="Signed">
+    <svg className="at-ink" viewBox={sheet} role="img" aria-label={say('Signed')}>
       <path d={inkPath(ink)} />
     </svg>
   )
@@ -70,7 +71,7 @@ export function SignaturePad({
         viewBox={sheet}
         role="img"
         aria-label={
-          shown.length === 0 ? 'Nothing is drawn yet. You can type your name below instead' : 'Your signature'
+          shown.length === 0 ? say('Nothing is drawn yet. You can type your name below instead') : say('Your signature')
         }
         onPointerDown={(event) => {
           if (event.button !== 0) return
@@ -90,8 +91,8 @@ export function SignaturePad({
       <span className="ao-row">
         <input
           className="ao-input"
-          aria-label={`${label}: type your name instead of drawing`}
-          placeholder="Or type your name"
+          aria-label={say('{label}: type your name instead of drawing', { label })}
+          placeholder={say('Or type your name')}
           maxLength={longestSigned}
           value={name}
           onChange={(event) =>
@@ -99,7 +100,7 @@ export function SignaturePad({
           }
         />
         <Press
-          says="Clear"
+          says={say('Clear')}
           off={value === undefined || value === ''}
           onPress={() => {
             setFull(false)
@@ -109,7 +110,7 @@ export function SignaturePad({
       </span>
       {isFull ? (
         <span className="ao-wrong" role="alert">
-          That was too much to keep. Clear it and sign with fewer lines
+          {say('That was too much to keep. Clear it and sign with fewer lines')}
         </span>
       ) : null}
     </span>
@@ -158,8 +159,8 @@ export function SignatureField({
       <Press
         icon="pen"
         look="plain"
-        says={value === undefined ? 'Sign' : 'Sign again'}
-        label={`${value === undefined ? 'Sign' : 'Sign again'}: ${field.name}`}
+        says={value === undefined ? say('Sign') : say('Sign again')}
+        label={`${value === undefined ? say('Sign') : say('Sign again')}: ${field.name}`}
         onPress={() => setOpen(true)}
       />
       {isOpen ? <SignDialog field={field} value={value} save={save} close={() => setOpen(false)} /> : null}

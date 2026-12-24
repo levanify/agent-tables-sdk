@@ -11,6 +11,7 @@ import {
   type Table,
   textOf,
 } from '@agent-tables/engine'
+import { language, say } from '@agent-tables/react'
 
 export interface Odd {
   readonly record: string
@@ -57,9 +58,9 @@ function farOut(filled: readonly Filled[], numberOf: (value: Cell) => number | u
   if (room === 0) return []
   return numbers.flatMap(({ row, text, number }) =>
     number < low - room
-      ? [{ record: row.id, value: short(text), why: 'far below the others' }]
+      ? [{ record: row.id, value: short(text), why: say('far below the others') }]
       : number > high + room
-        ? [{ record: row.id, value: short(text), why: 'far above the others' }]
+        ? [{ record: row.id, value: short(text), why: say('far above the others') }]
         : [],
   )
 }
@@ -77,14 +78,14 @@ function slips(filled: readonly Filled[]): readonly Odd[] {
     if (typeof value !== 'string') return []
     const word = value.trim(),
       better = usual.get(word.toLowerCase())
-    if (word !== value) return [{ record: row.id, value: short(value), why: 'has spaces around it' }]
+    if (word !== value) return [{ record: row.id, value: short(value), why: say('has spaces around it') }]
     return better === undefined || better === word
       ? []
-      : [{ record: row.id, value: short(value), why: `mostly written “${short(better)}”` }]
+      : [{ record: row.id, value: short(value), why: say('mostly written “{text}”', { text: short(better) }) }]
   })
 }
 const isDate = (value: Cell): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)
-const count = (number: number): string => number.toLocaleString('en-US', { maximumFractionDigits: 2 })
+const count = (number: number): string => number.toLocaleString(language(), { maximumFractionDigits: 2 })
 
 /** What is in one field of some records. */
 function aboutField(base: Base, table: Table, rows: readonly Row[], field: Field): AboutField {
@@ -103,19 +104,25 @@ function aboutField(base: Base, table: Table, rows: readonly Row[], field: Field
     said = (value: number) => textOf(base, field, value, table)
   if (numbers.length > 0 && field.kind !== 'counter') {
     const average = numbers.reduce((sum, value) => sum + value, 0) / numbers.length
-    facts.push(`From ${said(numbers[0] ?? 0)} to ${said(numbers.at(-1) ?? 0)}`)
+    facts.push(say('From {from} to {to}', { from: said(numbers[0] ?? 0), to: said(numbers.at(-1) ?? 0) }))
     facts.push(
-      `The middle one is ${said(at(numbers, 0.5))}, the average ${measuredText(table, { how: 'average', field: field.id }, average)}`,
+      say('The middle one is {middle}, the average {average}', {
+        middle: said(at(numbers, 0.5)),
+        average: measuredText(table, { how: 'average', field: field.id }, average),
+      }),
     )
-  } else if (isDay && days.length > 0) facts.push(`From ${dayText(days[0] ?? 0)} to ${dayText(days.at(-1) ?? 0)}`)
+  } else if (isDay && days.length > 0)
+    facts.push(say('From {from} to {to}', { from: dayText(days[0] ?? 0), to: dayText(days.at(-1) ?? 0) }))
   else {
     const most = [...uses].filter(([, times]) => times > 1).sort((a, b) => b[1] - a[1])
     if (most.length > 0)
       facts.push(
-        `Most used: ${most
-          .slice(0, 3)
-          .map(([text, times]) => `${short(text)} (${count(times)})`)
-          .join(', ')}`,
+        say('Most used: {values}', {
+          values: most
+            .slice(0, 3)
+            .map(([text, times]) => `${short(text)} (${count(times)})`)
+            .join(', '),
+        }),
       )
   }
   return {

@@ -39,6 +39,7 @@ import {
   type ViewLinks,
 } from './host.ts'
 import { Resource } from './resource.ts'
+import { say, sayHeard } from './words/say.ts'
 
 const opened = z.object({
   title: z.string(),
@@ -171,7 +172,7 @@ async function get<T extends z.ZodType>(
 ): Promise<z.output<T>> {
   const response = await fetch(address, body === undefined ? { method } : { ...posting(body), method })
   const answer: unknown = await response.json()
-  if (!response.ok) throw new Error(refused.safeParse(answer).data?.message ?? 'The base could not be opened')
+  if (!response.ok) throw new Error(refused.safeParse(answer).data?.message ?? say('The base could not be opened'))
   return shape.parse(answer)
 }
 
@@ -241,7 +242,7 @@ export class LiveBase implements BaseHost {
       get(addressOf(server, id), opened),
       peopleOf(addressOf(server, id)),
     ])
-    if (person === null) throw new Error('Sign in first')
+    if (person === null) throw new Error(say('Sign in first'))
     return new LiveBase(server, id, person, limits, { ...base, base: { ...base.base, people } }, told)
   }
   readonly loadPeople = async (): Promise<void> => {
@@ -287,7 +288,7 @@ export class LiveBase implements BaseHost {
     for (const listener of this.#listeners) listener()
   }
   readonly say = (message: string): void => {
-    this.#notices = [...this.#notices.slice(-3), { id: newId(), message }]
+    this.#notices = [...this.#notices.slice(-3), { id: newId(), message: sayHeard(message) }]
     this.#tell()
   }
   readonly forget = (notice: string): void => {
@@ -415,7 +416,7 @@ export class LiveBase implements BaseHost {
       const name = cleanName(file.name)
       // A browser that sends too much gets cut off, and could not say why.
       if (file.size > this.#mostInFile)
-        return refuse('too_large', `${name} is larger than ${sizeText(this.#mostInFile)}`)
+        return refuse('too_large', say('{name} is larger than {size}', { name, size: sizeText(this.#mostInFile) }))
       const response = await fetch(`${this.#address}/files`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) },
@@ -423,14 +424,17 @@ export class LiveBase implements BaseHost {
       }).catch(() => undefined)
       const answer: unknown = await response?.json().catch(() => undefined)
       if (response?.ok === true) return keptFile.parse(answer).file
-      return refuse('invalid', refused.safeParse(answer).data?.message ?? `${name} could not be sent. Try again`)
+      return refuse(
+        'invalid',
+        refused.safeParse(answer).data?.message ?? say('{name} could not be sent. Try again', { name }),
+      )
     },
     address: ({ id, name }, isDownload) =>
       `${this.#address}/files/${id}${isDownload === true ? `?download&name=${encodeURIComponent(name)}` : ''}`,
   }
 
   readonly edit = (edits: readonly RawEdit[], says: string): Refusal | undefined => {
-    if (this.#closed !== undefined) return refuse('not_allowed', 'This base is no longer open here')
+    if (this.#closed !== undefined) return refuse('not_allowed', say('This base is no longer open here'))
     const done = this.#copy.edit(newId(), says, edits)
     if (isRefusal(done)) return done
     this.#undone = []
@@ -450,7 +454,7 @@ export class LiveBase implements BaseHost {
       if (answer === undefined) return
       if ('refused' in answer) {
         this.#copy.drop(changeId)
-        this.say(`“${says}” was taken back. ${answer.refused}`)
+        this.say(say('“{change}” was taken back. {problem}', { change: says, problem: answer.refused }))
       } else {
         this.#done = [...this.#done, answer.change.id]
         this.#receive(answer.change)
@@ -471,7 +475,7 @@ export class LiveBase implements BaseHost {
       if (response?.ok === true && answer !== undefined) return { change: readChange(saved.parse(answer).change) }
       if (response?.status === 401) this.#end('signed_out')
       else if (response !== undefined && response.status < 500 && response.status !== 429)
-        return { refused: refused.safeParse(answer).data?.message ?? 'The server refused this change' }
+        return { refused: refused.safeParse(answer).data?.message ?? say('The server refused this change') }
       this.#connected = false
       this.#tell()
       await pause(wait)

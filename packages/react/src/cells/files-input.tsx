@@ -14,6 +14,7 @@ import { DropFiles } from '../controls/choose-files.tsx'
 import { Popup } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
 import type { BaseHost } from '../host.ts'
+import { say, sayCount } from '../words/say.ts'
 import { useMayWrite } from './base-now.ts'
 import { Download, FilesShow, Thumb, Viewer } from './files.tsx'
 import type { Act } from './input.tsx'
@@ -40,7 +41,7 @@ const write = ({ act, table, row, field }: FilesPlace, files: readonly HeldFile[
 /** Sends files to where the base keeps them. Gives those that arrived, and says what is wrong with the others. */
 export async function keepFiles(host: BaseHost, chosen: readonly File[]): Promise<readonly HeldFile[]> {
   const added: HeldFile[] = []
-  if (host.files === undefined) host.say('Files cannot be added here')
+  if (host.files === undefined) host.say(say('Files cannot be added here'))
   else
     for (const one of chosen) {
       const file = await host.files.add(one)
@@ -112,7 +113,7 @@ export function FilesField(place: FilesPlace & { readonly mayEdit: boolean }): R
             <button
               type="button"
               className="ao-press"
-              aria-label={`Look at ${file.name}`}
+              aria-label={say('Look at {name}', { name: file.name })}
               onClick={() => view(file.id)}
             >
               <Thumb file={file} />
@@ -121,7 +122,7 @@ export function FilesField(place: FilesPlace & { readonly mayEdit: boolean }): R
               <input
                 key={file.name}
                 className="ao-input"
-                aria-label={`Name of ${file.name}`}
+                aria-label={say('Name of {name}', { name: file.name })}
                 title={sizeText(file.size)}
                 maxLength={200}
                 defaultValue={file.name}
@@ -147,19 +148,19 @@ export function FilesField(place: FilesPlace & { readonly mayEdit: boolean }): R
               <>
                 <IconPress
                   icon="up"
-                  says={`Move ${file.name} up`}
+                  says={say('Move {name} up', { name: file.name })}
                   off={at === 0}
                   onPress={() => write(place, moved(files, at, at - 1), 'Move a file')}
                 />
                 <IconPress
                   icon="down"
-                  says={`Move ${file.name} down`}
+                  says={say('Move {name} down', { name: file.name })}
                   off={at === files.length - 1}
                   onPress={() => write(place, moved(files, at, at + 1), 'Move a file')}
                 />
                 <IconPress
                   icon="close"
-                  says={`Remove ${file.name}`}
+                  says={say('Remove {name}', { name: file.name })}
                   onPress={() =>
                     write(
                       place,
@@ -173,9 +174,9 @@ export function FilesField(place: FilesPlace & { readonly mayEdit: boolean }): R
           </li>
         ))}
       </ul>
-      {take === undefined ? null : <DropFiles says="Add files" accept="" many onFiles={take} />}
+      {take === undefined ? null : <DropFiles says={say('Add files')} accept="" many onFiles={take} />}
       <span className="ao-quiet" role="status">
-        {adding === 0 ? '' : `Adding ${adding === 1 ? 'a file' : `${adding} files`}…`}
+        {adding === 0 ? '' : sayCount(adding, 'Adding a file…', 'Adding {count} files…')}
       </span>
       {viewed === undefined ? null : <Viewer files={files} start={viewed} close={() => view(undefined)} />}
     </div>

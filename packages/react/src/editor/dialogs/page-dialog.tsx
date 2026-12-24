@@ -3,15 +3,16 @@ import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Icon } from '../../controls/icon.tsx'
+import { say } from '../../words/say.ts'
 import { Choose } from '../screens/chart-fields.tsx'
 import { Colors } from '../screens/widget-parts.tsx'
 
-const forWhom: Readonly<Record<Role, string>> = {
-  viewer: 'Everyone who has the base',
-  commenter: 'People who may comment, and above',
-  editor: 'People who may edit, and above',
-  owner: 'Owners',
-}
+const forWhom = (): Readonly<Record<Role, string>> => ({
+  viewer: say('Everyone who has the base'),
+  commenter: say('People who may comment, and above'),
+  editor: say('People who may edit, and above'),
+  owner: say('Owners'),
+})
 /** How a page is listed: its name, icon, group and place, and who it is for. */
 export function PageDialog({
   act,
@@ -50,9 +51,9 @@ export function PageDialog({
     if (act([edit], 'Set up a page')) close()
   }
   return (
-    <Dialog title={`Settings of ${page.name}`} close={close} done={save}>
+    <Dialog title={say('Settings of {name}', { name: page.name })} close={close} done={save}>
       <label className="ao-field">
-        Name
+        {say('Name')}
         <input
           className="ao-input"
           autoFocus
@@ -61,8 +62,8 @@ export function PageDialog({
           onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })}
         />
       </label>
-      <div className="ao-field" role="group" aria-label="Icon">
-        Icon
+      <div className="ao-field" role="group" aria-label={say('Icon')}>
+        {say('Icon')}
         <span className="at-page-icons">
           {pageIcons.map((icon) => (
             <button
@@ -80,12 +81,12 @@ export function PageDialog({
         </span>
       </div>
       <label className="ao-field">
-        Group
+        {say('Group')}
         <input
           className="ao-input"
           list="page-groups"
           maxLength={60}
-          placeholder="No group"
+          placeholder={say('No group')}
           value={draft.group}
           onChange={(event) => setDraft({ ...draft, group: event.currentTarget.value })}
         />
@@ -97,22 +98,23 @@ export function PageDialog({
       </label>
       {others.length === 0 ? null : (
         <Choose
-          says="Stands before"
+          says={say('Stands before')}
           value={draft.before || undefined}
-          none="Nothing, it is the last one"
+          none={say('Nothing, it is the last one')}
           options={others.map(({ id, name }) => [id, name])}
           change={(before) => setDraft({ ...draft, before: before ?? '' })}
         />
       )}
       <Choose
-        says="Who it is for"
+        says={say('Who it is for')}
         value={draft.role}
-        options={roles.map((role) => [role, forWhom[role]])}
+        options={roles.map((role) => [role, forWhom()[role]])}
         change={(role) => setDraft({ ...draft, role: (role ?? 'viewer') as Role })}
       />
       <p className="ao-quiet">
-        Others do not see the page in their list. This keeps lists short, and does not keep anything secret: everyone
-        who has the base can read what is in it.
+        {say(
+          'Others do not see the page in their list. This keeps lists short, and does not keep anything secret: everyone who has the base can read what is in it.',
+        )}
       </p>
     </Dialog>
   )
@@ -139,22 +141,24 @@ export function AppDialog({
   })
   return (
     <Dialog
-      title="The app of this base"
+      title={say('The app of this base')}
       close={close}
       done={() => {
         const { name, color, opens } = draft
         if (act([{ edit: 'setApp', name: name.trim() || null, color: color ?? null, opens }], 'Set up the app')) close()
       }}
     >
-      <p className="ao-quiet">The pages of this base on their own, without its tables, views and building tools.</p>
+      <p className="ao-quiet">
+        {say('The pages of this base on their own, without its tables, views and building tools.')}
+      </p>
       {address === undefined ? null : (
         <label className="ao-field">
-          Address, for people who have the base
+          {say('Address, for people who have the base')}
           <input className="ao-input" readOnly value={address} onFocus={(event) => event.currentTarget.select()} />
         </label>
       )}
       <label className="ao-field">
-        Name
+        {say('Name')}
         <input
           className="ao-input"
           autoFocus
@@ -164,14 +168,14 @@ export function AppDialog({
           onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })}
         />
       </label>
-      <Colors says="Color" value={draft.color} change={(color) => setDraft({ ...draft, color })} />
+      <Colors says={say('Color')} value={draft.color} change={(color) => setDraft({ ...draft, color })} />
       <label className="at-tick">
         <input
           type="checkbox"
           checked={draft.opens}
           onChange={(event) => setDraft({ ...draft, opens: event.currentTarget.checked })}
         />
-        People who may not edit see the app when they open the base
+        {say('People who may not edit see the app when they open the base')}
       </label>
     </Dialog>
   )

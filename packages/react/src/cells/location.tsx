@@ -1,6 +1,7 @@
 import { type Cell, type Field, type Json, longestPlace, placeOf, placeText } from '@agent-tables/engine'
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
 import { IconPress } from '../controls/press.tsx'
+import { say } from '../words/say.ts'
 
 /** Only a page that came over https, or from this computer, may ask where it is. */
 const locator = (): Geolocation | undefined =>
@@ -37,7 +38,7 @@ export function LocationInput({
     className: 'ao-input',
     'aria-label': label,
     maxLength: longestPlace,
-    placeholder: 'Address (1.3521, 103.8198)',
+    placeholder: say('Address (1.3521, 103.8198)'),
   }
   return (
     <span className="at-beside">
@@ -59,15 +60,20 @@ export function LocationInput({
         />
       )}
       {locator() === undefined ? null : (
-        <IconPress icon="locate" says={`Use my position for ${field.name}`} off={state === 'asking'} onPress={ask} />
+        <IconPress
+          icon="locate"
+          says={say('Use my position for {name}', { name: field.name })}
+          off={state === 'asking'}
+          onPress={ask}
+        />
       )}
       {state === undefined ? null : (
         <span className="ao-quiet" role="status">
           {state === 'asking'
-            ? 'Looking for your position'
+            ? say('Looking for your position')
             : state === 'refused'
-              ? 'Your browser does not let this page see your position'
-              : 'Your position was not found. Try again, or write the address'}
+              ? say('Your browser does not let this page see your position')
+              : say('Your position was not found. Try again, or write the address')}
         </span>
       )}
     </span>

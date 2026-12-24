@@ -14,6 +14,7 @@ import {
 } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { freshRule } from '../fields.ts'
 import { Text } from './text.tsx'
@@ -29,12 +30,17 @@ interface Moves {
   readonly up: (() => void) | undefined
   readonly down: (() => void) | undefined
 }
-const Head = ({ says, what, remove, up, down }: Moves & { readonly says: string; readonly what: string }) => (
+const Head = ({ says, removes, remove, up, down }: Moves & { readonly says: string; readonly removes: string }) => (
   <div className="ao-row">
     <b className="at-cut">{says}</b>
-    <IconPress icon="up" says={`Move ${says} up`} off={up === undefined} onPress={() => up?.()} />
-    <IconPress icon="down" says={`Move ${says} down`} off={down === undefined} onPress={() => down?.()} />
-    <IconPress icon="close" says={`Remove the ${what} ${says}`} onPress={remove} />
+    <IconPress icon="up" says={say('Move {name} up', { name: says })} off={up === undefined} onPress={() => up?.()} />
+    <IconPress
+      icon="down"
+      says={say('Move {name} down', { name: says })}
+      off={down === undefined}
+      onPress={() => down?.()}
+    />
+    <IconPress icon="close" says={removes} onPress={remove} />
   </div>
 )
 
@@ -82,19 +88,23 @@ export function SectionEditor({
   const { when, ...plain } = section
   return (
     <div className="ao-thread at-section-editor">
-      <Head says={section.heading || 'Section'} what="section" {...moves} />
-      <Text says="Heading" value={section.heading} save={(heading) => change({ ...section, heading })} />
-      <Text says="Text" value={section.text} rows={2} save={(text) => change({ ...section, text })} />
+      <Head
+        says={section.heading || say('Section')}
+        removes={say('Remove the section {name}', { name: section.heading })}
+        {...moves}
+      />
+      <Text says={say('Heading')} value={section.heading} save={(heading) => change({ ...section, heading })} />
+      <Text says={say('Text')} value={section.text} rows={2} save={(text) => change({ ...section, text })} />
       <label className="at-tick">
         <input
           type="checkbox"
           checked={section.page}
           onChange={(event) => change({ ...section, page: event.currentTarget.checked })}
         />
-        Start a new page here
+        {say('Start a new page here')}
       </label>
       <Condition
-        says={section.page ? 'Show this page only when' : 'Show this section only when'}
+        says={section.page ? say('Show this page only when') : say('Show this section only when')}
         base={base}
         table={table}
         before={before}
@@ -123,25 +133,25 @@ export function QuestionEditor({
     condition = when === undefined ? {} : { when }
   return (
     <div className="ao-thread">
-      <Head says={field.name} what="question" {...moves} />
+      <Head says={field.name} removes={say('Remove the question {name}', { name: field.name })} {...moves} />
       {question.hidden === true ? (
-        <p className="ao-quiet">Nobody sees this one. It takes only what the address brings along.</p>
+        <p className="ao-quiet">{say('Nobody sees this one. It takes only what the address brings along.')}</p>
       ) : (
         <>
           <Text
-            says="Question"
+            says={say('Question')}
             value={question.label ?? ''}
             placeholder={field.name}
             save={(label) => change({ ...question, label })}
           />
-          <Text says="Help" value={question.help ?? ''} save={(help) => change({ ...question, help })} />
+          <Text says={say('Help')} value={question.help ?? ''} save={(help) => change({ ...question, help })} />
           <label className="at-tick">
             <input
               type="checkbox"
               checked={question.required}
               onChange={(event) => change({ ...question, required: event.currentTarget.checked })}
             />
-            Needed
+            {say('Needed')}
           </label>
         </>
       )}
@@ -149,8 +159,10 @@ export function QuestionEditor({
         <FilesAsked question={question} change={change} />
       ) : field.kind === 'link' ? (
         <p className="ao-said" data-kind="warn">
-          Anyone with the link to this form can search the names of the records in{' '}
-          {base.tables[field.table]?.name ?? 'the other table'} that this field offers.
+          {say(
+            'Anyone with the link to this form can search the names of the records in {name} that this field offers.',
+            { name: base.tables[field.table]?.name ?? say('the other table') },
+          )}
         </p>
       ) : (
         <label className="at-tick">
@@ -159,26 +171,26 @@ export function QuestionEditor({
             checked={question.hidden === true}
             onChange={(event) => change({ ...question, hidden: event.currentTarget.checked })}
           />
-          Hidden, filled from the address only
+          {say('Hidden, filled from the address only')}
         </label>
       )}
       {!hasOptions(field) ? null : (
         <>
           {question.hidden === true ? null : (
             <label className="ao-field">
-              Options shown as
+              {say('Options shown as')}
               <select
                 className="ao-input"
                 value={question.look ?? 'list'}
                 onChange={(event) => change({ ...question, look: event.currentTarget.value as 'list' | 'buttons' })}
               >
-                <option value="list">A list</option>
-                <option value="buttons">Buttons</option>
+                <option value="list">{say('A list')}</option>
+                <option value="buttons">{say('Buttons')}</option>
               </select>
             </label>
           )}
           <fieldset className="at-offers">
-            <legend>Options offered</legend>
+            <legend>{say('Options offered')}</legend>
             <span className="at-ticks">
               {field.options.map(({ id, name }) => (
                 <label key={id}>
@@ -201,13 +213,13 @@ export function QuestionEditor({
               ))}
             </span>
             {(options ?? field.options).length > 0 ? null : (
-              <p className="ao-quiet">Without any option, this question is not asked.</p>
+              <p className="ao-quiet">{say('Without any option, this question is not asked.')}</p>
             )}
           </fieldset>
         </>
       )}
       <Condition
-        says="Ask only when"
+        says={say('Ask only when')}
         base={base}
         table={table}
         before={before}
@@ -229,25 +241,25 @@ function FilesAsked({
   return (
     <>
       <label className="ao-field">
-        People can send
+        {say('People can send')}
         <select
           className="ao-input"
           value={question.takes ?? 'any'}
           onChange={(event) => change({ ...question, takes: event.currentTarget.value as (typeof fileKinds)[number] })}
         >
-          <option value="any">Any file</option>
-          <option value="pictures">Pictures</option>
-          <option value="pdf">PDF files</option>
+          <option value="any">{say('Any file')}</option>
+          <option value="pictures">{say('Pictures')}</option>
+          <option value="pdf">{say('PDF files')}</option>
         </select>
       </label>
       <Text
-        says="Most files in one answer"
+        says={say('Most files in one answer')}
         value={most === undefined ? '' : String(most)}
         placeholder={String(mostAsked)}
         save={(text) => change(text === '' ? rest : { ...rest, most: Number(text) })}
       />
       <p className="ao-quiet">
-        Anyone with the link can send files, which take up room in this base. They are not checked for viruses.
+        {say('Anyone with the link can send files, which take up room in this base. They are not checked for viruses.')}
       </p>
     </>
   )

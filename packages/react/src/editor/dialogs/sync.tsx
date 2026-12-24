@@ -6,14 +6,16 @@ import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { Syncs } from '../../host.ts'
 import { polled, Resource, useAction, useResource } from '../../resource.ts'
+import { say, sayCount, sayWhen } from '../../words/say.ts'
 
-const often = [
-  [15, 'Every 15 minutes'],
-  [60, 'Every hour'],
-  [240, 'Every 4 hours'],
-  [720, 'Twice a day'],
-  [1_440, 'Once a day'],
-] as const
+const often = () =>
+  [
+    [15, say('Every 15 minutes')],
+    [60, say('Every hour')],
+    [240, say('Every 4 hours')],
+    [720, say('Twice a day')],
+    [1_440, say('Once a day')],
+  ] as const
 function HowOften({
   value,
   change,
@@ -23,12 +25,12 @@ function HowOften({
 }): ReactNode {
   return (
     <label className="ao-field">
-      Read it
+      {say('Read it')}
       <select className="ao-input" value={value} onChange={(event) => change(Number(event.currentTarget.value))}>
-        {often.some(([minutes]) => minutes === value) ? null : (
-          <option value={value}>{`Every ${value} minutes`}</option>
+        {often().some(([minutes]) => minutes === value) ? null : (
+          <option value={value}>{sayCount(value, 'Every {count} minute', 'Every {count} minutes')}</option>
         )}
-        {often.map(([minutes, says]) => (
+        {often().map(([minutes, says]) => (
           <option key={minutes} value={minutes}>
             {says}
           </option>
@@ -46,7 +48,7 @@ const Keeps = ({
 }): ReactNode => (
   <label className="at-tick">
     <input type="checkbox" checked={value} onChange={(event) => change(event.currentTarget.checked)} />
-    Keep records here that are gone there
+    {say('Keep records here that are gone there')}
   </label>
 )
 
@@ -80,8 +82,9 @@ export function SyncDialog({
     view = table?.views.find(({ id }) => id === place.view) ?? table?.views[0]
   const done = () =>
     void action.run(async () => {
-      if (from === 'view' && (table === undefined || view === undefined)) throw new Error('Choose a base and a table')
-      if (from === 'csv' && csv.url.trim() === '') throw new Error('Write the address of the CSV')
+      if (from === 'view' && (table === undefined || view === undefined))
+        throw new Error(say('Choose a base and a table'))
+      if (from === 'csv' && csv.url.trim() === '') throw new Error(say('Write the address of the CSV'))
       const { match } = csv
       const id = await syncs.add(name.trim() || (table?.name ?? 'New table'), {
         keeps,
@@ -100,31 +103,32 @@ export function SyncDialog({
     })
   return (
     <Dialog
-      title="Add a table from elsewhere"
+      title={say('Add a table from elsewhere')}
       close={close}
-      doneSays={action.busy ? 'Adding' : 'Add'}
+      doneSays={action.busy ? say('Adding') : say('Add')}
       done={done}
       problem={action.error ?? (from === 'view' ? (error ?? wrong) : undefined)}
     >
       <p className="ao-quiet">
-        The table follows what it is filled from. What comes from there cannot be changed here, and you can add your own
-        fields beside it. Everybody who has this base sees it.
+        {say(
+          'The table follows what it is filled from. What comes from there cannot be changed here, and you can add your own fields beside it. Everybody who has this base sees it.',
+        )}
       </p>
       <label className="ao-field">
-        From
+        {say('From')}
         <select
           className="ao-input"
           value={from}
           onChange={(event) => setFrom(event.currentTarget.value === 'csv' ? 'csv' : 'view')}
         >
-          <option value="view">A view of another base</option>
-          <option value="csv">A CSV address</option>
+          <option value="view">{say('A view of another base')}</option>
+          <option value="csv">{say('A CSV address')}</option>
         </select>
       </label>
       {from === 'view' ? (
         <>
           <label className="ao-field">
-            Base
+            {say('Base')}
             <select
               className="ao-input"
               value={chosen.id}
@@ -134,7 +138,7 @@ export function SyncDialog({
                 choose({ id, tables: new Resource(async () => (id === '' ? [] : syncs.tables(id))) })
               }}
             >
-              <option value="">{all?.length === 0 ? 'You have no other base' : 'Choose a base'}</option>
+              <option value="">{all?.length === 0 ? say('You have no other base') : say('Choose a base')}</option>
               {all?.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
@@ -143,14 +147,14 @@ export function SyncDialog({
             </select>
           </label>
           <label className="ao-field">
-            Table
+            {say('Table')}
             <select
               className="ao-input"
               value={table?.id ?? ''}
               disabled={chosen.id === ''}
               onChange={(event) => setPlace({ table: event.currentTarget.value, view: '' })}
             >
-              <option value="">Choose a table</option>
+              <option value="">{say('Choose a table')}</option>
               {tables?.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
@@ -159,7 +163,7 @@ export function SyncDialog({
             </select>
           </label>
           <label className="ao-field">
-            View. What it hides and filters out does not come along
+            {say('View. What it hides and filters out does not come along')}
             <select
               className="ao-input"
               value={view?.id ?? ''}
@@ -177,7 +181,7 @@ export function SyncDialog({
       ) : (
         <>
           <label className="ao-field">
-            Address
+            {say('Address')}
             <input
               className="ao-input"
               type="url"
@@ -188,16 +192,16 @@ export function SyncDialog({
             />
             <span className="ao-quiet">
               {sendTo.length === 0
-                ? 'This server reads from no other host yet. Its owner can allow hosts with SEND_TO.'
-                : `This server may read from ${sendTo.join(', ')}.`}
+                ? say('This server reads from no other host yet. Its owner can allow hosts with SEND_TO.')
+                : say('This server may read from {hosts}.', { hosts: sendTo.join(', ') })}
             </span>
           </label>
           <label className="ao-field">
-            Column that tells the records apart
+            {say('Column that tells the records apart')}
             <input
               className="ao-input"
               maxLength={200}
-              placeholder="The first column"
+              placeholder={say('The first column')}
               value={csv.match}
               onChange={(event) => setCsv({ ...csv, match: event.currentTarget.value })}
             />
@@ -206,7 +210,7 @@ export function SyncDialog({
         </>
       )}
       <label className="ao-field">
-        Name of the new table
+        {say('Name of the new table')}
         <input
           className="ao-input"
           maxLength={200}
@@ -246,25 +250,25 @@ export function SyncBar({
   return (
     <div className="ao-row at-synced">
       <span className="ao-quiet" role="status">
-        Filled from {table.source?.name}.{' '}
-        {now?.updated == null
-          ? null
-          : `Updated ${new Date(now.updated).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`}{' '}
+        {say('Filled from {name}.', { name: table.source?.name ?? '' })}{' '}
+        {now?.updated == null ? null : say('Updated {when}.', { when: sayWhen(now.updated) })}{' '}
         {problem == null ? null : <span className="ao-wrong">{problem}</span>}
       </span>
       {!mayEdit ? null : (
         <>
           <Press
-            says={action.busy ? 'Updating' : 'Update now'}
+            says={action.busy ? say('Updating') : say('Update now')}
             off={action.busy}
             onPress={() => run(() => syncs.update(table.id))}
           />
           {now === undefined ? null : (
-            <PopupPress icon="settings" says="Settings of what fills this table" shown={false}>
+            <PopupPress icon="settings" says={say('Settings of what fills this table')} shown={false}>
               {() => (
                 <div className="at-menu">
                   {now.setUpBy === undefined ? null : (
-                    <span className="ao-quiet">It is read with the access of {now.setUpBy}, who set it up.</span>
+                    <span className="ao-quiet">
+                      {say('It is read with the access of {name}, who set it up.', { name: now.setUpBy })}
+                    </span>
                   )}
                   <Keeps value={now.keeps} change={(keeps) => run(() => syncs.change(table.id, { keeps }))} />
                   {now.minutes === undefined ? null : (
@@ -277,14 +281,14 @@ export function SyncBar({
               )}
             </PopupPress>
           )}
-          <Press says="Stop" onPress={() => setStopping(true)} />
+          <Press says={say('Stop')} onPress={() => setStopping(true)} />
         </>
       )}
       {isStopping ? (
         <Confirm
-          title={`Stop filling ${table.name}?`}
-          says="It keeps what is in it now, and can be edited like any other table. You can undo this."
-          doneSays="Stop"
+          title={say('Stop filling {name}?', { name: table.name })}
+          says={say('It keeps what is in it now, and can be edited like any other table. You can undo this.')}
+          doneSays={say('Stop')}
           close={() => setStopping(false)}
           done={() => act([{ edit: 'stopSync', table: table.id }], `Stop filling ${table.name}`)}
         />

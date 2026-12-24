@@ -2,6 +2,7 @@ import type { FieldOf } from '@agent-tables/engine'
 import { type ReactNode, type RefCallback, useState } from 'react'
 import { Popup } from '../controls/popup.tsx'
 import { IconPress, Press } from '../controls/press.tsx'
+import { say } from '../words/say.ts'
 
 type Code = FieldOf<'barcode'>['code']
 interface Detector {
@@ -20,8 +21,8 @@ const formats: Readonly<Record<Code, readonly string[]>> = {
   ean8: ['ean_8'],
   upca: ['upc_a', 'ean_13'],
 }
-const noReader =
-  'This browser cannot read barcodes. Chrome on Android and on a Mac can. Here you can type the code instead.'
+const noReader = () =>
+  say('This browser cannot read barcodes. Chrome on Android and on a Mac can. Here you can type the code instead.')
 const kindOfDetector = (): DetectorKind | undefined =>
   (globalThis as { readonly BarcodeDetector?: DetectorKind }).BarcodeDetector
 /** Something that reads this kind of code. Undefined if the browser has none. */
@@ -40,17 +41,17 @@ async function codeIn(detector: Detector, code: Code, from: ImageBitmapSource): 
 const cameraProblem = (error: unknown): string => {
   const name = error instanceof DOMException ? error.name : ''
   return name === 'NotAllowedError'
-    ? 'Your browser does not let this page use the camera. Allow it there, or choose a picture of the code.'
+    ? say('Your browser does not let this page use the camera. Allow it there, or choose a picture of the code.')
     : name === 'NotFoundError' || name === 'OverconstrainedError'
-      ? 'There is no camera here. Choose a picture of the code instead.'
-      : 'The camera did not start. Choose a picture of the code instead.'
+      ? say('There is no camera here. Choose a picture of the code instead.')
+      : say('The camera did not start. Choose a picture of the code instead.')
 }
 /** Shows the camera in a video and looks for a code until there is one. Gives what turns the camera off. */
 function watch(
   video: HTMLVideoElement,
   code: Code,
   found: (text: string) => void,
-  say: (problem: string) => void,
+  tell: (problem: string) => void,
 ): () => void {
   let isOver = false,
     stream: MediaStream | undefined
@@ -62,8 +63,8 @@ function watch(
   const look = async () => {
     const detector = await detectorFor(code)
     if (isOver) return
-    if (detector === undefined) return say(noReader)
-    if (navigator.mediaDevices === undefined) return say(cameraProblem(undefined))
+    if (detector === undefined) return tell(noReader())
+    if (navigator.mediaDevices === undefined) return tell(cameraProblem(undefined))
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
     if (isOver) return stop()
     video.srcObject = stream
@@ -79,7 +80,7 @@ function watch(
     }
   }
   look().catch((error: unknown) => {
-    if (!isOver) say(cameraProblem(error))
+    if (!isOver) tell(cameraProblem(error))
   })
   return stop
 }
@@ -95,7 +96,7 @@ export function Scanner({
   readonly close: () => void
 }): ReactNode {
   const canRead = kindOfDetector() !== undefined
-  const [problem, setProblem] = useState(canRead ? undefined : noReader),
+  const [problem, setProblem] = useState(canRead ? undefined : noReader()),
     [isBlind, setBlind] = useState(false),
     // Made once, so that a change by somebody else does not start the camera again.
     [camera] = useState(
@@ -111,24 +112,24 @@ export function Scanner({
     if (file === undefined) return
     try {
       const detector = await detectorFor(field.code)
-      if (detector === undefined) return setProblem(noReader)
+      if (detector === undefined) return setProblem(noReader())
       const text = await codeIn(detector, field.code, await createImageBitmap(file))
-      if (text === undefined) setProblem('No such code was found in this picture. Try a sharper or closer one.')
+      if (text === undefined) setProblem(say('No such code was found in this picture. Try a sharper or closer one.'))
       else found(text)
     } catch {
-      setProblem('This file could not be read as a picture.')
+      setProblem(say('This file could not be read as a picture.'))
     }
   }
   return (
-    <Popup says={`Scan ${field.name}`} close={close} wide>
+    <Popup says={say('Scan {name}', { name: field.name })} close={close} wide>
       <div className="at-scanner">
         {canRead ? (
           <>
             {isBlind ? null : (
-              <video ref={camera} className="at-camera" muted playsInline aria-label="What the camera sees" />
+              <video ref={camera} className="at-camera" muted playsInline aria-label={say('What the camera sees')} />
             )}
             <label className="ao-field">
-              {isBlind ? 'Read it from a picture' : 'Or read it from a picture'}
+              {isBlind ? say('Read it from a picture') : say('Or read it from a picture')}
               <input
                 data-start=""
                 className="ao-input"
@@ -144,7 +145,7 @@ export function Scanner({
             {problem}
           </p>
         )}
-        <Press says="Close" look="plain" onPress={close} />
+        <Press says={say('Close')} look="plain" onPress={close} />
       </div>
     </Popup>
   )
@@ -160,7 +161,7 @@ export function ScanPress({
   const [isOpen, setOpen] = useState(false)
   return (
     <span className="at-anchor">
-      <IconPress icon="camera" says={`Scan ${field.name}`} onPress={() => setOpen(true)} />
+      <IconPress icon="camera" says={say('Scan {name}', { name: field.name })} onPress={() => setOpen(true)} />
       {isOpen ? (
         <Scanner
           field={field}

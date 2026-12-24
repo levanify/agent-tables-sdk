@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { say } from '../words/say.ts'
 import { askBeside } from './hooks/ask-beside.ts'
 
 export interface FileWish {
@@ -70,7 +71,7 @@ export function DropFiles(wish: FileWish): ReactNode {
         }}
       >
         <b>{wish.says}</b>
-        <span>or drop it here</span>
+        <span>{say('or drop it here')}</span>
       </button>
       <FileField {...wish} />
     </>

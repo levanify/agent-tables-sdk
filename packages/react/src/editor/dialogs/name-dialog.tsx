@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { Dialog } from '../../controls/dialog.tsx'
+import { say } from '../../words/say.ts'
 
 export function NameDialog({
   title,
@@ -25,7 +26,7 @@ export function NameDialog({
       }}
     >
       <label className="ao-field">
-        Name
+        {say('Name')}
         <input
           className="ao-input"
           autoFocus

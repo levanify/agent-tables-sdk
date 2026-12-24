@@ -1,6 +1,7 @@
 import { type Base, cell, type Field, type Row, type Table } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { Press } from '../../controls/press.tsx'
+import { say, sayCount } from '../../words/say.ts'
 
 const mostAdded = 100_000
 export function GridFoot({
@@ -32,25 +33,18 @@ export function GridFoot({
           )
           .filter((value) => typeof value === 'number')
   const sum = numbers.reduce((total, value) => total + value, 0)
+  // The way that the cells above are written.
   const shown = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 })
   return (
     <footer className="at-foot">
-      <span>
-        {count.toLocaleString('en-US')} {count === 1 ? 'record' : 'records'}
-      </span>
+      <span>{sayCount(count, '{count} record', '{count} records')}</span>
       {numbers.length < 2 ? null : (
-        <span>
-          Sum {shown(sum)} · Average {shown(sum / numbers.length)}
-        </span>
+        <span>{say('Sum {sum} · Average {average}', { sum: shown(sum), average: shown(sum / numbers.length) })}</span>
       )}
       <span className="ao-spread" />
       {more}
       {remove === undefined ? null : (
-        <Press
-          icon="bin"
-          says={rows.length === 1 ? 'Delete record' : `Delete ${rows.length} records`}
-          onPress={remove}
-        />
+        <Press icon="bin" says={sayCount(rows.length, 'Delete record', 'Delete {count} records')} onPress={remove} />
       )}
     </footer>
   )

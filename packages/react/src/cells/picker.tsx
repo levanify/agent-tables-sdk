@@ -11,6 +11,7 @@ import {
 } from '@agent-tables/engine'
 import { type ReactNode, useDeferredValue, useState } from 'react'
 import { Icon } from '../controls/icon.tsx'
+import { say } from '../words/say.ts'
 import { Chip } from './show.tsx'
 
 const mostShown = 100
@@ -70,8 +71,8 @@ export function Picker({
     <div className="at-picker">
       <input
         className="ao-input"
-        aria-label={`Find in ${field.name}`}
-        placeholder={make === undefined || field.kind === 'person' ? 'Find' : 'Find or create'}
+        aria-label={say('Find in {name}', { name: field.name })}
+        placeholder={make === undefined || field.kind === 'person' ? say('Find') : say('Find or create')}
         data-start
         value={search}
         onChange={(event) => {
@@ -110,12 +111,14 @@ export function Picker({
           </button>
         ))}
       </div>
-      {items.length > mostShown ? <p className="ao-quiet">Type to find the other {items.length - mostShown}</p> : null}
-      {items.length === 0 && !canMake ? <p className="ao-quiet">Nothing found</p> : null}
+      {items.length > mostShown ? (
+        <p className="ao-quiet">{say('Type to find the other {count}', { count: items.length - mostShown })}</p>
+      ) : null}
+      {items.length === 0 && !canMake ? <p className="ao-quiet">{say('Nothing found')}</p> : null}
       {canMake ? (
         <button type="button" className="ao-press at-menu-item" onClick={add}>
           <Icon name="plus" />
-          Create “{search.trim()}”
+          {say('Create “{name}”', { name: search.trim() })}
         </button>
       ) : null}
     </div>

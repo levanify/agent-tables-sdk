@@ -20,6 +20,7 @@ import { MenuItem, Popup } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { type MapTiles, newId } from '../../host.ts'
 import { useResource } from '../../resource.ts'
+import { say, sayCount } from '../../words/say.ts'
 import { changeView, startValues } from '../fields.ts'
 import type { ViewProps } from './grid.tsx'
 import { drawWorld, world } from './land.ts'
@@ -77,9 +78,13 @@ export function MapView(props: ViewProps): ReactNode {
   }
   return (
     <div className="at-scroll at-map-empty">
-      <p>A map needs a location field that says where each record is.</p>
+      <p>{say('A map needs a location field that says where each record is.')}</p>
       {mayArrange && (other !== undefined || mayBuild) ? (
-        <Press look="main" says={other === undefined ? 'Add a location field' : `Use ${other.name}`} onPress={add} />
+        <Press
+          look="main"
+          says={other === undefined ? say('Add a location field') : say('Use {name}', { name: other.name })}
+          onPress={add}
+        />
       ) : null}
     </div>
   )
@@ -274,8 +279,8 @@ function Placed({
           }
         }}
         className="at-map-sheet"
-        aria-label={`Map with ${pins.length.toLocaleString('en-US')} ${pins.length === 1 ? 'record' : 'records'}`}
-        aria-description="The arrow keys move it, plus and minus zoom, and Home shows everything"
+        aria-label={sayCount(pins.length, 'Map with {count} record', 'Map with {count} records')}
+        aria-description={say('The arrow keys move it, plus and minus zoom, and Home shows everything')}
         tabIndex={0}
         data-moving={dragged !== undefined}
         onPointerDown={down}
@@ -315,7 +320,7 @@ function Placed({
                     data-color={color}
                     title={first.name}
                     aria-label={first.name}
-                    aria-description={mayMove ? 'Alt with the arrow keys moves this pin' : undefined}
+                    aria-description={mayMove ? say('Alt with the arrow keys moves this pin') : undefined}
                     onClick={() => open(first.id)}
                   />
                 ) : (
@@ -323,7 +328,7 @@ function Placed({
                     type="button"
                     className="at-pin-press at-pin-group"
                     data-color={color}
-                    aria-label={`${cluster.pins.length} records close together`}
+                    aria-label={sayCount(cluster.pins.length, '{count} record here', '{count} records close together')}
                     onClick={() => (isOnePlace(cluster) ? setListed(first.id) : setLook(closer(look, cluster, size)))}
                   >
                     {cluster.pins.length > 999 ? '999+' : cluster.pins.length}
@@ -331,7 +336,7 @@ function Placed({
                 )}
                 {isAlone && hasNames ? <span className="at-pin-name">{first.name}</span> : null}
                 {listed === first.id ? (
-                  <Popup says="Records at this place" close={() => setListed(undefined)}>
+                  <Popup says={say('Records at this place')} close={() => setListed(undefined)}>
                     <Records rows={cluster.pins} open={open} />
                   </Popup>
                 ) : null}
@@ -340,18 +345,16 @@ function Placed({
           })}
         </div>
         <div className="at-map-tools" data-apart="">
-          <IconPress icon="plus" says="Zoom in" onPress={() => setLook(zoomed(look, look.zoom + 1))} />
-          <IconPress icon="minus" says="Zoom out" onPress={() => setLook(zoomed(look, look.zoom - 1))} />
-          <Press says="Show all" onPress={() => setLook(undefined)} />
-          {mayAdd ? <Press icon="pin" says="Add in the middle" onPress={() => add(onEarth(look))} /> : null}
+          <IconPress icon="plus" says={say('Zoom in')} onPress={() => setLook(zoomed(look, look.zoom + 1))} />
+          <IconPress icon="minus" says={say('Zoom out')} onPress={() => setLook(zoomed(look, look.zoom - 1))} />
+          <Press says={say('Show all')} onPress={() => setLook(undefined)} />
+          {mayAdd ? <Press icon="pin" says={say('Add in the middle')} onPress={() => add(onEarth(look))} /> : null}
         </div>
       </section>
       {without.length === 0 ? null : (
         <details className="at-map-without">
           <summary>
-            {without.length === 1
-              ? '1 record without a point'
-              : `${without.length.toLocaleString('en-US')} records without a point`}
+            {sayCount(without.length, '{count} record without a point', '{count} records without a point')}
           </summary>
           <Records rows={without.map(({ id }) => ({ id, name: nameOf(base, table, id) }))} open={open} />
         </details>
@@ -378,7 +381,10 @@ function Records({
         <MenuItem key={id} says={name} onPress={() => open(id)} />
       ))}
       {rows.length <= count ? null : (
-        <Press says={`Show more (${rows.length - count})`} onPress={() => setCount(count + atOnce)} />
+        <Press
+          says={say('Show more ({count})', { count: rows.length - count })}
+          onPress={() => setCount(count + atOnce)}
+        />
       )}
     </div>
   )
@@ -399,7 +405,7 @@ function Land({ look, size }: Shown): ReactNode {
         className="at-map-land"
       />
       <span className="at-map-credit">
-        {error === undefined ? 'Natural Earth' : 'The outlines of the land did not load'}
+        {error === undefined ? say('Natural Earth') : say('The outlines of the land did not load')}
       </span>
     </>
   )

@@ -125,5 +125,8 @@ The edits are the same ones that agents make. `list_edits` of the server has all
   that extension shows the text instead.
 - `Press` and `IconPress` are buttons that look like the ones of the editor. The styles `ao-field`,
   `ao-input`, `ao-quiet` and `ao-row` are there for forms.
+- `say('Tidy {name}', { name })` of `@agent-tables/react` gives a text in the language of the page, and
+  `sayCount(count, '{count} record', '{count} records')` one that changes with a count. Call them where the text
+  is shown, or in a getter such as `get name()`, because the language is not known yet when your file is read.
 - The app comes with two extensions made in this way: "Describe this table" and "Clean up text", in
   `app/src/extensions`.

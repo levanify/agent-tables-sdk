@@ -18,93 +18,94 @@ import {
 import type { KeyboardEvent } from 'react'
 import type { MayWrite } from '../cells/base-now.ts'
 import type { BaseHost } from '../host.ts'
+import { say } from '../words/say.ts'
 
-export const kindNames: Readonly<Record<Kind, string>> = {
-  text: 'Text',
-  long: 'Long text',
-  number: 'Number',
-  choice: 'One choice',
-  choices: 'Several choices',
-  date: 'Date',
-  checkbox: 'Checkbox',
-  rating: 'Rating',
-  email: 'Email',
-  url: 'Web address',
-  phone: 'Phone',
-  link: 'Link to records',
-  files: 'Files',
-  rollup: 'Rollup of a link',
-  formula: 'Formula',
-  counter: 'Number of the record',
-  madeAt: 'Made at',
-  madeBy: 'Made by',
-  person: 'Person',
-  changedAt: 'Last changed at',
-  changedBy: 'Last changed by',
-  duration: 'Length of time',
-  barcode: 'Barcode',
-  button: 'Button',
-  lookup: 'Lookup of a link',
-  location: 'Location',
-  signature: 'Signature',
-  match: 'Values from another table',
-}
-export const howNames: Readonly<Record<RollupHow, string>> = {
-  count: 'Count',
-  sum: 'Sum',
-  average: 'Average',
-  min: 'Smallest',
-  max: 'Largest',
-  list: 'List without repeats',
-  joined: 'All as text',
-  median: 'Median',
-  range: 'Largest minus smallest',
-  unique: 'Count of different values',
-  filled: 'Count of filled',
-  all: 'All of them are on or filled',
-  any: 'Any of them is on or filled',
-}
-export const testNames: Readonly<Record<Rule['test'], string>> = {
-  is: 'is',
-  isNot: 'is not',
-  contains: 'contains',
-  containsNot: 'does not contain',
-  more: 'is more than',
-  less: 'is less than',
-  atLeast: 'is at least',
-  atMost: 'is at most',
-  anyOf: 'is any of',
-  empty: 'is blank',
-  filled: 'is not blank',
-  noneOf: 'is none of',
-  allOf: 'has all of',
-  startsWith: 'starts with',
-  endsWith: 'ends with',
-  between: 'is between',
-  hasPoint: 'has a point',
-  noPoint: 'has no point',
-  near: 'is close to',
-}
-const lists: Partial<Readonly<Record<Rule['test'], string>>> = {
-  is: 'is exactly',
-  isNot: 'is not exactly',
-  anyOf: 'has any of',
-  noneOf: 'has none of',
-}
-const dates: Partial<Readonly<Record<Rule['test'], string>>> = {
-  more: 'is after',
-  less: 'is before',
-  atLeast: 'is on or after',
-  atMost: 'is on or before',
-}
+export const kindNames = (): Readonly<Record<Kind, string>> => ({
+  text: say('Text'),
+  long: say('Long text'),
+  number: say('Number'),
+  choice: say('One choice'),
+  choices: say('Several choices'),
+  date: say('Date'),
+  checkbox: say('Checkbox'),
+  rating: say('Rating'),
+  email: say('Email'),
+  url: say('Web address'),
+  phone: say('Phone'),
+  link: say('Link to records'),
+  files: say('Files'),
+  rollup: say('Rollup of a link'),
+  formula: say('Formula'),
+  counter: say('Number of the record'),
+  madeAt: say('Made at'),
+  madeBy: say('Made by'),
+  person: say('Person'),
+  changedAt: say('Last changed at'),
+  changedBy: say('Last changed by'),
+  duration: say('Length of time'),
+  barcode: say('Barcode'),
+  button: say('Button'),
+  lookup: say('Lookup of a link'),
+  location: say('Location'),
+  signature: say('Signature'),
+  match: say('Values from another table'),
+})
+export const howNames = (): Readonly<Record<RollupHow, string>> => ({
+  count: say('Count'),
+  sum: say('Sum'),
+  average: say('Average'),
+  min: say('Smallest'),
+  max: say('Largest'),
+  list: say('List without repeats'),
+  joined: say('All as text'),
+  median: say('Median'),
+  range: say('Largest minus smallest'),
+  unique: say('Count of different values'),
+  filled: say('Count of filled'),
+  all: say('All of them are on or filled'),
+  any: say('Any of them is on or filled'),
+})
+export const testNames = (): Readonly<Record<Rule['test'], string>> => ({
+  is: say('is'),
+  isNot: say('is not'),
+  contains: say('contains'),
+  containsNot: say('does not contain'),
+  more: say('is more than'),
+  less: say('is less than'),
+  atLeast: say('is at least'),
+  atMost: say('is at most'),
+  anyOf: say('is any of'),
+  empty: say('is blank'),
+  filled: say('is not blank'),
+  noneOf: say('is none of'),
+  allOf: say('has all of'),
+  startsWith: say('starts with'),
+  endsWith: say('ends with'),
+  between: say('is between'),
+  hasPoint: say('has a point'),
+  noPoint: say('has no point'),
+  near: say('is close to'),
+})
+const lists = (): Partial<Readonly<Record<Rule['test'], string>>> => ({
+  is: say('is exactly'),
+  isNot: say('is not exactly'),
+  anyOf: say('has any of'),
+  noneOf: say('has none of'),
+})
+const dates = (): Partial<Readonly<Record<Rule['test'], string>>> => ({
+  more: say('is after'),
+  less: say('is before'),
+  atLeast: say('is on or after'),
+  atMost: say('is on or before'),
+})
 export const isDay = (field: Field): boolean =>
   field.kind === 'date' || field.kind === 'madeAt' || field.kind === 'changedAt'
 export const testName = (field: Field, test: Rule['test']): string =>
   (isDay(field)
-    ? dates[test]
+    ? dates()[test]
     : field.kind === 'choices' || field.kind === 'link' || field.kind === 'person'
-      ? lists[test]
-      : undefined) ?? testNames[test]
+      ? lists()[test]
+      : undefined) ?? testNames()[test]
 export function testsFor(field: Field): readonly Rule['test'][] {
   switch (field.kind) {
     case 'checkbox':

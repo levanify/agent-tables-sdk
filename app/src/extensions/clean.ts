@@ -1,23 +1,26 @@
 import { type Field, fieldsOf, type RawEdit, type Row, type Table } from '@agent-tables/engine'
+import { say } from '@agent-tables/react'
 
 /** Each way to clean a text up, with the words for it. */
-export const ways = {
-  trim: 'Take away extra spaces',
-  sentence: 'Start with a capital',
-  title: 'Capital For Each Word',
-  upper: 'ALL CAPITALS',
-  lower: 'all small letters',
-} as const
-export type CleanWay = keyof typeof ways
-export const separators = {
-  ' ': 'a space',
-  ',': 'a comma',
-  ';': 'a semicolon',
-  '-': 'a dash',
-  '/': 'a slash',
-  '\n': 'a new line',
-} as const
-export type Separator = keyof typeof separators
+export const ways = () =>
+  ({
+    trim: say('Take away extra spaces'),
+    sentence: say('Start with a capital'),
+    title: say('Capital For Each Word'),
+    upper: say('ALL CAPITALS'),
+    lower: say('all small letters'),
+  }) as const
+export type CleanWay = keyof ReturnType<typeof ways>
+export const separators = () =>
+  ({
+    ' ': say('a space'),
+    ',': say('a comma'),
+    ';': say('a semicolon'),
+    '-': say('a dash'),
+    '/': say('a slash'),
+    '\n': say('a new line'),
+  }) as const
+export type Separator = keyof ReturnType<typeof separators>
 /** A field never splits into more than this. What is left stays together in the last one. */
 export const mostParts = 5
 const mostAtOnce = 5_000

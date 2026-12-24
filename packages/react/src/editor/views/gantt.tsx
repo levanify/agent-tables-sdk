@@ -14,6 +14,7 @@ import { useMayWrite } from '../../cells/base-now.ts'
 import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
+import { say, sayCount } from '../../words/say.ts'
 import { inPages } from '../print/paper.ts'
 import { AddDated } from './add-dated.tsx'
 import { dayNumber } from './days.ts'
@@ -59,7 +60,7 @@ export function Gantt({
     },
   })
   if (table.fields[view.start ?? ''] === undefined)
-    return <p className="ao-empty">A gantt needs a date field. Add one, and pick it above.</p>
+    return <p className="ao-empty">{say('A gantt needs a date field. Add one, and pick it above.')}</p>
   const { tasks, ties } = planOf(base, table, view, drag.rows),
     shown = paper === undefined ? tasks.slice(0, count) : tasks.filter(({ first, last }) => last >= from && first < to),
     // Each page of paper has the days on top again, and the arrows between its own records.
@@ -79,28 +80,47 @@ export function Gantt({
         'Change what it waits for',
       )
     else {
-      const names = [nameOf(base, table, loop), nameOf(base, table, row.id)]
-      host.say(`${names[0]} already waits for ${loop === row.id ? 'itself' : names[1]}, so neither could ever start`)
+      const name = nameOf(base, table, loop)
+      host.say(
+        loop === row.id
+          ? say('{name} already waits for itself, so it could never start', { name })
+          : say('{name} already waits for {other}, so neither could ever start', {
+              name,
+              other: nameOf(base, table, row.id),
+            }),
+      )
     }
   }
   return (
     <div className="at-timeline" data-screen>
       <AxisHead axis={axis}>
         <span className="ao-quiet">
-          {tasks.length === rows.length ? `${rows.length} records` : `${rows.length - tasks.length} without a date`}
+          {tasks.length === rows.length
+            ? sayCount(rows.length, '{count} record', '{count} records')
+            : say('{count} without a date', { count: rows.length - tasks.length })}
         </span>
-        {loops === 0 ? null : <span className="ao-said" data-kind="bad">{`${loops} records wait for each other`}</span>}
+        {loops === 0 ? null : (
+          <span className="ao-said" data-kind="bad">
+            {sayCount(loops, '{count} record waits for itself', '{count} records wait for each other')}
+          </span>
+        )}
         {early === 0 ? null : (
-          <span className="ao-said" data-kind="warn">{`${early} start${early === 1 ? 's' : ''} too early`}</span>
+          <span className="ao-said" data-kind="warn">
+            {sayCount(early, '{count} starts too early', '{count} start too early')}
+          </span>
         )}
         {ties.length === 0 ? null : (
-          <Press says="Critical path" on={showsPath} onPress={() => setLook({ ...look, showsPath: !showsPath })} />
+          <Press
+            says={say('Critical path')}
+            on={showsPath}
+            onPress={() => setLook({ ...look, showsPath: !showsPath })}
+          />
         )}
         {mayArrange ? <SavedPlans act={act} table={table} view={view} /> : null}
         <output className="ao-quiet">{drag.note}</output>
       </AxisHead>
       <div className="at-scroll">
-        {pages.length > 0 ? null : <p className="ao-empty">No record has a date in this time.</p>}
+        {pages.length > 0 ? null : <p className="ao-empty">{say('No record has a date in this time.')}</p>}
         {pages.map((page, at) => (
           <div key={at} className="at-time" style={{ width: axis.width }}>
             <AxisDays axis={axis} hasWeekends />
@@ -118,10 +138,10 @@ export function Gantt({
                         {name}
                       </button>
                       {after?.kind !== 'link' || !mayWrite(table, after) ? null : (
-                        <PopupPress icon="link" says={`What ${name} waits for`} shown={false}>
+                        <PopupPress icon="link" says={say('What {name} waits for', { name })} shown={false}>
                           {(close) => (
                             <>
-                              <span className="ao-quiet">{name} starts after</span>
+                              <span className="ao-quiet">{say('{name} starts after', { name })}</span>
                               <Picker
                                 base={base}
                                 field={after}
@@ -155,7 +175,10 @@ export function Gantt({
             {paper !== undefined ? null : (
               <div className="at-time-foot">
                 {tasks.length <= count ? null : (
-                  <Press says={`Show more (${tasks.length - count})`} onPress={() => setCount(count + atOnce)} />
+                  <Press
+                    says={say('Show more ({count})', { count: tasks.length - count })}
+                    onPress={() => setCount(count + atOnce)}
+                  />
                 )}
                 <AddDated act={act} base={base} table={table} view={view} mayEdit={mayEdit} open={open} />
               </div>

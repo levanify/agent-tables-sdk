@@ -1,14 +1,15 @@
 import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, Run } from '../../host.ts'
+import { say, sayCount, sayWhen } from '../../words/say.ts'
 
-const timeOf = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
+const timeOf = (at: string) => sayWhen(at, { dateStyle: 'medium', timeStyle: 'medium' })
 const tookOf = (took: number): string =>
   took < 1_000
-    ? `${took} ms`
+    ? say('{count} ms', { count: took })
     : took < 60_000
-      ? `${(took / 1_000).toFixed(1)} seconds`
-      : `${Math.round(took / 60_000)} minutes`
+      ? sayCount(Number((took / 1_000).toFixed(1)), '{count} second', '{count} seconds')
+      : sayCount(Math.round(took / 60_000), '{count} minute', '{count} minutes')
 /** What a workflow did lately, each run with its steps. */
 export function Runs({ host, workflow }: { readonly host: BaseHost; readonly workflow: string }): ReactNode {
   const [runs, setRuns] = useState<readonly Run[]>(),
@@ -17,16 +18,16 @@ export function Runs({ host, workflow }: { readonly host: BaseHost; readonly wor
   const show = () =>
     void load().then(
       (all) => setRuns(all.filter((run) => run.workflow === workflow)),
-      (error: unknown) => host.say(error instanceof Error ? error.message : 'The runs could not be read'),
+      (error: unknown) => host.say(error instanceof Error ? error.message : say('The runs could not be read')),
     )
   return (
-    <section className="at-step" aria-label="What it did">
+    <section className="at-step" aria-label={say('What it did')}>
       <div className="ao-row">
-        <h3>What it did</h3>
-        <Press says={runs === undefined ? 'Show' : 'Refresh'} onPress={show} />
+        <h3>{say('What it did')}</h3>
+        <Press says={runs === undefined ? say('Show') : say('Refresh')} onPress={show} />
       </div>
       {runs === undefined ? null : runs.length === 0 ? (
-        <p className="ao-quiet">It has not run yet.</p>
+        <p className="ao-quiet">{say('It has not run yet.')}</p>
       ) : (
         <ul className="ao-list at-runs">
           {runs.map((run, index) => (
@@ -40,8 +41,8 @@ export function Runs({ host, workflow }: { readonly host: BaseHost; readonly wor
   )
 }
 function OneRun({ run: { at, records, problem, took, waiting = 0, steps = [] } }: { readonly run: Run }): ReactNode {
-  const done = records === 0 ? 'Done' : `Done for ${records} ${records === 1 ? 'record' : 'records'}`
-  const says = problem ?? (waiting > 0 ? `${waiting} still to send` : done),
+  const done = records === 0 ? say('Done') : sayCount(records, 'Done for {count} record', 'Done for {count} records')
+  const says = problem ?? (waiting > 0 ? say('{count} still to send', { count: waiting }) : done),
     kind = problem !== null ? 'bad' : waiting > 0 ? 'warn' : 'good'
   return (
     <details>
@@ -59,13 +60,15 @@ function OneRun({ run: { at, records, problem, took, waiting = 0, steps = [] } }
               <span className="ao-wrong">
                 {' '}
                 {step.problem}
-                {step.again === undefined ? '' : `. Trying again at ${timeOf(step.again)}`}
+                {step.again === undefined ? '' : `. ${say('Trying again at {when}', { when: timeOf(step.again) })}`}
               </span>
             )}
           </li>
         ))}
       </ol>
-      {took === undefined || took === null ? null : <p className="ao-quiet">It took {tookOf(took)}.</p>}
+      {took === undefined || took === null ? null : (
+        <p className="ao-quiet">{say('It took {time}.', { time: tookOf(took) })}</p>
+      )}
     </details>
   )
 }
