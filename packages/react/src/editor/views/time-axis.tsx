@@ -109,6 +109,8 @@ export function AxisDays({ axis, hasWeekends }: { readonly axis: Axis; readonly 
     now = today()
   const months: number[] = []
   for (let month = monthStart(from); month < to; month = addMonths(month, 1)) months.push(month)
+  const saturdays: number[] = []
+  for (let day = from - weekday(from) - 2; day < to; day += 7) if (day + 2 > from) saturdays.push(day)
   const isLong = scale === 'quarter' || scale === 'year',
     isFirst = (month: number, every: number) => new Date(month * 86_400_000).getUTCMonth() % every === 0
   const starts = months.filter((month) => month >= from),
@@ -126,17 +128,16 @@ export function AxisDays({ axis, hasWeekends }: { readonly axis: Axis; readonly 
           : days.filter((day) => weekday(day) === 0)
   return (
     <>
-      {!hasWeekends || isLong ? null : (
-        <i
-          className="at-weekends"
-          style={{
-            left: nameWidth,
-            width: (to - from) * wide,
-            backgroundSize: `${7 * wide}px 100%`,
-            backgroundPositionX: -weekday(from) * wide,
-          }}
-        />
-      )}
+      {!hasWeekends || isLong
+        ? null
+        : // Boxes and no gradient, because a gradient that repeats is drawn at another size in a PDF.
+          saturdays.map((day) => (
+            <i
+              key={day}
+              className="at-weekend"
+              style={{ left: at(Math.max(day, from)), width: (Math.min(day + 2, to) - Math.max(day, from)) * wide }}
+            />
+          ))}
       <div className="at-time-head">
         {tops.map((month) => (
           <span key={month} style={{ left: Math.max(nameWidth, at(month)) }}>
