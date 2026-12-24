@@ -12,6 +12,7 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { describe, expect, test } from 'vitest'
+import { worked } from '../../../engine/src/testing.ts'
 import { inkFrom, inkPath } from '../cells/ink.ts'
 import { readAs } from '../cells/scan.tsx'
 import { MemoryBase } from '../memory-base.ts'
@@ -112,9 +113,9 @@ describe('the map', () => {
     }
     const pins = Array.from({ length: 5_000 }, (_, at) => ({ id: String(at), x: next(), y: next() })),
       look = fitted(pins, size),
-      from = performance.now(),
+      from = worked(),
       found = clusters(pins, look.zoom),
-      took = performance.now() - from
+      took = worked() - from
     expect(found.reduce((total, { pins }) => total + pins.length, 0)).toBe(5_000)
     expect(found.length).toBeLessThan(600)
     expect(took).toBeLessThan(200)

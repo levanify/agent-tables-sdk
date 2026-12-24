@@ -18,8 +18,10 @@ same records change as it happens, and the history says who did what.
 - **Dashboards.** Numbers, charts, pivot tables and lists that follow the records. Press a bar to see
   what is in it.
 - **Workflows.** When a record changes, a form comes in, a schedule is due, another program calls or you
-  press a button: find, change, add, delete and comment on records, or send them to another system. Try one
-  on a record first, without saving anything.
+  press a button: find, change, add, delete and comment on records, send an email, post to Slack, Microsoft
+  Teams, Discord or Google Chat, make an issue in Jira, GitHub or Linear or a page in Notion, or send
+  records to any other system. Steps can branch, repeat and run a script. Try one on a record first, without
+  saving or sending anything.
 - **AI fields.** Let a language model sum up, sort, translate or pull a value out of other fields of a
   record, by hand or when they change. What you write over it stays. It needs a key for the Claude API.
 - **Agents as colleagues.** An MCP server and a plain HTTP API do the same things. Agents use names, such
@@ -92,12 +94,21 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | `POST /v1/bases/:base/workflows/try`, `.../run`, `GET .../runs` | Try a workflow, run it, see what it did |
 | `POST /v1/bases/:base/workflows/webhook`, `.../secrets` | The address that sets one off, keys for what it sends |
 | `POST /v1/bases/:base/ai/run`, `.../ai/cancel`, `GET /v1/bases/:base/ai` | Have AI write a field, take that back, see what waits |
+| `GET /v1/bases/:base/workflows/connections`, `POST`, `.../remove` | Connections to other services, such as Slack |
+| `GET /v1/bases/:base/change-webhooks`, `POST`, `.../remove` | Have every change sent to your program |
 | `POST /v1/bases/:base/import`, `GET /v1/bases/:base/csv` | CSV in and out |
 | `POST /v1/bases/:base/import-excel`, `GET /v1/bases/:base/excel` | Excel in and out |
 | `POST /v1/bases/:base/import-records` | Rows into a table that is there, with a preview |
 | `POST /v1/bases/import`, `GET /v1/bases/:base/file` | A whole base as JSON |
 
 `GET /v1/openapi.json` describes all of it for code generators.
+
+A change webhook sends a `POST` for each change: `{hook, base, change, revision, at, by, via, says, changes}`. Each of
+`changes` has its `kind` (`added`, `changed`, `deleted` or `commented`), its `table` and `record`, and the `values` that
+are new, by field name. After 500 records, `more` counts the rest. They come in order, and one that fails is tried
+again for about a day before the webhook stops. The headers `webhook-id`, `webhook-timestamp` and `webhook-signature`
+follow [Standard Webhooks](https://www.standardwebhooks.com), so its libraries can check them with the secret you got.
+The same `webhook-id` can arrive twice.
 
 ## In your own app
 
@@ -132,7 +143,8 @@ else reach the server: the first one needs no invitation, and all later ones do.
 | `PORT`, `HOST` | Where it listens. 4500 and 127.0.0.1, or 0.0.0.0 in Docker |
 | `DATABASE` | The SQLite file |
 | `PROXIES` | How many proxies stand in front, such as `1`. Without it, all visitors of a form behind a proxy share one limit on tries and uploads. Set too high, visitors can get round the limits |
-| `SEND_TO` | Hosts that workflows may send records to, such as `hooks.example.com,localhost:9000`. None by default |
+| `SEND_TO` | Hosts that workflows and change webhooks may send to, such as `hooks.slack.com,api.github.com`. None by default |
+| `SMTP_URL`, `MAIL_FROM` | The mail server for emails of workflows, such as `smtps://user:password@smtp.example.com`, and the address they come from. Without them, workflows send no email |
 | `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
 | `MAX_BASE_FILES_MB` | How much the files of one base may take, with those its history keeps. 1000 by default |
 | `AI_KEY` | A key for the Claude API, for AI fields. Without it everything else works |

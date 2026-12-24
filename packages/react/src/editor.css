@@ -2369,6 +2369,12 @@ span.at-time-name {
   align-items: end;
   gap: 8px;
 }
+.at-code {
+  font: var(--mono);
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
 .at-secrets[open] {
   display: grid;
   gap: 10px;

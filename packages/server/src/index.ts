@@ -7,8 +7,8 @@ import { type FileLimits, Files } from './files.ts'
 import { Forms } from './forms.ts'
 import { createApp } from './http.ts'
 import { Inbox } from './inbox.ts'
-import type { Mail } from './inbox-mail.ts'
 import { Rooms } from './live.ts'
+import type { Mail } from './mail.ts'
 import type { MapTiles } from './maps.ts'
 import { People } from './people.ts'
 import { openStore } from './store.ts'
@@ -16,6 +16,7 @@ import { openStore } from './store.ts'
 export type { Ai, Answer, Ask } from './asks.ts'
 export { type ClaudeSettings, claude, usualModel } from './claude.ts'
 export { mayBeFramed } from './framing.ts'
+export { type Mail, smtpMail } from './mail.ts'
 export { type MapTiles, pagePolicy, readMaps } from './maps.ts'
 
 export interface Settings {
@@ -27,8 +28,11 @@ export interface Settings {
   readonly sendTo?: readonly string[]
   /** How many bytes one file, and all files of one base, may take. 25 MB and 1 GB if left out. */
   readonly fileLimits?: FileLimits
-  /** Sends mail. With it, people get their unread notifications by mail unless they switch that off. */
-  readonly mail?: Mail
+  /**
+   * Sends the emails of workflows, and to people their unread notifications unless they switch that off.
+   * `smtpMail` makes one. Without it, there are none.
+   */
+  readonly mail?: Mail | undefined
   /** How many proxies stand in front, so that it knows visitors apart. None if left out. */
   readonly proxies?: number
   /** What writes AI fields, such as `claude({ key })`. Without it, everything else works. */
@@ -59,7 +63,7 @@ export function createTables(settings: Settings) {
     bases = new Bases(store, files),
     // Before the workflows, so that what sets one off is told before what it does.
     inbox = new Inbox(store, bases, clock, new URL(origin).origin, mail),
-    automation = new Automation(store, bases, sendTo, clock),
+    automation = new Automation(store, bases, sendTo, clock, mail),
     forms = new Forms(store, bases, files, automation, clock),
     rooms = new Rooms(bases, inbox),
     aiFields = new AiFields({ store, bases, clock, tell: (base) => rooms.tell(base, { kind: 'ai' }) }, ai, aiPerDay)

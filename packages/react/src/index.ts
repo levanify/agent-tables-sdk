@@ -14,7 +14,17 @@ export type {
   ExtensionWidgetProps,
   RecordPanelProps,
 } from './extensions/extension.tsx'
-export { type BaseHost, type BaseView, type FileHome, type MapTiles, newId, useBase } from './host.ts'
+export {
+  type BaseHost,
+  type BaseView,
+  type ChangeHook,
+  type Connection,
+  type FileHome,
+  type MapTiles,
+  type NewConnection,
+  newId,
+  useBase,
+} from './host.ts'
 export { LiveBase } from './live-base.ts'
 export { MemoryBase } from './memory-base.ts'
 export { messageOf, Resource, useResource } from './resource.ts'

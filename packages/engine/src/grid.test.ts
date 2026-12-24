@@ -5,7 +5,7 @@ import { type Base, base as baseShape, inOrder, type SummaryKind, type View } fr
 import { type Branch, branches, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { summariesFor, summaryOf, summaryText } from './summaries.ts'
-import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
+import { attempt, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { colorsIn, fieldsIn, groupsOf } from './views.ts'
 
 const refusal = (result: ReturnType<typeof attempt>): string => (isRefusal(result) ? result.message : 'done')
@@ -311,16 +311,16 @@ test('50,000 records are grouped three deep and added up quickly', () => {
     })
   const table = tableNamed(base, 'People'),
     rows = query(base, table, {}),
-    started = performance.now()
+    started = worked()
   const all = branches(
     base,
     table,
     rows,
     ['Stage', 'Active', 'Name'].map((name) => ({ field: id(name), down: true })),
   )
-  const split = performance.now() - started
+  const split = worked() - started
   summaryOf(base, table, rows, fieldNamed(base, 'People', 'Deal'), 'median')
-  const added = performance.now() - started - split
+  const added = worked() - started - split
   console.log(`45,000 records: groups ${Math.round(split)} ms, median ${Math.round(added)} ms`)
   expect(all).toHaveLength(4)
   expect(split + added).toBeLessThan(2_000)

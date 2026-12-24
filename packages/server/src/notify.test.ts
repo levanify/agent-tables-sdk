@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import type { HeldFile, InboxItem, RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Clock } from './clock.ts'
-import type { Mail } from './inbox-mail.ts'
 import { createTables } from './index.ts'
+import type { Mail } from './mail.ts'
 
 const origin = 'http://localhost:4500',
   minute = 60_000

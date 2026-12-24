@@ -1,4 +1,16 @@
-import type { Base, HeldFile, InTrash, PersonHere, RawEdit, RecordChange, Refusal, Role } from '@agent-tables/engine'
+import type {
+  AppName,
+  Base,
+  HeldFile,
+  InTrash,
+  PersonHere,
+  RawEdit,
+  RecordChange,
+  Refusal,
+  Role,
+  Script,
+  ScriptAnswer,
+} from '@agent-tables/engine'
 import { useSyncExternalStore } from 'react'
 import type { AiHome } from './ai-host.ts'
 
@@ -44,6 +56,30 @@ export interface Run {
 export interface Secrets {
   readonly webhooks: readonly { readonly workflow: string; readonly created: string }[]
   readonly headers: readonly { readonly host: string; readonly name: string }[]
+  readonly connections: readonly Connection[]
+}
+/** A connection to another service. Its address and key stay on the server. */
+export interface Connection {
+  readonly name: string
+  readonly app: AppName
+  readonly host: string
+}
+export interface NewConnection {
+  readonly name: string
+  readonly app: AppName
+  readonly address?: string
+  readonly account?: string
+  readonly token?: string
+}
+/** A program that hears about every change. */
+export interface ChangeHook {
+  readonly hook: string
+  readonly host: string
+  readonly table?: string | undefined
+  readonly addedBy: string
+  readonly waiting: number
+  readonly problem?: string | undefined
+  readonly stopped?: string | undefined
 }
 /** Where the content of files is kept. A base only names them. */
 export interface FileHome {
@@ -91,6 +127,8 @@ export interface BaseHost {
   readonly sendTo?: readonly string[]
   /** Without it, maps draw only land and borders, which come with the editor. */
   readonly maps?: MapTiles
+  /** Whether workflows can send email. */
+  readonly canMail?: boolean
   /** Without it, files show by name and none can be added. */
   readonly files?: FileHome
   /** Runs a workflow by hand. Throws with the reason if that does not work. */
@@ -104,6 +142,13 @@ export interface BaseHost {
   readonly setSecret?: (host: string, name: string, value: string | null) => Promise<void>
   /** Watches a record, or stops. Throws with the reason if that does not work. `view().watching` says how it is. */
   readonly watch?: (table: string, record: string, on: boolean) => Promise<void>
+  /** Keeps a connection, in place of one of the same name. */
+  readonly setConnection?: (connection: NewConnection) => Promise<void>
+  readonly removeConnection?: (name: string) => Promise<void>
+  /** Runs scripts of a workflow that is being tried. Their answers come in the same order. */
+  readonly runScripts?: (scripts: readonly Script[]) => Promise<readonly ScriptAnswer[]>
+  readonly changeHooks?: () => Promise<readonly ChangeHook[]>
+  readonly removeChangeHook?: (hook: string) => Promise<void>
   /** The address that opens one record. */
   readonly recordAddress?: (table: string, record: string) => string
   /** What changed in one record, newest first. `next` is for the changes before these. */

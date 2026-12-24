@@ -4,7 +4,7 @@ import { idsFrom, type RawEdit, request, undoOf } from './change.ts'
 import { describeBase, describeRecords } from './describe.ts'
 import { type Base, emptyBase, base as shape } from './model.ts'
 import { isRefusal } from './refusal.ts'
-import { ann, attempt, fieldNamed, made, tableNamed } from './testing.ts'
+import { ann, attempt, fieldNamed, made, tableNamed, worked } from './testing.ts'
 
 /** The 5th of January 2026 is a Monday. */
 const project = made(
@@ -197,11 +197,11 @@ test('a long chain moves quickly', () => {
         records: steps.slice(1).map((id, index) => ({ id, values: { 'Waits for': [`r_n${index}`] } })),
       },
     ),
-    before = performance.now(),
+    before = worked(),
     after = dates(made(many, move({ id: 'r_n0', days: 0 }, { push: 'overlap' })))
   expect(after['n1']).toBe('03-03 03-03')
   expect(after['n30']).toBe('04-01 04-01')
-  expect(performance.now() - before).toBeLessThan(5_000)
+  expect(worked() - before).toBeLessThan(5_000)
 })
 
 test('an agent reads the settings of a gantt, and other views refuse them', () => {

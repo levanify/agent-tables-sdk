@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cell, describeBase, formulaFunctions, isRefusal, recordsOf, textOf } from './index.ts'
-import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
+import { attempt, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 
 const withField = (formula: string, base = crm, name = 'X') =>
   made(base, { edit: 'addField', table: 'People', field: { name, kind: 'formula', formula } })
@@ -208,17 +208,17 @@ describe('a formula cannot hold up the server', () => {
     `${'('.repeat(100)}a${')*'.repeat(100)}b`,
   ])('with the pattern %s', (pattern) => {
     const base = withField(`REGEX_REPLACE({Name}, "${pattern}", "$&$&")`, long)
-    const start = performance.now()
+    const start = worked()
     shown(base)
     // It takes some milliseconds. With the patterns of JavaScript the first one would not end.
-    expect(performance.now() - start).toBeLessThan(1_500)
+    expect(worked() - start).toBeLessThan(1_500)
   })
   test('with a pattern that repeats too much', () => {
-    const start = performance.now()
+    const start = worked()
     expect(refused('REGEX_MATCH({Name}, "((a{999}){999}){999}")')).toContain('repeats too much')
     expect(refused('REGEX_MATCH({Name}, "(?:(?:(?:){999}){999}){999}")')).toContain('repeats too much')
     expect(refused(`REGEX_MATCH({Name}, "${'a'.repeat(501)}")`)).toContain('at most 500 letters')
-    expect(performance.now() - start).toBeLessThan(1_500)
+    expect(worked() - start).toBeLessThan(1_500)
   })
   test('with text that grows without end', () => {
     expect(answer('ISERROR(REPT("ab", 1000000000000))')).toBe('true')

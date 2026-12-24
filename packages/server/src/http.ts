@@ -18,6 +18,7 @@ import type { AiFields } from './ai.ts'
 import { apiFor } from './api.ts'
 import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
+import { connectionInput } from './connections.ts'
 import { csvOf } from './csv.ts'
 import { headersFor } from './files.ts'
 import { type Door, type Forms, formPassword } from './forms.ts'
@@ -59,6 +60,9 @@ const secretHeader = z.object({
   value: z.string().max(4_000).nullable(),
 })
 const aiAsked = z.object({ table: z.string(), field: z.string(), records: z.array(z.string()).min(1).max(50_000) })
+const scripts = z.object({
+  scripts: z.array(z.object({ code: z.string().max(20_000), input: z.json() })).max(200),
+})
 const revision = z.coerce.number().int().nonnegative()
 
 /** Headers hold no letters beyond ASCII, so the name comes percent-encoded. */
@@ -215,6 +219,7 @@ export function createApp(parts: Parts): Hono<Env> {
       person: actor?.person ?? null,
       isNew: people.isEmpty,
       sendTo: actor === undefined ? [] : automation.sendTo,
+      canMail: actor !== undefined && automation.canMail,
       mostInFile,
       ...(maps === undefined ? {} : { maps }),
     })
@@ -362,7 +367,7 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.post('/api/bases/:id/press', async (c) => {
     const asked = await body(c, z.object({ workflow: z.string(), records: z.array(z.string()).max(1_000) }))
-    return answer(c, automation.press(c.get('actor'), id(c), asked.workflow, asked.records))
+    return answer(c, await automation.press(c.get('actor'), id(c), asked.workflow, asked.records))
   })
   app.post('/api/bases/:id/watch', async (c) => {
     const asked = await body(c, z.object({ table: z.string(), record: z.string(), on: z.boolean() }))
@@ -395,6 +400,21 @@ export function createApp(parts: Parts): Hono<Env> {
   app.post('/api/bases/:id/secrets', async (c) => {
     const asked = await body(c, secretHeader)
     return answer(c, automation.setSecret(c.get('actor'), id(c), asked.host, asked.name, asked.value))
+  })
+  app.post('/api/bases/:id/connections', async (c) =>
+    answer(c, automation.setConnection(c.get('actor'), id(c), await body(c, connectionInput))),
+  )
+  app.post('/api/bases/:id/connections/remove', async (c) => {
+    const { name } = await body(c, z.object({ name: z.string() }))
+    return answer(c, automation.removeConnection(c.get('actor'), id(c), name))
+  })
+  app.post('/api/bases/:id/scripts', async (c) =>
+    answer(c, await automation.runScripts(c.get('actor'), id(c), (await body(c, scripts)).scripts)),
+  )
+  app.get('/api/bases/:id/change-hooks', (c) => answer(c, automation.changeHooks(c.get('actor'), id(c))))
+  app.post('/api/bases/:id/change-hooks/remove', async (c) => {
+    const { hook } = await body(c, z.object({ hook: z.string() }))
+    return answer(c, automation.removeChangeHook(c.get('actor'), id(c), hook))
   })
   app.get('/api/bases/:id/tables/:table/csv', (c) => {
     const role = bases.access(c.get('actor'), id(c))

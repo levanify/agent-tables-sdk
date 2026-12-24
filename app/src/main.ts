@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { claude, createTables, mayBeFramed, pagePolicy, readMaps } from '@agent-tables/server'
+import { claude, createTables, mayBeFramed, pagePolicy, readMaps, smtpMail } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
@@ -41,8 +41,13 @@ if (!Number.isInteger(proxies) || proxies < 0) throw new Error('PROXIES has to b
 
 const maps = readMaps(process.env['MAP_TILES'], process.env['MAP_CREDIT'])
 
+/** The mail server for emails of workflows, such as SMTP_URL=smtps://user:password@smtp.example.com. None without it. */
+const { SMTP_URL: smtp = '', MAIL_FROM: from = '' } = process.env
+if ((smtp === '') !== (from === '')) throw new Error('Set both SMTP_URL and MAIL_FROM, or neither')
+const mail = smtp === '' ? undefined : smtpMail(smtp, from)
+
 mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo, fileLimits, proxies, ai, aiPerDay, maps })
+const { app, close } = createTables({ database, origin, sendTo, mail, fileLimits, proxies, ai, aiPerDay, maps })
 
 async function listener() {
   if (!isDev) {

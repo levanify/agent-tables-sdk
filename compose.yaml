@@ -13,6 +13,7 @@
 # SEND_TO=hooks.example.com lets workflows send records to that host. They can send nowhere without it.
 #
 # AI_KEY is a key for the Claude API. With it, AI fields write values from other fields of a record.
+# SMTP_URL=smtps://user:password@smtp.example.com and MAIL_FROM=tables@example.com let workflows send email.
 services:
   server:
     build: .
@@ -22,6 +23,8 @@ services:
       ORIGIN: ${ORIGIN:-http://localhost:${PORT:-4500}}
       PROXIES: ${PROXIES:-}
       SEND_TO: ${SEND_TO:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       MAX_FILE_MB: ${MAX_FILE_MB:-}
       MAX_BASE_FILES_MB: ${MAX_BASE_FILES_MB:-}
       AI_KEY: ${AI_KEY:-}

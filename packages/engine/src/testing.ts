@@ -80,3 +80,8 @@ export const crm: Base = made(
     ],
   },
 )
+/** How long this process has worked, in milliseconds. Unlike a clock, it does not run while other programs have the computer. */
+export function worked(): number {
+  const { user, system } = process.cpuUsage()
+  return (user + system) / 1_000
+}

@@ -1,8 +1,5 @@
 import { type InboxItem, inboxText } from '@agent-tables/engine'
 
-/** Sends one mail. */
-export type Mail = (message: { to: string; subject: string; text: string }) => Promise<void>
-
 /** People choose names, and a line break in one must not start a new header or a new line of the mail. */
 const oneLine = (text: string, most: number): string => {
   const line = text.replaceAll(/[\s\p{Cc}]+/gu, ' ').trim()

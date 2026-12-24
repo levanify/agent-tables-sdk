@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
+import { worked } from '../../engine/src/testing.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -287,9 +288,9 @@ test('the history of one record stays quick among many changes and large ones', 
   await ann.edit(base, 1, { edit: 'addRecords', table: 'People', records: many })
   for (let at = 0; at < 200; at++) await ann.edit(base, at + 2, set(`r_${at}`, { Name: `Q${at}` }))
   await history('r_7')
-  const started = performance.now(),
+  const started = worked(),
     { changes } = (await history('r_7')).body,
-    took = performance.now() - started
+    took = worked() - started
   expect(changes.map(({ what }: { what: string }) => what)).toEqual(['changed', 'added'])
   console.log(`one record among 200 changes and 2,000 added: ${Math.round(took)} ms`)
   expect(took).toBeLessThan(1_000)

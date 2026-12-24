@@ -11,7 +11,7 @@ import { pointOf } from './places.ts'
 import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { inkOf, packInk } from './signatures.ts'
-import { attempt, fieldNamed, made, tableNamed } from './testing.ts'
+import { attempt, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { valueIn } from './values.ts'
 
 const refusal = (result: ReturnType<typeof attempt>): string => (isRefusal(result) ? result.message : 'done')
@@ -83,10 +83,10 @@ describe('locations', () => {
     (input) => expect(refusal(attempt(shops, set('r_sg', { Where: input })))).toContain('1.3521, 103.8198'),
   )
   test('nothing can make reading one slow', () => {
-    const started = performance.now()
+    const started = worked()
     for (const text of ['('.repeat(900), ' '.repeat(900), '1'.repeat(900), 'a ('.repeat(300), '1,'.repeat(450)])
       pointOf(text)
-    expect(performance.now() - started).toBeLessThan(200)
+    expect(worked() - started).toBeLessThan(200)
     expect(refusal(attempt(shops, set('r_sg', { Where: 'a'.repeat(1_001) })))).toContain('at most 1000')
   })
   test('filters by having a point and by distance, and sorts by the text', () => {
@@ -561,9 +561,9 @@ describe('fields that find records by equal values', () => {
     const time = (base: Base, field: string) => {
       const table = tableNamed(base, 'Orders'),
         one = fieldNamed(base, 'Orders', field),
-        started = performance.now()
+        started = worked()
       const total = recordsOf(table).reduce((sum, row) => sum + Number(cell(base, table, row, one) ?? 0), 0)
-      return { total, took: performance.now() - started }
+      return { total, took: worked() - started }
     }
     const first = time(filled, 'Price'),
       // Each of these takes together all 40,000 of the other side.

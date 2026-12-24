@@ -1,5 +1,6 @@
 export { aiOf, cellText, fillPrompt, inputsOf, isByAi, promptIn, promptShown } from './ai.ts'
 export { type AiCell, aiDue } from './ai-due.ts'
+export { type App, type AppField, appProblem, appRequest, apps, describeApps, type Kept, keptIn } from './apps.ts'
 export { type BaseFile, baseFromFile, fileOfBase } from './base-file.ts'
 export { baselineIn, baselinesFor, baselinesOf, plannedIn, slippedIn } from './baselines.ts'
 export {
@@ -54,7 +55,7 @@ export { mostRecords } from './edits/records.ts'
 export { filterInput, mended, sortInput, widgetParts } from './edits/screens.ts'
 export { formulaShown } from './edits/tables.ts'
 export { fitting, templatesOf } from './edits/templates.ts'
-export { headerName } from './edits/workflows.ts'
+export { headerName, isEmailAddress } from './edits/workflows.ts'
 export { embedCode, heightKind } from './embedding.ts'
 export { readExcel, type Sheet, tablesFromSheets, writeBaseExcel, writeExcel } from './excel.ts'
 export {
@@ -107,7 +108,7 @@ export { type LiveEvent, liveEvent, type PersonHere, sentChange, sentUndo } from
 export { LocalCopy, type Me, type Waiting } from './local-copy.ts'
 export { duplicates, matcher } from './matches.ts'
 export { canPair } from './matching.ts'
-export { afterStep, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
+export { afterStep, allSteps, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
 export * from './model.ts'
 export { mostLevels, type Outlined, outlineOf } from './outline.ts'
 export { authorName, hasStranger, peopleHere, personName } from './people.ts'
@@ -138,6 +139,7 @@ export {
 } from './query.ts'
 export { atLeast, isRefusal, type Reason, Refusal, type Role, refuse, roles } from './refusal.ts'
 export { canReplace, type Replaced, type Replacing, replaced, replacingEdits, settingEdits } from './replace.ts'
+export { type Reported, type ReportKind, reportKinds, reportOf, type Wanted } from './report.ts'
 export { isZone, nextAfter } from './schedule.ts'
 export { type Ink, inkOf, inkSheet, longestSigned, mostDots, packInk, signedAs } from './signatures.ts'
 export { summariesFor, summaryIn, summaryOf, summaryText } from './summaries.ts'
@@ -162,9 +164,15 @@ export {
   carryOut,
   type Due,
   due,
+  hasScripts,
+  type Letter,
   type Message,
   type Outcome,
+  type Posting,
   type Ran,
+  type Script,
+  type ScriptAnswer,
+  type Sending,
   type Shown,
   type Tried,
   tryOut,

@@ -48,6 +48,15 @@ const steps = [
   `CREATE TABLE ai_asks (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, table_id TEXT NOT NULL, field TEXT NOT NULL, record TEXT NOT NULL, turn TEXT NOT NULL, by TEXT NOT NULL, name TEXT NOT NULL, by_hand INTEGER NOT NULL, quiet INTEGER NOT NULL, tries INTEGER NOT NULL, next INTEGER, problem TEXT, PRIMARY KEY (base, table_id, field, record)) STRICT;
    CREATE INDEX ai_asks_next ON ai_asks (next);
    CREATE TABLE ai_days (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, day TEXT NOT NULL, asked INTEGER NOT NULL, PRIMARY KEY (base, day)) STRICT;`,
+  // Connections to other services, emails of a day, runs that wait for a script, and who hears about changes.
+  `CREATE TABLE connections (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, name TEXT NOT NULL COLLATE NOCASE, app TEXT NOT NULL, kept TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY (base, name)) STRICT;
+   CREATE TABLE mail_days (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (base, day)) STRICT;
+   CREATE TABLE script_runs (id TEXT PRIMARY KEY, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, due TEXT NOT NULL, started INTEGER NOT NULL, tries INTEGER NOT NULL) STRICT;
+   CREATE INDEX script_runs_base ON script_runs (base);
+   CREATE TABLE change_hooks (id TEXT PRIMARY KEY, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, address TEXT NOT NULL, wanted TEXT NOT NULL, secret TEXT NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, created TEXT NOT NULL, stopped TEXT) STRICT;
+   CREATE INDEX change_hooks_base ON change_hooks (base);
+   CREATE TABLE reports (id TEXT PRIMARY KEY, hook TEXT NOT NULL REFERENCES change_hooks ON DELETE CASCADE, turn INTEGER NOT NULL, body TEXT NOT NULL, tries INTEGER NOT NULL, next INTEGER NOT NULL, problem TEXT) STRICT;
+   CREATE UNIQUE INDEX reports_hook ON reports (hook, turn);`,
 ]
 
 type Row = Record<string, SQLOutputValue>

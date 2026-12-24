@@ -13,6 +13,7 @@ import { type BaseView, FormPage } from '@agent-tables/react'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
+import { worked } from '../../../packages/engine/src/testing.ts'
 import { Markdown } from '../../../packages/react/src/cells/rich.tsx'
 import { DashboardScreen } from '../../../packages/react/src/editor/screens/dashboard.tsx'
 import { FormScreen } from '../../../packages/react/src/editor/screens/form.tsx'
@@ -173,8 +174,8 @@ test('Markdown becomes elements, and nothing in it runs', () => {
   expect(bad).not.toMatch(/<script|href="(?!https:\/\/e\.com)/)
   expect(bad).toContain('href="https://e.com/a"')
   // Text that is made to be slow or deep.
-  const started = performance.now()
+  const started = worked()
   for (const piece of ['[', '**a ', '>', '`', '*a', '_a', '- ', '  - a\n', '~~a', '[a](', '* ', '>\n', 'http://a'])
     html(piece.repeat(20_000 / piece.length))
-  expect(performance.now() - started).toBeLessThan(5_000)
+  expect(worked() - started).toBeLessThan(5_000)
 })

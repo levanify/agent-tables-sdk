@@ -548,7 +548,7 @@ const of = stepId.optional()
 /**
  * What a workflow writes: a value, a copy of a field, a link to a record, or text with places to fill in.
  * Those are kept as {f_...}, {s_...} for the number of records of a step, {s_....f_...}, {record},
- * {hook.a.b} and {comment.text}.
+ * {hook.a.b}, {comment.text} and {s_....output.a.b} for what a script gave.
  */
 export const written = z.union([
   z.object({ value }).readonly(),
@@ -558,6 +558,9 @@ export const written = z.union([
 ])
 export type Written = z.output<typeof written>
 const writes = z.record(fieldId, written).readonly()
+/** The services a connection can be for. `apps.ts` says how each one is spoken to. */
+export const appNames = ['slack', 'teams', 'discord', 'googleChat', 'jira', 'github', 'linear', 'notion'] as const
+export type AppName = (typeof appNames)[number]
 export const methods = ['POST', 'PUT', 'PATCH', 'GET', 'DELETE'] as const
 const plainSteps = [
   z.object({ id: of, kind: z.literal('set'), values: writes }).readonly(),
@@ -588,29 +591,79 @@ const plainSteps = [
   z.object({ id: of, kind: z.literal('change'), of, link: fieldId.optional(), values: writes }).readonly(),
   z.object({ id: of, kind: z.literal('delete'), of }).readonly(),
   z.object({ id: of, kind: z.literal('comment'), of, text: z.string().min(1).max(10_000) }).readonly(),
-] as const
-export const plainStep = z.discriminatedUnion('kind', plainSteps)
-export type PlainStep = z.output<typeof plainStep>
-const branch = z.array(plainStep).max(20).readonly()
-export const step = z.discriminatedUnion('kind', [
-  ...plainSteps,
   z
     .object({
       id: of,
-      kind: z.literal('if'),
-      of,
-      filter: filter.optional(),
-      /** Compares a text with places to fill in, such as {hook.type}. */
-      text: z.string().max(2_000).optional(),
-      is: z.string().max(2_000).optional(),
-      yes: branch,
-      no: branch,
+      kind: z.literal('email'),
+      /** Addresses with commas in between. A person field in it stands for the address of that person. */
+      to: z.string().max(2_000),
+      subject: z.string().max(300),
+      text: z.string().max(20_000),
     })
     .readonly(),
-  /** Runs its steps for one record of an earlier step after another. */
-  z.object({ id: of, kind: z.literal('repeat'), of: stepId, steps: branch }).readonly(),
-])
-export type Step = z.output<typeof step>
+  /** Uses a connection to another service. The server keeps it under this name, with its key. */
+  z
+    .object({
+      id: of,
+      kind: z.literal('app'),
+      app: z.enum(appNames),
+      connection: z.string().max(100),
+      fields: z.record(z.string().max(60), z.string().max(20_000)).readonly(),
+    })
+    .readonly(),
+  /** JavaScript that gets values as `input` and leaves something for later steps in `output`. */
+  z
+    .object({
+      id: stepId,
+      kind: z.literal('script'),
+      input: z.record(z.string().max(60), z.string().max(10_000)).readonly(),
+      code: z.string().max(20_000),
+    })
+    .readonly(),
+] as const
+export const plainStep = z.discriminatedUnion('kind', plainSteps)
+export type PlainStep = z.output<typeof plainStep>
+interface Branching {
+  readonly id?: string | undefined
+  readonly kind: 'if'
+  readonly of?: string | undefined
+  readonly filter?: Filter | undefined
+  /** Compares a text with places to fill in, such as {hook.type}. */
+  readonly text?: string | undefined
+  readonly is?: string | undefined
+  readonly yes: readonly Step[]
+  readonly no: readonly Step[]
+}
+/** Runs its steps for one record of an earlier step after another. */
+interface Repeating {
+  readonly id?: string | undefined
+  readonly kind: 'repeat'
+  readonly of: string
+  readonly steps: readonly Step[]
+}
+export type Step = PlainStep | Branching | Repeating
+const stepWith = (inside: z.ZodType<Step>): z.ZodType<Step> => {
+  const branch = z.array(inside).max(20).readonly()
+  return z.discriminatedUnion('kind', [
+    ...plainSteps,
+    z
+      .object({
+        id: of,
+        kind: z.literal('if'),
+        of,
+        filter: filter.optional(),
+        text: z.string().max(2_000).optional(),
+        is: z.string().max(2_000).optional(),
+        yes: branch,
+        no: branch,
+      })
+      .readonly(),
+    z.object({ id: of, kind: z.literal('repeat'), of: stepId, steps: branch }).readonly(),
+  ])
+}
+/** "if" and "repeat" go into each other this deep. */
+export const stepLevels = 3
+export const step = stepWith(stepWith(stepWith(plainStep)))
 
 const clock = { at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), zone: z.string().min(1).max(60) }
 export const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const

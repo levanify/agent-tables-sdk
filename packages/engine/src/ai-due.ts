@@ -1,8 +1,8 @@
 import { aiFields, aiOf, cellText, circleOf, inputsOf, isByAi, madeFrom } from './ai.ts'
 import { linked } from './cells.ts'
 import type { Base, Table } from './model.ts'
+import { touchedBy } from './report.ts'
 import { type Put, same } from './tree.ts'
-import { touchedBy } from './workflows.ts'
 
 /** One cell that AI fills. */
 export interface AiCell {
