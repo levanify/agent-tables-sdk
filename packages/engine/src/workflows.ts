@@ -497,7 +497,7 @@ class Work {
       [record] = this.#recordsAt(at, of),
       row = table?.records[record ?? '']
     if (table === undefined || field === undefined || row === undefined) return null
-    return field.kind === 'link'
+    return field.kind === 'link' || field.kind === 'signature'
       ? ((cell(this.base, table, row, field) as Json | undefined) ?? null)
       : readable(this.base, table, row.id, field)
   }

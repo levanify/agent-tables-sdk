@@ -1,6 +1,6 @@
 import { type Cell, cell, gather, lookOf, numberText, textOf } from './cells.ts'
 import { exactDuration } from './durations.ts'
-import type { Base, Field, Row, SummaryKind, Table, View } from './model.ts'
+import { type Base, type Field, howOf, type Row, type SummaryKind, showsEach, type Table, type View } from './model.ts'
 
 const any = ['empty', 'filled', 'unique', 'percentEmpty', 'percentFilled', 'percentUnique'] as const,
   numbers = ['sum', 'average', 'median', 'min', 'max', 'range', 'deviation'] as const,
@@ -8,12 +8,12 @@ const any = ['empty', 'filled', 'unique', 'percentEmpty', 'percentFilled', 'perc
   counts: readonly SummaryKind[] = ['empty', 'filled', 'unique', 'checked', 'unchecked']
 /** The summaries that make sense for a field. */
 export function summariesFor(base: Base, table: Table, field: Field): readonly SummaryKind[] {
-  const { kind } = lookOf(base, field, table).field
+  const { kind } = lookOf(base, field, table).field,
+    how = howOf(field)
   // A lookup holds several values at once, whatever they are.
-  if (field.kind === 'lookup' || (field.kind === 'rollup' && (field.how === 'list' || field.how === 'joined')))
-    return any
+  if (showsEach(field) || how === 'list' || how === 'joined') return any
   if (kind === 'checkbox') return ['checked', 'unchecked', 'percentChecked']
-  if (field.kind === 'rollup' && field.how !== 'min' && field.how !== 'max') return [...any, ...numbers]
+  if (how !== undefined && how !== 'min' && how !== 'max') return [...any, ...numbers]
   switch (kind) {
     case 'number':
     case 'rating':
@@ -27,6 +27,7 @@ export function summariesFor(base: Base, table: Table, field: Field): readonly S
     // Only its values tell what a formula makes.
     case 'formula':
     case 'rollup':
+    case 'match':
       return [...any, ...numbers, ...days]
     default:
       return any

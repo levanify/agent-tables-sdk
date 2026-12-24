@@ -19,7 +19,9 @@ import {
   promptShown,
   ratingIcons,
   rulesIn,
+  sourceTable,
   type Table,
+  takesFrom,
 } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { typed, ValueInput } from '../../cells/input.tsx'
@@ -58,9 +60,13 @@ export function draftOf(base: Base, table: Table, field: Field | undefined): Dra
   const is = <K extends Kind>(kind: K) => (field?.kind === kind ? (field as FieldOf<K>) : undefined),
     start = field !== undefined && 'default' in field ? field.default : undefined,
     number = is('number'),
-    counting = is('rollup') ?? is('lookup') ?? is('link'),
-    over = counting?.kind === 'link' ? counting : table.fields[counting?.link ?? ''],
-    target = over?.kind === 'link' ? base.tables[over.table] : undefined
+    counting = is('rollup') ?? is('lookup') ?? is('match') ?? is('link'),
+    target =
+      counting === undefined
+        ? undefined
+        : takesFrom(counting)
+          ? sourceTable(base, table, counting)
+          : base.tables[counting.table]
   const ai = aiOf(field)
   const isMe = field?.kind === 'person' && Array.isArray(start) && start.includes('me')
   return {
@@ -137,6 +143,7 @@ export function partsOf(
     link: { single, filter: filter ?? null },
     rollup: { filter: filter ?? null },
     lookup: { filter: filter ?? null },
+    match: { filter: filter ?? null },
   }
   return {
     description,
@@ -206,6 +213,8 @@ const codeNames: Readonly<Record<(typeof barcodes)[number], string>> = {
   upca: 'UPC-A',
 }
 
+/** Kinds with rules about the records of the other table. */
+const hasRules: readonly Kind[] = ['link', 'rollup', 'lookup', 'match']
 /** The settings of a field that belong to its kind, and the ones every field has. */
 export function FieldParts({
   base,
@@ -367,9 +376,15 @@ export function FieldParts({
           change={(single) => change({ single })}
         />
       )}
-      {target === undefined || (kind !== 'link' && kind !== 'rollup' && kind !== 'lookup') ? null : (
+      {target === undefined || !hasRules.includes(kind) ? null : (
         <fieldset className="at-options">
-          <legend>{kind === 'link' ? 'The list offers only records where' : 'Only linked records count where'}</legend>
+          <legend>
+            {kind === 'link'
+              ? 'The list offers only records where'
+              : kind === 'match'
+                ? 'Only records count where'
+                : 'Only linked records count where'}
+          </legend>
           <Rules
             base={base}
             table={target}
@@ -410,6 +425,8 @@ export function FieldParts({
             <span className="ao-quiet">A date such as 2026-01-31, or today, today+7</span>
           ) : kind === 'duration' ? (
             <span className="ao-quiet">Such as 1:30 or 90m</span>
+          ) : kind === 'location' ? (
+            <span className="ao-quiet">An address, a point, or both: Office (1.3521, 103.8198)</span>
           ) : null}
         </div>
       )}

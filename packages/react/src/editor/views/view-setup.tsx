@@ -1,6 +1,7 @@
 import {
   type Base,
   canBeProgress,
+  canPlace,
   type Field,
   fieldsOf,
   isNumeric,
@@ -141,6 +142,10 @@ export function ViewSetup({
         (id) => change({ below: id === null ? [first.id] : [first.id, id] }, 'Change what stands under each record'),
       )
   }
+  if (view.kind === 'map')
+    choose('Where each record is', fits(canPlace), view.place, (place) =>
+      change({ place }, 'Change the location of a map'),
+    )
   if (view.kind === 'gallery')
     choose(
       'Size of the cards',

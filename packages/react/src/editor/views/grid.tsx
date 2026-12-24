@@ -64,6 +64,8 @@ import { RowActions } from './row-actions.tsx'
 import { useLines } from './use-lines.ts'
 import { useSeen } from './use-size.ts'
 
+/** Typing a letter does not start writing in these. */
+const untyped: readonly string[] = ['checkbox', 'signature']
 const headHeight = lineHeight,
   extra = 270
 
@@ -211,7 +213,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
   const startIn = (within: readonly Branch[]) => {
     const values = startValues(table, view, base)
     for (const { field, key } of within)
-      if (key !== '' && !isWorkedOut(field))
+      if (key !== '' && !isWorkedOut(field) && field.kind !== 'signature')
         values[field.id] = isList(field) ? [key] : field.kind === 'checkbox' ? key === 'true' : key
     return values
   }
@@ -360,7 +362,8 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     else if (event.key === 'Backspace' || event.key === 'Delete') {
       if (mayEdit) clear()
     } else if (event.key === 'Escape') choose({ at: chosen.at, from: chosen.at })
-    else if (event.key.length === 1 && table.fields[chosen.at.field]?.kind !== 'checkbox') start(chosen.at, event.key)
+    else if (event.key.length === 1 && !untyped.includes(table.fields[chosen.at.field]?.kind ?? 'checkbox'))
+      start(chosen.at, event.key)
     else return
     event.preventDefault()
   }

@@ -9,12 +9,14 @@ import { createApp } from './http.ts'
 import { Inbox } from './inbox.ts'
 import type { Mail } from './inbox-mail.ts'
 import { Rooms } from './live.ts'
+import type { MapTiles } from './maps.ts'
 import { People } from './people.ts'
 import { openStore } from './store.ts'
 
 export type { Ai, Answer, Ask } from './asks.ts'
 export { type ClaudeSettings, claude, usualModel } from './claude.ts'
 export { mayBeFramed } from './framing.ts'
+export { type MapTiles, pagePolicy, readMaps } from './maps.ts'
 
 export interface Settings {
   /** The SQLite file, or ":memory:". */
@@ -33,11 +35,24 @@ export interface Settings {
   readonly ai?: Ai | undefined
   /** How many records AI may write for one base on one day. 1,000 if left out. */
   readonly aiPerDay?: number | undefined
+  /** Pictures for maps, from `readMaps`. If left out, maps draw land and borders that come with the app. */
+  readonly maps?: MapTiles | undefined
   /** For tests, so that nobody has to wait for a schedule. */
   readonly clock?: Clock
 }
 export function createTables(settings: Settings) {
-  const { database, origin, sendTo = [], fileLimits, mail, proxies = 0, ai, aiPerDay, clock = realClock } = settings
+  const {
+    database,
+    origin,
+    sendTo = [],
+    fileLimits,
+    mail,
+    proxies = 0,
+    ai,
+    aiPerDay,
+    maps,
+    clock = realClock,
+  } = settings
   const store = openStore(database),
     people = new People(store),
     files = new Files(store, fileLimits),
@@ -59,6 +74,7 @@ export function createTables(settings: Settings) {
       aiFields,
       mostInFile: files.limits.file,
       proxies,
+      maps,
       origin: new URL(origin).origin,
     }),
     close: () => {

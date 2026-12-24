@@ -121,6 +121,19 @@ function describeKind(base: Base, table: Table, field: Field) {
         ...describeFilter(base, target, field.filter),
       }
     }
+    case 'match': {
+      const target = base.tables[field.table]
+      return {
+        id,
+        name,
+        kind,
+        table: target?.name,
+        pairs: field.pairs.map(({ here, there }) => ({ here: nameIn(table, here), there: nameIn(target, there) })),
+        field: nameIn(target, field.field),
+        ...given({ how: field.how }),
+        ...describeFilter(base, target, field.filter),
+      }
+    }
     case 'formula':
       return { id, name, kind, formula: formulaShown(table, field) }
     default:

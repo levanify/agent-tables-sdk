@@ -9,10 +9,12 @@ export {
   isList,
   lookedUp,
   lookOf,
+  mostMatched,
   nameOf,
   numberText,
   optionsIn,
   safeAddress,
+  sourceTable,
   textOf,
 } from './cells.ts'
 export {
@@ -104,10 +106,21 @@ export { columns, nudged, type Placed, placesOf, sizeOf, withPlace } from './lay
 export { type LiveEvent, liveEvent, type PersonHere, sentChange, sentUndo } from './live.ts'
 export { LocalCopy, type Me, type Waiting } from './local-copy.ts'
 export { duplicates, matcher } from './matches.ts'
+export { canPair } from './matching.ts'
 export { afterStep, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
 export * from './model.ts'
 export { mostLevels, type Outlined, outlineOf } from './outline.ts'
 export { authorName, hasStranger, peopleHere, personName } from './people.ts'
+export {
+  distance,
+  isPoint,
+  type Located,
+  longestPlace,
+  type Point as MapPoint,
+  placeOf,
+  placeText,
+  pointOf,
+} from './places.ts'
 export { type Plan, planOf, type Task, type Tie, wouldLoop } from './plan.ts'
 export { type DateFields, dateFieldsOf, pushed } from './push.ts'
 export {
@@ -126,12 +139,13 @@ export {
 export { atLeast, isRefusal, type Reason, Refusal, type Role, refuse, roles } from './refusal.ts'
 export { canReplace, type Replaced, type Replacing, replaced, replacingEdits, settingEdits } from './replace.ts'
 export { isZone, nextAfter } from './schedule.ts'
+export { type Ink, inkOf, inkSheet, longestSigned, mostDots, packInk, signedAs } from './signatures.ts'
 export { summariesFor, summaryIn, summaryOf, summaryText } from './summaries.ts'
 export { type FieldChange, isAbout, type RecordChange, recordChange, touchedIn } from './trail.ts'
 export { type BroughtBack, broughtBack, type Gone, goneIn, type InTrash, trashName, wasAt } from './trash.ts'
 export { apply, type Json, meet, type Put } from './tree.ts'
 export { find, readable, ruleField, valueIn } from './values.ts'
-export { canBeLane, canBeProgress, isNumeric, isOwnLink, scalesOf } from './view-fields.ts'
+export { canBeLane, canBeProgress, canPlace, isNumeric, isOwnLink, scalesOf } from './view-fields.ts'
 export { colorsIn, fieldsIn, groupsOf } from './views.ts'
 export {
   type Dates,

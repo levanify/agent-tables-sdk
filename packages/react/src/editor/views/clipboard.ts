@@ -49,8 +49,9 @@ export function pasteEdits(
       const field = fields[column],
         value = isOne ? first[0] : lines[line]?.[column]
       // The text of a files cell is only names, so there is nothing to write.
-      if (field !== undefined && value !== undefined && !isWorkedOut(field) && field.kind !== 'files')
-        values[field.id] = value
+      if (field === undefined || value === undefined || isWorkedOut(field) || field.kind === 'files') continue
+      // Nobody signs by copying the word. A blank still takes a signature away.
+      if (field.kind !== 'signature' || value === '') values[field.id] = value
     }
     if (Object.keys(values).length === 0) continue
     const row = rows[line]

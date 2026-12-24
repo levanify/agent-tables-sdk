@@ -2,6 +2,7 @@ import { cell, lookOf, textOf } from './cells.ts'
 import type { RawEdit } from './change.ts'
 import { exactDuration } from './durations.ts'
 import { type Base, type Field, fieldsOf, type Kind, type Row, type Table } from './model.ts'
+import { pointOf } from './places.ts'
 import { type Refusal, refuse } from './refusal.ts'
 import { dateIn } from './values.ts'
 
@@ -50,6 +51,8 @@ export function guessKind(values: readonly string[]): Kind {
   if (all((value) => /^(?:yes|no|true|false)$/i.test(value))) return 'checkbox'
   if (all((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return 'email'
   if (all((value) => /^https?:\/\/\S+$/i.test(value))) return 'url'
+  // Two whole numbers with a comma can mean anything.
+  if (all((value) => pointOf(value) !== undefined && (value.match(/\d\.\d/g) ?? []).length > 1)) return 'location'
   if (filled.some((value) => value.length > 120 || value.includes('\n'))) return 'long'
   const different = new Set(filled.map((value) => value.toLowerCase())).size
   return different <= 12 && filled.length >= different * 3 ? 'choice' : 'text'
@@ -146,6 +149,8 @@ const texts: readonly Kind[] = [
   'lookup',
   'barcode',
   'counter',
+  'location',
+  'match',
 ]
 function quoted(field: Field, text: string): string {
   // A spreadsheet would run text that starts like this as a formula.

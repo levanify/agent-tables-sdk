@@ -18,6 +18,7 @@ import { Grid, type ViewProps } from './grid.tsx'
 import { Kanban } from './kanban.tsx'
 import { List } from './list.tsx'
 import type { Look } from './look.ts'
+import { MapView } from './map.tsx'
 import { RecordTools } from './record-tools.tsx'
 import { Timeline } from './timeline.tsx'
 import { Toolbar } from './toolbar.tsx'
@@ -32,6 +33,7 @@ const screens: Readonly<
   gallery: { icon: 'gallery', name: 'Gallery', Show: Gallery },
   gantt: { icon: 'gantt', name: 'Gantt', Show: Gantt },
   list: { icon: 'bullets', name: 'List', Show: List },
+  map: { icon: 'map', name: 'Map', Show: MapView },
 }
 /** The views of a table that a person sees. The ones of others stay out. */
 export const viewsOf = (table: Table, me: string): readonly View[] =>

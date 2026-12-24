@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { claude, createTables, mayBeFramed } from '@agent-tables/server'
+import { claude, createTables, mayBeFramed, pagePolicy, readMaps } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
@@ -39,19 +39,17 @@ if (!(Number.isInteger(aiPerDay) && aiPerDay >= 1)) throw new Error('AI_PER_DAY 
 const proxies = Number(process.env['PROXIES'] || 0)
 if (!Number.isInteger(proxies) || proxies < 0) throw new Error('PROXIES has to be a whole number, such as 1')
 
-mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo, fileLimits, proxies, ai, aiPerDay })
+const maps = readMaps(process.env['MAP_TILES'], process.env['MAP_CREDIT'])
 
-// A picture that somebody adds to a form is shown from their own browser, at a blob: address.
-const policy =
-  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors "
+mkdirSync(dirname(database), { recursive: true })
+const { app, close } = createTables({ database, origin, sendTo, fileLimits, proxies, ai, aiPerDay, maps })
 
 async function listener() {
   if (!isDev) {
     app.use('*', async (c, next) => {
       await next()
       if (c.res.headers.get('Content-Type')?.startsWith('text/html') === true) {
-        c.res.headers.set('Content-Security-Policy', policy + (mayBeFramed(c.req.path) ? '*' : "'none'"))
+        c.res.headers.set('Content-Security-Policy', pagePolicy(maps, mayBeFramed(c.req.path)))
         c.res.headers.set('Cache-Control', 'no-cache')
       }
     })

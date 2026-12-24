@@ -52,6 +52,7 @@ const helped = { ai: aiSetting.optional() }
 const counting = { filter: z.lazy(() => filter).optional() }
 /** The fields whose changes count. Without it, all of them. */
 const watching = { fields: z.array(fieldId).max(200).readonly().optional() }
+export const mostPairs = 3
 const simple = <const Kind extends string, Parts extends z.ZodRawShape = Record<never, never>>(
   kind: Kind,
   parts: Parts = {} as Parts,
@@ -137,6 +138,23 @@ export const field = z.discriminatedUnion('kind', [
   simple('barcode', { code: z.enum(barcodes) }),
   // The address is a formula. A record gets a button only where it comes out as http or https.
   simple('button', { label: z.string().max(100), address: z.string().max(2_000) }),
+  /** One text: an address, a point, or both as in "Office (1.3521, 103.8198)". places.ts reads it. */
+  simple('location', start),
+  /** A name that was typed, or lines that were drawn, as signatures.ts writes them. */
+  simple('signature'),
+  // Shows what records of another table have, found by equal values and not by a link.
+  simple('match', {
+    table: tableId,
+    pairs: z
+      .array(z.object({ here: fieldId, there: fieldId }).readonly())
+      .min(1)
+      .max(mostPairs)
+      .readonly(),
+    field: fieldId,
+    /** How the values are taken together. Without it each shows by itself, as in a lookup. */
+    how: rollupHow.optional(),
+    ...counting,
+  }),
 ])
 export type Field = z.output<typeof field>
 export type Kind = Field['kind']
@@ -146,6 +164,7 @@ export const kinds = field.options.map((one) => one.unwrap().shape.kind.value) a
 export const isWorkedOut = (field: Field): boolean =>
   field.kind === 'rollup' ||
   field.kind === 'lookup' ||
+  field.kind === 'match' ||
   field.kind === 'formula' ||
   field.kind === 'button' ||
   field.kind === 'counter' ||
@@ -153,6 +172,16 @@ export const isWorkedOut = (field: Field): boolean =>
   field.kind === 'madeBy' ||
   field.kind === 'changedAt' ||
   field.kind === 'changedBy'
+/** A field that shows what other records have. */
+export type Taking = FieldOf<'rollup' | 'lookup' | 'match'>
+export const takesFrom = (field: Field): field is Taking =>
+  field.kind === 'rollup' || field.kind === 'lookup' || field.kind === 'match'
+/** How it takes the values together. Undefined if it shows each by itself, or takes nothing from elsewhere. */
+export const howOf = (field: Field): RollupHow | undefined =>
+  field.kind === 'rollup' || field.kind === 'match' ? field.how : undefined
+/** Whether it shows each value of other records by itself. */
+export const showsEach = (field: Field): field is FieldOf<'lookup' | 'match'> =>
+  field.kind === 'lookup' || (field.kind === 'match' && field.how === undefined)
 /** Whether a form can ask for it. People outside do not see the people that could be picked. */
 export const canAsk = (field: Field): boolean => !isWorkedOut(field) && field.kind !== 'person'
 
@@ -194,13 +223,16 @@ export const tests = [
   'startsWith',
   'endsWith',
   'between',
+  'hasPoint',
+  'noPoint',
+  'near',
 ] as const
 export const rule = z
   .object({
     field: fieldId,
     test: z.enum(tests),
     value: value.optional(),
-    /** The other end of "between". */
+    /** The other end of "between", and the kilometres of "near". */
     to: value.optional(),
   })
   .readonly()
@@ -255,7 +287,7 @@ export const colorBy = z.union([
     .readonly(),
 ])
 export type ColorBy = z.output<typeof colorBy>
-export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery', 'gantt', 'list'] as const
+export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery', 'gantt', 'list', 'map'] as const
 export const scales = ['day', 'week', 'month', 'quarter', 'year', 'list'] as const
 export type Scale = (typeof scales)[number]
 /** What happens to the records that wait for one that moves: nothing, only what is needed, or the gap stays. */
@@ -314,6 +346,8 @@ export const view = z
     below: z.array(fieldId).max(2).readonly().optional(),
     /** Gallery: how large the cards are. */
     cards: z.enum(['small', 'medium', 'large']).optional(),
+    /** Map: the location that places a record. */
+    place: fieldId.optional(),
   })
   .readonly()
 export type View = z.output<typeof view>

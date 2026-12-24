@@ -3,6 +3,7 @@ import { dateText, momentOf } from './day.ts'
 import { lists } from './lists.ts'
 import { logic } from './logic.ts'
 import { numberFns } from './numbers.ts'
+import { places } from './places.ts'
 import type { Fn, Fns } from './plain.ts'
 import { text } from './text.ts'
 
@@ -33,13 +34,14 @@ const kinds: Readonly<Record<string, Fns>> = {
   Numbers: numberFns,
   Dates: dates,
   Lists: lists,
+  Places: places,
   Record: record,
 }
 export const functions: ReadonlyMap<string, Fn> = new Map(Object.values(kinds).flatMap((fns) => Object.entries(fns)))
 
 export interface FormulaFunction {
   readonly name: string
-  /** What it works with: Logic, Text, Numbers, Dates, Lists or Record. */
+  /** What it works with: Logic, Text, Numbers, Dates, Lists, Places or Record. */
   readonly kind: string
   /** The name with the values it takes. */
   readonly written: string

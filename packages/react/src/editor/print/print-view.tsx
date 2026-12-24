@@ -18,6 +18,7 @@ import type { ViewProps } from '../views/grid.tsx'
 import { lanesOf } from '../views/lanes.ts'
 import { List } from '../views/list.tsx'
 import type { Look } from '../views/look.ts'
+import { MapView } from '../views/map.tsx'
 import { Timeline } from '../views/timeline.tsx'
 import { countText, fieldsShown, type Paper, withOnly } from './paper.ts'
 import { PrintedGrid } from './print-grid.tsx'
@@ -30,6 +31,7 @@ const asShown: Readonly<Partial<Record<View['kind'], ComponentType<ViewProps>>>>
   gallery: Gallery,
   gantt: Gantt,
   list: List,
+  map: MapView,
   timeline: Timeline,
 }
 interface Viewed {
@@ -63,7 +65,8 @@ export function PrintView({
   )
 }
 /** Whether a view shows more of its records than their names. */
-const hasFields = ({ kind }: View): boolean => kind !== 'calendar' && kind !== 'gantt' && kind !== 'timeline'
+const hasFields = ({ kind }: View): boolean =>
+  kind !== 'calendar' && kind !== 'gantt' && kind !== 'timeline' && kind !== 'map'
 export function PrintedView({
   host,
   look,

@@ -130,7 +130,9 @@ export const copyEdits = [
       const fields: Record<string, Field> = {},
         added = new Map<string, { readonly name: string; readonly order: number; readonly id: string }[]>()
       for (const field of fieldsOf(table)) {
-        if (field.kind !== 'link') fields[field.id] = field
+        // What it finds in its own table it finds in the copy from then on.
+        if (field.kind === 'match' && field.table === table.id) fields[field.id] = { ...field, table: id }
+        else if (field.kind !== 'link') fields[field.id] = field
         else if (field.table === table.id) fields[field.id] = { ...field, table: id }
         else {
           const target = base.tables[field.table],

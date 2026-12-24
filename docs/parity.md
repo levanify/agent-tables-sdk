@@ -17,7 +17,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
 3. **Custom app pages** with buttons and record review.
 4. **Public links to a view, synced tables, AI fields and scripts.**
-5. Maps, more chart kinds and other languages.
+5. More chart kinds and other languages.
 
 ## Fields
 
@@ -33,14 +33,14 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Auto-number | yes | yes, with patterns | 6 | yes, with a prefix and digits | |
 | Duration | yes | no | ? | yes | |
 | Button | yes | no | 6 | yes, opens an address | |
-| Barcode | yes | no | 2 | yes, 6 kinds, no scanning | |
+| Barcode | yes | no | 2 | yes, 6 kinds, scanned with the camera where the browser can | |
 | Rich text | yes | ? | ? | yes | |
 | Progress bar | ? | yes | ? | yes | |
 | Description, default value | yes | yes | ? | yes | |
 | Unique values | not found | ? | ? | yes | |
-| Location | no | no | 4 | no | later |
-| Signature | no | no | 2 | no | later |
-| AI field | paid | not found | 5 | yes | done |
+| Location | no | no | 4 | yes, an address and a point, no search for addresses | |
+| Signature | no | no | 2 | yes, drawn or typed | |
+| AI field | paid | not found | 5 | yes | |
 
 ## Links and formulas
 
@@ -51,8 +51,8 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Lookup that keeps its look | yes | partial, by formula | 6 | yes | |
 | Condition on a lookup or rollup | yes | ? | 4 | yes | |
 | Only one linked record, filtered picker | yes, partly paid | single or many | ? | yes | |
-| Formulas | about 75 functions | engine names 526, usable set unknown | 6 | 85 functions | |
-| Lookup without a link field | not checked | by formula | 2 | no | later |
+| Formulas | about 75 functions | engine names 526, usable set unknown | 6 | 88 functions | |
+| Lookup without a link field | not checked | by formula | 2 | yes, by up to 3 pairs of equal fields | |
 
 ## Views
 
@@ -70,7 +70,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Relative dates | yes | in colours only | ? | yes, in the time zone of the base | |
 | Locked views | paid | view switch | 4 | yes | |
 | Personal views | paid | ? | 6 | yes, but not secret | |
-| Map | no | no | 3 | no | later |
+| Map | no | no | 3 | yes, land and borders, or tiles of a server you choose | |
 | Chart as a view | no | pivot | 2 | no, only on dashboards | later |
 | Public link to a view | yes | no | 5 | no | decide |
 
