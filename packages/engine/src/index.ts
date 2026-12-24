@@ -1,3 +1,5 @@
+export { aiOf, cellText, fillPrompt, inputsOf, isByAi, promptIn, promptShown } from './ai.ts'
+export { type AiCell, aiDue } from './ai-due.ts'
 export { type BaseFile, baseFromFile, fileOfBase } from './base-file.ts'
 export {
   type Cell,

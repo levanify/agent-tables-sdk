@@ -88,6 +88,8 @@ function bareField(base: Base, field: Field): Field {
     const { default: _who, ...rest } = field
     return rest
   }
+  // As with workflows, nothing runs by itself in a base that just came in.
+  if ('ai' in field && field.ai !== undefined) return { ...field, ai: { ...field.ai, when: 'hand' } }
   if (field.kind === 'link') return withBare(base.tables[field.table], field)
   if (field.kind !== 'rollup' && field.kind !== 'lookup') return field
   const link = Object.values(base.tables).flatMap(({ fields }) => fields[field.link] ?? [])[0]

@@ -39,6 +39,14 @@ const about = { id: fieldId, name, order, description: z.string().max(2_000).opt
 const start = { default: z.lazy(() => value).optional() }
 /** No two records may have the same. */
 const sole = { unique: z.boolean().optional() }
+/**
+ * A language model writes the value from the fields that the prompt names as {f_...}: when somebody asks for
+ * it, or also by itself when one of them changes.
+ */
+export const aiWhens = ['hand', 'changed'] as const
+const aiSetting = z.object({ prompt: z.string().max(20_000), when: z.enum(aiWhens) }).readonly()
+export type AiSetting = z.output<typeof aiSetting>
+const helped = { ai: aiSetting.optional() }
 /** Which linked records count. Without it, all of them. */
 const counting = { filter: z.lazy(() => filter).optional() }
 /** The fields whose changes count. Without it, all of them. */
@@ -48,13 +56,13 @@ const simple = <const Kind extends string, Parts extends z.ZodRawShape = Record<
   parts: Parts = {} as Parts,
 ) => z.object({ ...about, ...parts, kind: z.literal(kind) }).readonly()
 export const field = z.discriminatedUnion('kind', [
-  simple('text', { ...start, ...sole }),
+  simple('text', { ...start, ...sole, ...helped }),
   /** Rich text is kept as Markdown. */
-  simple('long', { ...start, rich: z.boolean().optional() }),
+  simple('long', { ...start, ...helped, rich: z.boolean().optional() }),
   simple('email', { ...start, ...sole }),
   simple('url', { ...start, ...sole }),
   simple('phone', { ...start, ...sole }),
-  simple('checkbox', start),
+  simple('checkbox', { ...start, ...helped }),
   /** Out of 5 stars, unless it says otherwise. */
   simple('rating', { ...start, most: z.int().min(1).max(10).optional(), icon: z.enum(ratingIcons).optional() }),
   z
@@ -72,6 +80,7 @@ export const field = z.discriminatedUnion('kind', [
       highest: z.number().optional(),
       ...start,
       ...sole,
+      ...helped,
     })
     .readonly(),
   z
@@ -84,10 +93,15 @@ export const field = z.discriminatedUnion('kind', [
       /** Hours up to 12 with am and pm. */
       half: z.boolean().optional(),
       ...start,
+      ...helped,
     })
     .readonly(),
-  z.object({ ...about, kind: z.literal('choice'), options: z.array(option).max(500).readonly(), ...start }).readonly(),
-  z.object({ ...about, kind: z.literal('choices'), options: z.array(option).max(500).readonly(), ...start }).readonly(),
+  z
+    .object({ ...about, kind: z.literal('choice'), options: z.array(option).max(500).readonly(), ...start, ...helped })
+    .readonly(),
+  z
+    .object({ ...about, kind: z.literal('choices'), options: z.array(option).max(500).readonly(), ...start, ...helped })
+    .readonly(),
   // A link shows in both tables. Only one of the two fields holds it, and the other is worked out from that.
   z
     .object({
@@ -160,6 +174,8 @@ export const record = z
     /** The last change of any value, and of each field that a "last changed" field watches. */
     changed: stamp.optional(),
     stamps: z.record(fieldId, stamp).readonly().optional(),
+    /** A print of each value that AI wrote. Once the value is another one, somebody else wrote it. */
+    ai: z.record(fieldId, z.string()).readonly().optional(),
   })
   .readonly()
 export type Row = z.output<typeof record>

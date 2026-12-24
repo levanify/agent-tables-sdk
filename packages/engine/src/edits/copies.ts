@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isByAi } from '../ai.ts'
 import { linked } from '../cells.ts'
 import {
   type Base,
@@ -15,6 +16,7 @@ import {
 import { authorOf } from '../people.ts'
 import { isRefusal, refuse } from '../refusal.ts'
 import { find } from '../values.ts'
+import { noteAi } from './ai.ts'
 import { edit, fieldKey, idFor, last, ownId, placeBefore, tableIn, tableKey } from './edit.ts'
 import { isUnique } from './limits.ts'
 import { linkBack, mostRecords, recordKey } from './records.ts'
@@ -93,6 +95,7 @@ export const copyEdits = [
           at: context.now,
           by: authorOf(base, context),
           values: kept,
+          ...(row.ai === undefined ? {} : { ai: row.ai }),
         })
       }
       for (const [id, order] of orders)
@@ -221,8 +224,9 @@ export const copyEdits = [
       if (!input.values) return undefined
       for (const row of recordsOf(table)) {
         const value = field.kind === 'link' ? linked(base, field, row) : row.values[field.id]
-        if (value !== undefined && (!Array.isArray(value) || value.length > 0))
-          puts.set(`tables/${table.id}/records/${row.id}/values/${id}`, value)
+        if (value === undefined || (Array.isArray(value) && value.length === 0)) continue
+        puts.set(`tables/${table.id}/records/${row.id}/values/${id}`, value)
+        if (isByAi(row, field.id)) noteAi(puts, table.id, row.id, id, value)
       }
       return undefined
     },
