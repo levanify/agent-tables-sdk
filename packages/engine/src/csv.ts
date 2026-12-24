@@ -49,7 +49,7 @@ export function guessKind(values: readonly string[]): Kind {
   if (all((value) => /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(value) && !/^-?0\d/.test(value))) return 'number'
   if (all((value) => dateIn(value, false) !== undefined)) return 'date'
   if (all((value) => /^(?:yes|no|true|false)$/i.test(value))) return 'checkbox'
-  if (all((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return 'email'
+  if (all((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return 'email'
   if (all((value) => /^https?:\/\/\S+$/i.test(value))) return 'url'
   // Two whole numbers with a comma can mean anything.
   if (all((value) => pointOf(value) !== undefined && (value.match(/\d\.\d/g) ?? []).length > 1)) return 'location'

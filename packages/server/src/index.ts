@@ -67,7 +67,7 @@ export function createTables(settings: Settings) {
     clock = realClock,
   } = settings
   const store = openStore(database),
-    people = new People(store),
+    people = new People(store, clock),
     files = new Files(store, fileLimits),
     bases = new Bases(store, files),
     // Before the workflows, so that what sets one off is told before what it does.

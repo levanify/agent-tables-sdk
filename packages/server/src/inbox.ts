@@ -3,14 +3,14 @@ import {
   type Change,
   commentWords,
   find,
-  type HiddenNames,
-  hiddenNames,
   type InboxItem,
   type InboxSettings,
   type Inbox as InboxShown,
   inboxKind,
   isRefusal,
   type LiveEvent,
+  type MakerNames,
+  makerNames,
   mentionsIn,
   nameOf,
   type Refusal,
@@ -58,7 +58,7 @@ type Kept = z.output<typeof kept>
 interface Shown {
   readonly now: Base
   readonly title: string
-  readonly names: HiddenNames
+  readonly names: MakerNames | undefined
 }
 type Listener = (person: string, event: LiveEvent, base?: string) => void
 const joined = (some: readonly string[], more: readonly string[]) => JSON.stringify([...new Set([...some, ...more])])
@@ -218,7 +218,7 @@ export class Inbox {
     return {
       now: seen.base,
       title: this.#bases.title(base),
-      names: seen.limited ? hiddenNames(this.#bases.whole(base).base, seen.base) : new Map(),
+      names: seen.limited ? makerNames(this.#bases.whole(base).base, seen.base) : undefined,
     }
   }
   /** Reads each base once for all lines of one answer. */
@@ -249,7 +249,7 @@ export class Inbox {
         kind,
         at: new Date(row.at).toISOString(),
         read: row.read === 1,
-        who: [...new Set(who.map((name) => names.get(name) ?? name))],
+        who: [...new Set(who.map((name) => names?.of(name) ?? name))],
         base,
         title,
         table: tbl,

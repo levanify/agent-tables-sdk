@@ -23,6 +23,8 @@ export const isPoint = ({ latitude, longitude }: Point): boolean =>
 
 /** Reads "1.3521, 103.8198", "Name (1.3521, 103.8198)" or only an address. The point can lie outside the world. */
 function readPlace(text: string): Located {
+  // Strangers send these too, and the patterns take far too long for a very long text. It is refused later on.
+  if (text.length > longestPlace) return { address: text }
   const plain = text.trim().replaceAll(/\s*[\r\n]+\s*/g, ', '),
     [, address = '', latitude, north = '', longitude, east = ''] = after.exec(plain) ?? [
       ...(alone.exec(plain)?.toSpliced(1, 0, '') ?? []),

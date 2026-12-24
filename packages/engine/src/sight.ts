@@ -175,12 +175,21 @@ interface Lens {
   readonly fields: Ids | undefined
   /** Links to tables where only some records are seen. */
   readonly links: readonly (readonly [field: string, seen: Ids])[]
-  readonly names: HiddenNames
+  readonly names: MakerNames
 }
-/** Names of hidden workflows and forms, which records keep as their maker, and what to say instead. */
-export type HiddenNames = ReadonlyMap<string, string>
-export function hiddenNames(whole: Base, seen: Pick<Base, 'forms' | 'workflows'>): HiddenNames {
-  const names = new Map<string, string>()
+/** What somebody reads as the maker of something. Two with the same print say the same. */
+export interface MakerNames {
+  readonly print: string
+  readonly of: (name: string) => string
+}
+/**
+ * Records and comments keep a workflow or form as their maker by its name. Of hidden ones nobody learns the name, also
+ * not one they had before or until they were deleted. So only names that are known to be seen are passed on.
+ */
+export function makerNames(whole: Base, seen: Pick<Base, 'forms' | 'workflows'>): MakerNames {
+  const people = Object.values(whole.people ?? {}),
+    known = new Set(['', 'Sync', 'AI', ...people.flatMap(({ id, name }) => [id, name])]),
+    names = new Map<string, string>()
   // AI writes for whoever set it off.
   for (const [all, left, says] of [
     [whole.forms, seen.forms, 'A form'],
@@ -188,15 +197,32 @@ export function hiddenNames(whole: Base, seen: Pick<Base, 'forms' | 'workflows'>
   ] as const)
     for (const { id, name } of Object.values(all))
       if (left[id] === undefined) names.set(name, says).set(`AI for ${name}`, 'AI')
-  return names
+      else known.add(name)
+  const agents = people.map(({ name }) => ` for ${name}`),
+    print = JSON.stringify([[...names], [...known]])
+  const worked = (name: string): string => {
+    if (known.has(name) || agents.some((end) => name.endsWith(end))) return name
+    if (name.startsWith('AI for ')) return known.has(name.slice(7)) ? name : 'AI'
+    return 'Somebody'
+  }
+  return {
+    print,
+    of: (name) => {
+      let says = names.get(name)
+      if (says === undefined) {
+        says = worked(name)
+        names.set(name, says)
+      }
+      return says
+    },
+  }
 }
 const isSameLens = (a: Lens, b: Lens): boolean =>
   (a.fields === undefined) === (b.fields === undefined) &&
   (a.fields === undefined || a.fields.symmetricDifference(b.fields ?? none).size === 0) &&
   a.links.length === b.links.length &&
   a.links.every(([field, seen], at) => b.links[at]?.[0] === field && b.links[at]?.[1] === seen) &&
-  a.names.size === b.names.size &&
-  [...a.names].every(([name, says]) => b.names.get(name) === says)
+  a.names.print === b.names.print
 function through(row: Row, { fields, links, names }: Lens): Row {
   const values = kept<Value>(row.values, (value, id) => {
     // Also values of fields that are deleted: nobody knows any more who could see them.
@@ -207,8 +233,8 @@ function through(row: Row, { fields, links, names }: Lens): Row {
     return ids.length === 0 ? undefined : ids.length === (value as readonly string[]).length ? value : ids
   })
   const named = <Note extends { readonly by: string }>(note: Note): Note => {
-    const by = names.get(note.by)
-    return by === undefined ? note : { ...note, by }
+    const by = names.of(note.by)
+    return by === note.by ? note : { ...note, by }
   }
   const { by } = named(row),
     changed = row.changed === undefined ? undefined : named(row.changed),
@@ -236,6 +262,7 @@ interface State {
   readonly hidden: Hidden
   readonly reach: Reach
   readonly lenses: ReadonlyMap<string, Lens>
+  readonly names: MakerNames
 }
 /**
  * What one person sees of a base, with the same objects for what is not changed on its way. It remembers what it
@@ -297,8 +324,9 @@ export class Sight {
         last?.whole.workflows === whole.workflows
           ? again('dashboards', () => pagesLeft(rules, whole, workflows))
           : pagesLeft(rules, whole, workflows),
-      comments = again('comments', () => kept(whole.comments, (one) => commentLeft(rules, reach, one)))
-    const names = hiddenNames(whole, { forms, workflows })
+      names = makerNames(whole, { forms, workflows }),
+      commentsLeft = () => kept(whole.comments, (one) => commentLeft(rules, reach, names, one)),
+      comments = last?.names.print === names.print ? again('comments', commentsLeft) : commentsLeft()
     const lenses = new Map<string, Lens>()
     const tables = kept(whole.tables, (table) => {
       if (rules.tables.has(table.id)) return undefined
@@ -333,7 +361,7 @@ export class Sight {
       app: whole.app,
     }
     const seen = withParts(whole, parts)
-    this.#last = { whole, seen, hidden: { tables: rules.tables, fields: rules.fields, key }, reach, lenses }
+    this.#last = { whole, seen, hidden: { tables: rules.tables, fields: rules.fields, key }, reach, lenses, names }
     return seen
   }
   /** Which records somebody sees where that depends on who is named in them. */
@@ -416,8 +444,7 @@ export class Sight {
     })
   }
   #records(table: Table, lens: Lens, isLike: boolean): Table['records'] {
-    const { seen, fields, links, names } = lens
-    if (seen === undefined && fields === undefined && links.length === 0 && names.size === 0) return table.records
+    const { seen } = lens
     const seenRow = (id: string): Row | undefined => {
       const row = table.records[id]
       return row === undefined || seen?.has(id) === false ? undefined : through(row, lens)
@@ -537,8 +564,11 @@ function pagesLeft(rules: Rules, { dashboards, workflows }: Base, left: Base['wo
   }
   return pages
 }
-const commentLeft = (rules: Rules, reach: Reach, comment: Comment): Comment | undefined =>
-  rules.tables.has(comment.table) || reach.get(comment.table)?.has(comment.record) === false ? undefined : comment
+function commentLeft(rules: Rules, reach: Reach, names: MakerNames, comment: Comment): Comment | undefined {
+  if (rules.tables.has(comment.table) || reach.get(comment.table)?.has(comment.record) === false) return undefined
+  const byName = names.of(comment.byName)
+  return byName === comment.byName ? comment : { ...comment, byName }
+}
 
 /** The base with only what this person may see. The same object if that is all of it. */
 export const seenBy = (base: Base, person: string, role: Role): Base => new Sight(person, role).of(base)

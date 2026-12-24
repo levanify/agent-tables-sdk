@@ -1,4 +1,6 @@
-import { type Refusal, type Role, refuse } from '@agent-tables/engine'
+import { isRefusal, type Refusal, type Role, refuse } from '@agent-tables/engine'
+import type { Clock } from './clock.ts'
+import { Limits } from './limits.ts'
 import type { Store } from './store.ts'
 import { hashPassword, newId, newToken, passwordMatches, printOf } from './tokens.ts'
 
@@ -15,6 +17,14 @@ export interface Actor {
   readonly shownAs: string
   readonly mayEdit: boolean
 }
+export interface SignUp {
+  readonly name: string
+  readonly email: string
+  readonly password: string
+  readonly invite?: string | undefined
+}
+/** Wrong tries within 15 minutes: of one visitor for one account, of one visitor, and for one account. */
+const mostTries = { own: 10, visitor: 50, account: 500 }
 const sessionLasts = 30 * 24 * 60 * 60_000
 const inviteLasts = 14 * 24 * 60 * 60_000
 /** Checked when nobody has the address, so that an answer takes as long as for a wrong password. */
@@ -22,18 +32,21 @@ const nobody = `${'00'.repeat(16)}:${'00'.repeat(32)}`
 
 export class People {
   readonly #store: Store
-  readonly #tries = new Map<string, { count: number; until: number }>()
-  constructor(store: Store) {
+  readonly #tries: Limits
+  constructor(store: Store, clock: Clock) {
     this.#store = store
+    this.#tries = new Limits(clock, 15 * 60_000)
   }
   get isEmpty(): boolean {
     return this.#store.one('SELECT 1 FROM people LIMIT 1') === undefined
   }
 
   /** The first person needs no invitation. Everybody else comes in through one. */
-  async signUp(name: string, email: string, password: string, invite: string | undefined): Promise<string | Refusal> {
+  async signUp({ name, email, password, invite }: SignUp, visitor: string): Promise<string | Refusal> {
     const address = email.trim().toLowerCase(),
-      hash = await hashPassword(password)
+      tried = this.#try([[`visitor ${visitor}`, mostTries.visitor]])
+    if (isRefusal(tried)) return tried
+    const hash = await hashPassword(password)
     return this.#store.together(() => {
       const invitation = invite === undefined ? undefined : this.#invitation(invite)
       if (!this.isEmpty) {
@@ -54,6 +67,7 @@ export class People {
         new Date().toISOString(),
       )
       if (invite !== undefined && invitation !== undefined) this.#join(id, invite)
+      tried()
       return this.#startSession(id)
     })
   }
@@ -86,24 +100,29 @@ export class People {
     })
   }
 
-  async signIn(email: string, password: string): Promise<string | Refusal> {
-    const address = email.trim().toLowerCase()
-    if (this.#tooOften(address)) return refuse('too_many', 'Too many tries. Wait 15 minutes and try again')
+  async signIn(email: string, password: string, visitor: string): Promise<string | Refusal> {
+    const address = email.trim().toLowerCase(),
+      // Nobody can lock somebody else out with a few wrong tries of their own.
+      tried = this.#try([
+        [`${address} from ${visitor}`, mostTries.own],
+        [`visitor ${visitor}`, mostTries.visitor],
+        [`account ${address}`, mostTries.account],
+      ])
+    if (isRefusal(tried)) return tried
     const row = this.#store.one('SELECT id, password FROM people WHERE email = ?', address)
     const matches = await passwordMatches(password, row === undefined ? nobody : String(row['password']))
     if (row === undefined || !matches) return refuse('not_allowed', 'The email address or password is wrong')
-    this.#tries.delete(address)
+    tried()
     return this.#startSession(String(row['id']))
   }
-  /** Counts before the password is checked, so that tries sent at the same time all count. */
-  #tooOften(address: string): boolean {
-    const now = Date.now()
-    if (this.#tries.size > 10_000) for (const [key, { until }] of this.#tries) if (until < now) this.#tries.delete(key)
-    const before = this.#tries.get(address)
-    const tries = before === undefined || before.until < now ? { count: 0, until: now + 15 * 60_000 } : before
-    tries.count++
-    this.#tries.set(address, tries)
-    return tries.count > 10
+  /** Counts before anything is checked, so that tries sent at the same time all count. Gives back what went well. */
+  #try(limits: readonly (readonly [what: string, most: number])[]): (() => void) | Refusal {
+    // One that is stopped by its own limit does not use up the others.
+    for (const [what, most] of limits)
+      if (!this.#tries.take(what, most)) return refuse('too_many', 'Too many tries. Wait 15 minutes and try again')
+    return () => {
+      for (const [what] of limits) this.#tries.giveBack(what)
+    }
   }
   #startSession(person: string): string {
     const token = newToken()

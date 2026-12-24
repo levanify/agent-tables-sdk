@@ -39,6 +39,8 @@ const builtIn = (id: number): Looks =>
       ? 'time'
       : 'number'
 function looksOf(format: string): Looks {
+  // Excel allows no longer ones, and the patterns below would take far too long.
+  if (format.length > 255) return 'number'
   // Text in quotes, colours and lengths of time such as [h]:mm say nothing about dates.
   const code = format.replaceAll(/"[^"]*"|\\.|_.|\*./g, '').toLowerCase()
   if (/\[(?:h+|m+|s+)\]/.test(code)) return 'number'

@@ -9,6 +9,9 @@ function network(address: string): string {
     .map((part) => Number.parseInt(part, 16).toString(16))
     .join(':')
 }
+/** Some proxies write the port too, which is another one for each connection. */
+const withoutPort = (address: string): string =>
+  address.replace(/^\[([^\]]*)\](?::\d+)?$/, '$1').replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1')
 /**
  * Who sends a request without an account, for counting tries. Each proxy in front adds the address it saw to
  * the end of a header. Whatever stands before that can be made up, so only as many are believed as are there.
@@ -16,7 +19,8 @@ function network(address: string): string {
 export function visitorOf(c: Context, proxies: number): string {
   const { incoming } = (c.env ?? {}) as { incoming?: { socket?: { remoteAddress?: string } } },
     passedOn = (c.req.header('X-Forwarded-For') ?? '').split(',').map((one) => one.trim()),
-    address = (proxies === 0 ? undefined : passedOn.at(-proxies)) || incoming?.socket?.remoteAddress || 'unknown',
+    sent = proxies === 0 ? undefined : passedOn.at(-proxies),
+    address = withoutPort(sent ?? '') || incoming?.socket?.remoteAddress || 'unknown',
     plain = address.replace(/^::ffff:(?=\d+\.)/i, '')
   return plain.includes(':') && !plain.includes('.') ? network(plain) : plain
 }

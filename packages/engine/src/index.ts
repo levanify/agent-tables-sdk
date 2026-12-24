@@ -172,10 +172,10 @@ export { type Reported, type ReportKind, reportKinds, reportOf, type Wanted } fr
 export { isZone, nextAfter } from './schedule.ts'
 export {
   type Both,
-  type HiddenNames,
-  hiddenNames,
   isAboutOthersViews,
   isBy,
+  type MakerNames,
+  makerNames,
   Sight,
   seenBy,
   seenChange,

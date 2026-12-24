@@ -53,7 +53,8 @@ export function dateIn(text: string, withTime: boolean): string | undefined {
 }
 function numberIn(input: Json, field: FieldOf<'number'>): number | undefined {
   if (typeof input === 'number') return Number.isFinite(input) ? input : undefined
-  if (typeof input !== 'string') return undefined
+  // The pattern below takes far too long for a very long text, and no number is that long.
+  if (typeof input !== 'string' || input.length > 400) return undefined
   let text = input.trim().replaceAll(/[,\s]/g, '')
   if (field.symbol !== '') text = text.replace(field.symbol, '')
   const percent = text.endsWith('%')

@@ -332,6 +332,12 @@ export class Bases {
         if (this.#store.run('DELETE FROM members WHERE base = ? AND person = ?', base, person) > 0)
           this.#noteLeft(base, person)
       } else this.#store.run('INSERT OR REPLACE INTO members VALUES (?, ?, ?)', base, person, next)
+      // An invitation from before would let somebody back in, or give them another role.
+      this.#store.run(
+        'DELETE FROM invites WHERE base = ? AND email = (SELECT email FROM people WHERE id = ?)',
+        base,
+        person,
+      )
       this.#tell(base, next === undefined ? { kind: 'closed', why: 'no_access' } : this.about(base, next), person)
       return undefined
     })

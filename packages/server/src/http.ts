@@ -124,14 +124,22 @@ export function createApp(parts: Parts): Hono<Env> {
       maxSize: megabytes * 1024 * 1024,
       onError: (c) => c.json({ refused: 'too_large', message: 'Send less at a time' }, 413),
     })
-  const usual = most(12),
+  const stranger = most(0.0625),
+    usual = most(12),
     wholeBase = most(100)
-  // Files may be larger. Their own route, and those of forms, check who is sending before they read anything.
-  app.use((c, next) =>
-    /^\/api\/(bases\/[^/]+\/files$|forms\/)/.test(c.req.path)
-      ? next()
-      : (c.req.path === '/api/bases/import' ? wholeBase : usual)(c, next),
-  )
+  const isKnown = (c: Context): boolean => {
+    const key = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1]
+    return (
+      people.bySession(getCookie(c, cookie) ?? '') !== undefined ||
+      (key !== undefined && people.byKey(key) !== undefined)
+    )
+  }
+  // What is sent is kept in memory until it is whole, so somebody unknown gets little room.
+  // Files, forms and webhooks have limits of their own, and check who is sending before they read anything.
+  app.use((c, next) => {
+    if (c.req.method === 'GET' || /^\/(api\/(bases\/[^/]+\/files$|forms\/)|v1\/hooks\/)/.test(c.req.path)) return next()
+    return (!isKnown(c) ? stranger : c.req.path === '/api/bases/import' ? wholeBase : usual)(c, next)
+  })
   app.get('/healthz', (c) => c.text('ok'))
   app.all('/mcp', (c) => handleMcp(parts, c.req.raw))
   // What sets off a workflow from outside. The secret is in the address, or in a header where the caller can set one.
@@ -232,11 +240,11 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.post('/api/sign-up', async (c) => {
     const asked = await body(c, z.object({ name, email, password, invite: z.string().optional() }))
-    return start(c, await people.signUp(asked.name, asked.email, asked.password, asked.invite))
+    return start(c, await people.signUp(asked, visitor(c)))
   })
   app.post('/api/sign-in', async (c) => {
     const asked = await body(c, z.object({ email, password: z.string().max(200) }))
-    return start(c, await people.signIn(asked.email, asked.password))
+    return start(c, await people.signIn(asked.email, asked.password, visitor(c)))
   })
 
   app.use('/api/*', async (c, next) => {
@@ -475,8 +483,14 @@ export function createApp(parts: Parts): Hono<Env> {
         leave()
         wake()
       })
+      let looked = Date.now()
       try {
         while (!stream.aborted && !stream.closed) {
+          // Also on a base where something happens all the time.
+          if (Date.now() - looked >= 20_000) {
+            if (people.bySession(token) === undefined) break
+            looked = Date.now()
+          }
           const event = queue.shift()
           if (event === undefined) {
             const isQuiet = await new Promise<boolean>((resolve) => {
@@ -486,9 +500,7 @@ export function createApp(parts: Parts): Hono<Env> {
                 resolve(false)
               }
             })
-            if (!isQuiet) continue
-            if (people.bySession(token) === undefined) break
-            await stream.write(': still here\n\n')
+            if (isQuiet) await stream.write(': still here\n\n')
             continue
           }
           await stream.writeSSE({

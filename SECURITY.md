@@ -42,6 +42,11 @@ Only the newest release, and `main`.
 - **The password of a form is one for everybody.** Too many wrong tries close it to everybody without a pass
   for up to 15 minutes.
 - **Limits on tries and uploads go by address.** Behind a proxy, `PROXIES` has to say how many there are.
+- **Fields without equal values tell whether a value is there.** Who sends a form with such a question, or may not
+  see all records, learns that a value is taken, one guess at a time.
+- **Everybody who has a base sees who else has it**, with their email addresses.
+- **What AI wrote stays when its prompt changes.** Text made from a field that is hidden later is hidden with it only
+  while the prompt names that field. Clear the AI field when you change what it may read.
 - **Text in a record may also mislead an AI field.** The model gets that text marked as material and has
   no tools, and its answer goes into that one field, checked like any other value. The worst it can do
   there is a wrong value. A workflow that acts on such a field acts on what the model wrote.
