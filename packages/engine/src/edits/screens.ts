@@ -621,6 +621,12 @@ const widgetInput = z.strictObject({
     .optional()
     .describe('number: counts only the current period of this date field, and shows the change from the one before'),
   text: z.string().max(20_000).optional().describe('text: Markdown'),
+  extension: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe('text: the ID of an extension of the page that draws this instead. The text shows where it is missing'),
   wide: z.boolean().default(false),
   place: placeInput
     .nullable()
@@ -645,7 +651,7 @@ export const widgetParts: Readonly<Record<Widget['kind'], readonly WidgetPart[]>
   scatter: ['x', 'y', 'split'],
   pivot: ['by', 'split', 'every', 'sort', 'top'],
   list: ['fields', 'sorts', 'top'],
-  text: ['text'],
+  text: ['text', 'extension'],
 }
 const optionalParts = [...new Set(Object.values(widgetParts).flat())].filter((part) => part !== 'by')
 function widgetIn(base: Base, input: WidgetInput, context: Context, held: Held): Widget | Refusal {
@@ -655,7 +661,13 @@ function widgetIn(base: Base, input: WidgetInput, context: Context, held: Held):
   for (const part of optionalParts)
     if (input[part] !== undefined && input[part] !== null && !widgetParts[kind].includes(part))
       return refuse('invalid', `${said} is a ${kind}, which has no "${part}"`)
-  if (kind === 'text') return { ...about, kind, text: input.text ?? '' }
+  if (kind === 'text')
+    return {
+      ...about,
+      kind,
+      text: input.text ?? '',
+      ...(input.extension === undefined ? {} : { extension: input.extension }),
+    }
   if (input.table === undefined) return refuse('invalid', `${said} needs a table`)
   const table = tableIn(base, input.table)
   if (isRefusal(table)) return table

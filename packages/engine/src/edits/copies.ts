@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isByAi } from '../ai.ts'
+import { copiedBaselines } from '../baselines.ts'
 import { linked } from '../cells.ts'
 import {
   type Base,
@@ -171,7 +172,16 @@ export const copyEdits = [
           return [to, { ...row, id: to, at: context.now, by: authorOf(base, context), values }]
         }),
       )
-      puts.set(`tables/${id}`, { ...table, id, name, order: orders.get(id) ?? last(tables), fields, records })
+      const { baselines: _baselines, ...rest } = table
+      puts.set(`tables/${id}`, {
+        ...rest,
+        id,
+        name,
+        order: orders.get(id) ?? last(tables),
+        fields,
+        records,
+        ...copiedBaselines(table, copies),
+      })
       return undefined
     },
   ),

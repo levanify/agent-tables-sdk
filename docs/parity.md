@@ -17,7 +17,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
 3. **Custom app pages** with buttons and record review.
 4. **Public links to a view, synced tables, AI fields and scripts.**
-5. Printing, maps, more chart kinds and other languages.
+5. Maps, more chart kinds and other languages.
 
 ## Fields
 
@@ -60,7 +60,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | --- | --- | --- | --- | --- | --- |
 | Grid, kanban, calendar, gallery | yes | yes | 6 | yes | |
 | Timeline | paid | no | 4 | yes | |
-| Gantt with dependencies | paid | yes | 3 | yes, does not move what follows | |
+| Gantt with dependencies | paid | yes | 3 | yes, moves what follows if wanted, with saved plans | |
 | List with sub-records | yes | hierarchy in the grid | 2 have a list | yes, 5 levels | |
 | Row height, frozen columns, order per view | yes | yes | ? | yes | |
 | Record colours | paid | yes | 5 | yes | |
@@ -92,7 +92,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Record templates | paid | no mention | 2 | yes | |
 | Find and merge duplicates | paid | ? | 2 | yes | |
 | Notifications, watching a record | yes | ? | ? | yes | |
-| Print | yes | no | ? | no | later |
+| Print, save as PDF | yes | no | ? | yes, views, records and dashboards | |
 
 ## Forms
 
@@ -158,7 +158,7 @@ updates, history, undo and links. It cannot be added by hiding things in the pag
 | Webhooks that report changes | yes | no, in-page events | 3 | only through a workflow | later |
 | MCP that reads and edits bases | yes | no, documentation only | 6 | yes | |
 | Synced tables | paid | no, needs an own agent | 4 | no | decide |
-| Extensions | paid, about 35 | plugins in code | ? | no | later |
+| Extensions | paid, about 35 | plugins in code | ? | in code, 2 come with the app | |
 | Languages of the interface | ? | 19 | ? | English | later |
 | Records in one base | 1,000 free, 50,000 Team, 125,000 Business | ? | ? | 100,000 | |
 

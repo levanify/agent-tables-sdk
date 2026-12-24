@@ -113,6 +113,8 @@ const base = new MemoryBase()
 export const Tables = () => <BaseEditor host={base} />
 ```
 
+Panels, views, widgets and buttons of your own go in with `extensions`: see [docs/extensions.md](docs/extensions.md).
+
 The packages are not on npm yet. Use them from a checkout of this repository.
 
 ## Run it for real

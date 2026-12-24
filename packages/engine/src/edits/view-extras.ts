@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import { type Base, type Field, scales, type Table, type View } from '../model.ts'
+import { baselineIn } from '../baselines.ts'
+import { type Base, type Field, pushes, scales, type Table, type View } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { find } from '../values.ts'
 import { canBeProgress, isNumeric, isOwnLink, scalesOf } from '../view-fields.ts'
-import { fieldKey } from './edit.ts'
+import { fieldKey, key } from './edit.ts'
 
 /** The settings that only some kinds of view have. */
 export const extrasParts = {
@@ -22,6 +23,17 @@ export const extrasParts = {
     .optional()
     .describe('gantt: how much is done: a percentage, a number up to 100, a rating or a checkbox'),
   workdays: z.boolean().optional().describe('gantt: moving a record in the page skips Saturdays and Sundays'),
+  push: z
+    .enum(pushes)
+    .optional()
+    .describe(
+      'gantt: what happens to the records that wait for one that moves in the page or with moveInTime. never: nothing. overlap: they move only as far as needed. keep: the time between them stays the same',
+    ),
+  critical: z.boolean().optional().describe('gantt: opens with the critical path'),
+  baseline: key
+    .nullable()
+    .optional()
+    .describe('gantt: the saved plan, made with addBaseline, that shows under the bars'),
   parent: fieldKey
     .nullable()
     .optional()
@@ -41,7 +53,7 @@ export function extrasIn(
   base: Base,
   table: Table,
   kind: View['kind'],
-  { scale, total, after, progress, workdays, parent, below, cards }: Parts,
+  { scale, total, after, progress, workdays, push, critical, baseline, parent, below, cards }: Parts,
 ): Extras | Refusal {
   const only = (part: string, of: View['kind']) => refuse('invalid', `Only a ${of} has "${part}"`)
   let extras: Extras = {}
@@ -58,6 +70,20 @@ export function extrasIn(
   if (workdays !== undefined) {
     if (kind !== 'gantt') return only('workdays', 'gantt')
     extras = { ...extras, workdays }
+  }
+  if (push !== undefined) {
+    if (kind !== 'gantt') return only('push', 'gantt')
+    extras = { ...extras, push }
+  }
+  if (critical !== undefined) {
+    if (kind !== 'gantt') return only('critical', 'gantt')
+    extras = { ...extras, critical }
+  }
+  if (baseline !== undefined && baseline !== null) {
+    if (kind !== 'gantt') return only('baseline', 'gantt')
+    const found = find('saved plan', table.baselines ?? {}, baseline)
+    if (isRefusal(found)) return found
+    extras = { ...extras, baseline: found.id }
   }
   const fields = [
     ['total', total, 'kanban', isNumeric, 'is not a number'],
@@ -91,8 +117,18 @@ export function extrasIn(
 
 /** What a view has of these already and still fits. Each is tried alone, so a broken one does not take the others. */
 export function keptExtras(base: Base, table: Table, old: View, input: Parts): Parts {
-  const { scale, total, after, progress, workdays, parent, below, cards } = old,
-    own: Parts[] = [{ scale }, { total }, { after }, { progress }, { workdays }, { cards }]
+  const { scale, total, after, progress, workdays, push, critical, baseline, parent, below, cards } = old,
+    own: Parts[] = [
+      { scale },
+      { total },
+      { after },
+      { progress },
+      { workdays },
+      { push },
+      { critical },
+      { baseline },
+      { cards },
+    ]
   // Setting one of these two takes the place of the other.
   if (!input.below) own.push({ parent })
   if (!input.parent) own.push(...(below === undefined ? [] : [{ below: [...below] }]))
@@ -103,8 +139,9 @@ export function keptExtras(base: Base, table: Table, old: View, input: Parts): P
 }
 
 /** The same settings with names, as an agent can write them back. */
-export function describeExtras(base: Base, table: Table, view: Extras) {
-  const { scale, workdays, cards, below } = view,
+export function describeExtras(base: Base, table: Table, view: Extras & Pick<View, 'start' | 'end'>) {
+  const { scale, workdays, push, critical, cards, below } = view,
+    baseline = baselineIn(table, view)?.name,
     named = (['total', 'after', 'progress', 'parent'] as const).flatMap((part) => {
       const name = table.fields[view[part] ?? '']?.name
       return name === undefined ? [] : [[part, name] as const]
@@ -114,6 +151,9 @@ export function describeExtras(base: Base, table: Table, view: Extras) {
   return {
     ...(scale === undefined ? {} : { scale }),
     ...(workdays === undefined ? {} : { workdays }),
+    ...(push === undefined ? {} : { push }),
+    ...(critical === undefined ? {} : { critical }),
+    ...(baseline === undefined ? {} : { baseline }),
     ...(cards === undefined ? {} : { cards }),
     ...Object.fromEntries(named),
     ...(link === undefined ? {} : { below: [link.name, ...(next === undefined ? [] : [next.name])] }),

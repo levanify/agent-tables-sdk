@@ -18,6 +18,7 @@ pnpm check    # lint, types and tests: run this before you finish
 | Something people are told about | `packages/engine/src/inbox.ts` and `packages/server/src/news.ts` |
 | A view | `packages/react/src/editor/views` |
 | A page | `app/src/page` |
+| An extension that comes with the app | `app/src/extensions`, with only what [docs/extensions.md](docs/extensions.md) names |
 
 ## Rules
 

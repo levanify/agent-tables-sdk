@@ -1,6 +1,7 @@
 export { aiOf, cellText, fillPrompt, inputsOf, isByAi, promptIn, promptShown } from './ai.ts'
 export { type AiCell, aiDue } from './ai-due.ts'
 export { type BaseFile, baseFromFile, fileOfBase } from './base-file.ts'
+export { baselineIn, baselinesFor, baselinesOf, plannedIn, slippedIn } from './baselines.ts'
 export {
   type Cell,
   cell,
@@ -107,7 +108,8 @@ export { afterStep, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceO
 export * from './model.ts'
 export { mostLevels, type Outlined, outlineOf } from './outline.ts'
 export { authorName, hasStranger, peopleHere, personName } from './people.ts'
-export { dayNumber, type Plan, planOf, type Task, type Tie, wouldLoop } from './plan.ts'
+export { type Plan, planOf, type Task, type Tie, wouldLoop } from './plan.ts'
+export { type DateFields, dateFieldsOf, pushed } from './push.ts'
 export {
   type Branch,
   branches,
@@ -131,6 +133,17 @@ export { apply, type Json, meet, type Put } from './tree.ts'
 export { find, readable, ruleField, valueIn } from './values.ts'
 export { canBeLane, canBeProgress, isNumeric, isOwnLink, scalesOf } from './view-fields.ts'
 export { colorsIn, fieldsIn, groupsOf } from './views.ts'
+export {
+  type Dates,
+  dayNumber,
+  dayText,
+  isTimed,
+  minuteOf,
+  onDay,
+  type Part,
+  reshaped,
+  weekday,
+} from './workdays.ts'
 export {
   carryOut,
   type Due,

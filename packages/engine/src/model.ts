@@ -14,6 +14,7 @@ export const optionId = id('o')
 export const fileId = id('x')
 export const stepId = id('s')
 export const templateId = id('e')
+export const baselineId = id('b')
 export const name = z.string().trim().min(1).max(200)
 const order = z.number()
 
@@ -257,6 +258,9 @@ export type ColorBy = z.output<typeof colorBy>
 export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery', 'gantt', 'list'] as const
 export const scales = ['day', 'week', 'month', 'quarter', 'year', 'list'] as const
 export type Scale = (typeof scales)[number]
+/** What happens to the records that wait for one that moves: nothing, only what is needed, or the gap stays. */
+export const pushes = ['never', 'overlap', 'keep'] as const
+export type Push = (typeof pushes)[number]
 export const view = z
   .object({
     id: viewId,
@@ -298,6 +302,12 @@ export const view = z
     progress: fieldId.optional(),
     /** Gantt: moving a record skips Saturdays and Sundays. */
     workdays: z.boolean().optional(),
+    /** Gantt: what happens to the records that wait for one that moves. Nothing without it. */
+    push: z.enum(pushes).optional(),
+    /** Gantt: whether it opens with the critical path. */
+    critical: z.boolean().optional(),
+    /** Gantt: the saved plan that shows under the bars. */
+    baseline: baselineId.optional(),
     /** List: the link of the table to itself with the record that this one stands under. */
     parent: fieldId.optional(),
     /** List: the links to the records under each one. The second starts in the table the first leads to. */
@@ -322,6 +332,20 @@ export const template = z
   })
   .readonly()
 export type Template = z.output<typeof template>
+const planned = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+/** A plan as it was once: the first and last day of each record, from the two fields it was read from. */
+export const baseline = z
+  .object({
+    id: baselineId,
+    name,
+    order,
+    at: z.string(),
+    start: fieldId,
+    end: fieldId.optional(),
+    days: z.record(recordId, z.tuple([planned, planned]).readonly()).readonly(),
+  })
+  .readonly()
+export type Baseline = z.output<typeof baseline>
 export const table = z
   .object({
     id: tableId,
@@ -331,6 +355,7 @@ export const table = z
     records: z.record(recordId, record).readonly(),
     views: z.record(viewId, view).readonly(),
     templates: z.record(templateId, template).readonly().optional(),
+    baselines: z.record(baselineId, baseline).readonly().optional(),
   })
   .readonly()
 export type Table = z.output<typeof table>
@@ -427,7 +452,15 @@ export const chartKinds = [
 ] as const
 export const sortedBy = z.enum(['given', 'largest', 'smallest'])
 const everyWidget = { id: widgetId, title: z.string().max(200), wide: z.boolean(), place: place.optional() }
-export const textWidget = z.object({ ...everyWidget, kind: z.literal('text'), text: z.string().max(20_000) }).readonly()
+export const textWidget = z
+  .object({
+    ...everyWidget,
+    kind: z.literal('text'),
+    text: z.string().max(20_000),
+    /** The extension of the page that draws this. Where it is missing, the text shows. */
+    extension: z.string().min(1).max(100).optional(),
+  })
+  .readonly()
 export type TextWidget = z.output<typeof textWidget>
 export const chartWidget = z
   .object({

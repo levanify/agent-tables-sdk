@@ -20,11 +20,13 @@ import { CellShow } from '../cells/show.tsx'
 import { Icon } from '../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
+import { RecordExtensions } from '../extensions/extension.tsx'
 import { type BaseHost, type BaseView, newId } from '../host.ts'
 import { messageOf } from '../resource.ts'
 import { AiLine } from './ai-press.tsx'
 import { Comments } from './comments.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
+import { PrintRecords } from './print/print-records.tsx'
 import { RecordHistory } from './record-history.tsx'
 import { kindIcons } from './views/kind-icons.ts'
 
@@ -122,6 +124,7 @@ export function RecordPanel({
           {new Date(row.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
         </p>
       </div>
+      <RecordExtensions table={table} row={row} />
       <Comments key={`comments ${row.id}`} host={host} act={act} view={view} table={table} row={row} />
       {host.recordHistory === undefined ? null : (
         <RecordHistory key={`history ${row.id}`} load={host.recordHistory} view={view} table={table} row={row} />
@@ -261,7 +264,8 @@ function PanelMenu({
   readonly deleted: () => void
 }): ReactNode {
   const [isNaming, setNaming] = useState(false),
-    [hasLink, setLink] = useState(false)
+    [hasLink, setLink] = useState(false),
+    [isPrinting, setPrinting] = useState(false)
   const mayEdit = atLeast(role, 'editor')
   const saveTemplate = (name: string): boolean => {
     const own = nameField(table)
@@ -287,6 +291,7 @@ function PanelMenu({
           }
         />
       )}
+      <IconPress icon="print" says="Print this record" onPress={() => setPrinting(true)} />
       {!mayEdit ? null : (
         <PopupPress icon="more" says="Menu of this record" shown={false}>
           {(close) => {
@@ -319,6 +324,7 @@ function PanelMenu({
           }}
         </PopupPress>
       )}
+      {isPrinting ? <PrintRecords base={base} table={table} rows={[row]} close={() => setPrinting(false)} /> : null}
       {isNaming ? (
         <NameDialog title="Save as a template" name="" close={() => setNaming(false)} save={saveTemplate} />
       ) : null}

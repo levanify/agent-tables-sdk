@@ -1,4 +1,5 @@
 import { promptShown } from './ai.ts'
+import { baselineIn, baselinesOf, slippedIn } from './baselines.ts'
 import { threadsOf } from './comments.ts'
 import { given } from './edits/field-options.ts'
 import { filterIn, sortsIn } from './edits/screens.ts'
@@ -336,6 +337,18 @@ const describeTemplates = (base: Base, table: Table) => {
   }))
   return templates.length === 0 ? {} : { templates }
 }
+/** Plans as they were once. The records of a view that shows one say how many days they slipped. */
+const describeBaselines = (table: Table) => {
+  const plans = baselinesOf(table).map(({ id, name, at, start, end, days }) => ({
+    id,
+    name,
+    at,
+    start: nameIn(table, start),
+    ...(end === undefined ? {} : { end: nameIn(table, end) }),
+    records: Object.keys(days).length,
+  }))
+  return plans.length === 0 ? {} : { baselines: plans }
+}
 
 /** Everything about a base but its records, in names an agent can write back. */
 export function describeBase(base: Base) {
@@ -363,11 +376,12 @@ export function describeBase(base: Base) {
           ...(end === undefined ? {} : { end: nameIn(table, end) }),
           ...(cover === undefined ? {} : { cover: nameIn(table, cover) }),
           ...describeSettings(base, table, { ...settings, kind, group }),
-          ...describeExtras(base, table, settings),
+          ...describeExtras(base, table, { ...settings, start, end }),
           ...(owner === undefined ? {} : { personalViewOf: authorName(base, owner) }),
         }),
       ),
       ...describeTemplates(base, table),
+      ...describeBaselines(table),
     })),
     forms: inOrder(base.forms).map(({ id, name, table, order: _order, questions, ...rest }) => ({
       id,
@@ -458,8 +472,10 @@ export function describeRecords(
     }
     fields = named
   }
+  const plan = view === undefined ? undefined : baselineIn(table, view)
   const records = rows.slice(after, after + limit).map(({ id }) => ({
     id,
+    ...(plan === undefined ? {} : { slipped: slippedIn(base, table, plan, id) }),
     values: Object.fromEntries(
       fields.flatMap((field) => {
         const value = readable(base, table, id, field)

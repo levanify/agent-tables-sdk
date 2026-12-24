@@ -12,13 +12,15 @@ import {
   type Widget,
   withPlace,
 } from '@agent-tables/engine'
-import { type CSSProperties, type PointerEvent, type ReactNode, useState } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useContext, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
+import { ExtensionsHere, ExtensionWidget } from '../../extensions/extension.tsx'
 import type { BaseView } from '../../host.ts'
 import { Rules } from '../dialogs/rules.tsx'
+import { Printing } from '../print/printing.tsx'
 import { Chart } from './chart.tsx'
 import { type OpenRecord, RecordsDialog } from './record-list.tsx'
 import { type Draft, draftOf, type FinishedWidget, WidgetDialog } from './widget-dialog.tsx'
@@ -61,8 +63,10 @@ export function DashboardScreen({
     [drag, setDrag] = useState<Drag>(),
     [own, filterForMe] = useState<Dashboard['filters']>(),
     [shown, show] = useState<{ readonly title: string; readonly table: string; readonly rows: readonly Row[] }>(),
-    [said, say] = useState('')
-  const mayEdit = atLeast(role, 'editor'),
+    [said, say] = useState(''),
+    [isPrinting, setPrinting] = useState(false)
+  const extensions = useContext(ExtensionsHere)?.list.filter(({ widget }) => widget !== undefined) ?? [],
+    mayEdit = atLeast(role, 'editor'),
     { widgets } = dashboard,
     filters = own ?? dashboard.filters,
     [table] = inOrder(base.tables)
@@ -196,6 +200,7 @@ export function DashboardScreen({
         filters={filters}
         isOwn={own !== undefined}
         change={filterForMe}
+        print={widgets.length === 0 ? undefined : () => setPrinting(true)}
         save={
           mayEdit
             ? () => {
@@ -213,7 +218,6 @@ export function DashboardScreen({
             const widget = known.get(id),
               place = placeOf.get(id)
             if (widget === undefined || place === undefined) return null
-            const from = widget.kind === 'text' ? undefined : base.tables[widget.table]
             return (
               <section
                 key={id}
@@ -228,23 +232,14 @@ export function DashboardScreen({
                   <h3 className="at-cut">{widget.title}</h3>
                   {widget.kind === 'text' && !mayEdit ? null : menu(widget)}
                 </header>
-                <div className="at-widget-body">
-                  {widget.kind === 'text' ? (
-                    <Markdown text={widget.text} />
-                  ) : from === undefined ? (
-                    <p className="ao-empty">The table of this chart is gone.</p>
-                  ) : (
-                    <Chart
-                      base={base}
-                      table={from}
-                      widget={widget}
-                      filters={filters}
-                      asNumbers={asNumbers.includes(id)}
-                      open={(title, rows) => show({ title, table: from.id, rows })}
-                      openRecord={open}
-                    />
-                  )}
-                </div>
+                <WidgetBody
+                  base={base}
+                  widget={widget}
+                  filters={filters}
+                  asNumbers={asNumbers.includes(id)}
+                  open={(title, table, rows) => show({ title, table, rows })}
+                  openRecord={open}
+                />
                 {mayEdit ? handle(widget, 'size') : null}
               </section>
             )
@@ -265,10 +260,59 @@ export function DashboardScreen({
             <b>Add a number, chart, list or text</b>
           </button>
         )}
+        {!mayEdit || extensions.length === 0 ? null : (
+          <div className="at-after">
+            {extensions.map(({ id, name, icon }) => (
+              <Press
+                key={id}
+                icon={icon ?? 'extension'}
+                says={`Add ${name}`}
+                look="plain"
+                onPress={() =>
+                  save(
+                    [...widgets, { title: name, kind: 'text', text: '', extension: id, wide: false }],
+                    `Add ${name} to a dashboard`,
+                  )
+                }
+              />
+            ))}
+          </div>
+        )}
         <p className="at-unseen" role="status">
           {said}
         </p>
       </div>
+      {!isPrinting ? null : (
+        <Printing
+          title={dashboard.name}
+          about={new Date().toLocaleDateString(undefined, { dateStyle: 'long' })}
+          start="landscape"
+          close={() => setPrinting(false)}
+        >
+          {() => (
+            <div className="at-dashboard">
+              {placed.map(({ id, place }) => {
+                const widget = known.get(id)
+                return widget === undefined ? null : (
+                  <section key={id} className="at-widget" data-kind={widget.kind} style={styleOf(place)}>
+                    <header>
+                      <h3>{widget.title}</h3>
+                    </header>
+                    <WidgetBody
+                      base={base}
+                      widget={widget}
+                      filters={filters}
+                      asNumbers={asNumbers.includes(id)}
+                      open={nothing}
+                      openRecord={nothing}
+                    />
+                  </section>
+                )
+              })}
+            </div>
+          )}
+        </Printing>
+      )}
       {editing === undefined ? null : (
         <WidgetDialog
           base={base}
@@ -288,6 +332,45 @@ export function DashboardScreen({
     </>
   )
 }
+const nothing = () => undefined
+function WidgetBody({
+  base,
+  widget,
+  open,
+  ...shown
+}: {
+  readonly base: Base
+  readonly widget: Widget
+  readonly filters: Dashboard['filters']
+  readonly asNumbers: boolean
+  readonly open: (title: string, table: string, rows: readonly Row[]) => void
+  readonly openRecord: OpenRecord
+}): ReactNode {
+  const table = widget.kind === 'text' ? undefined : base.tables[widget.table]
+  return (
+    <div className="at-widget-body">
+      {widget.kind === 'text' ? (
+        widget.extension === undefined ? (
+          <Markdown text={widget.text} />
+        ) : (
+          <ExtensionWidget key={widget.extension} extension={widget.extension} title={widget.title} text={widget.text}>
+            <Markdown text={widget.text || `This needs the extension “${widget.extension}”, which is not here.`} />
+          </ExtensionWidget>
+        )
+      ) : table === undefined ? (
+        <p className="ao-empty">The table of this chart is gone.</p>
+      ) : (
+        <Chart
+          {...shown}
+          base={base}
+          table={table}
+          widget={widget}
+          open={(title, rows) => open(title, table.id, rows)}
+        />
+      )}
+    </div>
+  )
+}
 const hasChart = ({ kind }: Widget): boolean =>
   kind !== 'number' && kind !== 'text' && kind !== 'list' && kind !== 'pivot'
 
@@ -299,6 +382,7 @@ function FilterBar({
   isOwn,
   change,
   save,
+  print,
 }: {
   readonly base: Base
   readonly dashboard: Dashboard
@@ -306,32 +390,36 @@ function FilterBar({
   readonly isOwn: boolean
   readonly change: (filters: Dashboard['filters']) => void
   readonly save: (() => void) | undefined
+  readonly print: (() => void) | undefined
 }): ReactNode {
   const used = new Set(dashboard.widgets.flatMap((widget) => (widget.kind === 'text' ? [] : [widget.table]))),
     tables = inOrder(base.tables).filter(({ id }) => used.has(id)),
     count = filters.reduce((sum, { filter }) => sum + rulesIn(filter).length, 0)
-  if (tables.length === 0) return null
+  if (tables.length === 0 && print === undefined) return null
   return (
     <div className="at-tools">
-      <PopupPress icon="filter" says={count === 0 ? 'Filter' : `Filter (${count})`} on={count > 0} wide>
-        {() => (
-          <div className="at-wide-filters">
-            {tables.map((table) => (
-              <section key={table.id} className="ao-field" aria-label={`Filter ${table.name}`}>
-                {table.name}
-                <Rules
-                  base={base}
-                  table={table}
-                  filter={filters.find((one) => one.table === table.id)?.filter}
-                  change={(filter) =>
-                    change([...filters.filter((one) => one.table !== table.id), { table: table.id, filter }])
-                  }
-                />
-              </section>
-            ))}
-          </div>
-        )}
-      </PopupPress>
+      {tables.length === 0 ? null : (
+        <PopupPress icon="filter" says={count === 0 ? 'Filter' : `Filter (${count})`} on={count > 0} wide>
+          {() => (
+            <div className="at-wide-filters">
+              {tables.map((table) => (
+                <section key={table.id} className="ao-field" aria-label={`Filter ${table.name}`}>
+                  {table.name}
+                  <Rules
+                    base={base}
+                    table={table}
+                    filter={filters.find((one) => one.table === table.id)?.filter}
+                    change={(filter) =>
+                      change([...filters.filter((one) => one.table !== table.id), { table: table.id, filter }])
+                    }
+                  />
+                </section>
+              ))}
+            </div>
+          )}
+        </PopupPress>
+      )}
+      {print === undefined ? null : <Press icon="print" says="Print" onPress={print} />}
       {!isOwn ? null : (
         <>
           <span className="ao-quiet">Only you see this filter.</span>
