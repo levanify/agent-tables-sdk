@@ -11,6 +11,8 @@ export interface BaseView {
   readonly base: Base
   readonly revision: number
   readonly role: Role
+  /** Whether some of the base is not theirs to see or change. They then do not change how it is built. */
+  readonly limited: boolean
   readonly me: { readonly id: string; readonly name: string }
   readonly people: readonly PersonHere[]
   /** How many edits are still on their way. */

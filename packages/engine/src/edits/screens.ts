@@ -223,9 +223,7 @@ const viewParts = {
   personal: z
     .boolean()
     .optional()
-    .describe(
-      'Only you see it in your list, and only you change it. It is no secret: anyone who has the base can read it',
-    ),
+    .describe('Only you see it, and only you change it. Nobody else who has the base gets it'),
   ...extrasParts,
 }
 type ViewParts = { readonly [Part in keyof typeof viewParts]?: z.output<(typeof viewParts)[Part]> }

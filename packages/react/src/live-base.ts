@@ -14,7 +14,6 @@ import {
   type PersonHere,
   type RawEdit,
   type Refusal,
-  type Role,
   readChange,
   refuse,
   roles,
@@ -23,7 +22,13 @@ import {
 import { z } from 'zod'
 import { type BaseHost, type BaseView, type FileHome, newId, type Run, type Secrets, type TrashItem } from './host.ts'
 
-const opened = z.object({ title: z.string(), role: z.enum(roles), revision: z.number(), base: baseShape })
+const opened = z.object({
+  title: z.string(),
+  role: z.enum(roles),
+  limited: z.boolean().default(false),
+  revision: z.number(),
+  base: baseShape,
+})
 const signedIn = z.object({
   person: z.object({ id: z.string(), name: z.string() }).nullable(),
   sendTo: z.array(z.string()).default([]),
@@ -129,6 +134,8 @@ export class LiveBase implements BaseHost {
   #retry: ReturnType<typeof setTimeout> | undefined
   #sending: Promise<void> | undefined
   #steps: Promise<void> = Promise.resolve()
+  /** The base has to be at least at this revision before changes are taken again. */
+  #anew: number | undefined
   #view: BaseView
 
   private constructor(
@@ -136,7 +143,7 @@ export class LiveBase implements BaseHost {
     id: string,
     me: Me,
     { sendTo, mostInFile }: Pick<z.output<typeof signedIn>, 'sendTo' | 'mostInFile'>,
-    { title, role, revision, base }: { title: string; role: Role; revision: number; base: Base },
+    { title, role, limited, revision, base }: Omit<z.output<typeof opened>, 'base'> & { readonly base: Base },
   ) {
     this.#server = server
     this.#address = addressOf(server, id)
@@ -145,7 +152,7 @@ export class LiveBase implements BaseHost {
     this.sendTo = sendTo
     this.#mostInFile = mostInFile
     this.#title = title
-    this.#copy = new LocalCopy(base, revision, me, role)
+    this.#copy = new LocalCopy(base, revision, me, role, limited)
     this.#view = this.#look()
     this.#listen()
   }
@@ -185,6 +192,7 @@ export class LiveBase implements BaseHost {
       base: this.#copy.base,
       revision: this.#copy.revision,
       role: this.#copy.role,
+      limited: this.#copy.limited,
       me: this.#me,
       people: this.#people,
       waiting,
@@ -314,15 +322,25 @@ export class LiveBase implements BaseHost {
     return undefined
   }
   #receive(change: Change): void {
-    if (change.revision <= this.#copy.revision) return
+    // It came along when the base was loaded again.
+    if (change.revision <= this.#copy.revision) {
+      this.#copy.drop(change.changeId)
+      return
+    }
     this.#early.set(change.revision, change)
-    for (;;) {
+    this.#takeEarly()
+  }
+  #takeEarly(): void {
+    while (this.#anew === undefined) {
       const next = this.#early.get(this.#copy.revision + 1)
       if (next === undefined) return
       this.#early.delete(next.revision)
       this.#copy.take(next)
       const { base } = this.#copy
-      if ((next.via === 'web' && base.people?.[next.by] === undefined) || hasStranger(base, next.puts))
+      if (
+        (next.via === 'web' && next.by !== '' && base.people?.[next.by] === undefined) ||
+        hasStranger(base, next.puts)
+      )
         void this.loadPeople()
     }
   }
@@ -379,15 +397,44 @@ export class LiveBase implements BaseHost {
     else if (response?.status === 404) this.#end('no_access')
     else this.#listen()
   }
+  /** Loads the base again, because what this person sees of it is another part now. Edits that wait stay. */
+  async #loadAnew(revision: number): Promise<void> {
+    const isLoading = this.#anew !== undefined
+    this.#anew = Math.max(revision, this.#anew ?? 0)
+    if (isLoading) return
+    for (let wait = 500; this.#closed === undefined; wait = Math.min(wait * 2, 15_000)) {
+      const now = await get(this.#address, opened).catch(() => undefined)
+      if (this.#closed !== undefined) return
+      if (now === undefined || now.revision < this.#anew) {
+        await pause(wait)
+        continue
+      }
+      this.#anew = undefined
+      this.#title = now.title
+      this.#copy.anew(now.base as Base, now.revision, now.role, now.limited)
+      for (const [at, { changeId }] of this.#early)
+        if (at <= now.revision) {
+          this.#early.delete(at)
+          this.#copy.drop(changeId)
+        }
+      this.#takeEarly()
+      this.#tell()
+      return
+    }
+  }
   #hear(event: LiveEvent): void {
     if (event.kind === 'changed') this.#receive(event.change)
+    if (event.kind === 'anew') void this.#loadAnew(event.revision)
     if (event.kind === 'people') {
       this.#people = event.people
       if (event.people.some(({ id }) => this.#copy.base.people?.[id] === undefined)) void this.loadPeople()
     }
     if (event.kind === 'base') {
       this.#title = event.title
-      this.#copy.role = event.role
+      const { role, limited, revision } = this.#copy,
+        isOther = role !== event.role || limited !== event.limited
+      if (isOther && (limited || event.limited)) void this.#loadAnew(revision)
+      else this.#copy.may(event.role, event.limited)
     }
     if (event.kind === 'closed') this.#end(event.why)
   }

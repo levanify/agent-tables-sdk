@@ -50,8 +50,9 @@ export function openForm(base: Base, id: string): OpenForm | Refusal {
       fields[field.id] = shown as Field
       return true
     })
-  const { limit: _limit, closes: _closes, ...shown } = form
-  return { form: { ...shown, questions }, table: { ...table, fields, records: {}, views: {} } }
+  const { limit: _limit, closes: _closes, ...shown } = form,
+    { name, order } = table
+  return { form: { ...shown, questions }, table: { id: table.id, name, order, fields, records: {}, views: {} } }
 }
 /** Why a form that is open takes no more answers, given how many it had. */
 export function endOf(form: Pick<Form, 'limit' | 'closes'>, answers: number, now: string): Refusal | undefined {

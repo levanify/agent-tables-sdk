@@ -29,6 +29,7 @@ const view = (base: Base, role: BaseView['role'] = 'owner'): BaseView => ({
   base,
   revision: 1,
   role,
+  limited: false,
   me: { id: 'u_ann', name: 'Ann' },
   people: [],
   waiting: 0,

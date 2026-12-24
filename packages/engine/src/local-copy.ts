@@ -1,4 +1,5 @@
 import { type Change, idsFrom, type RawEdit, request } from './change.ts'
+import { limitedRequest } from './limited.ts'
 import type { Base } from './model.ts'
 import { isRefusal, type Refusal, type Role } from './refusal.ts'
 import { apply } from './tree.ts'
@@ -20,17 +21,26 @@ export interface Waiting {
  */
 export class LocalCopy {
   readonly #me: Me
-  role: Role
+  #role: Role
+  #limited: boolean
   #saved: Base
   #shown: Base
   #revision: number
   #waiting: readonly Waiting[] = []
-  constructor(base: Base, revision: number, me: Me, role: Role) {
+  constructor(base: Base, revision: number, me: Me, role: Role, limited = false) {
     this.#saved = base
     this.#shown = base
     this.#revision = revision
     this.#me = me
-    this.role = role
+    this.#role = role
+    this.#limited = limited
+  }
+  get role(): Role {
+    return this.#role
+  }
+  /** Whether some of the base is not theirs to see or change. */
+  get limited(): boolean {
+    return this.#limited
   }
   get base(): Base {
     return this.#shown
@@ -46,10 +56,23 @@ export class LocalCopy {
       id: idsFrom(changeId),
       by: this.#me.id,
       byName: this.#me.name,
-      isOwner: this.role === 'owner',
+      isOwner: this.#role === 'owner',
       now: at,
     }
-    return request(base, edits, context, this.role)
+    if (!this.#limited) return request(base, edits, context, this.#role)
+    const done = limitedRequest({ seen: base }, edits, context, this.#role)
+    return isRefusal(done) ? done : done.seen
+  }
+  /** Goes on from another state of the base, with the edits that are still on their way on top of it. */
+  anew(base: Base, revision: number, role: Role, limited: boolean): void {
+    this.#saved = { ...base, ...(this.#saved.people === undefined ? {} : { people: this.#saved.people }) }
+    this.#revision = revision
+    this.may(role, limited)
+  }
+  may(role: Role, limited: boolean): void {
+    this.#role = role
+    this.#limited = limited
+    this.#settle(this.#waiting)
   }
   /** Tells the copy who has this base. */
   know(people: NonNullable<Base['people']>): void {

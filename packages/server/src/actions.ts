@@ -16,6 +16,7 @@ import {
   hows,
   isPicture,
   isRefusal,
+  mayChange,
   packFile,
   patternLimit,
   peopleHere,
@@ -32,7 +33,7 @@ import {
   threadsOf,
 } from '@agent-tables/engine'
 import { z } from 'zod'
-import { trashItems } from './bases.ts'
+import { type OpenBase, trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
 import { excelOf, planImport, tablesFromExcel } from './exchange.ts'
 import type { Parts } from './http.ts'
@@ -103,14 +104,16 @@ function fieldsNamed(table: Table, names: readonly string[]): readonly Field[] |
   return fields
 }
 function wouldReplace(
-  bases: Parts['bases'],
-  { base, fields: names, ...asked }: z.output<z.ZodObject<typeof replacing>>,
+  now: OpenBase,
+  { base: _base, fields: names, ...asked }: z.output<z.ZodObject<typeof replacing>>,
 ) {
-  const now = bases.read(base),
-    found = findRecords(now.base, asked)
+  const found = findRecords(now.base, asked)
   if (isRefusal(found)) return found
   const { table, rows } = found,
-    fields = names === undefined ? fieldsOf(table).filter(canReplace) : fieldsNamed(table, names)
+    fields =
+      names === undefined
+        ? fieldsOf(table).filter((field) => canReplace(field) && mayChange(now.base, table, field, now.role))
+        : fieldsNamed(table, names)
   if (isRefusal(fields)) return fields
   const wrong = fields.find((field) => !canReplace(field))
   if (wrong !== undefined) return refuse('invalid', `${wrong.name} holds no text to replace`)
@@ -158,10 +161,17 @@ export const actions: readonly Action[] = [
     },
     { base },
     ({ bases }, actor, { base }) => {
-      const role = bases.access(actor, base)
-      if (isRefusal(role)) return role
-      const now = bases.read(base)
-      return { title: bases.title(base), yourRole: role, revision: now.revision, ...describeBase(now.base) }
+      const now = bases.open(actor, base)
+      if (isRefusal(now)) return now
+      return {
+        title: bases.title(base),
+        yourRole: now.role,
+        ...(now.limited
+          ? { notAll: 'Only a part of this base is open to you. You change its records, not how it is built' }
+          : {}),
+        revision: now.revision,
+        ...describeBase(now.base),
+      }
     },
   ),
   action(
@@ -181,10 +191,9 @@ export const actions: readonly Action[] = [
       limit: z.int().min(1).max(1_000).default(100),
     },
     ({ bases }, actor, { base, after, limit, ...asked }) => {
-      const role = bases.access(actor, base)
-      if (isRefusal(role)) return role
-      const now = bases.read(base),
-        found = describeRecords(now.base, asked, after, limit)
+      const now = bases.open(actor, base)
+      if (isRefusal(now)) return now
+      const found = describeRecords(now.base, asked, after, limit)
       return isRefusal(found) ? found : { revision: now.revision, ...found }
     },
   ),
@@ -205,8 +214,8 @@ export const actions: readonly Action[] = [
         .describe('Counts if left out'),
     },
     ({ bases }, actor, { base, ...asked }) => {
-      const role = bases.access(actor, base)
-      return isRefusal(role) ? role : summary(bases.read(base).base, asked as Parameters<typeof summary>[1])
+      const now = bases.open(actor, base)
+      return isRefusal(now) ? now : summary(now.base, asked as Parameters<typeof summary>[1])
     },
   ),
   action(
@@ -273,12 +282,10 @@ export const actions: readonly Action[] = [
     },
     { base, name: title.describe('The name of the new table'), csv: z.string().min(1).max(10_000_000), changeId },
     ({ bases }, actor, { base, name, csv, changeId }) => {
-      const may = bases.access(actor, base, 'editor')
-      if (isRefusal(may)) return may
+      const now = bases.open(actor, base, 'editor')
+      if (isRefusal(now)) return now
       const edits = tableFromCsv(name, newId('t_'), csv)
-      return isRefusal(edits)
-        ? edits
-        : save(bases, actor, base, bases.read(base).revision, edits, `Import ${name}`, changeId)
+      return isRefusal(edits) ? edits : save(bases, actor, base, now.revision, edits, `Import ${name}`, changeId)
     },
   ),
   action(
@@ -291,9 +298,9 @@ export const actions: readonly Action[] = [
     },
     { base, table: ask.table, view: ask.view },
     ({ bases }, actor, { base, table, view }) => {
-      const role = bases.access(actor, base)
-      if (isRefusal(role)) return role
-      const csv = csvOf(bases.read(base).base, table, view)
+      const now = bases.open(actor, base)
+      if (isRefusal(now)) return now
+      const csv = csvOf(now.base, table, view)
       return isRefusal(csv) ? csv : { csv }
     },
   ),
@@ -318,10 +325,9 @@ export const actions: readonly Action[] = [
       changeId,
     },
     ({ bases }, actor, { base, table: tableName, record, field: fieldName, name, content, changeId }) => {
-      const may = bases.access(actor, base, 'editor')
-      if (isRefusal(may)) return may
-      const now = bases.read(base),
-        table = find('table', now.base.tables, tableName)
+      const now = bases.open(actor, base, 'editor')
+      if (isRefusal(now)) return now
+      const table = find('table', now.base.tables, tableName)
       if (isRefusal(table)) return table
       const field = find('field', table.fields, fieldName),
         row = table.records[record]
@@ -361,10 +367,9 @@ export const actions: readonly Action[] = [
     },
     { base, excel, sheet: z.string().optional().describe('Only the sheet with this name'), changeId },
     async ({ bases }, actor, { base, excel, sheet, changeId }) => {
-      const may = bases.access(actor, base, 'editor')
-      if (isRefusal(may)) return may
-      const now = bases.read(base),
-        edits = await tablesFromExcel(now.base, excel, sheet)
+      const now = bases.open(actor, base, 'editor')
+      if (isRefusal(now)) return now
+      const edits = await tablesFromExcel(now.base, excel, sheet)
       return isRefusal(edits) ? edits : save(bases, actor, base, now.revision, edits, 'Import from Excel', changeId)
     },
   ),
@@ -398,10 +403,9 @@ export const actions: readonly Action[] = [
       changeId,
     },
     async ({ bases }, actor, { base, preview, changeId, ...asked }) => {
-      const may = bases.access(actor, base, preview ? 'viewer' : 'editor')
-      if (isRefusal(may)) return may
-      const now = bases.read(base),
-        planned = await planImport(now.base, asked)
+      const now = bases.open(actor, base, preview ? 'viewer' : 'editor')
+      if (isRefusal(now)) return now
+      const planned = await planImport(now.base, asked)
       if (isRefusal(planned)) return planned
       const { edits, problems, ...counts } = planned.plan,
         said = { ...counts, leftOut: planned.leftOut, problems: problems.slice(0, 50), problemCount: problems.length }
@@ -440,9 +444,11 @@ export const actions: readonly Action[] = [
     },
     { base, table: ask.table.optional(), view: ask.view },
     async ({ bases }, actor, { base, table, view }) => {
-      const role = bases.access(actor, base)
-      if (isRefusal(role)) return role
-      const excel = await excelOf(bases.read(base).base, table, view)
+      const now = bases.open(actor, base)
+      if (isRefusal(now)) return now
+      if (now.limited && table === undefined)
+        return refuse('not_allowed', 'Not all of this base is open to you, so take one table at a time')
+      const excel = await excelOf(now.base, table, view)
       return isRefusal(excel) ? excel : { excel }
     },
   ),
@@ -456,8 +462,11 @@ export const actions: readonly Action[] = [
     },
     { base },
     ({ bases }, actor, { base }) => {
-      const role = bases.access(actor, base)
-      return isRefusal(role) ? role : { file: fileOfBase(bases.title(base), bases.read(base).base) }
+      const now = bases.open(actor, base)
+      if (isRefusal(now)) return now
+      return now.limited
+        ? refuse('not_allowed', 'Not all of this base is open to you, so you cannot export it. Ask an owner')
+        : { file: fileOfBase(bases.title(base), now.base) }
     },
   ),
   action(
@@ -502,8 +511,8 @@ export const actions: readonly Action[] = [
     },
     { base, before: revision.optional().describe('Only changes before this revision') },
     ({ bases }, actor, { base, before }) => {
-      const role = bases.access(actor, base)
-      return isRefusal(role) ? role : { changes: bases.history(base, before) }
+      const changes = bases.history(actor, base, before)
+      return isRefusal(changes) ? changes : { changes }
     },
   ),
   action(
@@ -543,11 +552,13 @@ export const actions: readonly Action[] = [
     },
     { base, workflow: workflow.optional() },
     ({ bases, automation }, actor, { base, workflow }) => {
-      const role = bases.access(actor, base)
-      if (isRefusal(role)) return role
-      const one = workflow === undefined ? undefined : find('workflow', bases.read(base).base.workflows, workflow)
+      const now = bases.open(actor, base),
+        runs = automation.runs(actor, base)
+      if (isRefusal(now)) return now
+      if (isRefusal(runs)) return runs
+      const one = workflow === undefined ? undefined : find('workflow', now.base.workflows, workflow)
       if (isRefusal(one)) return one
-      return { runs: automation.runs(base).filter((run) => one === undefined || run.workflow === one.id) }
+      return { runs: runs.filter((run) => one === undefined || run.workflow === one.id) }
     },
   ),
   action(
@@ -606,9 +617,9 @@ export const actions: readonly Action[] = [
     },
     { base, table: ask.table, record },
     ({ bases }, actor, { base, table: name, record }) => {
-      const role = bases.access(actor, base)
-      if (isRefusal(role)) return role
-      const now = bases.read(base).base,
+      const open = bases.open(actor, base)
+      if (isRefusal(open)) return open
+      const now = open.base,
         table = find('table', now.tables, name)
       if (isRefusal(table)) return table
       if (table.records[record] === undefined)
@@ -657,7 +668,7 @@ export const actions: readonly Action[] = [
     },
     ({ automation }, actor, { base, host, name, value }) => {
       const no = automation.setSecret(actor, base, host, name, value)
-      return no ?? automation.secrets(base)
+      return no ?? automation.secrets(actor, base)
     },
   ),
   action(
@@ -676,10 +687,9 @@ export const actions: readonly Action[] = [
       limit: z.int().min(1).max(500).default(50),
     },
     ({ bases }, actor, { base, fields: names, loose, after, limit, ...asked }) => {
-      const role = bases.access(actor, base)
-      if (isRefusal(role)) return role
-      const now = bases.read(base),
-        found = findRecords(now.base, asked)
+      const now = bases.open(actor, base)
+      if (isRefusal(now)) return now
+      const found = findRecords(now.base, asked)
       if (isRefusal(found)) return found
       const fields = fieldsNamed(found.table, names)
       if (isRefusal(fields)) return fields
@@ -702,9 +712,9 @@ export const actions: readonly Action[] = [
     },
     { ...replacing, after: z.int().nonnegative().default(0), limit: z.int().min(1).max(1_000).default(100) },
     ({ bases }, actor, { after, limit, ...asked }) => {
-      const role = bases.access(actor, asked.base)
-      if (isRefusal(role)) return role
-      const found = wouldReplace(bases, asked)
+      const now = bases.open(actor, asked.base)
+      if (isRefusal(now)) return now
+      const found = wouldReplace(now, asked)
       if (isRefusal(found)) return found
       const { table, revision, all } = found
       return {
@@ -727,9 +737,9 @@ export const actions: readonly Action[] = [
     },
     { ...replacing, revision: revision.describe('From preview_replace'), changeId },
     ({ bases }, actor, { revision, changeId, ...asked }) => {
-      const may = bases.access(actor, asked.base, 'editor')
-      if (isRefusal(may)) return may
-      const found = wouldReplace(bases, asked)
+      const now = bases.open(actor, asked.base, 'editor')
+      if (isRefusal(now)) return now
+      const found = wouldReplace(now, asked)
       if (isRefusal(found)) return found
       const edits = replacingEdits(found.table.id, found.all)
       if (edits.length === 0) return refuse('no_change', 'There is nothing to replace')

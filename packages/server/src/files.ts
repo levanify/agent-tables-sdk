@@ -36,6 +36,28 @@ const keptIn = (row: Readonly<Record<string, unknown>>): Kept => ({
   hash: String(row['hash']),
 })
 
+export const notAdded = (name: string) => refuse('invalid', `${name} was not added to this base. Add the file first`)
+const inRecords = new WeakMap<object, ReadonlySet<string>>()
+/** Whether a base, or what somebody sees of it, has a file in a record or a comment. */
+export function hasFile(base: Base, id: string): boolean {
+  const idsIn = (items: object, tree: () => Json) => {
+    let ids = inRecords.get(items)
+    if (ids === undefined) {
+      ids = new Set(filesNamed(tree()).map((file) => file.id))
+      inRecords.set(items, ids)
+    }
+    return ids
+  }
+  if (idsIn(base.comments, () => base.comments as unknown as Json).has(id)) return true
+  return Object.values(base.tables).some((table) => {
+    const { fields, records } = table,
+      files = Object.values(fields).filter(({ kind }) => kind === 'files')
+    if (files.length === 0) return false
+    const cells = () => Object.values(records).flatMap(({ values }) => files.map((field) => values[field.id] ?? null))
+    return idsIn(table, () => cells() as Json).has(id)
+  })
+}
+
 /**
  * The content of files. A base only names them. Callers have checked access to the base.
  *
@@ -50,7 +72,7 @@ export class Files {
     this.limits = limits
   }
 
-  add(base: string, givenName: string, content: Uint8Array): HeldFile | Refusal {
+  add(base: string, person: string, givenName: string, content: Uint8Array): HeldFile | Refusal {
     const name = cleanName(givenName),
       { file: most, base: mostInBase } = this.limits
     if (content.length === 0) return refuse('invalid', `${name} is empty`)
@@ -67,13 +89,14 @@ export class Files {
         )
       this.#store.run('INSERT OR IGNORE INTO contents VALUES (?, ?)', hash, content)
       this.#store.run(
-        'INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, 0)',
+        'INSERT INTO files (base, id, about, size, hash, added, used, person) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
         base,
         file.id,
         packFile(file),
         file.size,
         hash,
         new Date().toISOString(),
+        person,
       )
       return file
     })
@@ -97,6 +120,13 @@ export class Files {
     const row = this.#store.one('SELECT about, hash FROM files WHERE base = ? AND id = ?', base, id)
     return row === undefined ? undefined : keptIn(row)
   }
+  /** Whether this person just added it, and no record has it yet. */
+  isNewOf(base: string, id: string, person: string): boolean {
+    return (
+      this.#store.one('SELECT 1 FROM files WHERE base = ? AND id = ? AND used = 0 AND person = ?', base, id, person) !==
+      undefined
+    )
+  }
   content({ hash }: Kept): Uint8Array<ArrayBuffer> {
     const content = this.#store.one('SELECT content FROM contents WHERE hash = ?', hash)?.['content']
     if (!(content instanceof Uint8Array)) throw new Error('This file has no content')
@@ -112,7 +142,7 @@ export class Files {
       if (seen.get(named.id) === said) continue
       seen.set(named.id, said)
       const kept = this.find(base, named.id)
-      if (kept === undefined) return refuse('invalid', `${named.name} was not added to this base. Add the file first`)
+      if (kept === undefined) return notAdded(named.name)
       if (packFile({ ...kept.file, name: '' }) !== said)
         return refuse('invalid', `Only the name of ${named.name} can be changed. Write the rest as it was read`)
     }
@@ -123,7 +153,7 @@ export class Files {
   share(from: string, to: string, base: Base): void {
     for (const id of new Set(filesNamed(base as unknown as Json).map((file) => file.id)))
       this.#store.run(
-        'INSERT INTO files SELECT ?, id, about, size, hash, added, 1 FROM files WHERE base = ? AND id = ?',
+        'INSERT INTO files (base, id, about, size, hash, added, used) SELECT ?, id, about, size, hash, added, 1 FROM files WHERE base = ? AND id = ?',
         to,
         from,
         id,

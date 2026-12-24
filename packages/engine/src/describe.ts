@@ -332,6 +332,24 @@ const describeTemplates = (base: Base, table: Table) => {
 }
 
 /** Everything about a base but its records, in names an agent can write back. */
+/** Who sees and changes what, the way setAccess takes it. Whoever does not see all of it only gets what they cannot change. */
+function describeAccess({ access, fields }: Table) {
+  if (access === undefined) return {}
+  const { see, records, fields: rules = {} } = access,
+    named = Object.entries(rules).flatMap(([id, rule]) => {
+      const field = fields[id]
+      return field === undefined ? [] : [[field.name, rule] as const]
+    })
+  return {
+    access: {
+      ...given({ see }),
+      ...(records === undefined
+        ? {}
+        : { records: { below: records.below, by: records.by.map((id) => fields[id]?.name ?? id) } }),
+      ...(named.length === 0 ? {} : { fields: Object.fromEntries(named) }),
+    },
+  }
+}
 export function describeBase(base: Base) {
   return {
     /** Who can be put in a person field. */
@@ -362,6 +380,7 @@ export function describeBase(base: Base) {
         }),
       ),
       ...describeTemplates(base, table),
+      ...describeAccess(table),
     })),
     forms: inOrder(base.forms).map(({ id, name, table, order: _order, questions, ...rest }) => ({
       id,

@@ -18,7 +18,6 @@ import {
   request,
   submission,
   tryOut,
-  type Workflow,
 } from '@agent-tables/engine'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
@@ -39,6 +38,17 @@ const mostPressed = 1_000
 /** Looks at the clock at least this often, in case it was set or the machine slept. */
 const lookEvery = 60_000
 const noWebhook = () => refuse('not_there', 'There is no such webhook, or its secret is wrong')
+
+const notAll = () =>
+  refuse('not_allowed', 'Not all of this base is open to you, so you cannot set up its workflows. Ask an owner')
+type Listed = ReturnType<Runs['list']>[number]
+const withoutSteps = (run: Listed): Listed => ({
+  ...run,
+  records: 0,
+  problem: run.problem === null ? null : 'Something went wrong. An owner can see what',
+  steps: [],
+  waiting: 0,
+})
 
 /** Runs workflows after changes, at set times, for webhooks and by hand, and takes in forms. */
 export class Automation {
@@ -64,7 +74,7 @@ export class Automation {
     this.#sends = new Sends(
       { store, runs: this.#runs, clock },
       sendTo,
-      (base, workflow) => bases.read(base).base.workflows[workflow]?.on === true,
+      (base, workflow) => bases.whole(base).base.workflows[workflow]?.on === true,
       () => this.#look(),
     )
     bases.watch((base, change, before, after) => {
@@ -102,7 +112,7 @@ export class Automation {
   }
   #runSchedule(base: string, id: string): void {
     try {
-      const { base: now } = this.#bases.read(base),
+      const { base: now } = this.#bases.whole(base),
         workflow = now.workflows[id]
       if (workflow === undefined || planOf(workflow) === undefined) this.#schedules.follow(base, now)
       else this.#run(base, { workflow, records: [] }, () => this.#schedules.moveOn(base, workflow))
@@ -140,7 +150,7 @@ export class Automation {
           isOwner: false,
           now: new Date(started).toISOString(),
         }
-        const done = carryOut(this.#bases.read(base).base, one, context, { isLate: () => performance.now() > until }),
+        const done = carryOut(this.#bases.whole(base).base, one, context, { isLate: () => performance.now() > until }),
           problem = done.problem ?? this.#sends.tooMany(base, done.sends),
           sends = problem === undefined ? done.sends : []
         this.#runs.add(
@@ -164,23 +174,26 @@ export class Automation {
     }
     return id
   }
-  runs(base: string) {
-    return this.#runs.list(base)
-  }
-  #workflow(base: string, key: string): Workflow | Refusal {
-    return find('workflow', this.#bases.read(base).base.workflows, key)
+  /** What workflows did. Somebody who does not see all of the base only learns when, not what or on how many records. */
+  runs(actor: Actor, base: string) {
+    const now = this.#bases.open(actor, base)
+    if (isRefusal(now)) return now
+    const all = this.#runs.list(base)
+    return !now.limited
+      ? all
+      : all.flatMap((run) => (now.base.workflows[run.workflow] === undefined ? [] : [withoutSteps(run)]))
   }
 
   /** Runs a workflow by hand, on records that somebody chose. */
   press(actor: Actor, base: string, key: string, records: readonly string[]) {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
-    const workflow = this.#workflow(base, key)
+    const open = this.#bases.open(actor, base, 'editor')
+    if (isRefusal(open)) return open
+    const now = open.base,
+      workflow = find('workflow', now.workflows, key)
     if (isRefusal(workflow)) return workflow
     if (workflow.when !== 'pressed') return refuse('invalid', `${workflow.name} runs by itself, not by hand`)
     if (!workflow.on) return refuse('invalid', `${workflow.name} is off. Turn it on first`)
-    const { base: now } = this.#bases.read(base),
-      table = now.tables[workflow.table],
+    const table = now.tables[workflow.table],
       chosen = [...new Set(records)]
     if (chosen.length === 0) return refuse('invalid', 'Choose at least one record')
     if (chosen.length > mostPressed) return refuse('too_large', `Choose at most ${mostPressed} records`)
@@ -194,17 +207,18 @@ export class Automation {
     const run = this.#run(base, { workflow, records: chosen })
     if (isRefusal(run)) return run
     this.#look()
-    return this.runs(base).find(({ id }) => id === run) ?? {}
+    const did = this.#runs.list(base).find(({ id }) => id === run)
+    return did === undefined ? {} : open.limited ? withoutSteps(did) : did
   }
   /** What a workflow would do for one record, or with this JSON from a webhook. Nothing is saved or sent. */
   tryOut(actor: Actor, base: string, key: string, record: string | undefined, data: Json | undefined) {
-    const may = this.#bases.access(actor, base)
-    if (isRefusal(may)) return may
-    const workflow = this.#workflow(base, key)
+    const now = this.#bases.open(actor, base)
+    if (isRefusal(now)) return now
+    const workflow = find('workflow', now.base.workflows, key)
     if (isRefusal(workflow)) return workflow
     const until = performance.now() + longestRun
     return tryOut(
-      this.#bases.read(base).base,
+      now.base,
       workflow,
       { record, data },
       { now: new Date(this.#clock.now()).toISOString(), isLate: () => performance.now() > until },
@@ -213,9 +227,10 @@ export class Automation {
 
   /** The address that sets a workflow off, with a new secret in it. Nobody can read it again. */
   makeWebhook(actor: Actor, base: string, key: string, origin: string) {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
-    const workflow = this.#workflow(base, key)
+    const now = this.#bases.open(actor, base, 'editor')
+    if (isRefusal(now)) return now
+    if (now.limited) return notAll()
+    const workflow = find('workflow', now.base.workflows, key)
     if (isRefusal(workflow)) return workflow
     if (workflow.when !== 'webhook') return refuse('invalid', `${workflow.name} is not set off by a webhook`)
     const secret = this.#webhooks.make(base, workflow.id, this.#clock.now())
@@ -230,7 +245,7 @@ export class Automation {
   }
   /** The caller has checked the secret. */
   call(base: string, id: string, data: Json): Refusal | undefined {
-    const workflow = this.#bases.readOpen(base)?.base.workflows[id]
+    const workflow = this.#bases.wholeOpen(base)?.base.workflows[id]
     if (workflow?.when !== 'webhook' || !workflow.on) return refuse('not_there', 'This workflow is off')
     const run = this.#run(base, { workflow, records: [], data })
     if (isRefusal(run)) return run
@@ -240,8 +255,9 @@ export class Automation {
 
   /** Keeps a header with a key or password for one host, or takes it away. */
   setSecret(actor: Actor, base: string, host: string, name: string, value: string | null): Refusal | undefined {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
+    const now = this.#bases.open(actor, base, 'editor')
+    if (isRefusal(now)) return now
+    if (now.limited) return notAll()
     if (!this.sendTo.includes(host))
       return refuse('invalid', `This server does not send to ${host}. Its owner can allow that with SEND_TO`)
     const read = headerName.safeParse(name)
@@ -254,8 +270,12 @@ export class Automation {
     return undefined
   }
   /** Which webhooks have a secret, and which headers are kept, without any of them. */
-  secrets(base: string) {
-    return { webhooks: this.#webhooks.list(base), headers: this.#sends.secrets(base) }
+  secrets(actor: Actor, base: string) {
+    const now = this.#bases.open(actor, base)
+    if (isRefusal(now)) return now
+    return now.limited
+      ? { webhooks: [], headers: [] }
+      : { webhooks: this.#webhooks.list(base), headers: this.#sends.secrets(base) }
   }
 
   #write(base: string, by: string, byName: string, says: string, edits: readonly RawEdit[]) {
@@ -271,7 +291,7 @@ export class Automation {
   }
 
   form(base: string, id: string) {
-    const held = this.#bases.readOpen(base)
+    const held = this.#bases.wholeOpen(base)
     if (held === undefined) return refuse('not_there', 'This form is closed, or the link is wrong')
     const open = openForm(held.base, id),
       kept = held.base.forms[id]

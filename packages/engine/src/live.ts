@@ -16,7 +16,15 @@ export type PersonHere = z.output<typeof personHere>
 export const liveEvent = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('changed'), change }),
   z.object({ kind: z.literal('people'), people: z.array(personHere) }),
-  z.object({ kind: z.literal('base'), title: z.string(), role: z.enum(roles) }),
+  z.object({
+    kind: z.literal('base'),
+    title: z.string(),
+    role: z.enum(roles),
+    /** Whether some of the base is not theirs to see or change. */
+    limited: z.boolean().default(false),
+  }),
+  /** What this person sees has become something else, or it is not known what they missed. The page loads it again. */
+  z.object({ kind: z.literal('anew'), revision: z.int() }),
   z.object({ kind: z.literal('closed'), why: z.enum(['deleted', 'no_access', 'signed_out']) }),
 ])
 export type LiveEvent =

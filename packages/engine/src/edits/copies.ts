@@ -12,9 +12,10 @@ import {
   tableId,
   type Value,
 } from '../model.ts'
-import { authorOf } from '../people.ts'
+import { makerOf } from '../people.ts'
 import { isRefusal, refuse } from '../refusal.ts'
 import { find } from '../values.ts'
+import { copyRule } from './access.ts'
 import { edit, fieldKey, idFor, last, ownId, placeBefore, tableIn, tableKey } from './edit.ts'
 import { isUnique } from './limits.ts'
 import { linkBack, mostRecords, recordKey } from './records.ts'
@@ -91,7 +92,7 @@ export const copyEdits = [
           order: orders.get(id) ?? last(rows),
           number: ++number,
           at: context.now,
-          by: authorOf(base, context),
+          ...makerOf(base, context),
           values: kept,
         })
       }
@@ -147,6 +148,7 @@ export const copyEdits = [
           }
           added.set(target.id, [...others, other])
           puts.set(`tables/${target.id}/fields/${mirror}`, other)
+          copyRule(puts, [target.id, old.id], [target.id, mirror])
           // The copy holds its links itself, so nothing changes in the records of the other table.
           fields[field.id] = { ...field, mirror, holds: true }
         }
@@ -165,7 +167,8 @@ export const copyEdits = [
                 : linked(base, field, row).map((one) => (field.table === table.id ? (copies.get(one) ?? one) : one))
             if (value !== undefined && (!Array.isArray(value) || value.length > 0)) values[field.id] = value
           }
-          return [to, { ...row, id: to, at: context.now, by: authorOf(base, context), values }]
+          const { maker: _maker, ...rest } = row ?? {}
+          return [to, { ...rest, id: to, at: context.now, ...makerOf(base, context), values }]
         }),
       )
       puts.set(`tables/${id}`, { ...table, id, name, order: orders.get(id) ?? last(tables), fields, records })
@@ -217,7 +220,9 @@ export const copyEdits = [
           mirror: id,
           holds: false,
         })
+        copyRule(puts, [target.id, old.id], [target.id, mirror])
       } else puts.set(at, copy)
+      copyRule(puts, [table.id, field.id], [table.id, id])
       if (!input.values) return undefined
       for (const row of recordsOf(table)) {
         const value = field.kind === 'link' ? linked(base, field, row) : row.values[field.id]

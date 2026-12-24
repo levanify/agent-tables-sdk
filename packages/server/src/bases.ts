@@ -2,17 +2,24 @@ import {
   apply,
   atLeast,
   type Base,
+  type Both,
   baseFromFile,
   base as baseShape,
   broughtBack,
   type Change,
   type Done,
   emptyBase,
+  filesNamed,
   find,
   idsFrom,
+  inverse,
+  isAboutOthersViews,
+  isLimited,
   isRefusal,
   type KnownPerson,
   type LiveEvent,
+  limitedRequest,
+  limitedUndo,
   meet,
   mentionsIn,
   type Put,
@@ -25,13 +32,17 @@ import {
   refuse,
   request,
   roles,
+  Sight,
+  sameRules,
+  seenChange,
+  seenInHistory,
   type Table,
   trashName,
   undoOf,
   wasAt,
 } from '@agent-tables/engine'
 import { z } from 'zod'
-import type { Files } from './files.ts'
+import { type Files, hasFile, notAdded } from './files.ts'
 import type { Actor } from './people.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
@@ -40,6 +51,12 @@ import { Trail } from './trail.ts'
 interface Held {
   readonly base: Base
   readonly revision: number
+}
+/** A base as one person gets it, with only what they may see. */
+export interface OpenBase extends Held {
+  readonly role: Role
+  /** Whether some of it is not theirs to see or change. */
+  readonly limited: boolean
 }
 /** Who a change is by. Forms and workflows have no account. */
 export interface Author {
@@ -62,16 +79,20 @@ export interface RecordAsked {
   readonly before?: number | undefined
   readonly limit?: number | undefined
 }
-type Listener = (base: string, event: LiveEvent, only?: string) => void
+/** What a change looks like depends on who looks. */
+type ForEach = (person: string) => LiveEvent
+type Listener = (base: string, event: LiveEvent | ForEach, only?: string) => void
 /** Told after a change is saved, with the base before and after it. */
 type Watcher = (base: string, change: Change, before: Base, after: Base) => void
 
 /** Changes between two saved snapshots. Opening a base plays at most this many again. */
 const snapshotEvery = 50
-const openAtOnce = 50
+const openAtOnce = 50,
+  sightsAtOnce = 1_000
 const mostRecords = 100_000
 const role = z.enum(roles)
 const notThere = () => refuse('not_there', 'There is no such base, or you have no access to it')
+const notAll = (what: string) => refuse('not_allowed', `Not all of this base is open to you, so ${what}`)
 /** People are looked up each time, so their names are not saved with the base. */
 const bytesOf = ({ people: _people, ...base }: Base): Uint8Array => new TextEncoder().encode(JSON.stringify(base))
 
@@ -80,6 +101,8 @@ export class Bases {
   readonly #files: Files
   readonly #trail: Trail
   readonly #open = new Map<string, Held>()
+  readonly #sights = new Map<string, Sight>()
+  readonly #hidden = new Map<string, { readonly upTo: number; readonly until: number }>()
   readonly #listeners = new Set<Listener>()
   #watcher: Watcher | undefined
   constructor(store: Store, files: Files) {
@@ -93,7 +116,7 @@ export class Bases {
   readonly watch = (watcher: Watcher): void => {
     this.#watcher = watcher
   }
-  #tell(base: string, event: LiveEvent, only?: string): void {
+  #tell(base: string, event: LiveEvent | ForEach, only?: string): void {
     for (const listener of this.#listeners) listener(base, event, only)
   }
 
@@ -112,6 +135,66 @@ export class Bases {
     if (!atLeast(has, needs)) return refuse('not_allowed', `You are ${has} of this base, and this needs ${needs}`)
     if (needs !== 'viewer' && !actor.mayEdit) return refuse('not_allowed', 'This key is for reading only')
     return has
+  }
+
+  /** The base as this person may see it. Everything that answers a person or an agent reads it here. */
+  open(actor: Actor, base: string, needs: Role = 'viewer'): OpenBase | Refusal {
+    const role = this.access(actor, base, needs)
+    if (isRefusal(role)) return role
+    const { base: whole, revision } = this.whole(base)
+    return {
+      base: this.#sight(base, actor.person.id, role).of(whole),
+      revision,
+      role,
+      limited: isLimited(whole, role),
+    }
+  }
+  /** The base for something that needs all of it: how it is built, its history or a copy. */
+  #openAll(actor: Actor, base: string, needs: Role, what: string): OpenBase | Refusal {
+    const now = this.open(actor, base, needs)
+    return !isRefusal(now) && now.limited ? notAll(what) : now
+  }
+  /** Remembers what it worked out for this person last, so the next time only the changes are. */
+  #sight(base: string, person: string, role: Role): Sight {
+    const key = `${base} ${person}`
+    let sight = this.#sights.get(key)
+    if (sight?.role !== role) sight = new Sight(person, role)
+    this.#sights.delete(key)
+    this.#sights.set(key, sight)
+    for (const [oldest] of this.#sights) {
+      if (this.#sights.size <= sightsAtOnce) break
+      this.#sights.delete(oldest)
+    }
+    return sight
+  }
+  /**
+   * The revision until which something was hidden from this role. What was said and deleted up to there can be
+   * about that, also when the rule has gone since, for example with its table.
+   */
+  #hiddenUntil(base: string, role: Role): number {
+    if (role === 'owner') return 0
+    const key = `${base} ${role}`,
+      { upTo, until: known } = this.#hidden.get(key) ?? { upTo: 0, until: 0 },
+      now = Number(this.#store.one('SELECT revision FROM bases WHERE id = ?', base)?.['revision'])
+    let until = known
+    for (let before = now + 1; before > upTo; ) {
+      const row = this.#store.one(
+        `SELECT content FROM changes WHERE base = ? AND revision > ? AND revision < ? AND content LIKE '%access"%'
+         ORDER BY revision DESC LIMIT 1`,
+        base,
+        upTo,
+        before,
+      )
+      if (row === undefined) break
+      const { revision, puts } = changeIn(row)
+      if (rulesIn(puts).some((access) => isLimited({ ...emptyBase, tables: { t: { access } as Table } }, role))) {
+        until = revision
+        break
+      }
+      before = revision
+    }
+    this.#hidden.set(key, { upTo: now, until })
+    return until
   }
 
   list(actor: Actor) {
@@ -147,9 +230,9 @@ export class Bases {
   }
   /** A copy starts quiet: its forms are closed, its workflows are off and nobody has commented. */
   duplicate(actor: Actor, base: string, title: string): string | Refusal {
-    const may = this.access(actor, base)
-    if (isRefusal(may)) return may
-    const from = this.read(base).base
+    const now = this.#openAll(actor, base, 'viewer', 'you cannot copy it. Ask an owner')
+    if (isRefusal(now)) return now
+    const from = now.base
     const start: Base = {
       ...from,
       comments: {},
@@ -165,17 +248,17 @@ export class Bases {
     })
   }
   rename(actor: Actor, base: string, title: string): Refusal | undefined {
-    const may = this.access(actor, base, 'editor')
+    const may = this.#openAll(actor, base, 'editor', 'you cannot rename it. Ask an owner')
     if (isRefusal(may)) return may
     this.#store.run('UPDATE bases SET title = ? WHERE id = ?', title, base)
-    for (const member of this.members(base)) this.#tell(base, { kind: 'base', title, role: member.role }, member.id)
+    for (const { id, role } of this.members(base)) this.#tell(base, this.about(base, role), id)
     return undefined
   }
   delete(actor: Actor, base: string): Refusal | undefined {
     const may = this.access(actor, base, 'owner')
     if (isRefusal(may)) return may
     this.#store.run('UPDATE bases SET deleted = ? WHERE id = ?', new Date().toISOString(), base)
-    this.#open.delete(base)
+    this.#close(base)
     this.#tell(base, { kind: 'closed', why: 'deleted' })
     return undefined
   }
@@ -241,12 +324,7 @@ export class Bases {
         if (this.#store.run('DELETE FROM members WHERE base = ? AND person = ?', base, person) > 0)
           this.#noteLeft(base, person)
       } else this.#store.run('INSERT OR REPLACE INTO members VALUES (?, ?, ?)', base, person, next)
-      const title = this.title(base)
-      this.#tell(
-        base,
-        next === undefined ? { kind: 'closed', why: 'no_access' } : { kind: 'base', title, role: next },
-        person,
-      )
+      this.#tell(base, next === undefined ? { kind: 'closed', why: 'no_access' } : this.about(base, next), person)
       return undefined
     })
   }
@@ -254,22 +332,35 @@ export class Bases {
     return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.['title'])
   }
 
+  /** What a page is told first about a base, and again when that is different. */
+  about(base: string, role: Role): LiveEvent {
+    return { kind: 'base', title: this.title(base), role, limited: isLimited(this.whole(base).base, role) }
+  }
+
   /** Keeps a file for this base. A change can then put it in a record. */
   addFile(actor: Actor, base: string, name: string, content: Uint8Array) {
     const may = this.access(actor, base, 'editor')
-    return isRefusal(may) ? may : this.#files.add(base, name, content)
+    return isRefusal(may) ? may : this.#files.add(base, actor.person.id, name, content)
   }
-  /** A file belongs to one base, and only people who can open that base get it. */
+  /** A file belongs to one base, and only people who can open that base, and see where the file is in it, get it. */
   readFile(actor: Actor, base: string, id: string) {
-    const may = this.access(actor, base)
-    if (isRefusal(may)) return may
+    const now = this.open(actor, base)
+    if (isRefusal(now)) return now
     const kept = this.#files.find(base, id)
-    if (kept === undefined) return refuse('not_there', 'There is no such file in this base')
+    if (kept === undefined || !this.#seesFile(actor, base, now, id))
+      return refuse('not_there', 'There is no such file in this base')
     return { ...kept, content: () => this.#files.content(kept) }
   }
 
-  /** Callers have checked access. */
-  read(base: string): Held {
+  #seesFile(actor: Actor, base: string, { base: seen, limited }: OpenBase, id: string): boolean {
+    return !limited || hasFile(seen, id) || this.#files.isNewOf(base, id, actor.person.id)
+  }
+
+  /**
+   * All of a base, also what not everybody may see. Only for forms, workflows and storage, which act for nobody.
+   * What answers somebody uses open.
+   */
+  whole(base: string): Held {
     const held = this.#held(base),
       people = Object.fromEntries(this.people(base).map((person) => [person.id, person]))
     // The same base as long as nothing changes, because what is worked out from it is kept by base.
@@ -284,7 +375,7 @@ export class Bases {
     if (!(row?.['snapshot'] instanceof Uint8Array)) throw new Error('This base has no snapshot')
     let now: Base = baseShape.parse(JSON.parse(new TextDecoder().decode(row['snapshot']))),
       revision = Number(row['snapshot_at'])
-    for (const change of this.changesAfter(base, revision)) {
+    for (const change of this.#changesAfter(base, revision)) {
       const next = apply(now, change.puts)
       if (isRefusal(next)) throw new Error(`Change ${change.id} does not fit its base`)
       now = next
@@ -298,32 +389,55 @@ export class Bases {
     this.#open.set(base, held)
     for (const [oldest] of this.#open) {
       if (this.#open.size <= openAtOnce) break
-      this.#open.delete(oldest)
+      this.#close(oldest)
     }
     return held
   }
+  #close(base: string): void {
+    this.#open.delete(base)
+    for (const key of this.#sights.keys()) if (key.startsWith(`${base} `)) this.#sights.delete(key)
+  }
   /** A base that is not deleted, for forms, which need no account. */
-  readOpen(base: string): Held | undefined {
+  wholeOpen(base: string): Held | undefined {
     return this.#store.one('SELECT 1 FROM bases WHERE id = ? AND deleted IS NULL', base) === undefined
       ? undefined
-      : this.read(base)
+      : this.whole(base)
   }
-  changesAfter(base: string, revision: number): readonly Change[] {
+  /** What somebody's page has to hear when it has the base at this revision. */
+  missed(actor: Actor, base: string, revision: number): readonly LiveEvent[] {
+    const now = this.open(actor, base)
+    if (isRefusal(now) || now.revision <= revision) return []
+    const missed = this.#changesAfter(base, revision),
+      { base: whole } = this.whole(base)
+    // What the changes in between looked like to them is not known any more.
+    const isUnsure =
+      now.limited ||
+      this.#hiddenUntil(base, now.role) > revision ||
+      missed.some(({ puts }) => isAboutOthersViews(puts, actor.person.id, whole))
+    return isUnsure ? [{ kind: 'anew', revision: now.revision }] : missed.map((change) => ({ kind: 'changed', change }))
+  }
+  #changesAfter(base: string, revision: number): readonly Change[] {
     return this.#store
       .all('SELECT content FROM changes WHERE base = ? AND revision > ? ORDER BY revision', base, revision)
       .map(changeIn)
   }
-  history(base: string, before = Number.MAX_SAFE_INTEGER, limit = 50) {
+  history(actor: Actor, base: string, before = Number.MAX_SAFE_INTEGER, limit = 50) {
+    const now = this.#openAll(actor, base, 'viewer', 'you cannot read its history. The history of a record is there')
+    if (isRefusal(now)) return now
     return this.#store
       .all(
-        'SELECT content FROM changes WHERE base = ? AND revision < ? ORDER BY revision DESC LIMIT ?',
+        'SELECT content FROM changes WHERE base = ? AND revision < ? AND revision > ? ORDER BY revision DESC LIMIT ?',
         base,
         before,
+        this.#hiddenUntil(base, now.role),
         limit,
       )
       .map((row) => {
-        const { puts: _puts, session: _session, changeId: _changeId, ...said } = changeIn(row)
-        return said
+        const { puts, session: _session, changeId: _changeId, ...said } = changeIn(row)
+        const isPersonal =
+          puts.every(({ at }) => /^tables\/[^/]+\/views\//.test(at)) &&
+          isAboutOthersViews(puts, actor.person.id, now.base, this.whole(base).base)
+        return isPersonal ? { ...said, says: 'Changed a personal view' } : said
       })
   }
 
@@ -333,38 +447,57 @@ export class Bases {
     base: string,
     sent: { changeId: string; says: string; session: string; edits: readonly RawEdit[]; baseRevision: number },
   ): Change | Refusal {
-    return this.#as(actor, base, sent, ({ base: now }, may) => {
-      const context = {
+    return this.#as(actor, base, sent, (whole, now) => {
+      const { role: may, limited } = now
+      const context = () => ({
         id: idsFrom(sent.changeId),
         by: actor.person.id,
         byName: actor.shownAs,
         isOwner: may === 'owner',
         now: new Date().toISOString(),
-      }
-      const done = request(now, sent.edits, context, may)
-      if (isRefusal(done)) return done
-      const nobody = this.#strangers(base, now, done)
+      })
+      const both = { whole, seen: now.base },
+        asked = limited ? limitedRequest(both, sent.edits, context(), may) : requestIn(both, sent.edits, context, may)
+      if (isRefusal(asked)) return asked
+      const done = asked.whole ?? asked.seen,
+        // Whoever names a file that they cannot see gets the same answer as for one that is not there.
+        file = limited
+          ? filesNamed(asked.seen.puts.map(({ after }) => after)).find(
+              ({ id }) => !this.#seesFile(actor, base, now, id),
+            )
+          : undefined
+      if (file !== undefined) return notAdded(file.name)
+      const nobody = this.#strangers(base, now.base, asked.seen)
       if (nobody !== undefined) return refuse('not_there', `There is no ${nobody} in this base to mention`)
-      const met = this.changesAfter(base, sent.baseRevision).find(
+      const met = this.#changesAfter(base, sent.baseRevision).find(
         (change) => change.session !== sent.session && meet(done.puts, change.puts),
       )
       return met === undefined
         ? done
-        : refuse('changed_since', `${met.byName} changed this in the meantime. Look at it again first`)
+        : refuse(
+            'changed_since',
+            `${limited ? 'Somebody' : met.byName} changed this in the meantime. Look at it again first`,
+          )
     })
   }
   undo(actor: Actor, base: string, sent: { changeId: string; session: string; undoes: string }): Change | Refusal {
-    return this.#as(actor, base, { ...sent, says: 'Undo' }, ({ base: now }, may) => {
+    return this.#as(actor, base, { ...sent, says: 'Undo' }, (whole, { base: seen, role: may, limited }) => {
       if (!atLeast(may, 'commenter')) return refuse('not_allowed', 'You can only look at this base')
       const row = this.#store.one('SELECT content FROM changes WHERE base = ? AND id = ?', base, sent.undoes),
         change = row === undefined ? undefined : changeIn(row)
       if (change === undefined) return refuse('not_there', 'There is no such change')
+      if (change.by !== actor.person.id && limited)
+        return refuse('not_allowed', 'You can undo only what you changed yourself')
       if (change.by !== actor.person.id)
         return refuse('not_allowed', `${change.byName} made this change. You can undo your own`)
       // Somebody who may only comment now can still have edits from before.
       if (!atLeast(may, 'editor') && change.puts.some(({ at }) => !at.startsWith('comments/')))
         return refuse('not_allowed', `You are ${may} of this base, and this needs editor`)
-      return undoOf(now, change)
+      if (limited) {
+        const sight = this.#sight(base, actor.person.id, may)
+        return limitedUndo({ whole, seen }, change, (then) => sight.of(then), actor.person.id, may)
+      }
+      return withSameRules(may, whole, undoOf(whole, change))
     })
   }
   /** Somebody mentioned in a new or changed comment who is not a member. Those who have left may stay in old text. */
@@ -383,13 +516,26 @@ export class Bases {
     base: string,
     { table: name, record, before, limit = 50 }: RecordAsked,
   ): { readonly changes: readonly RecordChange[]; readonly next?: number } | Refusal {
-    const may = this.access(actor, base)
-    if (isRefusal(may)) return may
-    const { base: now, revision } = this.read(base),
+    const open = this.open(actor, base)
+    if (isRefusal(open)) return open
+    const { base: now, revision, role, limited } = open,
       table = find('table', now.tables, name)
     if (isRefusal(table)) return table
+    const until = this.#hiddenUntil(base, role)
+    if ((limited || until > 0) && table.records[record] === undefined)
+      return refuse('not_there', `There is no record ${record} in ${table.name}`)
     const found = this.#trail.changesOf(base, revision, table.id, record, before, limit),
-      changes = found.flatMap((change) => recordChange(now, table, record, change) ?? [])
+      changes = found.flatMap((change) => {
+        const isOpen = !limited && change.revision > until
+        return (
+          recordChange(
+            now,
+            table,
+            record,
+            isOpen ? change : seenInHistory(change, now, table.id, record, actor.person.id),
+          ) ?? []
+        )
+      })
     if (changes.length === 0 && before === undefined && table.records[record] === undefined)
       return refuse('not_there', `There is no record ${record} in ${table.name}`)
     const last = found.at(-1)
@@ -400,11 +546,11 @@ export class Bases {
   }
   /** What was deleted in the last 30 days and is still gone, newest first. */
   trash(actor: Actor, base: string, after = 0, limit = 100) {
-    const may = this.access(actor, base)
-    if (isRefusal(may)) return may
-    const { base: now, revision } = this.read(base),
-      all = this.#trail.gone(base, revision).filter(({ place }) => isGone(now, place)),
-      read = this.#trail.reader(base)
+    const open = this.#openAll(actor, base, 'viewer', 'you cannot look into its trash. Ask an owner')
+    if (isRefusal(open)) return open
+    const { base: now } = open,
+      read = this.#trail.reader(base),
+      all = this.#gone(actor, base, open, read).filter(({ place }) => isGone(now, place))
     const items = all.slice(after, after + limit).map(({ place, revision, at }) => {
       const { byName, puts } = read(revision),
         home = place.split('/').slice(0, 2).join('/'),
@@ -417,6 +563,17 @@ export class Bases {
     })
     return { items, count: all.length, ...(after + limit < all.length ? { next: after + limit } : {}) }
   }
+  /** What was deleted since everything was open to this person, without the personal views of others. */
+  #gone(actor: Actor, base: string, { revision, role }: OpenBase, read: ReturnType<Trail['reader']>) {
+    const until = this.#hiddenUntil(base, role)
+    return this.#trail
+      .gone(base, revision)
+      .filter(
+        (one) =>
+          one.revision > until &&
+          (!one.place.includes('/views/') || !isTheirs(wasAt(read(one.revision).puts, one.place), actor.person.id)),
+      )
+  }
   /** Puts things from the trash back, as one new change that can be undone. It sets off no workflows. */
   bringBackFromTrash(
     actor: Actor,
@@ -428,11 +585,12 @@ export class Bases {
       actor,
       base,
       { changeId, session, says: 'Bring back from the trash', undoes: 'trash' },
-      ({ base: now, revision }, may) => {
-        if (!atLeast(may, 'editor')) return refuse('not_allowed', 'Only editors can bring things back')
+      (now, open) => {
+        if (!atLeast(open.role, 'editor')) return refuse('not_allowed', 'Only editors can bring things back')
+        if (open.limited) return notAll('you cannot bring things back. Ask an owner')
         const wanted = new Set(items),
           read = this.#trail.reader(base)
-        const found = this.#trail.gone(base, revision).filter(({ place }) => wanted.has(place))
+        const found = this.#gone(actor, base, open, read).filter(({ place }) => wanted.has(place))
         if (found.length < wanted.size)
           return refuse('not_there', 'That is not in the trash. It keeps things for 30 days')
         const done = broughtBack(
@@ -448,17 +606,21 @@ export class Bases {
   /** Puts the base back as it was, as one new change that can be undone. */
   restore(actor: Actor, base: string, revision: number, changeId: string): Change | Refusal {
     const sent = { changeId, session: 'restore', says: `Restore version ${revision}`, undoes: `revision ${revision}` }
-    return this.#as(actor, base, sent, ({ base: now }, may) => {
+    return this.#as(actor, base, sent, (now, { role: may, limited }) => {
       if (!atLeast(may, 'editor')) return refuse('not_allowed', 'Only editors can restore an earlier version')
+      if (limited || revision < this.#hiddenUntil(base, may))
+        return notAll('you cannot restore this version. Ask an owner')
       const puts: Put[] = []
       let back = now
-      for (const change of [...this.changesAfter(base, revision)].reverse()) {
+      for (const change of [...this.#changesAfter(base, revision)].reverse()) {
         const done = undoOf(back, change)
         if (isRefusal(done)) return done
         puts.push(...done.puts)
         back = done.base
       }
-      return puts.length === 0 ? refuse('invalid', 'The base is at this version already') : { base: back, puts }
+      return puts.length === 0
+        ? refuse('invalid', 'The base is at this version already')
+        : withSameRules(may, now, { base: back, puts })
     })
   }
 
@@ -466,20 +628,51 @@ export class Bases {
     actor: Actor,
     base: string,
     said: Said & { readonly session: string },
-    make: (held: Held, may: Role) => Done | Refusal,
+    /** Gets all of the base, and the base as the person sees it. Gives the steps for all of it. */
+    make: (whole: Base, now: OpenBase) => Done | Refusal,
   ): Change | Refusal {
     const may = this.access(actor, base, 'commenter')
     if (isRefusal(may)) return may
-    const author = { by: actor.person.id, byName: actor.shownAs, via: actor.via, session: said.session }
-    return this.write(author, base, said, (held) => make(held, may))
+    const { id } = actor.person,
+      author = { by: id, byName: actor.shownAs, via: actor.via, session: said.session }
+    const saved = this.#save(author, base, said, ({ base: whole }) => {
+      const now = this.open(actor, base)
+      return isRefusal(now) ? now : make(whole, now)
+    })
+    if (isRefusal(saved)) return saved
+    const { change } = saved
+    if (saved.after !== undefined) return this.#seenBy(this.#sight(base, id, may), saved)
+    // It was made before, and is asked for again.
+    let after = this.whole(base).base
+    for (const later of [...this.#changesAfter(base, change.revision)].reverse()) after = before(after, later)
+    return this.#seenBy(new Sight(id, may), { change, before: before(after, change), after })
+  }
+  #seenBy(sight: Sight, { change, before, after }: Saved): Change {
+    const both = (whole: Base): Both => ({ whole, seen: sight.of(whole) })
+    return seenChange(change, both(before), both(after), sight)
+  }
+  /** What a page of this person is told about a change. */
+  #news(base: string, person: string, saved: Saved): LiveEvent {
+    const role = this.roleOf(base, person)
+    if (role === undefined) return { kind: 'closed', why: 'no_access' }
+    const { change, before, after } = saved,
+      [was, is] = [isLimited(before, role), isLimited(after, role)]
+    // With other rules it is another base for them.
+    if (was !== is || ((was || is) && change.puts.some(({ at }) => at.endsWith('/access'))))
+      return { kind: 'anew', revision: change.revision }
+    return { kind: 'changed', change: this.#seenBy(this.#sight(base, person, role), saved) }
   }
   /** Saves one change and tells everybody. The same changeId from the same author happens once. */
-  write(
+  write(author: Author, base: string, said: Said, make: (held: Held) => Done | Refusal): Change | Refusal {
+    const saved = this.#save(author, base, said, make)
+    return isRefusal(saved) ? saved : saved.change
+  }
+  #save(
     author: Author,
     base: string,
     { changeId, says, undoes }: Said,
     make: (held: Held) => Done | Refusal,
-  ): Change | Refusal {
+  ): Saved | { readonly change: Change; readonly after?: undefined } | Refusal {
     const done = this.#store.together(() => {
       const earlier = this.#store.one(
         'SELECT content FROM changes WHERE base = ? AND by = ? AND change_id = ?',
@@ -488,7 +681,7 @@ export class Bases {
         changeId,
       )
       if (earlier !== undefined) return { change: changeIn(earlier) }
-      const held = this.read(base),
+      const held = this.whole(base),
         made = make(held)
       if (isRefusal(made)) return made
       const count = Object.values(made.base.tables).reduce((sum, table) => sum + Object.keys(table.records).length, 0)
@@ -528,11 +721,66 @@ export class Bases {
     if (isRefusal(done)) return done
     if (done.after !== undefined) {
       this.#keep(base, { base: done.after, revision: done.change.revision })
-      this.#tell(base, { kind: 'changed', change: done.change })
+      const told = new Map<string, LiveEvent>()
+      this.#tell(base, (person) => {
+        const event = told.get(person) ?? this.#news(base, person, done)
+        told.set(person, event)
+        return event
+      })
       this.#watcher?.(base, done.change, done.before, done.after)
     }
-    return done.change
+    return done
   }
+}
+interface Saved {
+  readonly change: Change
+  readonly before: Base
+  readonly after: Base
+}
+/** The base before the last change of it. */
+function before(base: Base, { id, puts }: Change): Base {
+  const back = apply(base, inverse(puts))
+  if (isRefusal(back)) throw new Error(`Change ${id} does not fit its base`)
+  return back
+}
+/** Edits of somebody who sees everything but the personal views of others. */
+function requestIn(
+  { whole, seen }: Both,
+  edits: readonly RawEdit[],
+  context: () => Parameters<typeof request>[2],
+  role: Role,
+): { readonly seen: Done; readonly whole?: undefined } | Refusal {
+  const isPart = whole !== seen
+  // On what they see first, so that they cannot reach the others, and hear nothing of them.
+  if (isPart && edits.some(({ edit }) => edit.endsWith('View'))) {
+    const no = request(seen, edits, context(), role)
+    if (isRefusal(no)) return no
+  }
+  const done = request(whole, edits, context(), role)
+  if (!isRefusal(done)) return { seen: done }
+  const no = isPart ? request(seen, edits, context(), role) : done
+  return isRefusal(no) ? no : done
+}
+/** Only an owner may change who sees what, also when that is part of going back. */
+const withSameRules = (role: Role, before: Base, done: Done | Refusal): Done | Refusal =>
+  isRefusal(done) || role === 'owner' || sameRules(before, done.base)
+    ? done
+    : refuse('not_allowed', 'This would change who sees or changes what, and only an owner can')
+const rulesIn = (puts: readonly Put[]): readonly NonNullable<Table['access']>[] =>
+  puts.flatMap(({ at, before, after }) =>
+    [before, after].flatMap((one) => {
+      const part = one as unknown as Table | null,
+        access = at.endsWith('/access')
+          ? (one as unknown as Table['access'] | null)
+          : /^tables\/[^/]+$/.test(at)
+            ? part?.access
+            : null
+      return access ?? []
+    }),
+  )
+const isTheirs = (view: unknown, person: string): boolean => {
+  const owner = (view as { readonly owner?: string } | null)?.owner
+  return owner !== undefined && owner !== person
 }
 const isGone = (base: Base, place: string): boolean => {
   const [, table = '', part, id = ''] = place.split('/'),

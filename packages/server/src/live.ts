@@ -19,10 +19,11 @@ export class Rooms {
     bases.listen((base, event, only) => {
       for (const [connection, guest] of this.#guests) {
         if (guest.base !== base || (only !== undefined && guest.person !== only)) continue
-        guest.send(event)
-        if (event.kind === 'closed') this.#guests.delete(connection)
+        const heard = typeof event === 'function' ? event(guest.person) : event
+        guest.send(heard)
+        if (heard.kind === 'closed') this.#guests.delete(connection)
       }
-      if (event.kind === 'closed') this.#tellWho(base)
+      if (typeof event !== 'function' && event.kind === 'closed') this.#tellWho(base)
     })
   }
   /** Sends what was missed since that revision, then everything that follows. */
@@ -35,8 +36,8 @@ export class Rooms {
     const connection = newId('c_'),
       { id, name } = actor.person
     this.#guests.set(connection, { base, person: id, here: { id, name }, send })
-    send({ kind: 'base', title: this.#bases.title(base), role })
-    for (const change of this.#bases.changesAfter(base, after)) send({ kind: 'changed', change })
+    send(this.#bases.about(base, role))
+    for (const event of this.#bases.missed(actor, base, after)) send(event)
     this.#tellWho(base)
     return () => {
       if (this.#guests.delete(connection)) this.#tellWho(base)

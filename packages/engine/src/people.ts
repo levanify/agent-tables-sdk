@@ -22,6 +22,14 @@ export const personName = (base: Base, id: string): string => known(base, id)?.n
 /** Who a record notes as its maker. A person is kept by ID, and an agent, form or workflow by its own name. */
 export const authorOf = (base: Base, { by, byName }: { readonly by: string; readonly byName: string }): string =>
   known(base, by)?.name === byName ? by : byName
+/** What a new record keeps about its maker. An agent makes it for a person, who then counts as the maker too. */
+export const makerOf = (
+  base: Base,
+  context: { readonly by: string; readonly byName: string },
+): { readonly by: string; readonly maker?: string } => {
+  const by = authorOf(base, context)
+  return by === context.by || known(base, context.by) === undefined ? { by } : { by, maker: context.by }
+}
 /** Records from before people were kept by ID have the name itself. */
 export const authorName = (base: Base, by: string): string => known(base, by)?.name ?? by
 

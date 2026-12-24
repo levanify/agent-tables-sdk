@@ -35,6 +35,8 @@ const steps = [
    CREATE TABLE gone (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, place TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (base, place)) STRICT, WITHOUT ROWID;
    CREATE INDEX gone_at ON gone (base, at);
    CREATE TABLE trails (base TEXT PRIMARY KEY REFERENCES bases ON DELETE CASCADE, revision INTEGER NOT NULL) STRICT;`,
+  // Who added a file. Until it is in a record, only they can read it if not all of the base is theirs to see.
+  'ALTER TABLE files ADD COLUMN person TEXT;',
 ]
 
 type Row = Record<string, SQLOutputValue>
