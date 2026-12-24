@@ -34,7 +34,10 @@ export class Trail {
         const touches = changes.flatMap(({ revision, puts }) => touchedIn(puts).map((id) => [id, revision])),
           // Only the last deletion from a place counts.
           gone = new Map(
-            changes.flatMap(({ revision, puts, at }) => goneIn(puts).map((place) => [place, [revision, at]])),
+            changes.flatMap(({ revision, puts, at, via }) =>
+              // What a source no longer has cannot be brought back here.
+              via === 'sync' ? [] : goneIn(puts).map((place) => [place, [revision, at]]),
+            ),
           )
         this.#store.run(
           `INSERT OR IGNORE INTO touches SELECT ?, value ->> 0, value ->> 1 FROM json_each(?)`,

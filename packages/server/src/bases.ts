@@ -26,9 +26,11 @@ import {
   request,
   roles,
   type Table,
+  takenBack,
   trashName,
   undoOf,
   wasAt,
+  withoutSources,
 } from '@agent-tables/engine'
 import { z } from 'zod'
 import type { Files } from './files.ts'
@@ -81,7 +83,7 @@ export class Bases {
   readonly #trail: Trail
   readonly #open = new Map<string, Held>()
   readonly #listeners = new Set<Listener>()
-  #watcher: Watcher | undefined
+  readonly #watchers = new Set<Watcher>()
   constructor(store: Store, files: Files) {
     this.#store = store
     this.#files = files
@@ -91,7 +93,7 @@ export class Bases {
     this.#listeners.add(listener)
   }
   readonly watch = (watcher: Watcher): void => {
-    this.#watcher = watcher
+    this.#watchers.add(watcher)
   }
   #tell(base: string, event: LiveEvent, only?: string): void {
     for (const listener of this.#listeners) listener(base, event, only)
@@ -145,7 +147,7 @@ export class Bases {
       read = baseFromFile(file, actor.shownAs === name ? id : actor.shownAs)
     return isRefusal(read) ? read : this.create(actor, title ?? read.title, read.base)
   }
-  /** A copy starts quiet: its forms are closed, its workflows are off and nobody has commented. */
+  /** A copy starts quiet: its forms are closed, its workflows are off, nothing fills it and nobody has commented. */
   duplicate(actor: Actor, base: string, title: string): string | Refusal {
     const may = this.access(actor, base)
     if (isRefusal(may)) return may
@@ -153,6 +155,7 @@ export class Bases {
     const start: Base = {
       ...from,
       comments: {},
+      tables: withoutSources(from.tables),
       forms: Object.fromEntries(Object.entries(from.forms).map(([id, form]) => [id, { ...form, open: false }])),
       workflows: Object.fromEntries(Object.entries(from.workflows).map(([id, one]) => [id, { ...one, on: false }])),
     }
@@ -168,8 +171,11 @@ export class Bases {
     const may = this.access(actor, base, 'editor')
     if (isRefusal(may)) return may
     this.#store.run('UPDATE bases SET title = ? WHERE id = ?', title, base)
-    for (const member of this.members(base)) this.#tell(base, { kind: 'base', title, role: member.role }, member.id)
+    this.#tellMembers(base, title)
     return undefined
+  }
+  #tellMembers(base: string, title: string): void {
+    for (const { id, role } of this.members(base)) this.#tell(base, { kind: 'base', title, role }, id)
   }
   delete(actor: Actor, base: string): Refusal | undefined {
     const may = this.access(actor, base, 'owner')
@@ -191,6 +197,7 @@ export class Bases {
   bringBack(actor: Actor, base: string): Refusal | undefined {
     if (!this.deleted(actor).some(({ id }) => id === base)) return notThere()
     this.#store.run('UPDATE bases SET deleted = NULL WHERE id = ?', base)
+    this.#tellMembers(base, this.title(base))
     return undefined
   }
 
@@ -453,7 +460,7 @@ export class Bases {
       const puts: Put[] = []
       let back = now
       for (const change of [...this.changesAfter(base, revision)].reverse()) {
-        const done = undoOf(back, change)
+        const done = takenBack(back, change)
         if (isRefusal(done)) return done
         puts.push(...done.puts)
         back = done.base
@@ -529,7 +536,7 @@ export class Bases {
     if (done.after !== undefined) {
       this.#keep(base, { base: done.after, revision: done.change.revision })
       this.#tell(base, { kind: 'changed', change: done.change })
-      this.#watcher?.(base, done.change, done.before, done.after)
+      for (const watcher of this.#watchers) watcher(base, done.change, done.before, done.after)
     }
     return done.change
   }

@@ -1,7 +1,8 @@
 import { isRefusal } from '@agent-tables/engine'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { type Action, actions } from './actions.ts'
+import type { Action } from './action.ts'
+import { actions } from './actions.ts'
 import type { Parts } from './http.ts'
 import { statusOf } from './refusals.ts'
 
@@ -13,7 +14,19 @@ function valueIn(text: string): unknown {
     return text
   }
 }
-const textFields = new Set(['base', 'table', 'view', 'search', 'by', 'change', 'workflow', 'record', 'find', 'replace'])
+const textFields = new Set([
+  'base',
+  'table',
+  'view',
+  'search',
+  'by',
+  'change',
+  'workflow',
+  'record',
+  'find',
+  'replace',
+  'link',
+])
 
 /** The same actions as the MCP tools, for programs. Every request brings a key and never a cookie. */
 export function apiFor(parts: Parts): Hono {

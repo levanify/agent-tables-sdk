@@ -10,22 +10,28 @@ import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
 import { headersFor } from './files.ts'
+import { mayBeFramed } from './framing.ts'
 import type { Rooms } from './live.ts'
 import { handleMcp } from './mcp.ts'
 import type { Actor, People } from './people.ts'
 import { statusOf } from './refusals.ts'
+import { linkRoutes, visitorRoutes } from './share-routes.ts'
+import type { Syncs } from './syncs.ts'
+import type { ViewLinks } from './view-links.ts'
 
 export interface Parts {
   readonly people: People
   readonly bases: Bases
   readonly rooms: Rooms
   readonly automation: Automation
+  readonly links: ViewLinks
+  readonly syncs: Syncs
   /** In bytes. */
   readonly mostInFile: number
   /** The address people open, such as https://tables.example.com. */
   readonly origin: string
 }
-type Env = { Variables: { actor: Actor } }
+export type Env = { Variables: { actor: Actor } }
 
 const cookie = 'agent_tables'
 const name = z.string().trim().min(1).max(120),
@@ -70,18 +76,16 @@ export function createApp(parts: Parts): Hono<Env> {
     if (error instanceof z.ZodError)
       return c.json({ refused: 'invalid', message: error.issues[0]?.message ?? 'Check what you sent' }, 400)
     if (error instanceof SyntaxError) return c.json({ refused: 'invalid', message: 'Send JSON' }, 400)
-    // The address of a webhook has its secret in it.
-    const path = new URL(c.req.url).pathname.replace(/^(\/v1\/hooks\/[^/]*\/[^/]*\/).*/, '$1...')
+    // The address of a webhook has its secret in it, and so has a shared view.
+    const path = new URL(c.req.url).pathname.replace(/^(\/v1\/hooks\/[^/]*\/[^/]*\/|\/api\/views\/).*/, '$1...')
     console.error(`${c.req.method} ${path} failed:`, error)
     return c.json({ refused: 'broken', message: 'Something went wrong here. Try again' }, 500)
   })
-  app.use(
-    secureHeaders({
-      xFrameOptions: 'DENY',
-      referrerPolicy: 'same-origin',
-      strictTransportSecurity: secure,
-    }),
-  )
+  const headers = (xFrameOptions: 'DENY' | false) =>
+    secureHeaders({ xFrameOptions, referrerPolicy: 'same-origin', strictTransportSecurity: secure })
+  const alone = headers('DENY'),
+    inFrames = headers(false)
+  app.use((c, next) => (mayBeFramed(c.req.path) ? inFrames : alone)(c, next))
   const most = (megabytes: number) =>
     bodyLimit({
       maxSize: megabytes * 1024 * 1024,
@@ -126,6 +130,7 @@ export function createApp(parts: Parts): Hono<Env> {
     const { answers } = await body(c, z.object({ answers: z.record(z.string(), z.json()) }))
     return answer(c, automation.submit(c.req.param('base'), c.req.param('form'), answers))
   })
+  app.route('/api/views', visitorRoutes(parts))
   app.get('/api/me', (c) => {
     const actor = people.bySession(getCookie(c, cookie) ?? '')
     return c.json({
@@ -317,6 +322,7 @@ export function createApp(parts: Parts): Hono<Env> {
       isKnown = c.req.header('If-None-Match')?.includes(headers.ETag) === true
     return isKnown ? c.body(null, 304, headers) : c.body(kept.content(), 200, headers)
   })
+  app.route('/api/bases/:id', linkRoutes(parts))
   app.get('/api/bases/:id/live', (c) => {
     const actor = c.get('actor'),
       base = id(c),

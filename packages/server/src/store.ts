@@ -35,6 +35,12 @@ const steps = [
    CREATE TABLE gone (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, place TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (base, place)) STRICT, WITHOUT ROWID;
    CREATE INDEX gone_at ON gone (base, at);
    CREATE TABLE trails (base TEXT PRIMARY KEY REFERENCES bases ON DELETE CASCADE, revision INTEGER NOT NULL) STRICT;`,
+  // Links that show one view to anybody, and what fills tables from elsewhere.
+  `CREATE TABLE view_links (id TEXT PRIMARY KEY, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, in_table TEXT NOT NULL, view TEXT NOT NULL, print TEXT NOT NULL UNIQUE, turn INTEGER NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, created TEXT NOT NULL, ends INTEGER, password TEXT, csv INTEGER NOT NULL) STRICT;
+   CREATE INDEX view_links_base ON view_links (base);
+   CREATE TABLE syncs (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, in_table TEXT NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, source TEXT NOT NULL, source_base TEXT, next INTEGER, updated TEXT, problem TEXT, PRIMARY KEY (base, in_table)) STRICT;
+   CREATE INDEX syncs_next ON syncs (next);
+   CREATE INDEX syncs_source ON syncs (source_base);`,
 ]
 
 type Row = Record<string, SQLOutputValue>

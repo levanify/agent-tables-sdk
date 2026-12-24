@@ -81,6 +81,10 @@ export class Automation {
     // What was missed or still waits from before the server stopped.
     this.#callOff = clock.after(0, () => this.#look())
   }
+  /** Text from an address on one of the hosts that may be sent to. */
+  readFrom(base: string, url: string): Promise<string | Refusal> {
+    return this.#sends.read(base, url)
+  }
   close(): void {
     this.#callOff()
     this.#sends.close()

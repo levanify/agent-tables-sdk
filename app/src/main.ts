@@ -1,7 +1,8 @@
-import { mkdirSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { createTables } from '@agent-tables/server'
+import { createTables, mayBeFramed } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
@@ -27,18 +28,29 @@ const fileLimits = {
   base: megabytes('MAX_BASE_FILES_MB', 1_000, 1_000_000),
 }
 
+/** What addresses of shared views are made with. It is beside the database and not in it, for its owner's eyes only. */
+function secretIn(file: string): string {
+  try {
+    writeFileSync(file, randomBytes(32).toString('base64url'), { mode: 0o600, flag: 'wx' })
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+  }
+  const secret = readFileSync(file, 'utf8').trim()
+  if (secret.length < 32) throw new Error(`${file} has no secret in it. Delete it to get a new one`)
+  return secret
+}
 mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo, fileLimits })
+const { app, close } = createTables({ database, origin, sendTo, fileLimits, secret: secretIn(`${database}.key`) })
 
-const policy =
-  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+const policyFor = (path: string) =>
+  `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors ${mayBeFramed(path) ? '*' : "'none'"}`
 
 async function listener() {
   if (!isDev) {
     app.use('*', async (c, next) => {
       await next()
       if (c.res.headers.get('Content-Type')?.startsWith('text/html') === true) {
-        c.res.headers.set('Content-Security-Policy', policy)
+        c.res.headers.set('Content-Security-Policy', policyFor(c.req.path))
         c.res.headers.set('Cache-Control', 'no-cache')
       }
     })
@@ -46,6 +58,8 @@ async function listener() {
       await next()
       if (c.res.ok) c.res.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
     })
+    // The same page, at an address that other sites may show.
+    app.get('/embed/', serveStatic({ root: resolve(root, 'dist'), path: 'index.html' }))
     app.get('*', serveStatic({ root: resolve(root, 'dist') }))
     return getRequestListener(app.fetch)
   }
