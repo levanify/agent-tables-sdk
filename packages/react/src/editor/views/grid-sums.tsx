@@ -14,28 +14,29 @@ import {
 import type { ReactNode } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
+import { say } from '../../words/say.ts'
 import { changeView } from '../fields.ts'
 
-const names: Readonly<Record<SummaryKind, string>> = {
-  empty: 'Empty',
-  filled: 'Filled',
-  unique: 'Unique',
-  percentEmpty: 'Percent empty',
-  percentFilled: 'Percent filled',
-  percentUnique: 'Percent unique',
-  sum: 'Sum',
-  average: 'Average',
-  median: 'Median',
-  min: 'Min',
-  max: 'Max',
-  range: 'Range',
-  deviation: 'Standard deviation',
-  earliest: 'Earliest',
-  latest: 'Latest',
-  checked: 'Checked',
-  unchecked: 'Unchecked',
-  percentChecked: 'Percent checked',
-}
+const names = (): Readonly<Record<SummaryKind, string>> => ({
+  empty: say('Empty'),
+  filled: say('Filled'),
+  unique: say('Unique'),
+  percentEmpty: say('Percent empty'),
+  percentFilled: say('Percent filled'),
+  percentUnique: say('Percent unique'),
+  sum: say('Sum'),
+  average: say('Average'),
+  median: say('Median'),
+  min: say('Min'),
+  max: say('Max'),
+  range: say('Range'),
+  deviation: say('Standard deviation'),
+  earliest: say('Earliest'),
+  latest: say('Latest'),
+  checked: say('Checked'),
+  unchecked: say('Unchecked'),
+  percentChecked: say('Percent checked'),
+})
 function shownOf(base: Base, table: Table, rows: readonly Row[], field: Field, kind: SummaryKind): string {
   const value = summaryOf(base, table, rows, field, kind)
   // Its cells show the time where the person is, so this does too.
@@ -54,8 +55,8 @@ interface Summed {
 export function GroupSum({ base, table, view, rows, field }: Summed): ReactNode {
   const kind = summaryIn(base, table, view, field)
   return kind === undefined ? null : (
-    <span className="at-sum" title={`${names[kind]} of ${field.name}`}>
-      <span className="ao-quiet">{names[kind]}</span> {shownOf(base, table, rows, field, kind)}
+    <span className="at-sum" title={say('{summary} of {field}', { summary: names()[kind], field: field.name })}>
+      <span className="ao-quiet">{names()[kind]}</span> {shownOf(base, table, rows, field, kind)}
     </span>
   )
 }
@@ -71,7 +72,7 @@ export function ColumnSum({
 }: Summed & { readonly act: Act; readonly mayArrange: boolean }): ReactNode {
   const kind = summaryIn(base, table, view, field)
   if (!mayArrange) return <GroupSum base={base} table={table} view={view} rows={rows} field={field} />
-  const says = kind === undefined ? 'Summary' : `${names[kind]} ${shownOf(base, table, rows, field, kind)}`
+  const says = kind === undefined ? say('Summary') : `${names()[kind]} ${shownOf(base, table, rows, field, kind)}`
   return (
     <PopupPress says={says} label={`${says}, ${field.name}`} on={kind !== undefined}>
       {(close) => (
@@ -87,7 +88,7 @@ export function ColumnSum({
                 act([changeView(table, view, { summaries: { [field.id]: one ?? null } })], 'Change a summary')
               }}
             >
-              {one === undefined ? 'None' : names[one]}
+              {one === undefined ? say('None') : names()[one]}
             </button>
           ))}
         </div>

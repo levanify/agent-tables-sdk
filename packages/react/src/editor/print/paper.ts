@@ -9,6 +9,7 @@ import {
   type Table,
   type View,
 } from '@agent-tables/engine'
+import { sayCount } from '../../words/say.ts'
 import { type Line, linesOf } from '../views/lines.ts'
 
 export type Way = 'portrait' | 'landscape'
@@ -77,5 +78,4 @@ export function hoursSeen(spans: readonly { readonly from?: number | undefined; 
   }
   return { from, to }
 }
-export const countText = (count: number): string =>
-  count === 1 ? '1 record' : `${count.toLocaleString('en-US')} records`
+export const countText = (count: number): string => sayCount(count, '{count} record', '{count} records')

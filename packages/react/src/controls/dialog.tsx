@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { say } from '../words/say.ts'
 import { Press } from './press.tsx'
 
 const open = (dialog: HTMLDialogElement | null): void => {
@@ -8,7 +9,7 @@ export function Dialog({
   title,
   close,
   done,
-  doneSays = 'Save',
+  doneSays = say('Save'),
   problem,
   children,
   wide,
@@ -49,7 +50,7 @@ export function Dialog({
           </p>
         )}
         <div className="ao-question-buttons">
-          <Press says={done === undefined ? 'Close' : 'Cancel'} look="plain" onPress={close} />
+          <Press says={done === undefined ? say('Close') : say('Cancel')} look="plain" onPress={close} />
           {done === undefined ? null : (
             <button type="submit" className="ao-press" data-look="main">
               {doneSays}
@@ -78,7 +79,7 @@ export function Confirm({
       <h2>{title}</h2>
       <p>{says}</p>
       <div className="ao-question-buttons">
-        <Press says="Cancel" look="plain" onPress={close} />
+        <Press says={say('Cancel')} look="plain" onPress={close} />
         <Press
           says={doneSays}
           look="danger"

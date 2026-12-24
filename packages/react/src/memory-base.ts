@@ -18,8 +18,9 @@ import {
 } from '@agent-tables/engine'
 import { type BaseHost, type BaseView, type FileHome, newId } from './host.ts'
 import { heldHere } from './local-file.ts'
+import { say, sayHeard } from './words/say.ts'
 
-const nobody: Me = { id: 'p_me', name: 'You' }
+const nobody = (): Me => ({ id: 'p_me', name: say('You') })
 
 /** A base without a server, for a page that keeps it somewhere itself. The content of files goes with the page. */
 export class MemoryBase implements BaseHost {
@@ -36,7 +37,7 @@ export class MemoryBase implements BaseHost {
   constructor({
     base = emptyBase,
     title = 'Base',
-    me = nobody,
+    me = nobody(),
     people = [me],
     changed = () => undefined,
   }: {
@@ -82,7 +83,7 @@ export class MemoryBase implements BaseHost {
     for (const listener of this.#listeners) listener()
   }
   readonly say = (message: string): void => {
-    this.#notices = [...this.#notices.slice(-3), { id: newId(), message }]
+    this.#notices = [...this.#notices.slice(-3), { id: newId(), message: sayHeard(message) }]
     this.#tell()
   }
   readonly forget = (notice: string): void => {
@@ -128,13 +129,14 @@ export class MemoryBase implements BaseHost {
   readonly press = async (id: string, records: readonly string[]): Promise<void> => {
     const workflow = this.#base.workflows[id],
       table = this.#base.tables[workflow?.table ?? '']
-    if (workflow === undefined || table === undefined) throw new Error('This workflow is gone')
+    if (workflow === undefined || table === undefined) throw new Error(say('This workflow is gone'))
     const isRight = (record: string) => {
       const row = table.records[record]
       return row !== undefined && passesAll(this.#base, table, row, workflow.filter)
     }
-    if (records.length === 0 && needsRecord(workflow)) throw new Error('Choose at least one record')
-    if (!records.every(isRight)) throw new Error(`Not every record passes the rules of ${workflow.name}`)
+    if (records.length === 0 && needsRecord(workflow)) throw new Error(say('Choose at least one record'))
+    if (!records.every(isRight))
+      throw new Error(say('Not every record passes the rules of {name}', { name: workflow.name }))
     const { base, puts, problem } = carryOut(this.#base, { workflow, records }, this.#context(workflow.name))
     if (problem !== undefined) throw new Error(problem)
     if (puts.length > 0) this.#did(puts, base)

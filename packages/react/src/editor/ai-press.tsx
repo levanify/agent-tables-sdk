@@ -5,9 +5,10 @@ import { PopupPress } from '../controls/popup.tsx'
 import { Press } from '../controls/press.tsx'
 import type { BaseHost } from '../host.ts'
 import { messageOf, useResource } from '../resource.ts'
+import { say } from '../words/say.ts'
 
 const icons = { idle: 'robot', waiting: 'clock', problem: 'warning' } as const
-const names = { idle: 'AI', waiting: 'Waiting for AI', problem: 'AI had a problem' } as const
+const names = () => ({ idle: say('AI'), waiting: say('Waiting for AI'), problem: say('AI had a problem') }) as const
 interface AiPlace {
   readonly host: BaseHost
   readonly ai: AiHome
@@ -41,14 +42,20 @@ export function AiLine({
             <Press
               icon="robot"
               look="plain"
-              says={is === 'problem' ? 'Try again' : isByAi(row, field.id) ? 'Write again with AI' : 'Write with AI'}
+              says={
+                is === 'problem'
+                  ? say('Try again')
+                  : isByAi(row, field.id)
+                    ? say('Write again with AI')
+                    : say('Write with AI')
+              }
               onPress={() => doing(ai.run(table.id, field.id, [row.id]))}
             />
           )}
           {is === 'idle' ? null : (
             <Press
               look="plain"
-              says={is === 'waiting' ? 'Do not wait' : 'Clear'}
+              says={is === 'waiting' ? say('Do not wait') : say('Clear')}
               onPress={() => doing(ai.stop(table.id, field.id, [row.id]))}
             />
           )}
@@ -63,7 +70,7 @@ export function AiPress(place: AiPlace): ReactNode {
     { is } = aiCellNow(now, place.table, place.row, place.field)
   return (
     <span className="at-ai" data-is={is}>
-      <PopupPress icon={icons[is]} says={names[is]} label={`${names[is]}: ${place.field.name}`} shown={false}>
+      <PopupPress icon={icons[is]} says={names()[is]} label={`${names()[is]}: ${place.field.name}`} shown={false}>
         {(close) => <AiLine {...place} after={close} />}
       </PopupPress>
     </span>

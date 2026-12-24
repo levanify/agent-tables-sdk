@@ -1,18 +1,19 @@
 import { type Base, type Dashboard, inOrder, needsRecord, type Widget } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { Dialog } from '../../controls/dialog.tsx'
+import { say } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { ChartParts, Choose, missingIn, TopInput } from './chart-fields.tsx'
 import { kindNames } from './names.ts'
 import { type Draft, type FinishedWidget, finished, isChartKind, type SetPart } from './widget-draft.ts'
 import { ButtonParts, Colors, Fields, FollowPart, FormParts, ReviewParts, SortPart } from './widget-parts.tsx'
 
-const groups: readonly (readonly [name: string, kinds: readonly Widget['kind'][]])[] = [
-  ['To work with', ['review', 'form', 'button']],
-  ['To read', ['header', 'text', 'list', 'number', 'gauge', 'pivot']],
+const groups = (): readonly (readonly [name: string, kinds: readonly Widget['kind'][]])[] => [
+  [say('To work with'), ['review', 'form', 'button']],
+  [say('To read'), ['header', 'text', 'list', 'number', 'gauge', 'pivot']],
 ]
-const drawn = (Object.keys(kindNames) as Widget['kind'][]).filter(
-  (kind) => !groups.some(([, all]) => all.includes(kind)),
+const drawn = (Object.keys(kindNames()) as Widget['kind'][]).filter(
+  (kind) => !groups().some(([, all]) => all.includes(kind)),
 )
 
 export function WidgetDialog({
@@ -42,38 +43,38 @@ export function WidgetDialog({
   }
   const missing = (): string | undefined => {
     if (kind === 'button') {
-      if (draft.title.trim() === '') return 'Say what the button does in its title'
+      if (draft.title.trim() === '') return say('Say what the button does in its title')
       const { does } = draft
-      if (does === undefined) return 'Choose what the button does'
-      if (Object.values(does).includes('')) return 'Choose what the button works on'
+      if (does === undefined) return say('Choose what the button does')
+      if (Object.values(does).includes('')) return say('Choose what the button works on')
       const workflow = does.kind === 'run' ? base.workflows[does.workflow] : undefined
       return workflow !== undefined && draft.follows === undefined && needsRecord(workflow)
-        ? `${workflow.name} works on a record, so choose the review that the button follows`
+        ? say('{name} works on a record, so choose the review that the button follows', { name: workflow.name })
         : undefined
     }
-    if (draft.title.trim() === '' && kind !== 'text') return 'Give it a title'
+    if (draft.title.trim() === '' && kind !== 'text') return say('Give it a title')
     if (!hasTable) return undefined
-    if (table === undefined) return 'Choose a table'
-    if (kind === 'form' && draft.fields?.length === 0) return 'Choose the fields to ask for'
+    if (table === undefined) return say('Choose a table')
+    if (kind === 'form' && draft.fields?.length === 0) return say('Choose the fields to ask for')
     if (draft.buttons?.some(({ label, values }) => label.trim() === '' || Object.keys(values).length === 0))
-      return 'Every button needs a name and a value to set'
+      return say('Every button needs a name and a value to set')
     return isChartKind(kind) ? missingIn({ ...draft, kind }) : undefined
   }
   const finish = () => {
     const wrong = missing()
     if (wrong !== undefined) return setProblem(wrong)
-    return save(finished(draft, table)) ? close() : setProblem('This could not be saved')
+    return save(finished(draft, table)) ? close() : setProblem(say('This could not be saved'))
   }
   return (
     <Dialog
-      title={start.id === undefined ? 'Add to the page' : 'Change'}
+      title={start.id === undefined ? say('Add to the page') : say('Change')}
       close={close}
       done={finish}
       problem={problem}
       wide
     >
       <label className="ao-field">
-        {kind === 'button' ? 'What the button says' : 'Title'}
+        {kind === 'button' ? say('What the button says') : say('Title')}
         <input
           className="ao-input"
           autoFocus
@@ -84,7 +85,7 @@ export function WidgetDialog({
       </label>
       <div className="ao-pair">
         <label className="ao-field">
-          Shown as
+          {say('Shown as')}
           <select
             className="ao-input"
             value={kind}
@@ -94,11 +95,11 @@ export function WidgetDialog({
               setDraft({ ...rest, kind: event.currentTarget.value as Widget['kind'] })
             }}
           >
-            {[...groups, ['Charts', drawn] as const].map(([name, kinds]) => (
+            {[...groups(), [say('Charts'), drawn] as const].map(([name, kinds]) => (
               <optgroup key={name} label={name}>
                 {kinds.map((one) => (
                   <option key={one} value={one}>
-                    {kindNames[one]}
+                    {kindNames()[one]}
                   </option>
                 ))}
               </optgroup>
@@ -107,7 +108,7 @@ export function WidgetDialog({
         </label>
         {!hasTable ? null : (
           <Choose
-            says={kind === 'form' ? 'Adds a record to' : 'Records of'}
+            says={kind === 'form' ? say('Adds a record to') : say('Records of')}
             value={draft.table}
             options={inOrder(base.tables).map(({ id, name }) => [id, name])}
             change={(next) => {
@@ -127,7 +128,7 @@ export function WidgetDialog({
       </div>
       {kind !== 'text' && kind !== 'header' && kind !== 'button' ? null : (
         <label className="ao-field">
-          {kind === 'text' ? 'Text, in Markdown' : 'A line below it, if you like'}
+          {kind === 'text' ? say('Text, in Markdown') : say('A line below it, if you like')}
           <textarea
             className="ao-input"
             rows={kind === 'text' ? 10 : 2}
@@ -137,7 +138,9 @@ export function WidgetDialog({
           />
         </label>
       )}
-      {kind !== 'header' ? null : <Colors says="Color" value={draft.color} change={(color) => set('color', color)} />}
+      {kind !== 'header' ? null : (
+        <Colors says={say('Color')} value={draft.color} change={(color) => set('color', color)} />
+      )}
       {kind === 'button' ? <ButtonParts base={base} page={page} draft={draft} set={set} /> : null}
       {!hasTable || table === undefined ? null : (
         <>
@@ -160,7 +163,7 @@ export function WidgetDialog({
           {kind === 'form' ? <FormParts base={base} table={table} draft={draft} set={set} /> : null}
           {kind === 'form' ? null : (
             <div className="ao-field">
-              Only records that pass
+              {say('Only records that pass')}
               <Rules base={base} table={table} filter={draft.filter} change={(filter) => change({ filter })} />
             </div>
           )}

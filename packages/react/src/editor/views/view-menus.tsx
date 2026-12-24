@@ -1,21 +1,24 @@
 import { type Base, type Color, type ColorBy, colors, fieldsOf, type Table, type View } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
+import { colorNames } from '../../words/names.ts'
+import { say } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 
 type Conditions = Extract<ColorBy, { readonly conditions: unknown }>['conditions']
-const heights = { short: 'Short', medium: 'Medium', tall: 'Tall', extraTall: 'Extra tall' } as const
+const heights = () =>
+  ({ short: say('Short'), medium: say('Medium'), tall: say('Tall'), extraTall: say('Extra tall') }) as const
 
 export function HeightMenu({
   view,
   pick,
 }: {
   readonly view: View
-  readonly pick: (height: keyof typeof heights) => void
+  readonly pick: (height: keyof ReturnType<typeof heights>) => void
 }): ReactNode {
   return (
     <div className="at-menu">
-      {(Object.keys(heights) as (keyof typeof heights)[]).map((height) => (
+      {(Object.keys(heights()) as (keyof ReturnType<typeof heights>)[]).map((height) => (
         <button
           key={height}
           type="button"
@@ -23,7 +26,7 @@ export function HeightMenu({
           aria-pressed={(view.rowHeight ?? 'short') === height}
           onClick={() => pick(height)}
         >
-          {heights[height]}
+          {heights()[height]}
         </button>
       ))}
     </div>
@@ -61,7 +64,7 @@ export function ColorMenu({
   return (
     <div className="at-rules">
       <label className="ao-row">
-        <span>Color records by</span>
+        <span>{say('Color records by')}</span>
         <select
           className="ao-input"
           value={colorBy === undefined ? '' : 'field' in colorBy ? colorBy.field : 'conditions'}
@@ -70,8 +73,8 @@ export function ColorMenu({
             else change(value === '' ? null : { field: value })
           }}
         >
-          <option value="">nothing</option>
-          <option value="conditions">conditions</option>
+          <option value="">{say('nothing')}</option>
+          <option value="conditions">{say('conditions')}</option>
           {choices.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
@@ -82,24 +85,24 @@ export function ColorMenu({
       {conditions.map((condition, at) => (
         // Conditions have no names of their own, and only change in place.
         <fieldset key={at} className="at-condition">
-          <legend>{at === 0 ? 'First' : 'Or else'}</legend>
+          <legend>{at === 0 ? say('First') : say('Or else')}</legend>
           <div className="ao-row">
             <i className="at-swatch" data-color={condition.color} />
             <select
               className="ao-input"
-              aria-label="Color"
+              aria-label={say('Color')}
               value={condition.color}
               onChange={(event) => set(at, { color: event.currentTarget.value as Color })}
             >
               {colors.map((color) => (
                 <option key={color} value={color}>
-                  {color}
+                  {colorNames()[color]}
                 </option>
               ))}
             </select>
             <select
               className="ao-input"
-              aria-label="What gets the color"
+              aria-label={say('What gets the color')}
               value={condition.field ?? ''}
               onChange={({ currentTarget: { value } }) => {
                 const { filter, color } = condition
@@ -110,16 +113,16 @@ export function ColorMenu({
                 )
               }}
             >
-              <option value="">the whole record</option>
+              <option value="">{say('the whole record')}</option>
               {fields.map(({ id, name }) => (
                 <option key={id} value={id}>
-                  only {name}
+                  {say('only {name}', { name })}
                 </option>
               ))}
             </select>
             <IconPress
               icon="up"
-              says="Move this condition up"
+              says={say('Move this condition up')}
               off={at === 0}
               onPress={() =>
                 put([
@@ -131,7 +134,7 @@ export function ColorMenu({
             />
             <IconPress
               icon="close"
-              says="Remove this condition"
+              says={say('Remove this condition')}
               onPress={() => put(conditions.filter((_, index) => index !== at))}
             />
           </div>
@@ -139,7 +142,7 @@ export function ColorMenu({
         </fieldset>
       ))}
       {conditions.length === 0 || conditions.length >= 20 ? null : (
-        <Press icon="plus" says="Add a condition" onPress={add} />
+        <Press icon="plus" says={say('Add a condition')} onPress={add} />
       )}
     </div>
   )

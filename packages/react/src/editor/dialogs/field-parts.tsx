@@ -17,7 +17,6 @@ import {
   keepRules,
   type Option,
   promptShown,
-  ratingIcons,
   rulesIn,
   sourceTable,
   type Table,
@@ -26,6 +25,7 @@ import {
 import type { ReactNode } from 'react'
 import { typed, ValueInput } from '../../cells/input.tsx'
 import { ratingSigns } from '../../cells/show.tsx'
+import { say } from '../../words/say.ts'
 import { Rules } from './rules.tsx'
 
 /** What somebody has filled in so far. It holds the parts of every kind, so that trying another kind loses nothing. */
@@ -194,24 +194,26 @@ function Choose<One extends string>({
     </label>
   )
 }
-const iconNames = Object.fromEntries(ratingIcons.map((icon) => [icon, `${ratingSigns[icon]} ${icon}`])) as Record<
-  Draft['icon'],
-  string
->
-const lookNames: Readonly<Record<(typeof dateLooks)[number], string>> = {
+const iconNames = (): Readonly<Record<Draft['icon'], string>> => ({
+  star: `${ratingSigns.star} ${say('star')}`,
+  heart: `${ratingSigns.heart} ${say('heart')}`,
+  dot: `${ratingSigns.dot} ${say('dot')}`,
+  flag: `${ratingSigns.flag} ${say('flag')}`,
+})
+const lookNames = (): Readonly<Record<(typeof dateLooks)[number], string>> => ({
   iso: '2026-01-31',
-  local: 'The way the reader’s own language writes it',
+  local: say('The way the reader’s own language writes it'),
   dmy: '31/01/2026',
   mdy: '01/31/2026',
-}
-const codeNames: Readonly<Record<(typeof barcodes)[number], string>> = {
-  qr: 'QR code',
+})
+const codeNames = (): Readonly<Record<(typeof barcodes)[number], string>> => ({
+  qr: say('QR code'),
   code128: 'Code 128',
   code39: 'Code 39',
   ean13: 'EAN-13',
   ean8: 'EAN-8',
   upca: 'UPC-A',
-}
+})
 
 /** Kinds with rules about the records of the other table. */
 const hasRules: readonly Kind[] = ['link', 'rollup', 'lookup', 'match']
@@ -239,7 +241,7 @@ export function FieldParts({
   readonly change: (parts: Partial<Draft>) => void
 }): ReactNode {
   const isUnique = draft.unique && fieldTakes(kind, 'unique')
-  const about = { id: 'f_draft', name: 'New records start with', order: 0 }
+  const about = { id: 'f_draft', name: say('New records start with'), order: 0 }
   const input = (field: Field) => (
     <ValueInput
       field={field}
@@ -251,32 +253,38 @@ export function FieldParts({
   return (
     <>
       {kind !== 'long' ? null : (
-        <Tick says="Show Markdown as formatted text" on={draft.rich} change={(rich) => change({ rich })} />
+        <Tick says={say('Show Markdown as formatted text')} on={draft.rich} change={(rich) => change({ rich })} />
       )}
       {kind !== 'rating' ? null : (
         <div className="ao-pair">
           <Choose
-            says="Highest"
+            says={say('Highest')}
             value={String(draft.most)}
             among={Object.fromEntries(Array.from({ length: 10 }, (_, at) => [String(at + 1), String(at + 1)]))}
             change={(most) => change({ most: Number(most) })}
           />
-          <Choose says="Icon" value={draft.icon} among={iconNames} change={(icon) => change({ icon })} />
+          <Choose says={say('Icon')} value={draft.icon} among={iconNames()} change={(icon) => change({ icon })} />
         </div>
       )}
       {kind !== 'number' ? null : (
         <>
-          <Tick says="Set thousands apart, as in 1,200" on={draft.grouped} change={(grouped) => change({ grouped })} />
-          {format !== 'percent' ? null : <Tick says="Show a bar" on={draft.bar} change={(bar) => change({ bar })} />}
+          <Tick
+            says={say('Set thousands apart, as in 1,200')}
+            on={draft.grouped}
+            change={(grouped) => change({ grouped })}
+          />
+          {format !== 'percent' ? null : (
+            <Tick says={say('Show a bar')} on={draft.bar} change={(bar) => change({ bar })} />
+          )}
           <div className="ao-pair">
             {(['lowest', 'highest'] as const).map((end) => (
               <label key={end} className="ao-field">
-                {end === 'lowest' ? 'Lowest' : 'Highest'}
+                {end === 'lowest' ? say('Lowest') : say('Highest')}
                 <input
                   className="ao-input"
                   type="number"
                   step="any"
-                  placeholder={format === 'percent' ? '1 is 100%' : 'Any'}
+                  placeholder={format === 'percent' ? say('1 is 100%') : say('Any')}
                   value={draft[end]}
                   onChange={(event) => change({ [end]: event.currentTarget.value })}
                 />
@@ -287,21 +295,25 @@ export function FieldParts({
       )}
       {kind !== 'date' ? null : (
         <>
-          <Choose says="Shown as" value={draft.look} among={lookNames} change={(look) => change({ look })} />
-          {time ? <Tick says="1:30 pm and not 13:30" on={draft.half} change={(half) => change({ half })} /> : null}
+          <Choose says={say('Shown as')} value={draft.look} among={lookNames()} change={(look) => change({ look })} />
+          {time ? (
+            <Tick says={say('1:30 pm and not 13:30')} on={draft.half} change={(half) => change({ half })} />
+          ) : null}
         </>
       )}
-      {kind !== 'person' ? null : <Tick says="Several people" on={draft.many} change={(many) => change({ many })} />}
+      {kind !== 'person' ? null : (
+        <Tick says={say('Several people')} on={draft.many} change={(many) => change({ many })} />
+      )}
       {kind !== 'duration' ? null : (
-        <Tick says="With seconds" on={draft.seconds} change={(seconds) => change({ seconds })} />
+        <Tick says={say('With seconds')} on={draft.seconds} change={(seconds) => change({ seconds })} />
       )}
       {kind !== 'barcode' ? null : (
-        <Choose says="Kind of code" value={draft.code} among={codeNames} change={(code) => change({ code })} />
+        <Choose says={say('Kind of code')} value={draft.code} among={codeNames()} change={(code) => change({ code })} />
       )}
       {kind !== 'counter' ? null : (
         <div className="ao-pair">
           <label className="ao-field">
-            Text before the number
+            {say('Text before the number')}
             <input
               className="ao-input"
               maxLength={20}
@@ -311,7 +323,7 @@ export function FieldParts({
             />
           </label>
           <label className="ao-field">
-            Digits, at least
+            {say('Digits, at least')}
             <input
               className="ao-input"
               type="number"
@@ -327,7 +339,7 @@ export function FieldParts({
       )}
       {kind !== 'changedAt' && kind !== 'changedBy' ? null : (
         <fieldset className="at-options">
-          <legend>Only when one of these changes. With none, any change counts</legend>
+          <legend>{say('Only when one of these changes. With none, any change counts')}</legend>
           {fieldsOf(table)
             .filter((field) => !isWorkedOut(field))
             .map(({ id, name }) => (
@@ -345,7 +357,7 @@ export function FieldParts({
       {kind !== 'button' ? null : (
         <>
           <label className="ao-field">
-            Text on the button
+            {say('Text on the button')}
             <input
               className="ao-input"
               maxLength={100}
@@ -354,7 +366,7 @@ export function FieldParts({
             />
           </label>
           <label className="ao-field">
-            Address it opens
+            {say('Address it opens')}
             <textarea
               className="ao-input at-formula"
               rows={2}
@@ -364,14 +376,14 @@ export function FieldParts({
               onChange={(event) => change({ address: event.currentTarget.value })}
             />
             <span className="ao-quiet">
-              A formula. Text goes in quotes and fields in braces. Only http and https addresses open.
+              {say('A formula. Text goes in quotes and fields in braces. Only http and https addresses open.')}
             </span>
           </label>
         </>
       )}
       {kind !== 'link' ? null : (
         <Tick
-          says="Only one record. Records that link to several keep them until a link is added"
+          says={say('Only one record. Records that link to several keep them until a link is added')}
           on={draft.single}
           change={(single) => change({ single })}
         />
@@ -380,10 +392,10 @@ export function FieldParts({
         <fieldset className="at-options">
           <legend>
             {kind === 'link'
-              ? 'The list offers only records where'
+              ? say('The list offers only records where')
               : kind === 'match'
-                ? 'Only records count where'
-                : 'Only linked records count where'}
+                ? say('Only records count where')
+                : say('Only linked records count where')}
           </legend>
           <Rules
             base={base}
@@ -394,14 +406,18 @@ export function FieldParts({
         </fieldset>
       )}
       {!fieldTakes(kind, 'unique') ? null : (
-        <Tick says="No two records may have the same" on={draft.unique} change={(unique) => change({ unique })} />
+        <Tick
+          says={say('No two records may have the same')}
+          on={draft.unique}
+          change={(unique) => change({ unique })}
+        />
       )}
       {!fieldTakes(kind, 'default') || isUnique ? null : (
         <div className="ao-field">
-          New records start with
+          {say('New records start with')}
           {kind !== 'person' ? null : (
             <Tick
-              says="Whoever makes the record"
+              says={say('Whoever makes the record')}
               on={draft.startsWithMe}
               change={(startsWithMe) => change({ startsWithMe, ...(draft.many ? {} : { start: undefined }) })}
             />
@@ -422,21 +438,21 @@ export function FieldParts({
                   ? input({ ...about, kind })
                   : input({ ...about, kind: 'text' })}
           {kind === 'date' ? (
-            <span className="ao-quiet">A date such as 2026-01-31, or today, today+7</span>
+            <span className="ao-quiet">{say('A date such as 2026-01-31, or today, today+7')}</span>
           ) : kind === 'duration' ? (
-            <span className="ao-quiet">Such as 1:30 or 90m</span>
+            <span className="ao-quiet">{say('Such as 1:30 or 90m')}</span>
           ) : kind === 'location' ? (
-            <span className="ao-quiet">An address, a point, or both: Office (1.3521, 103.8198)</span>
+            <span className="ao-quiet">{say('An address, a point, or both: Office (1.3521, 103.8198)')}</span>
           ) : null}
         </div>
       )}
       <label className="ao-field">
-        Description
+        {say('Description')}
         <textarea
           className="ao-input"
           rows={2}
           maxLength={2_000}
-          placeholder="What this field is for"
+          placeholder={say('What this field is for')}
           value={draft.description}
           onChange={(event) => change({ description: event.currentTarget.value })}
         />

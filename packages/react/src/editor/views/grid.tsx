@@ -33,6 +33,7 @@ import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { CellActions, ExtensionsHere } from '../../extensions/extension.tsx'
 import { type BaseHost, newId } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { changeView, startValues } from '../fields.ts'
 import type { Paper } from '../print/paper.ts'
 import { AddFromTemplate } from './add-from-template.tsx'
@@ -495,7 +496,7 @@ export function Grid({
         {canFill && lineAt === range?.bottom && column === range.right ? (
           <span
             className="at-fill"
-            title="Drag to continue these cells. With the keyboard: Alt and arrows, then Enter"
+            title={say('Drag to continue these cells. With the keyboard: Alt and arrows, then Enter')}
             aria-hidden="true"
             onPointerDown={(event) => {
               event.stopPropagation()
@@ -610,7 +611,7 @@ export function Grid({
                   <button type="button" className="at-line at-add" style={style} onClick={() => add(line.within)}>
                     <span className="at-add-name" style={{ paddingInlineStart: 10 + line.within.length * 14 }}>
                       <Icon name="plus" />
-                      Add a record
+                      {say('Add a record')}
                     </span>
                   </button>
                   <div className="at-line at-add-more" style={style}>
@@ -664,8 +665,8 @@ export function Grid({
                   <button
                     type="button"
                     className="ao-press at-open"
-                    title="Open (space)"
-                    aria-label="Open this record"
+                    title={say('Open (space)')}
+                    aria-label={say('Open this record')}
                     tabIndex={-1}
                     onClick={(event) => {
                       event.stopPropagation()

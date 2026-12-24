@@ -5,6 +5,7 @@ import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
 import { Resource } from '../../resource.ts'
+import { say } from '../../words/say.ts'
 import { Text } from './form.tsx'
 import { ChangeHooks } from './workflow-hooks.tsx'
 import { Runs } from './workflow-runs.tsx'
@@ -34,7 +35,7 @@ export function WorkflowScreen({
   }
   const table = base.tables[draft.table],
     mayEdit = atLeast(role, 'editor')
-  if (table === undefined) return <p className="ao-empty">The table of this workflow is gone.</p>
+  if (table === undefined) return <p className="ao-empty">{say('The table of this workflow is gone.')}</p>
   const change = (parts: Partial<Workflow>) => setDraft({ ...draft, ...parts })
   const { name, when, filter, fields, schedule, steps, on } = draft,
     isSaved = draft === workflow
@@ -56,11 +57,11 @@ export function WorkflowScreen({
         <fieldset className="at-workflow-parts" disabled={!mayBuildIn(now)}>
           <div className="ao-row">
             <span className="ao-said" data-kind={workflow.on ? 'good' : undefined}>
-              {workflow.on ? 'On' : 'Off'}
+              {workflow.on ? say('On') : say('Off')}
             </span>
             <Press
               look="plain"
-              says={workflow.on ? 'Turn off' : 'Turn on'}
+              says={workflow.on ? say('Turn off') : say('Turn on')}
               onPress={() =>
                 act(
                   [{ edit: 'changeWorkflow', workflow: workflow.id, on: !workflow.on }],
@@ -68,16 +69,21 @@ export function WorkflowScreen({
                 )
               }
             />
-            <Press look="main" says="Save" off={isSaved} onPress={() => act([saving], `Change the workflow ${name}`)} />
+            <Press
+              look="main"
+              says={say('Save')}
+              off={isSaved}
+              onPress={() => act([saving], `Change the workflow ${name}`)}
+            />
           </div>
-          <Text says="Name" value={name} save={(next) => next !== '' && change({ name: next })} />
+          <Text says={say('Name')} value={name} save={(next) => next !== '' && change({ name: next })} />
           <Trigger host={host} base={base} table={table} draft={draft} saved={workflow} change={change} />
           <Steps
             about={{ host, base, names: namesOf(base, steps), kept }}
             scope={scopeOf(base, draft)}
             steps={steps}
             change={(next) => change({ steps: next })}
-            says="Add a step"
+            says={say('Add a step')}
           />
         </fieldset>
         {workflow.when === 'pressed' && mayEdit ? (

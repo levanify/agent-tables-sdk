@@ -16,6 +16,7 @@ import type { ReactNode } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { changeView, isDay } from '../fields.ts'
 import { ColorMenu, HeightMenu } from './view-menus.tsx'
@@ -58,13 +59,22 @@ export function Toolbar({
   return (
     <div className="at-tools">
       {!isLocked ? null : mayEdit ? (
-        <Press icon="lock" says="Locked. Unlock to change" onPress={() => change({ locked: false }, 'Unlock a view')} />
+        <Press
+          icon="lock"
+          says={say('Locked. Unlock to change')}
+          onPress={() => change({ locked: false }, 'Unlock a view')}
+        />
       ) : (
-        <span className="ao-quiet">Locked view</span>
+        <span className="ao-quiet">{say('Locked view')}</span>
       )}
       {!mayEdit || isLocked ? null : (
         <>
-          <PopupPress icon="filter" says={rules === 0 ? 'Filter' : `Filter (${rules})`} on={rules > 0} wide>
+          <PopupPress
+            icon="filter"
+            says={rules === 0 ? say('Filter') : say('Filter ({count})', { count: rules })}
+            on={rules > 0}
+            wide
+          >
             {() => (
               <Rules
                 base={base}
@@ -79,7 +89,7 @@ export function Toolbar({
           {view.kind === 'calendar' || isChart ? null : (
             <PopupPress
               icon="sort"
-              says={view.sorts.length === 0 ? 'Sort' : `Sort (${view.sorts.length})`}
+              says={view.sorts.length === 0 ? say('Sort') : say('Sort ({count})', { count: view.sorts.length })}
               on={view.sorts.length > 0}
             >
               {() => (
@@ -93,8 +103,10 @@ export function Toolbar({
                 icon="group"
                 says={
                   groups.length === 0
-                    ? 'Group'
-                    : `Group: ${groups.map(({ field }) => table.fields[field]?.name).join(', ')}`
+                    ? say('Group')
+                    : say('Group: {fields}', {
+                        fields: groups.map(({ field }) => table.fields[field]?.name).join(', '),
+                      })
                 }
                 on={groups.length > 0}
               >
@@ -104,7 +116,7 @@ export function Toolbar({
                       table={table}
                       sorts={groups}
                       change={(next) => change({ groups: next }, 'Change the groups')}
-                      says="Group by"
+                      says={say('Group by')}
                       most={3}
                     />
                     {groups.length === 0 ? null : (
@@ -116,13 +128,13 @@ export function Toolbar({
                             change({ hideEmptyGroups: event.currentTarget.checked }, 'Change the groups')
                           }
                         />
-                        Hide empty groups
+                        {say('Hide empty groups')}
                       </label>
                     )}
                   </>
                 )}
               </PopupPress>
-              <PopupPress icon="rowHeight" says="Row height" on={(view.rowHeight ?? 'short') !== 'short'}>
+              <PopupPress icon="rowHeight" says={say('Row height')} on={(view.rowHeight ?? 'short') !== 'short'}>
                 {(close) => (
                   <HeightMenu
                     view={view}
@@ -138,17 +150,17 @@ export function Toolbar({
           {view.kind !== 'timeline' ? null : (
             <FieldChoice
               icon="group"
-              says="Group"
+              says={say('Group')}
               fields={fields}
               value={view.group}
-              none="No groups"
+              none={say('No groups')}
               pick={(group) => change({ group }, 'Change the groups')}
             />
           )}
           {view.kind !== 'kanban' ? null : (
             <FieldChoice
               icon="kanban"
-              says="Lanes"
+              says={say('Lanes')}
               fields={fields.filter(canBeLane)}
               value={view.group}
               pick={(group) => change({ group }, 'Change the lanes')}
@@ -158,17 +170,17 @@ export function Toolbar({
           !fields.some(({ kind }) => kind === 'files') ? null : (
             <FieldChoice
               icon="gallery"
-              says="Cover"
+              says={say('Cover')}
               fields={fields.filter(({ kind }) => kind === 'files')}
               value={view.cover}
-              none="No cover"
+              none={say('No cover')}
               pick={(cover) => change({ cover }, 'Change the cover')}
             />
           )}
           {!isDated ? null : (
             <FieldChoice
               icon="calendar"
-              says={view.kind === 'calendar' ? 'Date' : 'Starts'}
+              says={view.kind === 'calendar' ? say('Date') : say('Starts')}
               fields={fields.filter(isDay)}
               value={view.start}
               pick={(start) => change({ start }, 'Change the date')}
@@ -177,15 +189,15 @@ export function Toolbar({
           {!isDated ? null : (
             <FieldChoice
               icon="calendar"
-              says="Ends"
+              says={say('Ends')}
               fields={fields.filter(isDay)}
               value={view.end}
-              none="One day"
+              none={say('One day')}
               pick={(end) => change({ end }, 'Change the end')}
             />
           )}
           {isChart ? null : (
-            <PopupPress icon="color" says="Color" on={view.colorBy !== undefined} wide>
+            <PopupPress icon="color" says={say('Color')} on={view.colorBy !== undefined} wide>
               {() => (
                 <ColorMenu
                   base={base}
@@ -198,7 +210,11 @@ export function Toolbar({
           )}
           <ViewSetup base={base} table={table} view={view} change={change} />
           {isDated || isChart ? null : (
-            <PopupPress icon="settings" says={hidden === 0 ? 'Fields' : `Fields (${hidden} hidden)`} on={hidden > 0}>
+            <PopupPress
+              icon="settings"
+              says={hidden === 0 ? say('Fields') : say('Fields ({count} hidden)', { count: hidden })}
+              on={hidden > 0}
+            >
               {() => (
                 <div className="at-menu at-ticks">
                   {fieldsIn(table, view).map((field) => (
@@ -233,8 +249,8 @@ export function Toolbar({
       <input
         type="search"
         className="ao-input at-search"
-        aria-label="Search this table"
-        placeholder="Search"
+        aria-label={say('Search this table')}
+        placeholder={say('Search')}
         value={search}
         onChange={(event) => setSearch(event.currentTarget.value)}
         onKeyDown={(event) => {
@@ -250,7 +266,7 @@ function Sorts({
   table,
   sorts,
   change,
-  says = 'Sort by',
+  says = say('Sort by'),
   most = 10,
 }: {
   readonly table: Table
@@ -267,20 +283,24 @@ function Sorts({
           <span className="at-cut">{table.fields[sort.field]?.name}</span>
           <Press
             icon={sort.down ? 'down' : 'up'}
-            says={sort.down ? 'Largest first' : 'Smallest first'}
+            says={sort.down ? say('Largest first') : say('Smallest first')}
             onPress={() => change(sorts.map((one, index) => (index === at ? { ...one, down: !one.down } : one)))}
           />
-          <IconPress icon="close" says="Remove" onPress={() => change(sorts.filter((_, index) => index !== at))} />
+          <IconPress
+            icon="close"
+            says={say('Remove')}
+            onPress={() => change(sorts.filter((_, index) => index !== at))}
+          />
         </div>
       ))}
       {sorts.length >= most ? null : (
         <select
           className="ao-input"
-          aria-label={sorts.length === 0 ? says : `${says}, then by`}
+          aria-label={sorts.length === 0 ? says : say('{first}, then by', { first: says })}
           value=""
           onChange={(event) => change([...sorts, { field: event.currentTarget.value, down: false }])}
         >
-          <option value="">{sorts.length === 0 ? says : 'Then by'}</option>
+          <option value="">{sorts.length === 0 ? says : say('Then by')}</option>
           {free.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}

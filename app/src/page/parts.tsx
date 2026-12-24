@@ -1,6 +1,7 @@
+import { say } from '@agent-tables/react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 
-export { useAction } from '@agent-tables/react'
+export { sayWhen as when, useAction } from '@agent-tables/react'
 
 export function Form({
   children,
@@ -36,7 +37,7 @@ export function Dialog({
         <h2>{title}</h2>
         <span className="ao-spread" />
         <button type="button" className="ao-press" onClick={close}>
-          Close
+          {say('Close')}
         </button>
       </div>
       {children}
@@ -71,11 +72,9 @@ export function CopyField({ label, value }: { readonly label: string; readonly v
             )
           }
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? say('Copied') : say('Copy')}
         </button>
       </span>
     </label>
   )
 }
-export const when = (at: string): string =>
-  new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })

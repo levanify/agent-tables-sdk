@@ -17,6 +17,7 @@ import { SignDialog } from '../../cells/signature.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { Popup } from '../../controls/popup.tsx'
 import type { BaseHost } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { AiPress } from '../ai-press.tsx'
 
 /** Where to go when the writing is done. "leave" is for somebody who clicked elsewhere. */
@@ -169,8 +170,8 @@ function TextWriting({
         <button
           type="button"
           className="ao-press at-scan"
-          title="Scan (Alt with the arrow down)"
-          aria-label={`Scan ${field.name}`}
+          title={say('Scan (Alt with the arrow down)')}
+          aria-label={say('Scan {name}', { name: field.name })}
           tabIndex={-1}
           // The box keeps the focus, because leaving it saves.
           onPointerDown={(event) => {

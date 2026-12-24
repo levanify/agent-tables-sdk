@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { Press } from '../controls/press.tsx'
+import { say } from '../words/say.ts'
 import { type Block, type Inline, type Item, readMarkdown } from './markdown.ts'
 
 const tags = { bold: 'strong', italic: 'em', struck: 's' } as const
@@ -20,7 +21,7 @@ const parts = (all: readonly Inline[]): ReactNode =>
 const ListItem = ({ item: { parts: said, level, done } }: { readonly item: Item }): ReactNode => (
   <li data-box={done !== undefined} style={level === 0 ? undefined : { marginInlineStart: `${level * 1.4}em` }}>
     {done === undefined ? null : (
-      <input type="checkbox" checked={done} disabled aria-label={done ? 'Done' : 'Not done'} />
+      <input type="checkbox" checked={done} disabled aria-label={done ? say('Done') : say('Not done')} />
     )}
     {parts(said)}
   </li>
@@ -87,14 +88,18 @@ export function RichField({
         onBlur={() => write(false)}
       >
         {children}
-        <span className="ao-quiet"># Heading, **bold**, *italic*, [link](https://…), - list, - [ ] box</span>
+        <span className="ao-quiet">{say('# Heading, **bold**, *italic*, [link](https://…), - list, - [ ] box')}</span>
       </div>
     )
   return (
     <>
       {text === '' ? null : <Markdown text={text} />}
       <span>
-        <Press look="plain" says={text === '' ? `Write ${name}` : `Change ${name}`} onPress={() => write(true)} />
+        <Press
+          look="plain"
+          says={text === '' ? say('Write {name}', { name }) : say('Change {name}', { name })}
+          onPress={() => write(true)}
+        />
       </span>
     </>
   )

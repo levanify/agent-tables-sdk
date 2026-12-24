@@ -2,6 +2,7 @@ import { type Base, cell, type Field, fieldsOf, nameOf, type Row, type Table } f
 import type { ReactNode } from 'react'
 import { CellShow, isRight } from '../../cells/show.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
+import { say, sayCount } from '../../words/say.ts'
 
 export type OpenRecord = (table: string, record: string) => void
 const mostListed = 200
@@ -28,7 +29,7 @@ export function RecordList({
     fields === undefined || fields.length === 0
       ? others.slice(0, 3)
       : fields.flatMap((id) => (id === name?.id ? [] : (table.fields[id] ?? [])))
-  if (rows.length === 0) return <p className="ao-empty">There are no records.</p>
+  if (rows.length === 0) return <p className="ao-empty">{say('There are no records.')}</p>
   return (
     <div className="at-numbers at-records">
       <table>
@@ -66,7 +67,9 @@ export function RecordList({
           ))}
         </tbody>
       </table>
-      {rows.length <= most ? null : <p className="ao-quiet">and {rows.length - most} more</p>}
+      {rows.length <= most ? null : (
+        <p className="ao-quiet">{say('and {count} more', { count: rows.length - most })}</p>
+      )}
     </div>
   )
 }
@@ -89,7 +92,7 @@ export function RecordsDialog({
   return (
     <Dialog title={title} close={close} wide>
       <p className="ao-quiet">
-        {rows.length} {rows.length === 1 ? 'record' : 'records'} in {table.name}
+        {sayCount(rows.length, '{count} record in {name}', '{count} records in {name}', { name: table.name })}
       </p>
       <RecordList
         base={base}

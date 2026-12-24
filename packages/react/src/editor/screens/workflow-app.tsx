@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, Connection, Secrets } from '../../host.ts'
 import { messageOf, type Resource, useResource } from '../../resource.ts'
+import { say, sayHeard } from '../../words/say.ts'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
 
 type AppStep = Step & { readonly kind: 'app' }
@@ -31,7 +32,7 @@ export function AppEditor({
     <>
       <div className="ao-pair">
         <label className="ao-field">
-          Service
+          {say('Service')}
           <select
             className="ao-input"
             value={step.app}
@@ -41,22 +42,24 @@ export function AppEditor({
           >
             {appNames.map((name) => (
               <option key={name} value={name}>
-                {`${apps[name].title}: ${apps[name].does.toLowerCase()}`}
+                {`${apps[name].title}: ${sayHeard(apps[name].does)}`}
               </option>
             ))}
           </select>
         </label>
         <label className="ao-field">
-          Connection
+          {say('Connection')}
           <select
             className="ao-input"
             value={chosen?.name ?? step.connection}
             onChange={(event) => change({ ...step, connection: event.currentTarget.value })}
           >
             {chosen !== undefined ? null : step.connection === '' ? (
-              <option value="">Choose one</option>
+              <option value="">{say('Choose one')}</option>
             ) : (
-              <option value={step.connection}>{`${step.connection} (not there)`}</option>
+              <option value={step.connection}>
+                {say('{connection} (not there)', { connection: step.connection })}
+              </option>
             )}
             {fitting.map(({ name }) => (
               <option key={name}>{name}</option>
@@ -67,18 +70,20 @@ export function AppEditor({
       {error === undefined ? null : <p className="ao-wrong">{error}</p>}
       {chosen === undefined || sendTo.includes(chosen.host) ? null : (
         <p className="ao-wrong">
-          {`The server does not send to ${chosen.host} yet. Whoever runs it can add ${chosen.host} to SEND_TO.`}
+          {say('The server does not send to {host} yet. Whoever runs it can add {host} to SEND_TO.', {
+            host: chosen.host,
+          })}
         </p>
       )}
       {app.fields.map(({ key, name, hint, needed, isLong }) => (
         <MixedText
           key={`${step.app} ${key}`}
-          says={needed === true ? name : `${name}, if you like`}
+          says={needed === true ? sayHeard(name) : say('{name}, if you like', { name: sayHeard(name) })}
           value={step.fields[key] ?? ''}
           scope={scope}
           names={names}
           {...(isLong === true ? { rows: 3 } : {})}
-          {...(hint === undefined ? {} : { hint })}
+          {...(hint === undefined ? {} : { hint: sayHeard(hint) })}
           save={(text) => {
             const { [key]: _old, ...rest } = step.fields
             change({ ...step, fields: text === '' ? rest : { ...rest, [key]: text } })
@@ -112,9 +117,9 @@ function Connections({
 }): ReactNode {
   const app = apps[appName],
     parts = [
-      { key: 'address', says: app.address.name, usual: app.address.usual },
-      { key: 'account', says: app.account },
-      { key: 'token', says: app.token },
+      { key: 'address', says: sayHeard(app.address.name), usual: app.address.usual },
+      { key: 'account', says: app.account && sayHeard(app.account) },
+      { key: 'token', says: app.token && sayHeard(app.token) },
     ] as const
   const [given, setGiven] = useState<Readonly<Record<string, string>>>({}),
     [problem, setProblem] = useState<string>()
@@ -145,14 +150,14 @@ function Connections({
   )
   return (
     <details className="at-secrets">
-      <summary>{`Connections to ${app.title}`}</summary>
+      <summary>{say('Connections to {title}', { title: app.title })}</summary>
       {fitting.length === 0 ? null : (
         <ul className="ao-list">
           {fitting.map((one) => (
             <li key={one.name} className="ao-row">
-              <span>{`${one.name}, over ${one.host}`}</span>
+              <span>{say('{name}, over {host}', { name: one.name, host: one.host })}</span>
               <Press
-                says={`Remove ${one.name}`}
+                says={say('Remove {name}', { name: one.name })}
                 onPress={() =>
                   work(
                     () => removeConnection(one.name),
@@ -164,8 +169,8 @@ function Connections({
           ))}
         </ul>
       )}
-      <p className="ao-quiet">{app.how}</p>
-      {type('name', 'What to call it here', false, 'Sales channel')}
+      <p className="ao-quiet">{sayHeard(app.how)}</p>
+      {type('name', say('What to call it here'), false, say('Sales channel'))}
       {parts.map((part) =>
         part.says === undefined
           ? null
@@ -177,7 +182,7 @@ function Connections({
             ),
       )}
       <p className="ao-quiet">
-        Nobody can read this again, not even you. The same name replaces the connection that has it.
+        {say('Nobody can read this again, not even you. The same name replaces the connection that has it.')}
       </p>
       {problem === undefined ? null : (
         <p className="ao-wrong" role="alert">
@@ -187,7 +192,7 @@ function Connections({
       <div>
         <Press
           look="plain"
-          says="Keep this connection"
+          says={say('Keep this connection')}
           off={name === '' || !isWhole}
           onPress={() =>
             work(

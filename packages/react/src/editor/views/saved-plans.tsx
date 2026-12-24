@@ -5,15 +5,17 @@ import type { Act } from '../../cells/input.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
+import { say, sayCount } from '../../words/say.ts'
 import { changeView } from '../fields.ts'
-import { dayNumber, said, today } from './days.ts'
+import { dayNumber, dayText, said, today } from './days.ts'
 
 /** How far a record is from where it was in a saved plan. */
 export const slipText = (days: number): string => {
   const count = Math.abs(days)
-  if (days === 0) return 'as planned'
-  if (days > 0) return count === 1 ? '1 day late' : `${count} days late`
-  return count === 1 ? '1 day early' : `${count} days early`
+  if (days === 0) return say('as planned')
+  return days > 0
+    ? sayCount(count, '{count} day late', '{count} days late')
+    : sayCount(count, '{count} day early', '{count} days early')
 }
 
 /** Remembers the plan as it is now, and picks which one shows under the bars. */
@@ -28,7 +30,7 @@ export function SavedPlans({
 }): ReactNode {
   const plans = baselinesFor(table, view)
   return (
-    <PopupPress icon="history" says="Saved plans" on={plans.some(({ id }) => id === view.baseline)}>
+    <PopupPress icon="history" says={say('Saved plans')} on={plans.some(({ id }) => id === view.baseline)}>
       {() => <Plans act={act} table={table} view={view} />}
     </PopupPress>
   )
@@ -37,7 +39,7 @@ function Plans({ act, table, view }: Parameters<typeof SavedPlans>[0]): ReactNod
   const plans = baselinesFor(table, view),
     isLocked = view.locked === true,
     mayBuild = useMayBuild(),
-    [name, setName] = useState(`Plan of ${said(today(), { dateStyle: 'medium' })}`)
+    [name, setName] = useState(`Plan of ${dayText(today())}`)
   const remember = () => {
     const id = `b_${newId()}`,
       add = { edit: 'addBaseline', id, table: table.id, view: view.id, name: name.trim() }
@@ -46,7 +48,7 @@ function Plans({ act, table, view }: Parameters<typeof SavedPlans>[0]): ReactNod
   return (
     <div className="at-rules">
       <label className="ao-field">
-        Show under the bars
+        {say('Show under the bars')}
         <select
           className="ao-input"
           disabled={isLocked}
@@ -55,7 +57,7 @@ function Plans({ act, table, view }: Parameters<typeof SavedPlans>[0]): ReactNod
             act([changeView(table, view, { baseline: value === '' ? null : value })], 'Change the plan that shows')
           }
         >
-          <option value="">No saved plan</option>
+          <option value="">{say('No saved plan')}</option>
           {plans.map((plan) => (
             <option key={plan.id} value={plan.id}>
               {plan.name}
@@ -71,7 +73,7 @@ function Plans({ act, table, view }: Parameters<typeof SavedPlans>[0]): ReactNod
           {!mayBuild ? null : (
             <IconPress
               icon="bin"
-              says={`Delete the saved plan ${plan.name}`}
+              says={say('Delete the saved plan {name}', { name: plan.name })}
               onPress={() =>
                 act([{ edit: 'deleteBaseline', table: table.id, baseline: plan.id }], 'Delete a saved plan')
               }
@@ -82,7 +84,7 @@ function Plans({ act, table, view }: Parameters<typeof SavedPlans>[0]): ReactNod
       {!mayBuild ? null : (
         <>
           <label className="ao-field">
-            Name of the plan
+            {say('Name of the plan')}
             <input
               className="ao-input"
               maxLength={200}
@@ -90,7 +92,7 @@ function Plans({ act, table, view }: Parameters<typeof SavedPlans>[0]): ReactNod
               onChange={(event) => setName(event.currentTarget.value)}
             />
           </label>
-          <Press says="Remember the plan now" look="plain" off={name.trim() === ''} onPress={remember} />
+          <Press says={say('Remember the plan now')} look="plain" off={name.trim() === ''} onPress={remember} />
         </>
       )}
     </div>

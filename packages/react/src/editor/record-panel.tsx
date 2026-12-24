@@ -25,6 +25,7 @@ import { IconPress } from '../controls/press.tsx'
 import { RecordExtensions } from '../extensions/extension.tsx'
 import { type BaseHost, type BaseView, newId } from '../host.ts'
 import { messageOf } from '../resource.ts'
+import { say, sayWhen } from '../words/say.ts'
 import { AiLine } from './ai-press.tsx'
 import { Comments } from './comments.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
@@ -80,8 +81,13 @@ export function RecordPanel({
       )}
     >
       <div className="ao-panel-head">
-        <IconPress icon="up" says="Previous record" off={at < 1} onPress={() => goTo(among[at - 1])} />
-        <IconPress icon="down" says="Next record" off={at < 0 || at === last} onPress={() => goTo(among[at + 1])} />
+        <IconPress icon="up" says={say('Previous record')} off={at < 1} onPress={() => goTo(among[at - 1])} />
+        <IconPress
+          icon="down"
+          says={say('Next record')}
+          off={at < 0 || at === last}
+          onPress={() => goTo(among[at + 1])}
+        />
         <span className="at-cut">{nameOf(base, table, row.id)}</span>
         <span className="ao-spread" />
         <PanelMenu
@@ -96,7 +102,7 @@ export function RecordPanel({
           deleted={close}
         />
         <Watch host={host} view={view} table={table} row={row} />
-        <IconPress icon="close" says="Close" onPress={close} />
+        <IconPress icon="close" says={say('Close')} onPress={close} />
       </div>
       <div key={row.id} className="ao-panel-part">
         {(host.visits === undefined ? fieldsOf(table) : shownFields(table)).map((field) => (
@@ -123,8 +129,7 @@ export function RecordPanel({
         ))}
         {host.visits !== undefined ? null : (
           <p className="ao-quiet">
-            Made by {authorName(base, row.by)} on{' '}
-            {new Date(row.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+            {say('Made by {name} on {when}', { name: authorName(base, row.by), when: sayWhen(row.at) })}
           </p>
         )}
       </div>
@@ -165,7 +170,7 @@ function Watch({
   return (
     <IconPress
       icon="eye"
-      says="Watch: be told when this record changes or somebody comments on it"
+      says={say('Watch: be told when this record changes or somebody comments on it')}
       on={isOn}
       onPress={() => void watch(table.id, row.id, !isOn).catch((error: unknown) => host.say(messageOf(error)))}
     />
@@ -265,7 +270,7 @@ function PanelMenu({
   table,
   row,
   address,
-  say,
+  say: tell,
   copied,
   deleted,
 }: {
@@ -297,18 +302,18 @@ function PanelMenu({
       {address === undefined ? null : (
         <IconPress
           icon={hasLink ? 'check' : 'link'}
-          says={hasLink ? 'Link copied' : 'Copy a link to this record'}
+          says={hasLink ? say('Link copied') : say('Copy a link to this record')}
           onPress={() =>
             void navigator.clipboard.writeText(address).then(
               () => setLink(true),
-              () => say(`This browser does not let the page copy. The link is ${address}`),
+              () => tell(say('This browser does not let the page copy. The link is {address}', { address })),
             )
           }
         />
       )}
-      <IconPress icon="print" says="Print this record" onPress={() => setPrinting(true)} />
+      <IconPress icon="print" says={say('Print this record')} onPress={() => setPrinting(true)} />
       {!mayEdit ? null : (
-        <PopupPress icon="more" says="Menu of this record" shown={false}>
+        <PopupPress icon="more" says={say('Menu of this record')} shown={false}>
           {(close) => {
             const run = (work: () => void) => () => {
               close()
@@ -318,7 +323,7 @@ function PanelMenu({
               <div className="at-menu">
                 <MenuItem
                   icon="duplicate"
-                  says="Duplicate"
+                  says={say('Duplicate')}
                   off={table.source !== undefined}
                   onPress={run(() => {
                     const id = `r_${newId()}`,
@@ -329,14 +334,14 @@ function PanelMenu({
                 {!mayBuildIn({ role, limited }) ? null : (
                   <MenuItem
                     icon="plus"
-                    says="Save as a template"
+                    says={say('Save as a template')}
                     off={table.source !== undefined}
                     onPress={run(() => setNaming(true))}
                   />
                 )}
                 <MenuItem
                   icon="bin"
-                  says="Delete"
+                  says={say('Delete')}
                   off={table.source !== undefined}
                   onPress={run(() => {
                     if (act([{ edit: 'deleteRecords', table: table.id, records: [row.id] }], 'Delete a record'))
@@ -350,7 +355,7 @@ function PanelMenu({
       )}
       {isPrinting ? <PrintRecords base={base} table={table} rows={[row]} close={() => setPrinting(false)} /> : null}
       {isNaming ? (
-        <NameDialog title="Save as a template" name="" close={() => setNaming(false)} save={saveTemplate} />
+        <NameDialog title={say('Save as a template')} name="" close={() => setNaming(false)} save={saveTemplate} />
       ) : null}
     </>
   )

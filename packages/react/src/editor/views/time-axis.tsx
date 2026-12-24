@@ -1,6 +1,7 @@
 import type { Color, Row, Scale } from '@agent-tables/engine'
 import { type ReactNode, useRef } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { addMonths, monthStart, said, today, weekday } from './days.ts'
 import type { ViewProps } from './grid.tsx'
 import { slipText } from './saved-plans.tsx'
@@ -14,7 +15,7 @@ const scales: Readonly<
   Record<
     AxisScale,
     {
-      readonly says: string
+      readonly says: () => string
       readonly wide: number
       readonly months: number
       readonly step: number
@@ -22,11 +23,11 @@ const scales: Readonly<
     }
   >
 > = {
-  day: { says: 'Days', wide: 56, months: 2, step: 1, before: 3 },
-  week: { says: 'Weeks', wide: 28, months: 3, step: 1, before: 9 },
-  month: { says: 'Months', wide: 10, months: 8, step: 1, before: 31 },
-  quarter: { says: 'Quarters', wide: 4, months: 24, step: 3, before: 90 },
-  year: { says: 'Years', wide: 1.2, months: 72, step: 12, before: 365 },
+  day: { says: () => say('Days'), wide: 56, months: 2, step: 1, before: 3 },
+  week: { says: () => say('Weeks'), wide: 28, months: 3, step: 1, before: 9 },
+  month: { says: () => say('Months'), wide: 10, months: 8, step: 1, before: 31 },
+  quarter: { says: () => say('Quarters'), wide: 4, months: 24, step: 3, before: 90 },
+  year: { says: () => say('Years'), wide: 1.2, months: 72, step: 12, before: 365 },
 }
 export interface Axis {
   readonly scale: AxisScale
@@ -73,17 +74,17 @@ export function AxisHead({ axis, children }: { readonly axis: Axis; readonly chi
     <div ref={head} className="ao-row at-calendar-head">
       {children}
       {(Object.keys(scales) as AxisScale[]).map((one) => (
-        <Press key={one} says={scales[one].says} on={one === scale} onPress={() => setScale(one)} />
+        <Press key={one} says={scales[one].says()} on={one === scale} onPress={() => setScale(one)} />
       ))}
       <Press
-        says="Today"
+        says={say('Today')}
         onPress={() => {
           setFrom(undefined)
           head.current?.parentElement?.querySelector('.at-scroll')?.scrollTo({ left: 0 })
         }}
       />
-      <IconPress icon="left" says="Earlier" onPress={() => setFrom(addMonths(from, -step))} />
-      <IconPress icon="right" says="Later" onPress={() => setFrom(addMonths(from, step))} />
+      <IconPress icon="left" says={say('Earlier')} onPress={() => setFrom(addMonths(from, -step))} />
+      <IconPress icon="right" says={say('Later')} onPress={() => setFrom(addMonths(from, step))} />
     </div>
   )
 }
@@ -206,8 +207,21 @@ export function TimeBar({
     width = isMilestone ? 18 : Math.max(6, at(Math.min(last + 1, to)) - left - 2),
     mayPull = drag.mayStretch && !isMilestone,
     medium = { dateStyle: 'medium' } as const,
-    when = first === last ? said(first, medium) : `${said(first, medium)} to ${said(last, medium)}`,
-    share = `${done === undefined ? '' : `, ${Math.round(done * 100)}% done`}${slip === undefined ? '' : `, ${slip}`}`
+    when =
+      first === last
+        ? said(first, medium)
+        : say('{from} to {to}', { from: said(first, medium), to: said(last, medium) }),
+    how = [
+      when,
+      ...(done === undefined ? [] : [say('{share} done', { share: `${Math.round(done * 100)}%` })]),
+      ...(slip === undefined ? [] : [slip]),
+    ],
+    all = [
+      name,
+      ...(isMilestone ? [say('milestone')] : []),
+      ...how,
+      ...(isCritical ? [say('on the critical path')] : []),
+    ]
   return (
     <>
       {under}
@@ -219,9 +233,9 @@ export function TimeBar({
         data-milestone={isMilestone || undefined}
         data-critical={isCritical || undefined}
         style={{ left: isMilestone ? at(first + 0.5) - 9 : left, width, ...(top === undefined ? {} : { top }) }}
-        title={`${name}\n${when}${share}`}
-        aria-label={`${name}, ${isMilestone ? 'milestone, ' : ''}${when}${share}${isCritical ? ', on the critical path' : ''}`}
-        aria-description={drag.mayMove ? dragKeys : undefined}
+        title={`${name}\n${how.join(', ')}`}
+        aria-label={all.join(', ')}
+        aria-description={drag.mayMove ? dragKeys() : undefined}
         {...drag.hold(
           row,
           (event) => (event.clientX / wide) * 1_440,

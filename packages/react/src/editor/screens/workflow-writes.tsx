@@ -2,6 +2,7 @@ import { canType, type Field, fieldsOf, type Scope, type Table, type Value, type
 import type { ReactNode } from 'react'
 import { ValueInput } from '../../cells/input.tsx'
 import { IconPress } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
 
 type Writes = Readonly<Record<string, Written>>
@@ -21,16 +22,25 @@ const keyOf = (written: Written): string =>
 /** Everything a field can be given. */
 function waysFor(field: Field, scope: Scope, names: StepNames): readonly Way[] {
   const sources = [
-    ...(scope.table === undefined ? [] : [{ of: undefined, table: scope.table, name: 'its', record: 'that record' }]),
+    ...(scope.table === undefined
+      ? []
+      : [
+          {
+            of: undefined,
+            table: scope.table,
+            nameOf: (field: string) => say('its {field}', { field }),
+            record: say('that record'),
+          },
+        ]),
     ...[...scope.steps].map(([of, table]) => {
       const name = names.get(of) ?? table.name
-      return { of, table, name: `${name}:`, record: name }
+      return { of, table, nameOf: (field: string) => `${name}: ${field}`, record: name }
     }),
   ]
   const all: { readonly says: string; readonly written: Written }[] = [
-    ...(field.kind === 'link' ? [] : [{ says: 'this value', written: { value: '' } }]),
-    { says: 'text with values', written: { text: '' } },
-    ...sources.flatMap(({ of, table, name, record }) => {
+    ...(field.kind === 'link' ? [] : [{ says: say('this value'), written: { value: '' } }]),
+    { says: say('text with values'), written: { text: '' } },
+    ...sources.flatMap(({ of, table, nameOf, record }) => {
       const step = of === undefined ? {} : { of }
       return [
         ...(field.kind === 'link' && field.table === table.id
@@ -38,7 +48,7 @@ function waysFor(field: Field, scope: Scope, names: StepNames): readonly Way[] {
           : []),
         ...fieldsOf(table)
           .filter((one) => field.kind !== 'link' || (one.kind === 'link' && one.table === field.table))
-          .map((one) => ({ says: `${name} ${one.name}`, written: { from: one.id, ...step } })),
+          .map((one) => ({ says: nameOf(one.name), written: { from: one.id, ...step } })),
       ]
     }),
   ]
@@ -51,7 +61,7 @@ export function WritesEditor({
   target,
   values,
   change,
-  addSays = 'Write a field…',
+  addSays = say('Write a field'),
 }: {
   readonly scope: Scope
   readonly names: StepNames
@@ -60,7 +70,7 @@ export function WritesEditor({
   readonly change: (values: Writes) => void
   readonly addSays?: string
 }): ReactNode {
-  if (target === undefined) return <p className="ao-wrong">This table is gone.</p>
+  if (target === undefined) return <p className="ao-wrong">{say('This table is gone.')}</p>
   const free = fieldsOf(target).filter((field) => canType(field) && values[field.id] === undefined)
   const startOf = (field: Field): Written =>
     field.kind === 'link'
@@ -73,12 +83,16 @@ export function WritesEditor({
         const { [id]: _gone, ...rest } = values
         const put = (next: Written) => change({ ...values, [id]: next })
         const remove = (
-          <IconPress icon="close" says={`Remove ${field?.name ?? 'the deleted field'}`} onPress={() => change(rest)} />
+          <IconPress
+            icon="close"
+            says={say('Remove {name}', { name: field?.name ?? say('the deleted field') })}
+            onPress={() => change(rest)}
+          />
         )
         if (field === undefined)
           return (
             <div key={id} className="at-rule">
-              <span className="ao-wrong">A deleted field</span>
+              <span className="ao-wrong">{say('A deleted field')}</span>
               <span />
               <span />
               {remove}
@@ -91,14 +105,16 @@ export function WritesEditor({
             <span className="at-cut">{field.name}</span>
             <select
               className="ao-input"
-              aria-label={`Where ${field.name} comes from`}
+              aria-label={say('Where {name} comes from', { name: field.name })}
               value={key}
               onChange={(event) => {
                 const next = ways.find((way) => way.key === event.currentTarget.value)
                 if (next !== undefined) put(next.written)
               }}
             >
-              {ways.some((way) => way.key === key) ? null : <option value={key}>something that is gone</option>}
+              {ways.some((way) => way.key === key) ? null : (
+                <option value={key}>{say('something that is gone')}</option>
+              )}
               {ways.map((way) => (
                 <option key={way.key} value={way.key}>
                   {way.says}
@@ -131,14 +147,14 @@ export function WritesEditor({
       {free.length === 0 ? null : (
         <select
           className="ao-input"
-          aria-label={addSays.replace('…', '')}
+          aria-label={addSays}
           value=""
           onChange={(event) => {
             const field = target.fields[event.currentTarget.value]
             if (field !== undefined) change({ ...values, [field.id]: startOf(field) })
           }}
         >
-          <option value="">{addSays}</option>
+          <option value="">{`${addSays}…`}</option>
           {free.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}

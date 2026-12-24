@@ -14,6 +14,7 @@ import {
   type ViewChart,
 } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
+import { say } from '../../words/say.ts'
 import { isDay } from '../fields.ts'
 import { howNames, periodNames } from './names.ts'
 
@@ -56,22 +57,24 @@ const isDate = (table: Table, id: string | undefined): boolean => {
 export function missingIn(draft: ChartDraft): string | undefined {
   const { kind, by, split, x, y, measure, line, target } = draft,
     parts: readonly string[] = partsOfChart[kind]
-  if (parts.includes('by') && by === undefined) return 'Choose the field to split by'
-  if ((kind === 'heatmap' || kind === 'sankey') && split === undefined) return 'Choose the second field'
-  if (parts.includes('x') && (x === undefined || y === undefined)) return 'Choose the two fields that place each record'
-  if (parts.includes('split') && split !== undefined && split === by) return 'Choose two different fields to split by'
-  if (kind === 'gauge' && target === undefined) return 'Give the target that it is measured against'
-  if (kind === 'combined' && line === undefined) return 'Choose what the line shows'
+  if (parts.includes('by') && by === undefined) return say('Choose the field to split by')
+  if ((kind === 'heatmap' || kind === 'sankey') && split === undefined) return say('Choose the second field')
+  if (parts.includes('x') && (x === undefined || y === undefined))
+    return say('Choose the two fields that place each record')
+  if (parts.includes('split') && split !== undefined && split === by)
+    return say('Choose two different fields to split by')
+  if (kind === 'gauge' && target === undefined) return say('Give the target that it is measured against')
+  if (kind === 'combined' && line === undefined) return say('Choose what the line shows')
   if (
     [measure, ...(kind === 'combined' && line !== undefined ? [line] : [])].some(
       ({ how, field }) => how !== 'count' && field === undefined,
     )
   )
-    return 'Choose the field to add up'
+    return say('Choose the field to add up')
   if (kind === 'area' && split !== undefined && !addsUp(measure))
-    return 'Only counts and sums can stand on top of each other. Use lines for this'
+    return say('Only counts and sums can stand on top of each other. Use lines for this')
   return (kind === 'funnel' || kind === 'treemap' || kind === 'sankey' || kind === 'waterfall') && !addsUp(measure)
-    ? 'Only counts and sums add up to a whole. Choose one of those, or another kind'
+    ? say('Only counts and sums add up to a whole. Choose one of those, or another kind')
     : undefined
 }
 /** The settings to save: only those of its kind, and only where they do something. */
@@ -90,22 +93,22 @@ export function chartOfDraft(table: Table, { kind, measure, ...draft }: ChartDra
   }
 }
 
-const across: Partial<Readonly<Record<ChartWidget['kind'], string>>> = {
-  line: 'Along',
-  area: 'Along',
-  pivot: 'A row for each',
-  heatmap: 'A row for each',
-  sankey: 'From',
-  funnel: 'A stage for each',
-  radar: 'A spoke for each',
-}
-const second: Partial<Readonly<Record<ChartWidget['kind'], string>>> = {
-  pivot: 'A column for each',
-  heatmap: 'A column for each',
-  sankey: 'To',
-  scatter: 'Color and shape by',
-  radar: 'A shape for each',
-}
+const across = (): Partial<Readonly<Record<ChartWidget['kind'], string>>> => ({
+  line: say('Along'),
+  area: say('Along'),
+  pivot: say('A row for each'),
+  heatmap: say('A row for each'),
+  sankey: say('From'),
+  funnel: say('A stage for each'),
+  radar: say('A spoke for each'),
+})
+const second = (): Partial<Readonly<Record<ChartWidget['kind'], string>>> => ({
+  pivot: say('A column for each'),
+  heatmap: say('A column for each'),
+  sankey: say('To'),
+  scatter: say('Color and shape by'),
+  radar: say('A shape for each'),
+})
 /** The settings of a chart, on a page and in a view. */
 export function ChartParts({
   base,
@@ -127,7 +130,7 @@ export function ChartParts({
         <MeasureInput
           base={base}
           table={table}
-          says={kind === 'combined' ? 'The columns show' : 'Measure'}
+          says={kind === 'combined' ? say('The columns show') : say('Measure')}
           measure={measure}
           change={(next) => set('measure', next)}
         />
@@ -136,7 +139,7 @@ export function ChartParts({
         <MeasureInput
           base={base}
           table={table}
-          says="The line shows"
+          says={say('The line shows')}
           measure={draft.line}
           change={(next) => set('line', next)}
         />
@@ -144,14 +147,14 @@ export function ChartParts({
       {!parts.includes('x') ? null : (
         <div className="ao-pair">
           <ChooseField
-            says="Across"
+            says={say('Across')}
             table={table}
             value={draft.x}
             fits={(field) => isDay(field) || canMeasure(base, table, field)}
             change={(x) => set('x', x)}
           />
           <ChooseField
-            says="Up"
+            says={say('Up')}
             table={table}
             value={draft.y}
             fits={(field) => canMeasure(base, table, field)}
@@ -162,7 +165,7 @@ export function ChartParts({
       <div className="ao-pair">
         {!parts.includes('by') ? null : (
           <ChooseField
-            says={across[kind] ?? 'Split by'}
+            says={across()[kind] ?? say('Split by')}
             table={table}
             value={draft.by}
             fits={(field) =>
@@ -173,10 +176,10 @@ export function ChartParts({
         )}
         {!parts.includes('split') ? null : (
           <ChooseField
-            says={second[kind] ?? 'And then by'}
+            says={second()[kind] ?? say('And then by')}
             table={table}
             value={draft.split}
-            {...(kind === 'heatmap' || kind === 'sankey' ? {} : { none: 'Nothing' })}
+            {...(kind === 'heatmap' || kind === 'sankey' ? {} : { none: say('Nothing') })}
             fits={(field) => field.id !== draft.by}
             change={(split) => set('split', split)}
           />
@@ -184,11 +187,11 @@ export function ChartParts({
       </div>
       {!parts.includes('stacked') || draft.split === undefined || !addsUp(measure) ? null : (
         <Choose
-          says="The parts of one bar"
+          says={say('The parts of one bar')}
           value={draft.stacked === true ? 'on' : 'beside'}
           options={[
-            ['beside', 'Side by side'],
-            ['on', 'On top of each other'],
+            ['beside', say('Side by side')],
+            ['on', say('On top of each other')],
           ]}
           change={(next) => set('stacked', next === 'on')}
         />
@@ -196,21 +199,21 @@ export function ChartParts({
       <div className="ao-pair">
         {!parts.includes('every') || !(isDate(table, draft.by) || isDate(table, draft.split)) ? null : (
           <Choose
-            says="Take dates together by"
+            says={say('Take dates together by')}
             value={draft.every ?? 'day'}
-            options={Object.entries(periodNames)}
+            options={Object.entries(periodNames())}
             change={(next) => set('every', next as Period)}
           />
         )}
         {!parts.includes('sort') ? null : (
           <Choose
-            says="Order"
+            says={say('Order')}
             value={draft.sort}
-            none="By itself"
+            none={say('By itself')}
             options={[
-              ['given', 'As the options or dates are'],
-              ['largest', 'Largest first'],
-              ['smallest', 'Smallest first'],
+              ['given', say('As the options or dates are')],
+              ['largest', say('Largest first')],
+              ['smallest', say('Smallest first')],
             ]}
             change={(next) => set('sort', next as ChartDraft['sort'])}
           />
@@ -218,15 +221,15 @@ export function ChartParts({
         {!parts.includes('top') ? null : <TopInput value={draft.top} change={(top) => set('top', top)} />}
       </div>
       {!parts.includes('target') ? null : (
-        <NumberInput says="Target" value={draft.target} change={(target) => set('target', target)} />
+        <NumberInput says={say('Target')} value={draft.target} change={(target) => set('target', target)} />
       )}
       {!parts.includes('compare') ? null : (
         <div className="ao-pair">
           <ChooseField
-            says="Only the current period of"
+            says={say('Only the current period of')}
             table={table}
             value={draft.compare?.field}
-            none="No period, everything counts"
+            none={say('No period, everything counts')}
             fits={isDay}
             change={(field) =>
               set('compare', field === undefined ? undefined : { field, every: draft.compare?.every ?? 'month' })
@@ -234,9 +237,9 @@ export function ChartParts({
           />
           {draft.compare === undefined ? null : (
             <Choose
-              says="Compared with the one before"
+              says={say('Compared with the one before')}
               value={draft.compare.every}
-              options={periods.map((one) => [one, periodNames[one]])}
+              options={periods.map((one) => [one, periodNames()[one]])}
               change={(every) =>
                 draft.compare !== undefined && set('compare', { field: draft.compare.field, every: every as Period })
               }
@@ -255,7 +258,7 @@ export const TopInput = ({
   readonly change: (value: number | undefined) => void
 }): ReactNode => (
   <NumberInput
-    says="Only the first"
+    says={say('Only the first')}
     value={value}
     change={(top) => change(top === undefined ? undefined : Math.min(200, Math.max(1, Math.round(top))))}
   />
@@ -284,7 +287,7 @@ export function Choose({
       >
         {none === undefined && value !== undefined ? null : (
           <option value="" disabled={none === undefined}>
-            {none ?? 'Choose'}
+            {none ?? say('Choose')}
           </option>
         )}
         {options.map(([id, name]) => (
@@ -341,7 +344,7 @@ function MeasureInput({
   table,
   measure,
   change,
-  says = 'Measure',
+  says = say('Measure'),
 }: {
   readonly base: Base
   readonly table: Table
@@ -356,7 +359,7 @@ function MeasureInput({
       <Choose
         says={says}
         value={measure?.how}
-        options={Object.entries(howNames)}
+        options={Object.entries(howNames())}
         change={(next) => {
           const how = next as Measure['how'],
             field = measure?.field ?? fields[0]?.id
@@ -365,7 +368,7 @@ function MeasureInput({
       />
       {measure === undefined || measure.how === 'count' ? null : (
         <Choose
-          says={fields.length === 0 ? 'Field (this table has no numbers)' : 'Field'}
+          says={fields.length === 0 ? say('Field (this table has no numbers)') : say('Field')}
           value={measure.field}
           options={fields.map(({ id, name }) => [id, name])}
           change={(field) => field !== undefined && change({ ...measure, field })}

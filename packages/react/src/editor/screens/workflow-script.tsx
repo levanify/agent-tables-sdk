@@ -1,6 +1,7 @@
 import type { Scope, Step } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { Text } from './form.tsx'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
 
@@ -26,22 +27,22 @@ export function ScriptEditor({
         const { [name]: _gone, ...rest } = input
         return (
           <div key={`${at} ${name}`} className="at-header-row">
-            <Text says="Value called" value={name} save={(next) => next !== '' && rename(name, next)} />
+            <Text says={say('Value called')} value={name} save={(next) => next !== '' && rename(name, next)} />
             <MixedText
-              says={`What ${name} is`}
+              says={say('What {name} is', { name })}
               value={value}
               scope={scope}
               names={names}
               save={(next) => setInput({ ...input, [name]: next })}
             />
-            <IconPress icon="close" says={`Remove ${name}`} onPress={() => setInput(rest)} />
+            <IconPress icon="close" says={say('Remove {name}', { name })} onPress={() => setInput(rest)} />
           </div>
         )
       })}
       <div>
         <Press
           icon="plus"
-          says="Give it a value"
+          says={say('Give it a value')}
           onPress={() => {
             let name = 'value'
             for (let count = 2; input[name] !== undefined; count++) name = `value${count}`
@@ -65,8 +66,9 @@ export function ScriptEditor({
         />
       </label>
       <p className="ao-quiet">
-        It finds the values in input, such as input.value, and leaves what later steps can use in output. It has a
-        second, and cannot reach the network.
+        {say(
+          'It finds the values in input, such as input.value, and leaves what later steps can use in output. It has a second, and cannot reach the network.',
+        )}
       </p>
     </>
   )

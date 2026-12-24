@@ -18,6 +18,7 @@ import { type KeyboardEvent, type ReactNode, useDeferredValue, useId, useRef, us
 import { useMayWrite } from '../../cells/base-now.ts'
 import { Icon } from '../../controls/icon.tsx'
 import { IconPress } from '../../controls/press.tsx'
+import { say } from '../../words/say.ts'
 import { Comments } from '../comments.tsx'
 import { FieldOfRecord } from '../record-panel.tsx'
 import { kindIcons } from '../views/kind-icons.ts'
@@ -98,9 +99,9 @@ export function ReviewShow({
         <input
           type="search"
           className="ao-input"
-          aria-label={`Search ${table.name}`}
+          aria-label={say('Search {name}', { name: table.name })}
           aria-controls={id}
-          placeholder="Search"
+          placeholder={say('Search')}
           value={search}
           onChange={(event) => setSearch(event.currentTarget.value)}
           onKeyDown={step}
@@ -110,7 +111,7 @@ export function ReviewShow({
           id={id}
           className="at-review-records"
           role="listbox"
-          aria-label={`${table.name} to go through`}
+          aria-label={say('{name} to go through', { name: table.name })}
           aria-activedescendant={at < 0 || row === undefined ? undefined : `${id} ${row.id}`}
           tabIndex={0}
           onKeyDown={(event) => {
@@ -140,11 +141,13 @@ export function ReviewShow({
             </div>
           ))}
           {found.length > listed.length ? (
-            <p className="ao-quiet">and {found.length - listed.length} more. Search to find them.</p>
+            <p className="ao-quiet">
+              {say('and {count} more. Search to find them.', { count: found.length - listed.length })}
+            </p>
           ) : null}
           {found.length > 0 ? null : (
             <p className="ao-quiet">
-              {rows.length === 0 ? 'Nothing left to go through.' : 'No record has these words.'}
+              {rows.length === 0 ? say('Nothing left to go through.') : say('No record has these words.')}
             </p>
           )}
         </div>
@@ -152,7 +155,7 @@ export function ReviewShow({
       {row === undefined ? (
         <div className="at-review-one">
           <p className="ao-empty">
-            {rows.length === 0 ? 'Nothing left to go through.' : 'Choose a record from the list.'}
+            {rows.length === 0 ? say('Nothing left to go through.') : say('Choose a record from the list.')}
           </p>
         </div>
       ) : (
@@ -164,14 +167,16 @@ export function ReviewShow({
         >
           <div className="ao-panel-head">
             <span className="at-review-back">
-              <IconPress icon="left" says="Back to the list" onPress={() => open(false)} />
+              <IconPress icon="left" says={say('Back to the list')} onPress={() => open(false)} />
             </span>
             <h4 className="at-cut">{nameOf(base, table, row.id)}</h4>
-            <span className="ao-quiet">{at < 0 ? 'Off the list' : `${at + 1} of ${found.length}`}</span>
-            <IconPress icon="up" says="Previous record" off={at < 1} onPress={() => pick(found[at - 1])} />
+            <span className="ao-quiet">
+              {at < 0 ? say('Off the list') : say('{at} of {count}', { at: at + 1, count: found.length })}
+            </span>
+            <IconPress icon="up" says={say('Previous record')} off={at < 1} onPress={() => pick(found[at - 1])} />
             <IconPress
               icon="down"
-              says="Next record"
+              says={say('Next record')}
               off={at === found.length - 1}
               onPress={() => pick(found[at + 1])}
             />
@@ -209,18 +214,18 @@ export function ReviewShow({
                   data-look={one.color === undefined ? 'plain' : 'quiet'}
                   data-color={one.color}
                   disabled={!mayEdit || one.isDead || one.locked !== undefined}
-                  title={one.isDead ? 'What this set is gone' : one.locked}
+                  title={one.isDead ? say('What this set is gone') : one.locked}
                   onClick={() => press(one)}
                 >
                   {one.label}
                 </button>
               ))}
-              {mayEdit ? null : <span className="ao-quiet">{onlyEditors}</span>}
+              {mayEdit ? null : <span className="ao-quiet">{onlyEditors()}</span>}
               {!mayEdit ? null : (
                 <span className="ao-quiet">{buttons.find(({ locked }) => locked !== undefined)?.locked}</span>
               )}
               {!buttons.some(({ isDead }) => isDead) ? null : (
-                <span className="ao-quiet">What a button set is gone.</span>
+                <span className="ao-quiet">{say('What a button set is gone.')}</span>
               )}
             </div>
           )}

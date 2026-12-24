@@ -1,4 +1,5 @@
 import type { FieldOf } from '@agent-tables/engine'
+import { language } from '../words/say.ts'
 
 function dayShown(day: string, look: FieldOf<'date'>['look']): string {
   const [year = '', month = '', date = ''] = day.split('-')
@@ -8,7 +9,7 @@ function dayShown(day: string, look: FieldOf<'date'>['look']): string {
     case 'mdy':
       return `${month}/${date}/${year}`
     case 'local':
-      return new Date(Number(year), Number(month) - 1, Number(date)).toLocaleDateString(undefined, {
+      return new Date(Number(year), Number(month) - 1, Number(date)).toLocaleDateString(language(), {
         dateStyle: 'medium',
       })
     default:

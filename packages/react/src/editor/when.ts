@@ -1,4 +1,5 @@
 import { daysOf, readWhen, type Value } from '@agent-tables/engine'
+import { say } from '../words/say.ts'
 
 const near = ['today', 'tomorrow', 'yesterday'] as const
 const periods = [
@@ -15,22 +16,43 @@ const periods = [
 /** The ways to say a day in a rule, as the list offers them. */
 export type WhenKey =
   'date' | 'time' | (typeof near)[number] | (typeof periods)[number] | 'ago' | 'ahead' | 'past' | 'next'
-const says = (key: string): string => key[0]?.toUpperCase() + key.slice(1)
-export const whenGroups: readonly { readonly name: string; readonly keys: readonly (readonly [WhenKey, string])[] }[] =
-  [
-    {
-      name: 'Days',
-      keys: [...near.map((key) => [key, says(key)] as const), ['ago', 'Days ago'], ['ahead', 'Days ahead']],
-    },
-    { name: 'Weeks, months and years', keys: periods.map((key) => [key, says(key)] as const) },
-    {
-      name: 'Up to or from today',
-      keys: [
-        ['past', 'Past days and today'],
-        ['next', 'Today and next days'],
-      ],
-    },
-  ]
+
+export const whenGroups = (): readonly {
+  readonly name: string
+  readonly keys: readonly (readonly [WhenKey, string])[]
+}[] => [
+  {
+    name: say('Days'),
+    keys: [
+      ['today', say('Today')],
+      ['tomorrow', say('Tomorrow')],
+      ['yesterday', say('Yesterday')],
+      ['ago', say('Days ago')],
+      ['ahead', say('Days ahead')],
+    ],
+  },
+  {
+    name: say('Weeks, months and years'),
+    keys: [
+      ['this week', say('This week')],
+      ['last week', say('Last week')],
+      ['next week', say('Next week')],
+      ['this month', say('This month')],
+      ['last month', say('Last month')],
+      ['next month', say('Next month')],
+      ['this year', say('This year')],
+      ['last year', say('Last year')],
+      ['next year', say('Next year')],
+    ],
+  },
+  {
+    name: say('Up to or from today'),
+    keys: [
+      ['past', say('Past days and today')],
+      ['next', say('Today and next days')],
+    ],
+  },
+]
 export const isCounted = (key: WhenKey): boolean => key === 'ago' || key === 'ahead' || key === 'past' || key === 'next'
 
 export interface Said {

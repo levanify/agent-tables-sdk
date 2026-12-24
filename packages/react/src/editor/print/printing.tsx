@@ -1,7 +1,8 @@
 import type { Field } from '@agent-tables/engine'
 import { type ReactNode, type RefCallback, useState } from 'react'
 import { Dialog } from '../../controls/dialog.tsx'
-import { askAbove, countText, type Paper, papers, type Way } from './paper.ts'
+import { say, sayCount } from '../../words/say.ts'
+import { askAbove, type Paper, papers, type Way } from './paper.ts'
 
 const longestWait = 10_000
 const nextFrame = () => new Promise((done) => requestAnimationFrame(done))
@@ -89,31 +90,35 @@ export function Printing({
         {children(papers[way], picked)}
       </PaperPart>
     )
-  const all = countText(count)
+
   return (
     <Dialog
-      title={`Print ${title}`}
+      title={say('Print {title}', { title })}
       close={close}
       done={() => setStep(count > askAbove && step === 'ask' ? 'sure' : 'print')}
-      doneSays={step === 'sure' ? `Print all ${all}` : 'Print'}
+      doneSays={step === 'sure' ? sayCount(count, 'Print {count} record', 'Print all {count} records') : say('Print')}
       problem={
         step === 'sure'
-          ? `That is ${all}, which takes a while and a lot of paper. A filter in the view makes it less.`
+          ? sayCount(
+              count,
+              'That is {count} record. A filter in the view makes it less.',
+              'That is {count} records, which takes a while and a lot of paper. A filter in the view makes it less.',
+            )
           : undefined
       }
     >
       <fieldset className="at-condition">
-        <legend>The page is</legend>
+        <legend>{say('The page is')}</legend>
         {(['portrait', 'landscape'] as const).map((one) => (
           <label key={one} className="at-tick">
             <input type="radio" name="way" checked={way === one} onChange={() => setWay(one)} />
-            {one === 'portrait' ? 'Upright' : 'Sideways'}
+            {one === 'portrait' ? say('Upright') : say('Sideways')}
           </label>
         ))}
       </fieldset>
       {fields.length < 2 ? null : (
         <fieldset className="at-condition">
-          <legend>Fields on it</legend>
+          <legend>{say('Fields on it')}</legend>
           {fields.map(({ id, name }, at) => (
             <label key={id} className="at-tick">
               <input
@@ -131,7 +136,7 @@ export function Printing({
           ))}
         </fieldset>
       )}
-      <p className="ao-quiet">To save a PDF, choose that in the window of the browser that comes next.</p>
+      <p className="ao-quiet">{say('To save a PDF, choose that in the window of the browser that comes next.')}</p>
     </Dialog>
   )
 }

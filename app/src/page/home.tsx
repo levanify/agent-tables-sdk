@@ -1,4 +1,4 @@
-import { ChooseFiles, Press } from '@agent-tables/react'
+import { ChooseFiles, Press, roleNames, say } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { AgentKeys } from './agent-keys.tsx'
 import { Bell } from './inbox.tsx'
@@ -11,7 +11,7 @@ function jsonIn(text: string): unknown {
   try {
     return JSON.parse(text)
   } catch {
-    throw new Error('Choose a base file: the one that Export gives as "The whole base as a file"')
+    throw new Error(say('Choose a base file: the one that Export gives as "The whole base as a file"'))
   }
 }
 export const openBase = (id: string): void => {
@@ -31,10 +31,10 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
       <header className="aw-row">
         <h1>Agent Tables</h1>
         <span className="ao-spread" />
-        <Press icon="robot" says="Agents" onPress={() => show('keys')} />
+        <Press icon="robot" says={say('Agents')} onPress={() => show('keys')} />
         <Bell me={me.id} />
         <span className="ao-quiet">{me.name}</span>
-        <Press says="Sign out" onPress={signOut} />
+        <Press says={say('Sign out')} onPress={signOut} />
       </header>
       <Form
         onSend={(fields) =>
@@ -49,14 +49,14 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
             className="ao-input aw-title"
             required
             maxLength={200}
-            aria-label="Name of the new base"
-            placeholder="Name of a new base"
+            aria-label={say('Name of the new base')}
+            placeholder={say('Name of a new base')}
           />
           <button type="submit" className="ao-press" data-look="main" disabled={action.busy}>
-            Create base
+            {say('Create base')}
           </button>
           <ChooseFiles
-            says="Import a base"
+            says={say('Import a base')}
             accept=".json,application/json"
             off={action.busy}
             onFiles={([file]) => {
@@ -71,7 +71,7 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
       </Form>
       <Wrong error={action.error ?? error} />
       {value === undefined ? null : value.bases.length === 0 ? (
-        <p className="ao-empty">Your bases and the ones shared with you appear here.</p>
+        <p className="ao-empty">{say('Your bases and the ones shared with you appear here.')}</p>
       ) : (
         <ul className="aw-bases">
           {value.bases.map(({ id, title, updated, role }) => (
@@ -80,17 +80,17 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
                 <b>{title}</b>
                 <span>
                   {when(updated)}
-                  {role === 'owner' ? '' : ` · ${role}`}
+                  {role === 'owner' ? '' : ` · ${roleNames()[role]}`}
                 </span>
               </a>
               <Press
-                says="Copy"
+                says={say('Copy')}
                 onPress={() =>
                   void change('POST', `/api/bases/${id}/duplicate`, { title: `${title} (copy)`.slice(-200) })
                 }
               />
               {role === 'owner' ? (
-                <Press says="Delete" onPress={() => void change('DELETE', `/api/bases/${id}`)} />
+                <Press says={say('Delete')} onPress={() => void change('DELETE', `/api/bases/${id}`)} />
               ) : null}
             </li>
           ))}
@@ -99,7 +99,11 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
       {value === undefined || value.deleted.length === 0 ? null : (
         <section>
           <Press
-            says={shows === 'deleted' ? 'Hide deleted bases' : `Deleted bases (${value.deleted.length})`}
+            says={
+              shows === 'deleted'
+                ? say('Hide deleted bases')
+                : say('Deleted bases ({count})', { count: value.deleted.length })
+            }
             onPress={() => show(shows === 'deleted' ? undefined : 'deleted')}
           />
           {shows !== 'deleted' ? null : (
@@ -108,9 +112,9 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
                 <li key={id}>
                   <span>
                     <b>{title}</b>
-                    <span>Deleted {when(deleted)}</span>
+                    <span>{say('Deleted {when}', { when: when(deleted) })}</span>
                   </span>
-                  <Press says="Bring back" onPress={() => void change('POST', `/api/bases/${id}/bring-back`)} />
+                  <Press says={say('Bring back')} onPress={() => void change('POST', `/api/bases/${id}/bring-back`)} />
                 </li>
               ))}
             </ul>

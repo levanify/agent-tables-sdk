@@ -16,6 +16,7 @@ import {
 } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { Icon } from '../controls/icon.tsx'
+import { say, sayWhen } from '../words/say.ts'
 import { dateShown } from './dates.ts'
 import { FilesShow } from './files.tsx'
 import { plainMarkdown } from './markdown.ts'
@@ -61,7 +62,7 @@ export function CellShow({
         className="at-check"
         data-on={value === true}
         role="img"
-        aria-label={value === true ? 'Checked' : 'Not checked'}
+        aria-label={value === true ? say('Checked') : say('Not checked')}
       >
         {value === true ? <Icon name="check" /> : null}
       </span>
@@ -103,7 +104,11 @@ export function CellShow({
       )
     case 'rating':
       return (
-        <span className="at-stars" role="img" aria-label={`${String(value)} of ${field.most ?? 5}`}>
+        <span
+          className="at-stars"
+          role="img"
+          aria-label={say('{at} of {count}', { at: Number(value), count: field.most ?? 5 })}
+        >
           {ratingSigns[field.icon ?? 'star'].repeat(Number(value))}
         </span>
       )
@@ -156,7 +161,7 @@ export function CellShow({
     }
     case 'madeAt':
     case 'changedAt':
-      return new Date(String(value)).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+      return sayWhen(String(value))
     default:
       return textOf(base, field, value, table)
   }

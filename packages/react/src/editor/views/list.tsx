@@ -15,6 +15,7 @@ import { useMayWrite } from '../../cells/base-now.ts'
 import { CellShow } from '../../cells/show.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
+import { say, sayCount } from '../../words/say.ts'
 import { startValues } from '../fields.ts'
 import type { ViewProps } from './grid.tsx'
 
@@ -78,9 +79,9 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
     <div className="at-scroll at-outline" data-screen>
       {folds.length === 0 ? null : (
         <div className="ao-row at-calendar-head">
-          <span className="ao-quiet">{rows.length} records</span>
-          <Press says="Open all" off={shut.size === 0} onPress={() => setShut(new Set())} />
-          <Press says="Shut all" onPress={() => setShut(new Set(folds))} />
+          <span className="ao-quiet">{sayCount(rows.length, '{count} record', '{count} records')}</span>
+          <Press says={say('Open all')} off={shut.size === 0} onPress={() => setShut(new Set())} />
+          <Press says={say('Shut all')} onPress={() => setShut(new Set(folds))} />
         </div>
       )}
       <ul>
@@ -100,7 +101,7 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
                   type="button"
                   className="ao-press at-outline-fold"
                   aria-expanded={!isShut}
-                  aria-label={`${under.length} under ${name}`}
+                  aria-label={say('{count} under {name}', { count: under.length, name })}
                   onClick={() => {
                     const next = new Set(shut)
                     if (!next.delete(path)) next.add(path)
@@ -113,13 +114,19 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
               <button
                 type="button"
                 className="ao-press at-outline-name"
-                aria-description={above === undefined ? undefined : `Under ${nameOf(base, above.table, above.row.id)}`}
+                aria-description={
+                  above === undefined
+                    ? undefined
+                    : say('Under {name}', { name: nameOf(base, above.table, above.row.id) })
+                }
                 onClick={() => open(row.id, from.id)}
               >
                 <span className="at-cut">{name}</span>
               </button>
               {under.length === 0 && deeper === 0 ? null : (
-                <span className="ao-quiet">{deeper === 0 ? under.length : `${deeper} below`}</span>
+                <span className="ao-quiet">
+                  {deeper === 0 ? under.length : say('{count} below', { count: deeper })}
+                </span>
               )}
               <span className="at-outline-fields">
                 {shownIn(from, level).map((field) => {
@@ -135,7 +142,7 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
               {child === undefined ? null : (
                 <IconPress
                   icon="plus"
-                  says={`Add under ${name}`}
+                  says={say('Add under {name}', { name })}
                   onPress={() => add(child.to, child.values, 'Add under a record', path)}
                 />
               )}
@@ -145,13 +152,17 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
       </ul>
       <div className="at-after">
         {lines.length <= count ? null : (
-          <Press look="plain" says={`Show more (${lines.length - count})`} onPress={() => setCount(count + atOnce)} />
+          <Press
+            look="plain"
+            says={say('Show more ({count})', { count: lines.length - count })}
+            onPress={() => setCount(count + atOnce)}
+          />
         )}
         {!mayEdit || table.source !== undefined ? null : (
           <Press
             icon="plus"
-            says="Add a record"
-            onPress={() => add(table, startValues(table, view, base, mayWrite), 'Add a record')}
+            says={say('Add a record')}
+            onPress={() => add(table, startValues(table, view, base, mayWrite), say('Add a record'))}
           />
         )}
       </div>

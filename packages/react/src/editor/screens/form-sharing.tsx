@@ -4,13 +4,14 @@ import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
 import { messageOf, Resource, useResource } from '../../resource.ts'
+import { say } from '../../words/say.ts'
 
 export function CopyPress({ text }: { readonly text: string }): ReactNode {
   const [copied, setCopied] = useState(false)
   return (
     <Press
       look="plain"
-      says={copied ? 'Copied' : 'Copy'}
+      says={copied ? say('Copied') : say('Copy')}
       onPress={() =>
         void navigator.clipboard.writeText(text).then(
           () => setCopied(true),
@@ -27,18 +28,19 @@ export function EmbedPress({ address, name }: { readonly address: string; readon
   const code = embedCode(address, name)
   return (
     <>
-      <Press look="plain" says="Show it on another site…" onPress={() => setOpen(true)} />
+      <Press look="plain" says={say('Show it on another site…')} onPress={() => setOpen(true)} />
       {isOpen ? (
-        <Dialog title="Show this form on another site" close={() => setOpen(false)}>
+        <Dialog title={say('Show this form on another site')} close={() => setOpen(false)}>
           <p className="ao-quiet">
-            Paste this where the form should stand. The frame grows with the form. Without the script it stays 600
-            pixels high.
+            {say(
+              'Paste this where the form should stand. The frame grows with the form. Without the script it stays 600 pixels high.',
+            )}
           </p>
           <textarea
             className="ao-input at-embed-code"
             readOnly
             rows={10}
-            aria-label="Code for the other site"
+            aria-label={say('Code for the other site')}
             value={code}
             onFocus={(event) => event.currentTarget.select()}
           />
@@ -79,8 +81,8 @@ export function FormPassword({
     }
   }
   return (
-    <div className="ao-field" role="group" aria-label="Password">
-      Password
+    <div className="ao-field" role="group" aria-label={say('Password')}>
+      {say('Password')}
       {isTyping ? (
         <form
           className="ao-row"
@@ -91,7 +93,7 @@ export function FormPassword({
         >
           <input
             className="ao-input at-grow"
-            aria-label="New password for the form"
+            aria-label={say('New password for the form')}
             autoComplete="off"
             maxLength={200}
             ref={startHere}
@@ -99,26 +101,26 @@ export function FormPassword({
             onChange={(event) => setPassword(event.currentTarget.value)}
           />
           <button type="submit" className="ao-press" data-look="main" disabled={password.length < 6}>
-            Save
+            {say('Save')}
           </button>
-          <Press says="Cancel" onPress={() => setTyping(false)} />
+          <Press says={say('Cancel')} onPress={() => setTyping(false)} />
         </form>
       ) : (
         <span className="ao-row">
           <Press
             look="plain"
-            says={has ? 'Change the password' : 'Ask for a password'}
+            says={has ? say('Change the password') : say('Ask for a password')}
             off={locked === undefined}
             onPress={() => setTyping(true)}
           />
-          {has ? <Press says="Take it away" onPress={() => void set(null)} /> : null}
+          {has ? <Press says={say('Take it away')} onPress={() => void set(null)} /> : null}
         </span>
       )}
       <span className="ao-quiet" role="status">
         {isTyping
-          ? 'At least 6 characters. Note it down now: nobody can read it again.'
+          ? say('At least 6 characters. Note it down now: nobody can read it again.')
           : has
-            ? 'People need the password before they see a question.'
+            ? say('People need the password before they see a question.')
             : ''}
       </span>
       {(problem ?? error) === undefined ? null : (

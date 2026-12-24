@@ -1,4 +1,5 @@
 import { form, inboxSettings, roles, table } from '@agent-tables/engine'
+import { say } from '@agent-tables/react'
 import { z } from 'zod'
 
 /** What the server said when it did not do something. */
@@ -22,11 +23,11 @@ export async function ask<T extends z.ZodType>(
     headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
     ...(body === undefined ? {} : { body: body instanceof Blob ? body : JSON.stringify(body) }),
   }).catch(() => {
-    throw new ServerError(0, 'There is no connection to the server')
+    throw new ServerError(0, say('There is no connection to the server'))
   })
   const answer: unknown = await response.json().catch(() => undefined)
   if (!response.ok)
-    throw new ServerError(response.status, said.safeParse(answer).data?.message ?? 'Something went wrong')
+    throw new ServerError(response.status, said.safeParse(answer).data?.message ?? say('Something went wrong'))
   return shape.parse(answer)
 }
 export const openForm = z.object({ form, table, mostInFile: z.number() })

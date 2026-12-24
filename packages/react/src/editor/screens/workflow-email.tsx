@@ -1,5 +1,6 @@
 import type { Scope, Step } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
+import { say } from '../../words/say.ts'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
 
 type Email = Step & { readonly kind: 'email' }
@@ -21,19 +22,26 @@ export function EmailEditor({
     <>
       {canMail ? null : (
         <p className="ao-wrong">
-          This server has no mail set up, so nothing is sent yet. Whoever runs it can set SMTP_URL and MAIL_FROM.
+          {say(
+            'This server has no mail set up, so nothing is sent yet. Whoever runs it can set SMTP_URL and MAIL_FROM.',
+          )}
         </p>
       )}
       <MixedText
         {...shared}
-        says="To"
+        says={say('To')}
         value={step.to}
-        hint="ada@example.com, or insert an email or person field"
+        hint={say('{example}, or insert an email or person field', { example: 'ada@example.com' })}
         save={(to) => change({ ...step, to })}
       />
-      <p className="ao-quiet">Commas go between addresses. Each person gets an email of their own.</p>
-      <MixedText {...shared} says="Subject" value={step.subject} save={(subject) => change({ ...step, subject })} />
-      <MixedText {...shared} says="Text" rows={5} value={step.text} save={(text) => change({ ...step, text })} />
+      <p className="ao-quiet">{say('Commas go between addresses. Each person gets an email of their own.')}</p>
+      <MixedText
+        {...shared}
+        says={say('Subject')}
+        value={step.subject}
+        save={(subject) => change({ ...step, subject })}
+      />
+      <MixedText {...shared} says={say('Text')} rows={5} value={step.text} save={(text) => change({ ...step, text })} />
     </>
   )
 }

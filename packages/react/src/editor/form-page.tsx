@@ -18,10 +18,11 @@ import {
 import { type ReactNode, useState } from 'react'
 import { ValueInput } from '../cells/input.tsx'
 import { Press } from '../controls/press.tsx'
+import { say } from '../words/say.ts'
 import { FilesAnswer, type FindRecords, RecordsAnswer } from './form-answers.tsx'
 import { forgetUnfinished, keepUnfinished, readUnfinished } from './unfinished.ts'
 
-const needsLook = 'Some answers need another look'
+const needsLook = () => say('Some answers need another look')
 const nothingWrong: Readonly<Record<string, string>> = {}
 /** A new page starts where a reader and the keyboard are. */
 const startHere = (page: HTMLElement | null): void => page?.focus()
@@ -85,7 +86,10 @@ export function FormPage({
     if (addFile === undefined || adding !== undefined) return
     const most = question.most ?? mostAsked,
       room = most - textsIn(answers[field.id]).length,
-      problems = chosen.length > room ? [most === 1 ? 'Send only one file' : `Send at most ${most} files`] : []
+      problems =
+        chosen.length > room
+          ? [most === 1 ? say('Send only one file') : say('Send at most {most} files', { most })]
+          : []
     setAdding(field.id)
     for (const file of chosen.slice(0, room)) {
       const held = await addFile(field.id, file)
@@ -115,7 +119,7 @@ export function FormPage({
         {form.next === undefined ? null : (
           <p>
             <a href={form.next} target={go === undefined ? '_blank' : undefined} rel="noreferrer noopener">
-              Go on to {hostOf(form.next)}
+              {say('Go on to {host}', { host: hostOf(form.next) })}
             </a>
           </p>
         )}
@@ -123,7 +127,7 @@ export function FormPage({
           <div>
             <Press
               look="plain"
-              says="Send another answer"
+              says={say('Send another answer')}
               onPress={() => {
                 for (const preview of Object.values(previews)) URL.revokeObjectURL(preview)
                 setPreviews({})
@@ -148,7 +152,7 @@ export function FormPage({
     check(bad >= 0)
     setProblem(undefined)
     if (bad >= 0) {
-      setProblem(needsLook)
+      setProblem(needsLook())
       if (bad !== page) turn(bad)
       else
         requestAnimationFrame(() =>
@@ -179,9 +183,7 @@ export function FormPage({
       {form.intro === '' || page > 0 ? null : <p>{form.intro}</p>}
       {pages.length < 2 ? null : (
         <label className="at-progress">
-          <span>
-            Page {page + 1} of {pages.length}
-          </span>
+          <span>{say('Page {page} of {count}', { page: page + 1, count: pages.length })}</span>
           <progress max={pages.length} value={page + 1} />
         </label>
       )}
@@ -191,7 +193,9 @@ export function FormPage({
         ref={isMoved ? startHere : undefined}
         tabIndex={-1}
         role="group"
-        aria-label={pages.length < 2 ? form.name : `Page ${page + 1} of ${pages.length}`}
+        aria-label={
+          pages.length < 2 ? form.name : say('Page {page} of {count}', { page: page + 1, count: pages.length })
+        }
       >
         {pages[page]?.map(({ section, questions }, index) => (
           <section key={index} aria-label={section?.heading || undefined}>
@@ -246,10 +250,10 @@ export function FormPage({
               else forgetUnfinished(place)
             }}
           />
-          Save my unfinished answers in this browser, but no files
+          {say('Save my unfinished answers in this browser, but no files')}
         </label>
       )}
-      {problem === undefined || (problem === needsLook && !pages.some((_, index) => isWrong(index))) ? null : (
+      {problem === undefined || (problem === needsLook() && !pages.some((_, index) => isWrong(index))) ? null : (
         <p className="ao-wrong" role="alert">
           {problem}
         </p>
@@ -258,7 +262,7 @@ export function FormPage({
         {page === 0 ? null : (
           <Press
             look="plain"
-            says="Back"
+            says={say('Back')}
             onPress={() => {
               setProblem(undefined)
               turn(page - 1)
@@ -271,7 +275,7 @@ export function FormPage({
           data-look="main"
           disabled={state === 'sending' || adding !== undefined}
         >
-          {isLast ? 'Send' : 'Next'}
+          {isLast ? say('Send') : say('Next')}
         </button>
       </div>
     </form>
@@ -282,7 +286,7 @@ const textsIn = (answer: Answers[string] | undefined): readonly string[] =>
   Array.isArray(answer) ? (answer as readonly string[]) : []
 const saidOf = ({ question, field }: Asked): string => {
   const label = question.label || field.name
-  return question.required ? `${label}, needed` : label
+  return question.required ? say('{label}, needed', { label }) : label
 }
 function QuestionInput({
   asked: one,

@@ -14,8 +14,9 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { say } from '../../words/say.ts'
 import { ring, tilesOf } from './arcs.ts'
-import { measureName } from './names.ts'
+import { measureName, measureOf } from './names.ts'
 import { cut, Drawing, foot, head, labelsThatFit, left, letter, Rows, right, ticksOf } from './plot.tsx'
 import { inWords, Legend, type OpenRows, type Readable, Reader, readable, shapeOf } from './reader.tsx'
 
@@ -26,9 +27,9 @@ export interface ChartProps {
   readonly open: OpenRows | undefined
 }
 const share = (part: number): string => `${Math.round(part * 100)}%`
-const nothing = <p className="ao-empty">There is nothing to show yet.</p>
+const nothing = () => <p className="ao-empty">{say('There is nothing to show yet.')}</p>
 const Below = ({ more }: { readonly more: number }): ReactNode =>
-  more <= 0 ? null : <p className="ao-quiet">and {more} more</p>
+  more <= 0 ? null : <p className="ao-quiet">{say('and {count} more', { count: more })}</p>
 const alone: Series = { key: '', name: '', slot: 1 }
 const partsOf = (data: ChartData, point: Point): readonly Mark[] => (data.series.length === 0 ? [point] : point.parts)
 const highest = (values: readonly number[]): number => Math.max(0, ...values)
@@ -37,9 +38,13 @@ const highest = (values: readonly number[]): number => Math.max(0, ...values)
 export function Radar({ widget, data, open, of }: ChartProps & { readonly of: Field | undefined }): ReactNode {
   const [strong, stress] = useState<string>()
   const { points, series: all } = data
-  if (points.length === 0) return nothing
+  if (points.length === 0) return nothing()
   if (points.length < 3)
-    return <p className="ao-empty">A radar needs at least three values to go around. Take another field, or columns.</p>
+    return (
+      <p className="ao-empty">
+        {say('A radar needs at least three values to go around. Take another field, or columns.')}
+      </p>
+    )
   const series = all.length === 0 ? [alone] : all,
     values = points.flatMap((point) => partsOf(data, point).map(({ value }) => value)),
     ticks = ticksOf(Math.min(0, ...values), highest(values) || 1, 3),
@@ -67,7 +72,7 @@ export function Radar({ widget, data, open, of }: ChartProps & { readonly of: Fi
   return (
     <>
       <Legend series={all} strong={strong} stress={stress} />
-      <Reader says={inWords('Radar', points, points.length + data.more)} marks={marks} open={open}>
+      <Reader says={inWords(say('Radar'), points, points.length + data.more)} marks={marks} open={open}>
         {(at, pointTo) => (
           <Drawing
             find={(px, py, width, height) => {
@@ -146,9 +151,11 @@ export function Radar({ widget, data, open, of }: ChartProps & { readonly of: Fi
         )}
       </Reader>
       <p className="ao-quiet">
-        The outer ring is {high.toLocaleString('en-US')}
-        {of === undefined ? ' records' : ` in ${of.name}`}
-        {widget.measure.how === 'count' || widget.measure.how === 'sum' ? '' : `, ${widget.measure.how}`}.
+        {say('The outer ring is {number}: {measure}.', {
+          // The way that the values of the chart are written.
+          number: high.toLocaleString('en-US'),
+          measure: measureOf(widget.measure.how, of?.name ?? ''),
+        })}
       </p>
       <Below more={data.more} />
     </>
@@ -160,14 +167,17 @@ export function Funnel({ data, open }: ChartProps): ReactNode {
   const { points, more } = data,
     most = highest(points.map(({ value }) => value)),
     first = points[0]?.value ?? 0
-  if (most === 0) return nothing
+  if (most === 0) return nothing()
   const stages = points.map((point, at) => {
     const before = points[at - 1]?.value ?? 0
     return {
       ...point,
       left: first > 0 ? share(point.value / first) : '',
       // How many went on from the stage before.
-      went: at === 0 || before <= 0 ? '' : `${share(point.value / before)} of ${points[at - 1]?.name}`,
+      went:
+        at === 0 || before <= 0
+          ? ''
+          : say('{share} of {whole}', { share: share(point.value / before), whole: points[at - 1]?.name ?? '' }),
     }
   })
   const marks = stages.map(({ name, text, rows, went }) => ({
@@ -177,7 +187,7 @@ export function Funnel({ data, open }: ChartProps): ReactNode {
   }))
   return (
     <>
-      <Reader says={inWords('Funnel', marks, marks.length + more)} marks={marks} open={open}>
+      <Reader says={inWords(say('Funnel'), marks, marks.length + more)} marks={marks} open={open}>
         {(at, pointTo) => (
           <div className="at-bars at-funnel" aria-hidden="true">
             {stages.map((stage, index) => (
@@ -220,10 +230,10 @@ export function Treemap({ data: { points }, open }: ChartProps): ReactNode {
       .filter(({ value }) => value > 0)
       .sort((a, b) => b.value - a.value),
     total = parts.reduce((sum, { value }) => sum + value, 0)
-  if (total === 0) return nothing
+  if (total === 0) return nothing()
   const marks = parts.map(({ name, text, rows, value }) => ({ name, text: `${text} (${share(value / total)})`, rows }))
   return (
-    <Reader says={inWords('Treemap', marks, marks.length)} marks={marks} open={open}>
+    <Reader says={inWords(say('Treemap'), marks, marks.length)} marks={marks} open={open}>
       {(at, pointTo) => (
         <Drawing>
           {(width, height) =>
@@ -277,9 +287,9 @@ export function Sankey({ data: { points, series }, open }: ChartProps): ReactNod
       }),
     ),
     total = links.reduce((sum, { part }) => sum + part.value, 0)
-  if (total === 0) return nothing
+  if (total === 0) return nothing()
   const marks = links.map(({ point, part }) => ({
-    name: `${point.name} to ${part.name}`,
+    name: say('{from} to {to}', { from: point.name, to: part.name }),
     text: `${part.text} (${share(part.value / total)})`,
     rows: part.rows,
   }))
@@ -308,7 +318,7 @@ export function Sankey({ data: { points, series }, open }: ChartProps): ReactNod
   return (
     <>
       <Legend series={series.filter((_, to) => (ins[to] ?? 0) > 0)} strong={strong} stress={stress} />
-      <Reader says={inWords('Flow', marks, marks.length)} marks={marks} open={open}>
+      <Reader says={inWords(say('Flow'), marks, marks.length)} marks={marks} open={open}>
         {(at, pointTo) => (
           <Drawing>
             {(width, height) => {
@@ -418,7 +428,10 @@ export function Gauge({
   readonly open: OpenRows | undefined
 }): ReactNode {
   const part = Math.max(0, Math.min(1, target?.share ?? 0)),
-    said = target === undefined ? text : `${text}, ${share(target.share)} of ${target.text}`
+    said =
+      target === undefined
+        ? text
+        : `${text}, ${say('{share} of {whole}', { share: share(target.share), whole: target.text })}`
   return (
     <div className="at-gauge">
       <svg
@@ -436,12 +449,14 @@ export function Gauge({
       {open === undefined ? (
         <span className="at-figure">{text}</span>
       ) : (
-        <button type="button" className="at-figure" title="Show the records" onClick={() => open(title, rows)}>
+        <button type="button" className="at-figure" title={say('Show the records')} onClick={() => open(title, rows)}>
           {text}
         </button>
       )}
       <p className="ao-quiet">
-        {target === undefined ? 'Nothing to measure yet' : `${share(target.share)} of ${target.text}`}
+        {target === undefined
+          ? say('Nothing to measure yet')
+          : say('{share} of {whole}', { share: share(target.share), whole: target.text })}
       </p>
     </div>
   )
@@ -452,7 +467,7 @@ export function Heatmap({ data, open }: ChartProps): ReactNode {
   const { points, series, more } = data,
     cells = points.flatMap((point) => point.parts.map((part) => ({ point, part }))),
     values = cells.filter(({ part }) => part.rows.length > 0).map(({ part }) => part)
-  if (values.length === 0) return nothing
+  if (values.length === 0) return nothing()
   const most = values.reduce((one, other) => (other.value > one.value ? other : one)),
     least = values.reduce((one, other) => (other.value < one.value ? other : one)),
     from = Math.min(0, least.value),
@@ -469,7 +484,7 @@ export function Heatmap({ data, open }: ChartProps): ReactNode {
       : cells.filter(({ part }) => part.rows.length > 0).map(({ point, part }) => readable(point, part))
   return (
     <>
-      <Reader says={inWords('Heatmap', said, said.length)} marks={marks} open={open}>
+      <Reader says={inWords(say('Heatmap'), said, said.length)} marks={marks} open={open}>
         {(at, pointTo) => (
           <div
             className="at-heat"
@@ -518,10 +533,10 @@ export function Heatmap({ data, open }: ChartProps): ReactNode {
   )
 }
 
-const ways: readonly Series[] = [
-  { key: 'up', name: 'Adds', slot: 1 },
-  { key: 'down', name: 'Takes away', slot: 2 },
-  { key: 'total', name: 'Total', slot: mostSeries + 1 },
+const ways = (): readonly Series[] => [
+  { key: 'up', name: say('Adds'), slot: 1 },
+  { key: 'down', name: say('Takes away'), slot: 2 },
+  { key: 'total', name: say('Total'), slot: mostSeries + 1 },
 ]
 /** How each part adds to the total. */
 export function Waterfall({ data, open, of }: ChartProps & { readonly of: Field | undefined }): ReactNode {
@@ -529,7 +544,7 @@ export function Waterfall({ data, open, of }: ChartProps & { readonly of: Field 
   const { points, total } = data,
     tiers = stepsOf(points),
     sum = tiers.at(-1)?.to ?? 0
-  if (points.length === 0 || total === undefined) return nothing
+  if (points.length === 0 || total === undefined) return nothing()
   const bars = [
       ...points.map((point, at) => {
         const { from, to } = tiers[at] ?? { from: 0, to: 0 }
@@ -553,8 +568,12 @@ export function Waterfall({ data, open, of }: ChartProps & { readonly of: Field 
   }
   return (
     <>
-      <Legend series={ways.filter(({ key }) => bars.some(({ way }) => way === key))} strong={strong} stress={stress} />
-      <Reader says={inWords('Waterfall', marks, marks.length)} marks={marks} open={open}>
+      <Legend
+        series={ways().filter(({ key }) => bars.some(({ way }) => way === key))}
+        strong={strong}
+        stress={stress}
+      />
+      <Reader says={inWords(say('Waterfall'), marks, marks.length)} marks={marks} open={open}>
         {(at, pointTo) => (
           <Drawing
             find={(px, _py, width, height) => {
@@ -594,7 +613,7 @@ export function Waterfall({ data, open, of }: ChartProps & { readonly of: Field 
                       )}
                       <rect
                         className="at-part"
-                        data-slot={ways.find(({ key }) => key === way)?.slot}
+                        data-slot={ways().find(({ key }) => key === way)?.slot}
                         data-at={index === at}
                         x={x(index) - thick / 2}
                         y={y(Math.max(from, to))}
@@ -652,7 +671,7 @@ export function Combined({
     more = all.points.length - points.length + all.more,
     second = widget.line ?? widget.measure,
     isOne = isSameUnit(table, widget.measure, second)
-  if (points.length === 0) return nothing
+  if (points.length === 0) return nothing()
   const side = (at: 0 | 1) => points.map(({ parts }) => parts[at]?.value ?? 0),
     scale = (values: readonly number[]) => {
       const ticks = ticksOf(Math.min(0, ...values), highest(values) || 1, isOne ? 4 : 2)
@@ -694,7 +713,7 @@ export function Combined({
   return (
     <>
       <Legend series={series} strong={strong} stress={stress} />
-      <Reader says={inWords('Columns with a line', marks, marks.length + more)} marks={marks} open={open}>
+      <Reader says={inWords(say('Columns with a line'), marks, marks.length + more)} marks={marks} open={open}>
         {(at, pointTo) => (
           <Drawing
             find={(px, py, width, height) => {

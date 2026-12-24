@@ -1,5 +1,6 @@
 import type { Mark, Row, Series } from '@agent-tables/engine'
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import { say } from '../../words/say.ts'
 
 /** Something in a chart that can be read and opened. */
 export interface Readable {
@@ -50,8 +51,8 @@ export function Reader({
         role="group"
         aria-label={
           open === undefined
-            ? `${says} Arrow keys read it.`
-            : `${says} Arrow keys read it, and Enter shows the records.`
+            ? say('{chart} Arrow keys read it.', { chart: says })
+            : say('{chart} Arrow keys read it, and Enter shows the records.', { chart: says })
         }
         tabIndex={0}
         onKeyDown={onKeyDown}
@@ -62,7 +63,7 @@ export function Reader({
       </div>
       <p className="at-line-said" role="status">
         {chosen === undefined ? (
-          <span className="ao-quiet">Point at the chart to read it</span>
+          <span className="ao-quiet">{say('Point at the chart to read it')}</span>
         ) : (
           `${chosen.name}: ${chosen.text}`
         )}
@@ -78,7 +79,8 @@ const mostSaid = 12
 /** A chart in words, for those who cannot see it. */
 export function inWords(kind: string, points: readonly Pick<Mark, 'name' | 'text'>[], total: number): string {
   const said = points.slice(0, mostSaid).map(({ name, text }) => `${name} ${text}`)
-  return `${kind}. ${said.join(', ')}${total > said.length ? `, and ${total - said.length} more` : ''}.`
+  const more = total > said.length ? [say('and {count} more', { count: total - said.length })] : []
+  return `${kind}. ${[...said, ...more].join(', ')}.`
 }
 
 /** The names of the series. Pressing one makes it stand out, for those who cannot tell the colours apart. */
@@ -92,13 +94,13 @@ export function Legend({
   readonly stress: (key: string | undefined) => void
 }): ReactNode {
   return series.length < 2 ? null : (
-    <div className="at-legend" role="group" aria-label="Series">
+    <div className="at-legend" role="group" aria-label={say('Series')}>
       {series.map(({ key, name, slot }) => (
         <button
           key={key}
           type="button"
           className="ao-press at-legend-key"
-          title="Make it stand out"
+          title={say('Make it stand out')}
           aria-pressed={strong === key}
           onClick={() => stress(strong === key ? undefined : key)}
         >

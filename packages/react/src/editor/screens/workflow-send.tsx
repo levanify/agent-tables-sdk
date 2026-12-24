@@ -2,6 +2,7 @@ import { methods, type Scope, type Step } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
 import type { BaseHost, Secrets } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { Text } from './form.tsx'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
 
@@ -28,7 +29,7 @@ export function SendEditor({
   return (
     <>
       <label className="ao-field">
-        How
+        {say('How')}
         <select
           className="ao-input"
           value={method}
@@ -40,24 +41,28 @@ export function SendEditor({
         </select>
       </label>
       <MixedText
-        says="Address"
+        says={say('Address')}
         value={url}
         scope={scope}
         names={names}
         save={(next) => change({ ...step, url: next.trim() })}
       />
       <p className="ao-quiet">
-        The server sends to {sendTo.length === 0 ? 'no hosts yet' : sendTo.join(', ')}.
-        {to === '' || sendTo.includes(to) ? null : ` Whoever runs it can allow ${to} with SEND_TO.`}
+        {sendTo.length === 0
+          ? say('The server sends to no hosts yet.')
+          : say('The server sends to {hosts}.', { hosts: sendTo.join(', ') })}
+        {to === '' || sendTo.includes(to)
+          ? null
+          : ` ${say('Whoever runs it can allow {host} with SEND_TO.', { host: to })}`}
       </p>
       {method === 'GET' ? null : (
         <MixedText
-          says="What to send, as JSON"
+          says={say('What to send, as JSON')}
           rows={4}
           value={body}
           scope={scope}
           names={names}
-          hint={'Leave this empty to send the whole record, or write {"name": "{Name}"}'}
+          hint={say('Leave this empty to send the whole record, or write {example}', { example: '{"name": "{Name}"}' })}
           save={(next) => {
             const { body: _body, ...rest } = step
             change(next.trim() === '' ? rest : { ...rest, body: next })
@@ -68,22 +73,22 @@ export function SendEditor({
         const { [name]: _gone, ...rest } = headers
         return (
           <div key={`${at} ${name}`} className="at-header-row">
-            <Text says="Header" value={name} save={(next) => next !== '' && rename(name, next)} />
+            <Text says={say('Header')} value={name} save={(next) => next !== '' && rename(name, next)} />
             <MixedText
-              says={`Value of ${name}`}
+              says={say('Value of {name}', { name })}
               value={value}
               scope={scope}
               names={names}
               save={(next) => setHeaders({ ...headers, [name]: next })}
             />
-            <IconPress icon="close" says={`Remove the header ${name}`} onPress={() => setHeaders(rest)} />
+            <IconPress icon="close" says={say('Remove the header {name}', { name })} onPress={() => setHeaders(rest)} />
           </div>
         )
       })}
       <div>
         <Press
           icon="plus"
-          says="Add a header that everybody here can see"
+          says={say('Add a header that everybody here can see')}
           onPress={() => {
             let name = 'X-Header'
             for (let count = 2; headers[name] !== undefined; count++) name = `X-Header-${count}`
@@ -110,7 +115,7 @@ function SecretHeaders({ host, to }: { readonly host: BaseHost; readonly to: str
           setKept(headers.filter((one) => one.host === to))
           setValue('')
         },
-        (error: unknown) => host.say(error instanceof Error ? error.message : 'That did not work'),
+        (error: unknown) => host.say(error instanceof Error ? error.message : say('That did not work')),
       )
   return (
     <details
@@ -119,39 +124,44 @@ function SecretHeaders({ host, to }: { readonly host: BaseHost; readonly to: str
         if (event.currentTarget.open && kept === undefined) work(async () => undefined)
       }}
     >
-      <summary>Keys and passwords for {to}</summary>
+      <summary>{say('Keys and passwords for {host}', { host: to })}</summary>
       <p className="ao-quiet">
-        These go along with everything this base sends to {to}. Nobody can read them again, not even you.
+        {say('These go along with everything this base sends to {host}. Nobody can read them again, not even you.', {
+          host: to,
+        })}
       </p>
       {kept === undefined || kept.length === 0 ? null : (
         <ul className="ao-list">
           {kept.map((one) => (
             <li key={one.name} className="ao-row">
               <span>{one.name}</span>
-              <Press says={`Remove ${one.name}`} onPress={() => work(() => setSecret(to, one.name, null))} />
+              <Press
+                says={say('Remove {name}', { name: one.name })}
+                onPress={() => work(() => setSecret(to, one.name, null))}
+              />
             </li>
           ))}
         </ul>
       )}
       <div className="at-header-row">
         <label className="ao-field">
-          Header
+          {say('Header')}
           <input className="ao-input" value={name} onChange={(event) => setName(event.currentTarget.value)} />
         </label>
         <label className="ao-field">
-          Value
+          {say('Value')}
           <input
             type="password"
             autoComplete="new-password"
             className="ao-input"
-            placeholder="Bearer …"
+            placeholder={say('Bearer …')}
             value={value}
             onChange={(event) => setValue(event.currentTarget.value)}
           />
         </label>
         <Press
           look="plain"
-          says="Keep"
+          says={say('Keep')}
           off={name.trim() === '' || value.trim() === ''}
           onPress={() => work(() => setSecret(to, name.trim(), value.trim()))}
         />

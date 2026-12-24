@@ -1,6 +1,7 @@
 import { type Base, cell, colorsIn, type Field, type Row, summaryIn, type Table, type View } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { CellShow, isRight } from '../../cells/show.tsx'
+import { say } from '../../words/say.ts'
 import { widthOf } from '../views/grid.tsx'
 import { GroupName } from '../views/grid-group.tsx'
 import { GroupSum } from '../views/grid-sums.tsx'
@@ -45,7 +46,7 @@ function PrintedPart({ base, table, view, rows, fields }: Printed & { readonly f
       </colgroup>
       <thead>
         <tr>
-          <th scope="col" aria-label="Number" />
+          <th scope="col" aria-label={say('Number')} />
           {fields.map(({ id, name }) => (
             <th key={id} scope="col">
               {name}
@@ -84,7 +85,7 @@ function PrintedPart({ base, table, view, rows, fields }: Printed & { readonly f
         )}
         {fields.every((field) => summaryIn(base, table, view, field) === undefined) ? null : (
           <tr className="at-print-group">
-            <th scope="row">All</th>
+            <th scope="row">{say('All')}</th>
             {fields.map((field) => (
               <td key={field.id}>{sum(field, rows)}</td>
             ))}

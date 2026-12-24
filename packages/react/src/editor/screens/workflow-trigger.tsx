@@ -12,20 +12,21 @@ import {
 import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
+import { say, sayWhen } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { ZoneChoice, zoneHere } from '../zone-choice.tsx'
 import { Text } from './form.tsx'
 
-const whens: Readonly<Record<Workflow['when'], string>> = {
-  added: 'a record is added',
-  changed: 'a record is changed',
-  matches: 'a record comes to match the rules',
-  submitted: 'somebody sends a form',
-  commented: 'somebody comments on a record',
-  pressed: 'somebody runs it by hand',
-  schedule: 'it is time, on a schedule',
-  webhook: 'another program calls an address',
-}
+const whens = (): Readonly<Record<Workflow['when'], string>> => ({
+  added: say('a record is added'),
+  changed: say('a record is changed'),
+  matches: say('a record comes to match the rules'),
+  submitted: say('somebody sends a form'),
+  commented: say('somebody comments on a record'),
+  pressed: say('somebody runs it by hand'),
+  schedule: say('it is time, on a schedule'),
+  webhook: say('another program calls an address'),
+})
 /** Fields that never change, change with every change, or follow records of another table. */
 const notWatched: readonly Kind[] = [
   'rollup',
@@ -56,9 +57,9 @@ export function Trigger({
   const { when, filter, fields = [], schedule } = draft
   return (
     <section className="at-step">
-      <h3>When</h3>
+      <h3>{say('When')}</h3>
       <label className="ao-field">
-        {hasRecord(when) ? `In ${table.name}` : 'It starts when'}
+        {hasRecord(when) ? say('In {name}', { name: table.name }) : say('It starts when')}
         <select
           className="ao-input"
           value={when}
@@ -67,7 +68,7 @@ export function Trigger({
             change({ when: next, ...(next === 'schedule' && schedule === undefined ? { schedule: daily() } : {}) })
           }}
         >
-          {Object.entries(whens).map(([key, says]) => (
+          {Object.entries(whens()).map(([key, says]) => (
             <option key={key} value={key}>
               {says}
             </option>
@@ -76,7 +77,7 @@ export function Trigger({
       </label>
       {when !== 'changed' ? null : (
         <fieldset className="at-ticks at-fields">
-          <legend>Only when one of these fields changes. With none, any field counts.</legend>
+          <legend>{say('Only when one of these fields changes. With none, any field counts.')}</legend>
           {fieldsOf(table)
             .filter(({ kind }) => !notWatched.includes(kind))
             .map(({ id, name }) => (
@@ -101,7 +102,7 @@ export function Trigger({
       {when === 'webhook' ? <Address host={host} workflow={saved} /> : null}
       {!hasRecord(when) ? null : (
         <div className="ao-field">
-          {when === 'matches' ? 'The rules' : 'and it passes these rules'}
+          {when === 'matches' ? say('The rules') : say('and it passes these rules')}
           <Rules base={base} table={table} filter={filter} change={(next) => change({ filter: next })} />
         </div>
       )}
@@ -110,23 +111,23 @@ export function Trigger({
 }
 
 const daily = (): Schedule => ({ every: 'day', at: '09:00', zone: zoneHere() })
-const everies: Readonly<Record<Schedule['every'], string>> = {
-  minutes: 'every few minutes',
-  hour: 'every hour',
-  day: 'every day',
-  week: 'every week',
-  month: 'every month',
+const everies = (): Readonly<Record<Schedule['every'], string>> => ({
+  minutes: say('every few minutes'),
+  hour: say('every hour'),
+  day: say('every day'),
+  week: say('every week'),
+  month: say('every month'),
   once: 'once',
-}
-const dayNames: Readonly<Record<(typeof weekdays)[number], string>> = {
-  mon: 'Monday',
-  tue: 'Tuesday',
-  wed: 'Wednesday',
-  thu: 'Thursday',
-  fri: 'Friday',
-  sat: 'Saturday',
-  sun: 'Sunday',
-}
+})
+const dayNames = (): Readonly<Record<(typeof weekdays)[number], string>> => ({
+  mon: say('Monday'),
+  tue: say('Tuesday'),
+  wed: say('Wednesday'),
+  thu: say('Thursday'),
+  fri: say('Friday'),
+  sat: say('Saturday'),
+  sun: say('Sunday'),
+})
 /** The same time on another plan. */
 function startOf(every: Schedule['every'], old: Schedule): Schedule {
   const zone = 'zone' in old ? old.zone : zoneHere(),
@@ -160,13 +161,13 @@ function ScheduleEditor({
     <>
       <div className="ao-pair">
         <label className="ao-field">
-          How often
+          {say('How often')}
           <select
             className="ao-input"
             value={schedule.every}
             onChange={(event) => change(startOf(event.currentTarget.value as Schedule['every'], schedule))}
           >
-            {Object.entries(everies).map(([key, says]) => (
+            {Object.entries(everies()).map(([key, says]) => (
               <option key={key} value={key}>
                 {says}
               </option>
@@ -175,19 +176,19 @@ function ScheduleEditor({
         </label>
         {schedule.every === 'minutes' ? (
           <Text
-            says="Minutes in between, at least 15"
+            says={say('Minutes in between, at least 15')}
             value={String(schedule.minutes)}
             save={(text) => change({ ...schedule, minutes: whole(text, 15, 1_440) })}
           />
         ) : schedule.every === 'hour' ? (
           <Text
-            says="Minutes past the hour"
+            says={say('Minutes past the hour')}
             value={String(schedule.minute)}
             save={(text) => change({ ...schedule, minute: whole(text, 0, 59) })}
           />
         ) : (
           <label className="ao-field">
-            At
+            {say('At')}
             <input
               type="time"
               className="ao-input"
@@ -200,7 +201,7 @@ function ScheduleEditor({
         )}
         {schedule.every === 'month' ? (
           <label className="ao-field">
-            On day
+            {say('On day')}
             <select
               className="ao-input"
               value={schedule.day}
@@ -208,14 +209,14 @@ function ScheduleEditor({
             >
               {Array.from({ length: 31 }, (_, at) => at + 1).map((day) => (
                 <option key={day} value={day}>
-                  {day === 31 ? 'the last day' : day}
+                  {day === 31 ? say('the last day') : day}
                 </option>
               ))}
             </select>
           </label>
         ) : schedule.every === 'once' ? (
           <label className="ao-field">
-            On
+            {say('On')}
             <input
               type="date"
               className="ao-input"
@@ -231,7 +232,7 @@ function ScheduleEditor({
         )}
       </div>
       {schedule.every !== 'week' ? null : (
-        <div className="at-ticks at-fields" role="group" aria-label="On these days">
+        <div className="at-ticks at-fields" role="group" aria-label={say('On these days')}>
           {weekdays.map((day) => (
             <label key={day}>
               <input
@@ -247,15 +248,17 @@ function ScheduleEditor({
                   })
                 }}
               />
-              {dayNames[day]}
+              {dayNames()[day]}
             </label>
           ))}
         </div>
       )}
       <p className="ao-quiet">
         {next === undefined
-          ? 'That time has passed.'
-          : `Next on ${new Date(next).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })}, your time.`}
+          ? say('That time has passed.')
+          : say('Next on {when}, your time.', {
+              when: sayWhen(new Date(next).toISOString(), { dateStyle: 'full', timeStyle: 'short' }),
+            })}
       </p>
     </>
   )
@@ -265,29 +268,31 @@ function Address({ host, workflow }: { readonly host: BaseHost; readonly workflo
   const [address, setAddress] = useState<string>(),
     [copied, setCopied] = useState(false),
     { makeWebhook } = host
-  if (makeWebhook === undefined) return <p className="ao-quiet">This needs a server.</p>
-  if (workflow.when !== 'webhook') return <p className="ao-quiet">Save this first. Then you can make its address.</p>
+  if (makeWebhook === undefined) return <p className="ao-quiet">{say('This needs a server.')}</p>
+  if (workflow.when !== 'webhook')
+    return <p className="ao-quiet">{say('Save this first. Then you can make its address.')}</p>
   const make = () =>
     void makeWebhook(workflow.id).then(
       (made) => {
         setAddress(made)
         setCopied(false)
       },
-      (error: unknown) => host.say(error instanceof Error ? error.message : 'The address could not be made'),
+      (error: unknown) => host.say(error instanceof Error ? error.message : say('The address could not be made')),
     )
   return (
     <>
       <p className="ao-quiet">
-        Other programs send JSON to its address with POST. Whoever has the address can do that. A new address replaces
-        the one before.
+        {say(
+          'Other programs send JSON to its address with POST. Whoever has the address can do that. A new address replaces the one before.',
+        )}
       </p>
       {address === undefined ? (
         <div>
-          <Press look="plain" says="Make a new address" onPress={make} />
+          <Press look="plain" says={say('Make a new address')} onPress={make} />
         </div>
       ) : (
         <label className="ao-field">
-          <b>Copy this now. It is not shown again.</b>
+          <b>{say('Copy this now. It is not shown again.')}</b>
           <span className="ao-row">
             <input
               className="ao-input ao-spread"
@@ -297,7 +302,7 @@ function Address({ host, workflow }: { readonly host: BaseHost; readonly workflo
             />
             <Press
               look="plain"
-              says={copied ? 'Copied' : 'Copy'}
+              says={copied ? say('Copied') : say('Copy')}
               onPress={() =>
                 void navigator.clipboard.writeText(address).then(
                   () => setCopied(true),

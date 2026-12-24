@@ -1,5 +1,5 @@
 import { atLeast, opensAsApp } from '@agent-tables/engine'
-import { BaseApp, type LiveBase, type Opened } from '@agent-tables/react'
+import { BaseApp, type LiveBase, type Opened, say } from '@agent-tables/react'
 import { type ReactNode, useSyncExternalStore } from 'react'
 import { ended, extensions, Notices, stateOf } from './base-page.tsx'
 import { Bell } from './inbox.tsx'
@@ -20,7 +20,7 @@ export function AppPage({
     state = stateOf(view)
   return (
     <div className="ao aw-base">
-      <Wrong error={closed === undefined ? undefined : ended[closed]} />
+      <Wrong error={closed === undefined ? undefined : ended()[closed]} />
       <Notices base={base} notices={view.notices} />
       <BaseApp
         host={base}
@@ -33,9 +33,9 @@ export function AppPage({
         foot={
           <>
             <Bell me={me.id} />
-            <a href="#">All bases</a>
+            <a href="#">{say('All bases')}</a>
             {opensAsApp(view.base, role) ? null : (
-              <a href={`#${id}`}>{atLeast(role, 'editor') ? 'Edit this app' : 'Open the base'}</a>
+              <a href={`#${id}`}>{atLeast(role, 'editor') ? say('Edit this app') : say('Open the base')}</a>
             )}
             <span className="ao-said" role="status">
               {state === 'Saved' ? null : state}

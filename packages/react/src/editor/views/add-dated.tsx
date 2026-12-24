@@ -4,6 +4,7 @@ import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
+import { say } from '../../words/say.ts'
 import { startValues } from '../fields.ts'
 import { dayText, today } from './days.ts'
 
@@ -31,7 +32,7 @@ export function AddDated({
   return (
     <Press
       icon="plus"
-      says="Add a record"
+      says={say('Add a record')}
       onPress={() => {
         const id = `r_${newId()}`,
           values = {

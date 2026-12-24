@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext, useState } from 'react'
 import { Icon } from '../controls/icon.tsx'
 import { IconPress } from '../controls/press.tsx'
 import type { FileHome } from '../host.ts'
+import { say } from '../words/say.ts'
 
 /** Where the content of files is. It is undefined where files can only be shown by name. */
 export const FilesFrom = createContext<FileHome | undefined>(undefined)
@@ -45,7 +46,13 @@ export function Cover({ value }: { readonly value: Value | undefined }): ReactNo
 export function Download({ file }: { readonly file: HeldFile }): ReactNode {
   const address = useContext(FilesFrom)?.address(file, true)
   return address === undefined ? null : (
-    <a className="ao-press" href={address} download={file.name} title="Download" aria-label={`Download ${file.name}`}>
+    <a
+      className="ao-press"
+      href={address}
+      download={file.name}
+      title={say('Download')}
+      aria-label={say('Download {name}', { name: file.name })}
+    >
       <Icon name="download" />
     </a>
   )
@@ -78,7 +85,7 @@ export function Viewer({
     <dialog
       ref={openViewer}
       className="ao at-viewer"
-      aria-label="Files"
+      aria-label={say('Files')}
       onClose={(event) => {
         event.stopPropagation()
         close()
@@ -99,18 +106,18 @@ export function Viewer({
           {file.name}
         </span>
         <span className="ao-quiet">
-          {files.length === 1 ? '' : `${at + 1} of ${files.length} · `}
+          {files.length === 1 ? '' : `${say('{at} of {count}', { at: at + 1, count: files.length })} · `}
           {sizeText(file.size)}
           {file.width === undefined ? '' : ` · ${file.width} × ${file.height}`}
         </span>
         <span className="ao-spread" />
         <Download file={file} />
-        <IconPress icon="close" says="Close" onPress={close} />
+        <IconPress icon="close" says={say('Close')} onPress={close} />
       </header>
       <div className="at-viewer-file">
         {from === undefined ? (
           <span className="ao-quiet">
-            {address?.(file) === undefined ? 'This file is not here' : 'Download this file to open it'}
+            {address?.(file) === undefined ? say('This file is not here') : say('Download this file to open it')}
           </span>
         ) : (
           <img key={file.id} src={from} alt={file.name} />
@@ -118,8 +125,8 @@ export function Viewer({
       </div>
       {files.length === 1 ? null : (
         <footer className="ao-row">
-          <IconPress icon="left" says="File before" onPress={() => go(-1)} />
-          <IconPress icon="right" says="Next file" onPress={() => go(1)} />
+          <IconPress icon="left" says={say('File before')} onPress={() => go(-1)} />
+          <IconPress icon="right" says={say('Next file')} onPress={() => go(1)} />
         </footer>
       )}
     </dialog>

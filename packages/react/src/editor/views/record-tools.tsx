@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { useMayBuild } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
+import { say } from '../../words/say.ts'
 import { Duplicates } from '../dialogs/duplicates.tsx'
 import { FindReplace } from '../dialogs/find-replace.tsx'
 import { Templates } from '../dialogs/templates.tsx'
@@ -29,7 +30,7 @@ export function RecordTools({
     mayBuild = useMayBuild()
   return (
     <>
-      <PopupPress icon="more" says="Records">
+      <PopupPress icon="more" says={say('Records')}>
         {(close) => {
           const show = (next: typeof dialog) => () => {
             close()
@@ -37,12 +38,14 @@ export function RecordTools({
           }
           return (
             <div className="at-menu">
-              <MenuItem icon="search" says="Find and replace" onPress={show('replace')} />
+              <MenuItem icon="search" says={say('Find and replace')} onPress={show('replace')} />
               {table.source !== undefined ? null : (
                 <>
-                  <MenuItem icon="duplicate" says="Find duplicates" onPress={show('duplicates')} />
-                  {!mayBuild ? null : <MenuItem icon="settings" says="Templates" onPress={show('templates')} />}
-                  {templatesOf(table).length === 0 ? null : <span className="ao-quiet">Add from a template</span>}
+                  <MenuItem icon="duplicate" says={say('Find duplicates')} onPress={show('duplicates')} />
+                  {!mayBuild ? null : <MenuItem icon="settings" says={say('Templates')} onPress={show('templates')} />}
+                  {templatesOf(table).length === 0 ? null : (
+                    <span className="ao-quiet">{say('Add from a template')}</span>
+                  )}
                   <TemplateItems act={act} base={base} table={table} view={view} open={open} close={close} />
                 </>
               )}

@@ -8,6 +8,7 @@ import { type Opened, RecordPanel } from './editor/record-panel.tsx'
 import { TableView } from './editor/views/table-view.tsx'
 import { type BaseHost, type BaseView, type FileHome, type MapTiles, useBase } from './host.ts'
 import { mapTiles } from './live-base.ts'
+import { say } from './words/say.ts'
 
 const answered = z.union([
     z.object({ locked: z.literal(true) }),
@@ -15,7 +16,7 @@ const answered = z.union([
   ]),
   refused = z.object({ message: z.string() }),
   looksAgain = 20_000
-const noOne = { id: '', name: 'Visitor' },
+const noOne = () => ({ id: '', name: say('Visitor') }),
   doNothing = async (): Promise<void> => undefined
 
 /**
@@ -69,7 +70,7 @@ export class VisitedView implements BaseHost {
     }).catch(() => undefined)
     const answer: unknown = await response?.json().catch(() => undefined)
     if (response?.ok !== true)
-      throw new Error(refused.safeParse(answer).data?.message ?? 'There is no connection to the server')
+      throw new Error(refused.safeParse(answer).data?.message ?? say('There is no connection to the server'))
     this.#pass = z.object({ pass: z.string() }).parse(answer).pass
     await this.#read()
   }
@@ -91,14 +92,15 @@ export class VisitedView implements BaseHost {
     if (this.#isClosed) return
     const read = response?.ok === true ? answered.safeParse(answer).data : undefined
     this.#connected = response?.status === 304 || read !== undefined
-    if (response?.status === 404) this.#problem = refused.safeParse(answer).data?.message ?? 'This link does not work'
+    if (response?.status === 404)
+      this.#problem = refused.safeParse(answer).data?.message ?? say('This link does not work')
     else if (read !== undefined) {
       this.#print = response?.headers.get('ETag') ?? ''
       this.#base = 'base' in read ? (read.base as Base) : undefined
       this.#csv = 'csv' in read && read.csv
       if ('maps' in read && read.maps !== undefined) this.maps = read.maps
       this.#revision++
-    } else if (this.#revision === 0) throw new Error('There is no connection to the server')
+    } else if (this.#revision === 0) throw new Error(say('There is no connection to the server'))
     this.#tell()
   }
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -115,7 +117,7 @@ export class VisitedView implements BaseHost {
       revision: this.#revision,
       role: 'viewer',
       limited: false,
-      me: noOne,
+      me: noOne(),
       people: [],
       waiting: 0,
       connected: this.#connected,
@@ -138,10 +140,10 @@ export class VisitedView implements BaseHost {
     return { csv: this.#csv ? this.#with('csv') : undefined }
   }
   readonly files: FileHome = {
-    add: async () => refuse('not_allowed', 'This can only be looked at'),
+    add: async () => refuse('not_allowed', say('This can only be looked at')),
     address: ({ id }, isDownload) => this.#with(`files/${id}`, isDownload === true ? ['download'] : []),
   }
-  readonly edit = (): Refusal => refuse('not_allowed', 'This can only be looked at')
+  readonly edit = (): Refusal => refuse('not_allowed', say('This can only be looked at'))
   readonly loadPeople = doNothing
   readonly undo = doNothing
   readonly redo = doNothing

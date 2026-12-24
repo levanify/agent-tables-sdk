@@ -3,6 +3,7 @@ import { type Base, cell, colorsIn, fieldsIn, nameOf, type Row, type Table, type
 import type { DragEvent, KeyboardEvent, ReactNode } from 'react'
 import { Cover } from '../../cells/files.tsx'
 import { CellShow } from '../../cells/show.tsx'
+import { say } from '../../words/say.ts'
 import { isOnControl } from '../fields.ts'
 
 /** A record as a card: its name, and the fields this view shows that are filled. */
@@ -58,7 +59,7 @@ export function Card({
         data-record={row.id}
         onClick={() => open(row.id)}
         onKeyDown={onKeyDown}
-        aria-description={onKeyDown === undefined ? undefined : 'Alt with the arrow keys moves this card'}
+        aria-description={onKeyDown === undefined ? undefined : say('Alt with the arrow keys moves this card')}
       >
         {nameOf(base, table, row.id)}
       </button>

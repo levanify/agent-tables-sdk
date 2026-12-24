@@ -10,6 +10,7 @@ import {
 } from '@agent-tables/engine'
 import type { ComponentType, ReactNode } from 'react'
 import type { BaseHost } from '../../host.ts'
+import { language, say } from '../../words/say.ts'
 import { Calendar } from '../views/calendar.tsx'
 import { Card } from '../views/card.tsx'
 import { ChartView } from '../views/chart-view.tsx'
@@ -113,13 +114,13 @@ function PrintedLanes({ base, table, view, rows, paper }: Viewed & { readonly pa
       <section key={key} className="at-print-lane">
         <h2>
           {key === '' ? (
-            `No ${by.name}`
+            say('No {name}', { name: by.name })
           ) : (
             <span className="at-chip" data-color={color ?? 'gray'}>
               {name}
             </span>
           )}{' '}
-          <span className="ao-quiet">{cards.length.toLocaleString('en-US')}</span>{' '}
+          <span className="ao-quiet">{cards.length.toLocaleString(language())}</span>{' '}
           {total === undefined || !isNumeric(total) ? null : (
             <span className="ao-quiet">
               {measuredText(

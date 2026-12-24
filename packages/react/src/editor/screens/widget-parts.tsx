@@ -18,6 +18,8 @@ import type { ReactNode } from 'react'
 import { DraftValue } from '../../cells/draft.tsx'
 import { ValueInput } from '../../cells/input.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
+import { colorNames } from '../../words/names.ts'
+import { say } from '../../words/say.ts'
 import { Choose, ChooseField } from './chart-fields.tsx'
 import type { Draft, FieldDraft, SetPart } from './widget-draft.ts'
 
@@ -40,8 +42,8 @@ export function Colors({
             type="button"
             className="ao-colour"
             data-color={color}
-            title={color}
-            aria-label={color}
+            title={colorNames()[color]}
+            aria-label={colorNames()[color]}
             aria-pressed={value === color}
             onClick={() => change(value === color ? undefined : color)}
           />
@@ -79,7 +81,7 @@ function WrittenValues({
       return (
         <ValueInput
           field={{ id: field.id, name: field.name, order: 0, kind: 'text' }}
-          label={`${field.name}, a date or today, today+7`}
+          label={say('{name}, a date or {examples}', { name: field.name, examples: 'today, today+7' })}
           value={value}
           save={put}
           isLive
@@ -91,7 +93,7 @@ function WrittenValues({
         {field.kind !== 'person' ? null : (
           <label className="at-tick">
             <input type="checkbox" checked={isMe} onChange={() => put(isMe ? [] : ['me'])} />
-            Whoever presses it
+            {say('Whoever presses it')}
           </label>
         )}
         {isMe ? null : <DraftValue base={base} table={table} field={field} value={value as string} save={put} />}
@@ -108,7 +110,7 @@ function WrittenValues({
             {inputFor(field)}
             <IconPress
               icon="close"
-              says={`Leave out ${field.name}`}
+              says={say('Leave out {name}', { name: field.name })}
               onPress={() => change(Object.fromEntries(Object.entries(values).filter(([id]) => id !== field.id)))}
             />
           </div>
@@ -116,7 +118,7 @@ function WrittenValues({
       {fields.every(({ id }) => id in values) ? null : (
         <select
           className="ao-input"
-          aria-label={`Set a field of ${table.name}`}
+          aria-label={say('Set a field of {name}', { name: table.name })}
           value=""
           onChange={(event) => {
             const field = table.fields[event.currentTarget.value]
@@ -127,7 +129,7 @@ function WrittenValues({
               })
           }}
         >
-          <option value="">Set a field</option>
+          <option value="">{say('Set a field')}</option>
           {fields
             .filter(({ id }) => !(id in values))
             .map(({ id, name }) => (
@@ -138,7 +140,7 @@ function WrittenValues({
         </select>
       )}
       {fields.some(({ id, kind }) => id in values && kind === 'date') ? (
-        <span className="ao-quiet">A date such as 2026-01-31, or today, today+7</span>
+        <span className="ao-quiet">{say('A date such as 2026-01-31, or today, today+7')}</span>
       ) : null}
     </>
   )
@@ -170,7 +172,7 @@ export function Fields({ table, draft: { kind, fields }, set }: Omit<Parts, 'bas
     )
   return (
     <fieldset className="at-offers">
-      <legend>{kind === 'form' ? 'Asks for' : 'Fields shown'}</legend>
+      <legend>{kind === 'form' ? say('Asks for') : say('Fields shown')}</legend>
       {shown.map((one, at) => {
         const field = table.fields[one.field]
         if (field === undefined) return null
@@ -180,7 +182,7 @@ export function Fields({ table, draft: { kind, fields }, set }: Omit<Parts, 'bas
             {kind === 'form' ? (
               <input
                 className="ao-input"
-                aria-label={`What is asked for ${field.name}`}
+                aria-label={say('What is asked for {name}', { name: field.name })}
                 placeholder={field.name}
                 maxLength={300}
                 value={one.label ?? ''}
@@ -198,7 +200,7 @@ export function Fields({ table, draft: { kind, fields }, set }: Omit<Parts, 'bas
                   checked={one.required === true}
                   onChange={(event) => put(at, { ...one, required: event.currentTarget.checked })}
                 />
-                Needed
+                {say('Needed')}
               </label>
             ) : kind === 'review' && canFill(field) ? (
               <label className="at-tick">
@@ -207,20 +209,20 @@ export function Fields({ table, draft: { kind, fields }, set }: Omit<Parts, 'bas
                   checked={one.edits === true}
                   onChange={(event) => put(at, { ...one, edits: event.currentTarget.checked })}
                 />
-                Can be changed
+                {say('Can be changed')}
               </label>
             ) : (
               <span />
             )}
             <IconPress
               icon="up"
-              says={`Move ${field.name} up`}
+              says={say('Move {name} up', { name: field.name })}
               off={at === 0}
               onPress={() => set('fields', shown.toSpliced(at, 1).toSpliced(at - 1, 0, one))}
             />
             <IconPress
               icon="close"
-              says={`Leave out ${field.name}`}
+              says={say('Leave out {name}', { name: field.name })}
               onPress={() => set('fields', shown.toSpliced(at, 1))}
             />
           </div>
@@ -229,11 +231,11 @@ export function Fields({ table, draft: { kind, fields }, set }: Omit<Parts, 'bas
       {free.length === 0 ? null : (
         <select
           className="ao-input"
-          aria-label="Add a field"
+          aria-label={say('Add a field')}
           value=""
           onChange={(event) => set('fields', [...shown, { field: event.currentTarget.value }])}
         >
-          <option value="">Add a field</option>
+          <option value="">{say('Add a field')}</option>
           {free.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
@@ -249,20 +251,20 @@ export function SortPart({ table, draft: { sorts = [] }, set }: Omit<Parts, 'bas
   return (
     <div className="ao-pair">
       <ChooseField
-        says="Sorted by"
+        says={say('Sorted by')}
         table={table}
         value={first?.field}
-        none="The order of the table"
+        none={say('The order of the table')}
         fits={() => true}
         change={(field) => set('sorts', field === undefined ? [] : [{ field, down: first?.down ?? false }])}
       />
       {first === undefined ? null : (
         <Choose
-          says="Direction"
+          says={say('Direction')}
           value={first.down ? 'down' : 'up'}
           options={[
-            ['up', 'Up: A to Z, small to large'],
-            ['down', 'Down: Z to A, large to small'],
+            ['up', say('Up: A to Z, small to large')],
+            ['down', say('Down: Z to A, large to small')],
           ]}
           change={(next) => set('sorts', [{ field: first.field, down: next === 'down' }, ...rest])}
         />
@@ -279,7 +281,7 @@ export function ReviewParts({ base, table, draft, set }: Parts): ReactNode {
     <>
       <Fields table={table} draft={draft} set={set} />
       <fieldset className="at-offers">
-        <legend>Buttons</legend>
+        <legend>{say('Buttons')}</legend>
         {buttons.map((one, at) => {
           const { color, ...plain } = one
           return (
@@ -287,19 +289,19 @@ export function ReviewParts({ base, table, draft, set }: Parts): ReactNode {
               <div className="ao-row">
                 <input
                   className="ao-input at-grow"
-                  aria-label={`What button ${at + 1} says`}
+                  aria-label={say('What button {at} says', { at: at + 1 })}
                   maxLength={60}
                   value={one.label}
                   onChange={(event) => put(at, { ...one, label: event.currentTarget.value })}
                 />
                 <IconPress
                   icon="bin"
-                  says={`Remove the button ${one.label}`}
+                  says={say('Remove the button {label}', { label: one.label })}
                   onPress={() => set('buttons', buttons.toSpliced(at, 1))}
                 />
               </div>
               <Colors
-                says="Color"
+                says={say('Color')}
                 value={color}
                 change={(next) => put(at, next === undefined ? plain : { ...plain, color: next })}
               />
@@ -316,7 +318,7 @@ export function ReviewParts({ base, table, draft, set }: Parts): ReactNode {
           <div>
             <Press
               icon="plus"
-              says="Add a button"
+              says={say('Add a button')}
               onPress={() =>
                 set('buttons', [...buttons, { label: ['Approve', 'Reject'][buttons.length] ?? '', values: {} }])
               }
@@ -324,13 +326,13 @@ export function ReviewParts({ base, table, draft, set }: Parts): ReactNode {
           </div>
         )}
         <span className="ao-quiet">
-          Each sets fields of the chosen record. If that takes the record off the list, the next one comes up.
+          {say('Each sets fields of the chosen record. If that takes the record off the list, the next one comes up.')}
         </span>
       </fieldset>
       <SortPart table={table} draft={draft} set={set} />
       <label className="at-tick">
         <input type="checkbox" checked={comments} onChange={(event) => set('comments', event.currentTarget.checked)} />
-        Show the comments of the record
+        {say('Show the comments of the record')}
       </label>
     </>
   )
@@ -341,15 +343,15 @@ export function FormParts({ base, table, draft, set }: Parts): ReactNode {
     <>
       <Fields table={table} draft={draft} set={set} />
       <div className="ao-field">
-        What every record gets besides
+        {say('What every record gets besides')}
         <WrittenValues base={base} table={table} values={values} change={(next) => set('values', next)} />
       </div>
       <label className="ao-field">
-        What its button says
+        {say('What its button says')}
         <input
           className="ao-input"
           maxLength={60}
-          placeholder="Add"
+          placeholder={say('Add')}
           value={button}
           onChange={(event) => set('button', event.currentTarget.value)}
         />
@@ -357,11 +359,11 @@ export function FormParts({ base, table, draft, set }: Parts): ReactNode {
     </>
   )
 }
-const deeds: Readonly<Record<Deed['kind'], { readonly says: string; readonly fresh: Deed }>> = {
-  run: { says: 'Runs a workflow', fresh: { kind: 'run', workflow: '' } },
-  page: { says: 'Opens another page', fresh: { kind: 'page', page: '' } },
-  open: { says: 'Opens an address', fresh: { kind: 'open', address: '' } },
-  add: { says: 'Adds a record', fresh: { kind: 'add', table: '', values: {} } },
+const deeds: Readonly<Record<Deed['kind'], { readonly says: () => string; readonly fresh: Deed }>> = {
+  run: { says: () => say('Runs a workflow'), fresh: { kind: 'run', workflow: '' } },
+  page: { says: () => say('Opens another page'), fresh: { kind: 'page', page: '' } },
+  open: { says: () => say('Opens an address'), fresh: { kind: 'open', address: '' } },
+  add: { says: () => say('Adds a record'), fresh: { kind: 'add', table: '', values: {} } },
 }
 export function ButtonParts({
   base,
@@ -378,35 +380,35 @@ export function ButtonParts({
     <>
       <div className="ao-pair">
         <Choose
-          says="What it does"
+          says={say('What it does')}
           value={does?.kind}
-          options={(Object.keys(deeds) as Deed['kind'][]).map((kind) => [kind, deeds[kind].says])}
+          options={(Object.keys(deeds) as Deed['kind'][]).map((kind) => [kind, deeds[kind].says()])}
           change={(kind) => kind !== undefined && put(deeds[kind as Deed['kind']].fresh)}
         />
         {does?.kind === 'run' ? (
           <Choose
-            says={byHand.length === 0 ? 'Workflow (none is run by hand yet)' : 'Workflow'}
+            says={byHand.length === 0 ? say('Workflow (none is run by hand yet)') : say('Workflow')}
             value={does.workflow || undefined}
             options={named(byHand)}
             change={(workflow) => put({ kind: 'run', workflow: workflow ?? '' })}
           />
         ) : does?.kind === 'page' ? (
           <Choose
-            says="Page"
+            says={say('Page')}
             value={does.page || undefined}
             options={named(inOrder(base.dashboards).filter(({ id }) => id !== page.id))}
             change={(next) => put({ kind: 'page', page: next ?? '' })}
           />
         ) : does?.kind === 'add' ? (
           <Choose
-            says="To the table"
+            says={say('To the table')}
             value={does.table || undefined}
             options={named(inOrder(base.tables))}
             change={(next) => put({ kind: 'add', table: next ?? '', values: {} })}
           />
         ) : does?.kind === 'open' ? (
           <label className="ao-field">
-            Address
+            {say('Address')}
             <input
               className="ao-input"
               type="url"
@@ -420,7 +422,7 @@ export function ButtonParts({
       </div>
       {does?.kind !== 'add' || table === undefined ? null : (
         <div className="ao-field">
-          What the record gets
+          {say('What the record gets')}
           <WrittenValues base={base} table={table} values={does.values} change={(values) => put({ ...does, values })} />
         </div>
       )}
@@ -447,25 +449,31 @@ export function FollowPart({
     worksOn = kind === 'button' && does?.kind === 'run' ? base.workflows[does.workflow]?.table : undefined
   const options = page.widgets.flatMap((one): (readonly [string, string])[] => {
     if (one.kind !== 'review' || one.id === id) return []
-    const name = one.title || 'the review',
+    const name = one.title || say('the review'),
       isSame = worksOn === one.table || (table?.id === one.table && !adds)
     const links =
       table === undefined ? [] : fieldsOf(table).filter((field) => field.kind === 'link' && field.table === one.table)
     return [
-      ...(isSame ? [[one.id, `The record chosen in ${name}`] as const] : []),
-      ...links.map((link) => [`${one.id}/${link.id}`, `What “${link.name}” links to the one in ${name}`] as const),
+      ...(isSame ? [[one.id, say('The record chosen in {name}', { name })] as const] : []),
+      ...links.map(
+        (link) =>
+          [
+            `${one.id}/${link.id}`,
+            say('What “{field}” links to the one in {review}', { field: link.name, review: name }),
+          ] as const,
+      ),
     ]
   })
   if (options.length === 0) return null
   return (
     <Choose
-      says={adds ? 'Linked to' : worksOn === undefined ? 'Shows only' : 'Runs for'}
+      says={adds ? say('Linked to') : worksOn === undefined ? say('Shows only') : say('Runs for')}
       value={
         follows === undefined
           ? undefined
           : [follows.widget, ...(follows.link === undefined ? [] : [follows.link])].join('/')
       }
-      none={adds ? 'Nothing' : worksOn === undefined ? 'Everything' : 'No record'}
+      none={adds ? say('Nothing') : worksOn === undefined ? say('Everything') : say('No record')}
       options={options}
       change={(next) => {
         const [widget = '', link] = next?.split('/') ?? []

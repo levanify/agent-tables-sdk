@@ -7,7 +7,7 @@ import {
   refuse,
   sizeText,
 } from '@agent-tables/engine'
-import { FormPage } from '@agent-tables/react'
+import { FormPage, say } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { z } from 'zod'
 import { Form, useAction, Wrong } from './parts.tsx'
@@ -79,7 +79,7 @@ export function FormPlace({ address, given, opened: start }: OpenAt): ReactNode 
   const failed = (error: unknown): string => {
     if (!needsPassword(error)) return messageOf(error)
     setLocked(true)
-    return 'Type the password again, and then go on'
+    return say('Type the password again, and then go on')
   }
   const unlock = async (password: string) => {
     const got = await ask('POST', `${address}/pass`, z.object({ pass: z.string() }), { password })
@@ -91,7 +91,8 @@ export function FormPlace({ address, given, opened: start }: OpenAt): ReactNode 
   const addFile = async (field: string, file: File): Promise<HeldFile | Refusal> => {
     const most = opened?.mostInFile ?? 0
     // A browser that sends too much gets cut off, and could not say why.
-    if (file.size > most) return refuse('too_large', `${file.name} is larger than ${sizeText(most)}`)
+    if (file.size > most)
+      return refuse('too_large', say('{name} is larger than {size}', { name: file.name, size: sizeText(most) }))
     try {
       const headers = {
         ...passing(pass),
@@ -135,11 +136,11 @@ function PasswordFirst({
   const { busy, error, run } = useAction()
   return (
     <div className="ao at-form">
-      <h1>{isAgain ? 'The password is needed again' : 'This form needs a password'}</h1>
-      {isAgain ? <p>Your answers are still here.</p> : null}
+      <h1>{isAgain ? say('The password is needed again') : say('This form needs a password')}</h1>
+      {isAgain ? <p>{say('Your answers are still here.')}</p> : null}
       <Form onSend={(fields) => void run(() => unlock(String(fields.get('password'))))}>
         <label className="ao-field">
-          Password
+          {say('Password')}
           <input
             className="ao-input"
             type="password"
@@ -153,7 +154,7 @@ function PasswordFirst({
         <Wrong error={error} />
         <div>
           <button type="submit" className="ao-press" data-look="main" disabled={busy}>
-            Go on
+            {say('Go on')}
           </button>
         </div>
       </Form>

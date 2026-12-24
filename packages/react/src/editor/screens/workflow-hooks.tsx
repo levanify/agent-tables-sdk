@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, ChangeHook } from '../../host.ts'
 import { messageOf, Resource, useResource } from '../../resource.ts'
+import { say } from '../../words/say.ts'
 
 /** Programs that hear about every change of the base. They are added over the API, and can be removed here. */
 export function ChangeHooks({ host, mayEdit }: { readonly host: BaseHost; readonly mayEdit: boolean }): ReactNode {
@@ -23,14 +24,14 @@ function Hooks({
   if (value.length === 0) return null
   return (
     <details className="at-secrets">
-      <summary>Programs that hear about changes in this base</summary>
+      <summary>{say('Programs that hear about changes in this base')}</summary>
       <ul className="ao-list">
         {value.map((one) => (
           <li key={one.hook} className="ao-row">
             <span>{aboutHook(one)}</span>
             {mayEdit && removeChangeHook !== undefined ? (
               <Press
-                says={`Remove ${one.host}`}
+                says={say('Remove {host}', { host: one.host })}
                 onPress={() =>
                   void removeChangeHook(one.hook).then(hooks.refresh, (error: unknown) => host.say(messageOf(error)))
                 }
@@ -43,7 +44,10 @@ function Hooks({
   )
 }
 function aboutHook({ host, table, addedBy, problem, stopped }: ChangeHook): string {
-  const what = table === undefined ? `${host}, added by ${addedBy}` : `${host} for ${table}, added by ${addedBy}`
-  if (stopped !== undefined) return `${what}. It stopped: ${stopped}`
-  return problem === undefined ? what : `${what}. Trying again: ${problem}`
+  const what =
+    table === undefined
+      ? say('{host}, added by {name}', { host, name: addedBy })
+      : say('{host} for {table}, added by {name}', { host, table, name: addedBy })
+  if (stopped !== undefined) return `${what}. ${say('It stopped: {problem}', { problem: stopped })}`
+  return problem === undefined ? what : `${what}. ${say('Trying again: {problem}', { problem })}`
 }

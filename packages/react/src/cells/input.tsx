@@ -15,6 +15,7 @@ import { type KeyboardEvent, type ReactNode, use, useState } from 'react'
 import { Popup } from '../controls/popup.tsx'
 import type { BaseHost } from '../host.ts'
 import { newId } from '../host.ts'
+import { say } from '../words/say.ts'
 import { BaseNow, mayBuildIn } from './base-now.ts'
 import { LocationInput } from './location.tsx'
 import { Picker } from './picker.tsx'
@@ -61,7 +62,7 @@ export function Stars({
         <button
           key={star}
           type="button"
-          aria-label={`${star} of ${most}`}
+          aria-label={say('{at} of {count}', { at: star, count: most })}
           aria-pressed={Number(value ?? 0) >= star}
           onClick={() => pick(value === star ? 0 : star)}
         >
@@ -142,7 +143,7 @@ export function ValueInput({
       )
     }
     case 'files':
-      return <span className="ao-quiet">Files are added in the record itself</span>
+      return <span className="ao-quiet">{say('Files are added in the record itself')}</span>
     case 'location':
       return <LocationInput field={field} value={value} save={save} label={label} isLive={isLive} />
     case 'signature':
@@ -245,7 +246,7 @@ function PeopleInput({
 
 /** Writes what somebody picked for a choice or link of one record. A new option or record comes in the same step. */
 export function pickFor(host: BaseHost, act: Act, table: Table, record: string, field: Picked, value: Cell) {
-  const says = `Change ${field.name}`,
+  const says = say('Change {name}', { name: field.name }),
     chosen: readonly string[] = Array.isArray(value) ? value : [],
     { base, role, limited } = host.view(),
     target = field.kind === 'link' ? base.tables[field.table] : undefined,
@@ -319,14 +320,14 @@ export function PickField({
       <button
         type="button"
         className="ao-input"
-        aria-label={`Change ${field.name}`}
+        aria-label={say('Change {name}', { name: field.name })}
         onClick={() => {
           opened()
           setOpen(true)
         }}
       >
         {value === undefined || field.kind === 'link' ? (
-          <span className="ao-quiet">{value === undefined ? 'Choose' : 'Change the links'}</span>
+          <span className="ao-quiet">{value === undefined ? say('Choose') : say('Change the links')}</span>
         ) : (
           <CellShow base={base} table={table} field={field} value={value} />
         )}

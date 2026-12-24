@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Icon } from '../controls/icon.tsx'
 import { IconPress } from '../controls/press.tsx'
+import { say } from '../words/say.ts'
 import { type Extension, Guard, useExtensionProps } from './extension.tsx'
 
 /** The panel beside the page that lists the extensions, and shows the one that is picked. */
@@ -20,18 +21,18 @@ export function ExtensionList({
   return (
     <aside
       className="ao-panel at-record"
-      aria-label={extension?.name ?? 'Extensions'}
+      aria-label={extension?.name ?? say('Extensions')}
       onKeyDown={(event) => {
         if (event.key === 'Escape') close()
       }}
     >
       <div className="ao-panel-head">
         {extension === undefined || list.length === 1 ? null : (
-          <IconPress icon="left" says="All extensions" onPress={() => pick(undefined)} />
+          <IconPress icon="left" says={say('All extensions')} onPress={() => pick(undefined)} />
         )}
-        <span className="at-cut">{extension?.name ?? 'Extensions'}</span>
+        <span className="at-cut">{extension?.name ?? say('Extensions')}</span>
         <span className="ao-spread" />
-        <IconPress icon="close" says="Close" onPress={close} />
+        <IconPress icon="close" says={say('Close')} onPress={close} />
       </div>
       <div className="ao-panel-part">
         {extension === undefined || Show === undefined || props === undefined ? (
