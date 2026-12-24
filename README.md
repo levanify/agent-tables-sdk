@@ -196,7 +196,7 @@ HTTPS or on localhost. Scanning also needs a browser that can read barcodes, suc
 
 ## Status
 
-This is version 0.2 and has not had production use.
+This is version 0.3 and has not had production use.
 
 Not there yet: signing in with Google or Entra ID, OAuth for agents, and more than one server for the same
 bases. [The parity map](docs/parity.md) compares it with Airtable, Univer and others.

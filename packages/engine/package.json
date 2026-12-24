@@ -1,6 +1,6 @@
 {
   "name": "@agent-tables/engine",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "What a base is, every edit it takes, and what views, forms and workflows make of it. Runs in browsers and on servers.",
   "type": "module",
   "private": true,
