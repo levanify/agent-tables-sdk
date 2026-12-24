@@ -13,6 +13,7 @@ import { type ReactNode, useState } from 'react'
 import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
+import { inPages } from '../print/paper.ts'
 import { AddDated } from './add-dated.tsx'
 import { dayNumber } from './days.ts'
 import type { ViewProps } from './grid.tsx'
@@ -21,13 +22,25 @@ import { type Axis, AxisDays, AxisHead, TimeBar, useAxis } from './time-axis.tsx
 import { useTimeDrag } from './use-time-drag.ts'
 
 const atOnce = 200,
-  rowHeight = 34
+  rowHeight = 34,
+  headHeight = 60
 /** A plan: a bar for each record, and an arrow from what has to end first to what waits for it. */
-export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
-  const axis = useAxis(view),
+export function Gantt({
+  host,
+  act,
+  base,
+  table,
+  view,
+  rows,
+  mayEdit,
+  open,
+  look,
+  setLook,
+  paper,
+}: ViewProps): ReactNode {
+  const axis = useAxis({ view, look, setLook, paper }),
     [count, setCount] = useState(atOnce),
-    [isPathPicked, showPath] = useState<boolean>(),
-    showsPath = isPathPicked ?? view.critical === true
+    showsPath = look.showsPath ?? view.critical === true
   const { from, to, setFrom } = axis
   const drag = useTimeDrag({
     act,
@@ -45,7 +58,9 @@ export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: Vie
   if (table.fields[view.start ?? ''] === undefined)
     return <p className="ao-empty">A gantt needs a date field. Add one, and pick it above.</p>
   const { tasks, ties } = planOf(base, table, view, drag.rows),
-    shown = tasks.slice(0, count),
+    shown = paper === undefined ? tasks.slice(0, count) : tasks.filter(({ first, last }) => last >= from && first < to),
+    // Each page of paper has the days on top again, and the arrows between its own records.
+    pages = paper === undefined ? [shown] : inPages(shown, () => rowHeight, paper.room - headHeight),
     after = table.fields[view.after ?? ''],
     plan = baselineIn(table, view),
     colorOf = colorsIn(base, table, view),
@@ -75,68 +90,75 @@ export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: Vie
         {early === 0 ? null : (
           <span className="ao-said" data-kind="warn">{`${early} start${early === 1 ? 's' : ''} too early`}</span>
         )}
-        {ties.length === 0 ? null : <Press says="Critical path" on={showsPath} onPress={() => showPath(!showsPath)} />}
+        {ties.length === 0 ? null : (
+          <Press says="Critical path" on={showsPath} onPress={() => setLook({ ...look, showsPath: !showsPath })} />
+        )}
         {mayEdit ? <SavedPlans act={act} table={table} view={view} /> : null}
         <output className="ao-quiet">{drag.note}</output>
       </AxisHead>
       <div className="at-scroll">
-        <div className="at-time" style={{ width: axis.width }}>
-          <AxisDays axis={axis} hasWeekends />
-          <div className="at-time-rows">
-            <Arrows axis={axis} ties={ties} tasks={shown} showsPath={showsPath} />
-            {shown.map(({ row, first, last, isMilestone, isCritical, done }) => {
-              const name = nameOf(base, table, row.id),
-                was = plan?.days[row.id]?.map(dayNumber)
-              const planned =
-                was?.[0] === undefined || was[1] === undefined ? undefined : { first: was[0], last: was[1] }
-              return (
-                <div key={row.id} className="at-time-row">
-                  <span className="at-time-name">
-                    <button type="button" className="ao-press at-cut" onClick={() => open(row.id)}>
-                      {name}
-                    </button>
-                    {!mayEdit || after?.kind !== 'link' ? null : (
-                      <PopupPress icon="link" says={`What ${name} waits for`} shown={false}>
-                        {(close) => (
-                          <>
-                            <span className="ao-quiet">{name} starts after</span>
-                            <Picker
-                              base={base}
-                              field={after}
-                              value={cell(base, table, table.records[row.id] ?? row, after)}
-                              pick={(ids) => wait(after, row, ids)}
-                              done={close}
-                            />
-                          </>
-                        )}
-                      </PopupPress>
-                    )}
-                  </span>
-                  <TimeBar
-                    axis={axis}
-                    drag={drag}
-                    row={row}
-                    name={name}
-                    color={colorOf(row)}
-                    first={first}
-                    last={last}
-                    isMilestone={isMilestone}
-                    isCritical={showsPath && isCritical}
-                    done={done}
-                    planned={planned}
-                    open={open}
-                  />
-                </div>
-              )
-            })}
-          </div>
-          <div className="at-time-foot">
-            {tasks.length <= count ? null : (
-              <Press says={`Show more (${tasks.length - count})`} onPress={() => setCount(count + atOnce)} />
+        {pages.length > 0 ? null : <p className="ao-empty">No record has a date in this time.</p>}
+        {pages.map((page, at) => (
+          <div key={at} className="at-time" style={{ width: axis.width }}>
+            <AxisDays axis={axis} hasWeekends />
+            <div className="at-time-rows">
+              <Arrows axis={axis} ties={ties} tasks={page} showsPath={showsPath} />
+              {page.map(({ row, first, last, isMilestone, isCritical, done }) => {
+                const name = nameOf(base, table, row.id),
+                  was = plan?.days[row.id]?.map(dayNumber)
+                const planned =
+                  was?.[0] === undefined || was[1] === undefined ? undefined : { first: was[0], last: was[1] }
+                return (
+                  <div key={row.id} className="at-time-row">
+                    <span className="at-time-name">
+                      <button type="button" className="ao-press at-cut" onClick={() => open(row.id)}>
+                        {name}
+                      </button>
+                      {!mayEdit || after?.kind !== 'link' ? null : (
+                        <PopupPress icon="link" says={`What ${name} waits for`} shown={false}>
+                          {(close) => (
+                            <>
+                              <span className="ao-quiet">{name} starts after</span>
+                              <Picker
+                                base={base}
+                                field={after}
+                                value={cell(base, table, table.records[row.id] ?? row, after)}
+                                pick={(ids) => wait(after, row, ids)}
+                                done={close}
+                              />
+                            </>
+                          )}
+                        </PopupPress>
+                      )}
+                    </span>
+                    <TimeBar
+                      axis={axis}
+                      drag={drag}
+                      row={row}
+                      name={name}
+                      color={colorOf(row)}
+                      first={first}
+                      last={last}
+                      isMilestone={isMilestone}
+                      isCritical={showsPath && isCritical}
+                      done={done}
+                      planned={planned}
+                      open={open}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+            {paper !== undefined ? null : (
+              <div className="at-time-foot">
+                {tasks.length <= count ? null : (
+                  <Press says={`Show more (${tasks.length - count})`} onPress={() => setCount(count + atOnce)} />
+                )}
+                <AddDated act={act} base={base} table={table} view={view} mayEdit={mayEdit} open={open} />
+              </div>
             )}
-            <AddDated act={act} base={base} table={table} view={view} mayEdit={mayEdit} open={open} />
           </div>
-        </div>
+        ))}
       </div>
     </div>
   )

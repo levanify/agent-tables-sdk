@@ -1,0 +1,137 @@
+import type { Field } from '@agent-tables/engine'
+import { type ReactNode, type RefCallback, useState } from 'react'
+import { Dialog } from '../../controls/dialog.tsx'
+import { askAbove, countText, type Paper, papers, type Way } from './paper.ts'
+
+const longestWait = 10_000
+const nextFrame = () => new Promise((done) => requestAnimationFrame(done))
+/** Prints once pictures are there and charts have their size. The name of the page becomes the name of a PDF. */
+const printWhenReady =
+  (title: string, done: () => void): RefCallback<HTMLElement> =>
+  (part) => {
+    if (part === null) return undefined
+    const stopped = new AbortController(),
+      { signal } = stopped,
+      before = document.title
+    const print = async () => {
+      const pictures = [...part.querySelectorAll('img')]
+      for (const picture of pictures) picture.loading = 'eager'
+      await Promise.race([
+        Promise.allSettled(pictures.map((picture) => picture.decode())),
+        new Promise((late) => setTimeout(late, longestWait)),
+      ])
+      await nextFrame()
+      await nextFrame()
+      if (signal.aborted) return
+      window.addEventListener('afterprint', done, { signal })
+      document.title = title
+      window.print()
+    }
+    void print()
+    return () => {
+      stopped.abort()
+      if (document.title === title) document.title = before
+    }
+  }
+
+interface Printed {
+  readonly title: string
+  /** What stands under the title. */
+  readonly about: string
+  readonly close: () => void
+}
+/** What goes on paper. It stands outside the screen until then, and the styles for print hide all the rest. */
+export function PaperPart({
+  title,
+  about,
+  close,
+  way,
+  children,
+}: Printed & { readonly way: Way; readonly children: ReactNode }): ReactNode {
+  // The same function as long as this is there, so that it prints once.
+  const [print] = useState(() => printWhenReady(title, close))
+  return (
+    <div ref={print} className="at-print" style={{ width: papers[way].width }} inert>
+      <style>{`@page { size: ${way}; margin: 12mm }`}</style>
+      <header className="at-print-title">
+        <h1>{title}</h1>
+        <span>{about}</span>
+      </header>
+      {children}
+    </div>
+  )
+}
+/** Asks how to print, and then prints what `children` makes of the answer. */
+export function Printing({
+  title,
+  about,
+  close,
+  start,
+  count = 0,
+  fields = [],
+  shown = [],
+  children,
+}: Printed & {
+  readonly start: Way
+  /** How many records there are. */
+  readonly count?: number
+  /** The fields to choose from. The first one always prints. */
+  readonly fields?: readonly Field[]
+  readonly shown?: readonly Field[]
+  readonly children: (paper: Paper, fields: ReadonlySet<string>) => ReactNode
+}): ReactNode {
+  const [way, setWay] = useState(start),
+    [picked, pick] = useState<ReadonlySet<string>>(() => new Set(shown.map(({ id }) => id))),
+    [step, setStep] = useState<'ask' | 'sure' | 'print'>('ask')
+  if (step === 'print')
+    return (
+      <PaperPart title={title} about={about} close={close} way={way}>
+        {children(papers[way], picked)}
+      </PaperPart>
+    )
+  const all = countText(count)
+  return (
+    <Dialog
+      title={`Print ${title}`}
+      close={close}
+      done={() => setStep(count > askAbove && step === 'ask' ? 'sure' : 'print')}
+      doneSays={step === 'sure' ? `Print all ${all}` : 'Print'}
+      problem={
+        step === 'sure'
+          ? `That is ${all}, which takes a while and a lot of paper. A filter in the view makes it less.`
+          : undefined
+      }
+    >
+      <fieldset className="at-condition">
+        <legend>The page is</legend>
+        {(['portrait', 'landscape'] as const).map((one) => (
+          <label key={one} className="at-tick">
+            <input type="radio" name="way" checked={way === one} onChange={() => setWay(one)} />
+            {one === 'portrait' ? 'Upright' : 'Sideways'}
+          </label>
+        ))}
+      </fieldset>
+      {fields.length < 2 ? null : (
+        <fieldset className="at-condition">
+          <legend>Fields on it</legend>
+          {fields.map(({ id, name }, at) => (
+            <label key={id} className="at-tick">
+              <input
+                type="checkbox"
+                disabled={at === 0}
+                checked={at === 0 || picked.has(id)}
+                onChange={() => {
+                  const next = new Set(picked)
+                  if (!next.delete(id)) next.add(id)
+                  pick(next)
+                }}
+              />
+              {name}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <p className="ao-quiet">To save a PDF, choose that in the window of the browser that comes next.</p>
+    </Dialog>
+  )
+}

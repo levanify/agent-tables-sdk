@@ -32,6 +32,7 @@ import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { type BaseHost, newId } from '../../host.ts'
 import { changeView, startValues } from '../fields.ts'
+import type { Paper } from '../print/paper.ts'
 import { AddFromTemplate } from './add-from-template.tsx'
 import { copied, pasteEdits } from './clipboard.ts'
 import { fillBox, fillEdits } from './fill.ts'
@@ -55,6 +56,7 @@ import {
   type Spot,
   step,
 } from './lines.ts'
+import type { Look } from './look.ts'
 import { RowActions } from './row-actions.tsx'
 import { useLines } from './use-lines.ts'
 import { useSeen } from './use-size.ts'
@@ -72,6 +74,10 @@ export interface ViewProps {
   readonly mayEdit: boolean
   /** Opens a record, of this table if no other is named. */
   readonly open: (record: string, table?: string) => void
+  readonly look: Look
+  readonly setLook: (look: Look) => void
+  /** The page it is printed on. Then it shows all there is, without anything to press. */
+  readonly paper?: Paper | undefined
   /** Only the grid finds one match after the other. */
   readonly find?: Find
 }
@@ -653,8 +659,8 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
             : undefined
         }
         more={
-          mayEdit && isWhole && pickedRows.length > 0 ? (
-            <RowActions act={act} base={base} table={table} rows={pickedRows} />
+          isWhole && pickedRows.length > 0 ? (
+            <RowActions act={act} base={base} table={table} rows={pickedRows} mayEdit={mayEdit} />
           ) : null
         }
       />

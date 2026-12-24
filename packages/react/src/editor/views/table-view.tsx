@@ -16,6 +16,7 @@ import { Gantt } from './gantt.tsx'
 import { Grid, type ViewProps } from './grid.tsx'
 import { Kanban } from './kanban.tsx'
 import { List } from './list.tsx'
+import type { Look } from './look.ts'
 import { RecordTools } from './record-tools.tsx'
 import { Timeline } from './timeline.tsx'
 import { Toolbar } from './toolbar.tsx'
@@ -51,7 +52,8 @@ export function TableView({
 }): ReactNode {
   const [search, setSearch] = useState(''),
     [hides, setHides] = useState(true),
-    [dialog, setDialog] = useState<'rename' | 'delete'>()
+    [dialog, setDialog] = useState<'rename' | 'delete'>(),
+    [looks, setLooks] = useState<Readonly<Record<string, Look>>>({})
   const words = useDeferredValue(search),
     step = useRef<(way: 1 | -1) => void>(null)
   const views = inOrder(table.views).filter(({ owner }) => owner === undefined || owner === me.id),
@@ -66,7 +68,8 @@ export function TableView({
     found = foundIn(base, table, rows, isGrid ? fieldsOf(table) : [], sought)
   if (view === undefined) return null
   const isOnlyShared = view.owner === undefined && views.filter(({ owner }) => owner === undefined).length === 1
-  const mayEdit = atLeast(role, 'editor'),
+  const look = looks[view.id] ?? {},
+    mayEdit = atLeast(role, 'editor'),
     { Show } = screens[view.kind]
   const open = (record: string, of = table.id) => {
     const among = rows.map(({ id }) => id)
@@ -187,6 +190,7 @@ export function TableView({
             table={table}
             view={view}
             rows={rows}
+            look={look}
             mayEdit={mayEdit}
           />
         }
@@ -203,6 +207,8 @@ export function TableView({
         rows={rows}
         mayEdit={mayEdit}
         open={open}
+        look={look}
+        setLook={(next) => setLooks({ ...looks, [view.id]: next })}
         find={{ words: sought, found, hides, setHides, step }}
       />
       {dialog === 'rename' ? (

@@ -22,6 +22,7 @@ import { IconPress } from '../controls/press.tsx'
 import { type BaseHost, type BaseView, newId } from '../host.ts'
 import { Comments } from './comments.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
+import { PrintRecords } from './print/print-records.tsx'
 import { RecordHistory } from './record-history.tsx'
 import { kindIcons } from './views/kind-icons.ts'
 
@@ -230,7 +231,8 @@ function PanelMenu({
   readonly deleted: () => void
 }): ReactNode {
   const [isNaming, setNaming] = useState(false),
-    [hasLink, setLink] = useState(false)
+    [hasLink, setLink] = useState(false),
+    [isPrinting, setPrinting] = useState(false)
   const mayEdit = atLeast(role, 'editor')
   const saveTemplate = (name: string): boolean => {
     const own = nameField(table)
@@ -256,6 +258,7 @@ function PanelMenu({
           }
         />
       )}
+      <IconPress icon="print" says="Print this record" onPress={() => setPrinting(true)} />
       {!mayEdit ? null : (
         <PopupPress icon="more" says="Menu of this record" shown={false}>
           {(close) => {
@@ -288,6 +291,7 @@ function PanelMenu({
           }}
         </PopupPress>
       )}
+      {isPrinting ? <PrintRecords base={base} table={table} rows={[row]} close={() => setPrinting(false)} /> : null}
       {isNaming ? (
         <NameDialog title="Save as a template" name="" close={() => setNaming(false)} save={saveTemplate} />
       ) : null}

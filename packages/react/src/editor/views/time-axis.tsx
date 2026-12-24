@@ -1,7 +1,8 @@
-import type { Color, Row, Scale, View } from '@agent-tables/engine'
-import { type ReactNode, useRef, useState } from 'react'
+import type { Color, Row, Scale } from '@agent-tables/engine'
+import { type ReactNode, useRef } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { addMonths, monthStart, said, today, weekday } from './days.ts'
+import type { ViewProps } from './grid.tsx'
 import { slipText } from './saved-plans.tsx'
 import { dragKeys, type TimeDrag } from './use-time-drag.ts'
 
@@ -29,6 +30,8 @@ const scales: Readonly<
 }
 export interface Axis {
   readonly scale: AxisScale
+  /** Which marks stand on top. Finer ones need more room. */
+  readonly marks: AxisScale
   readonly setScale: (scale: AxisScale) => void
   readonly from: number
   readonly to: number
@@ -39,19 +42,24 @@ export interface Axis {
   /** Where a day begins, in pixels from the left of the row. */
   readonly at: (day: number) => number
 }
-export function useAxis(view: View): Axis {
-  const [picked, setScale] = useState<AxisScale>()
-  const scale = picked ?? (view.scale === undefined || view.scale === 'list' ? 'month' : view.scale),
-    { wide, months, before } = scales[scale]
-  const [first, setFrom] = useState<number>()
-  const from = first ?? today() - before,
-    to = addMonths(from, months)
+/** The finest marks that have room for their words where a day is this wide. */
+const marksFor = (wide: number): AxisScale =>
+  wide >= 44 ? 'day' : wide >= 3.2 ? 'week' : wide >= 0.95 ? 'quarter' : 'year'
+export function useAxis({ view, look, setLook, paper }: Pick<ViewProps, 'view' | 'look' | 'setLook' | 'paper'>): Axis {
+  const given = look.scale ?? view.scale,
+    scale = given === undefined || given === 'list' ? 'month' : given,
+    { months, before } = scales[scale]
+  const from = look.day ?? today() - before,
+    to = addMonths(from, months),
+    // On paper all of it has to fit beside the names.
+    wide = paper === undefined ? scales[scale].wide : (paper.width - nameWidth) / (to - from)
   return {
     scale,
-    setScale,
+    marks: paper === undefined ? scale : marksFor(wide),
+    setScale: (next) => setLook({ ...look, scale: next }),
     from,
     to,
-    setFrom,
+    setFrom: (day) => setLook({ ...look, day }),
     wide,
     width: nameWidth + (to - from) * wide,
     at: (day) => nameWidth + (day - from) * wide,
@@ -81,7 +89,7 @@ export function AxisHead({ axis, children }: { readonly axis: Axis; readonly chi
 }
 /** The days on top, the lines down from them, and today. Its parent holds the rows. */
 export function AxisDays({ axis, hasWeekends }: { readonly axis: Axis; readonly hasWeekends?: boolean }): ReactNode {
-  const { scale, from, to, wide, at } = axis,
+  const { marks: scale, from, to, wide, at } = axis,
     now = today()
   const months: number[] = []
   for (let month = monthStart(from); month < to; month = addMonths(month, 1)) months.push(month)
@@ -94,7 +102,7 @@ export function AxisDays({ axis, hasWeekends }: { readonly axis: Axis; readonly 
     days = Array.from({ length: to - from }, (_, index) => from + index)
   const marks =
     scale === 'year'
-      ? starts.filter((month) => isFirst(month, 3))
+      ? starts.filter((month) => isFirst(month, wide < 0.35 ? 6 : 3))
       : scale === 'quarter'
         ? starts
         : scale === 'day'
