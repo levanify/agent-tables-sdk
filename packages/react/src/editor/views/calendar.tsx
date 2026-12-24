@@ -1,5 +1,6 @@
 import { type Color, colorsIn, nameOf, type RawEdit, type Row, type Scale } from '@agent-tables/engine'
 import { type CSSProperties, type ReactNode, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
 import { startValues } from '../fields.ts'
@@ -40,7 +41,8 @@ interface Shown {
 
 export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
   const [day, setDay] = useState(today),
-    [picked, setMode] = useState<Mode>()
+    [picked, setMode] = useState<Mode>(),
+    mayWrite = useMayWrite()
   const mode = picked ?? (isMode(view.scale) ? view.scale : 'month')
   const first = mode === 'month' ? monthStart(day) : mode === 'week' ? day - weekday(day) : day,
     next = mode === 'month' || mode === 'list' ? addMonths(day, 1) : first + (mode === 'week' ? 7 : 1)
@@ -62,7 +64,7 @@ export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewPr
   const add = (on: number, minute?: number) => {
     const id = `r_${newId()}`,
       time = minute === undefined ? '' : `T${timeText(minute)}`,
-      values = { ...startValues(table, view, base), [field.id]: `${dayText(on)}${time}` },
+      values = { ...startValues(table, view, base, mayWrite), [field.id]: `${dayText(on)}${time}` },
       edits: readonly RawEdit[] = [{ edit: 'addRecords', table: table.id, records: [{ id, values }] }]
     if (act(edits, 'Add a record')) open(id)
   }
@@ -72,7 +74,7 @@ export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewPr
     colorOf,
     nameOf: (row) => nameOf(base, table, row.id),
     open,
-    add: mayEdit && field.kind === 'date' ? add : undefined,
+    add: mayEdit && field.kind === 'date' && mayWrite(table, field) ? add : undefined,
   }
   const months = { month: 'long', year: 'numeric' } as const
   const step = (way: 1 | -1) =>

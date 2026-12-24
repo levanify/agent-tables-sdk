@@ -21,6 +21,8 @@ same records change as it happens, and the history says who did what.
   on a record first, without saving anything.
 - **Agents as colleagues.** An MCP server and a plain HTTP API do the same things. Agents use names, such
   as "Projects" and "Stage", and can only open what their person can.
+- **Not everything for everyone.** An owner can say who sees a table, a field or only their own records,
+  and who may change a field. The server never sends the rest, not to a page, a file or an agent.
 - **Nothing gets lost.** Every change is kept. Undo takes back your own change and leaves other
   people's alone. If two edits clash, the later one is told why instead of overwriting.
 - **CSV and Excel in and out**, and a whole base as one JSON file.
@@ -132,9 +134,8 @@ search with sorting about 45 ms on a laptop.
 
 This is version 0.1 and has not had production use.
 
-Not there yet: permissions for single records or fields, signing in with Google or Entra ID, OAuth for
-agents, and more than one server for the same bases. [The parity map](docs/parity.md) compares it with
-Airtable, Univer and others.
+Not there yet: signing in with Google or Entra ID, OAuth for agents, and more than one server for the same
+bases. [The parity map](docs/parity.md) compares it with Airtable, Univer and others.
 
 ## How it is built
 

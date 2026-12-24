@@ -34,7 +34,7 @@ const screens: Readonly<
 export function TableView({
   host,
   act,
-  now: { base, role, title, me },
+  now: { base, role, limited, title, me },
   table,
   viewId,
   pickView,
@@ -67,6 +67,8 @@ export function TableView({
   if (view === undefined) return null
   const isOnlyShared = view.owner === undefined && views.filter(({ owner }) => owner === undefined).length === 1
   const mayEdit = atLeast(role, 'editor'),
+    // Who does not see everything has personal views, and leaves the shared ones as they are.
+    mayArrange = mayEdit && (!limited || view.owner === me.id),
     { Show } = screens[view.kind]
   const open = (record: string, of = table.id) => {
     const among = rows.map(({ id }) => id)
@@ -78,7 +80,13 @@ export function TableView({
       wanted = screens[kind].name
     let name = wanted
     for (let count = 2; names.has(name); count++) name = `${wanted} ${count}`
-    if (act([{ edit: 'addView', id, table: table.id, name, kind }], `Add the view ${name}`)) pickView(id)
+    if (
+      act(
+        [{ edit: 'addView', id, table: table.id, name, kind, ...(limited ? { personal: true } : {}) }],
+        `Add the view ${name}`,
+      )
+    )
+      pickView(id)
   }
   return (
     <>
@@ -94,63 +102,70 @@ export function TableView({
         ))}
         {!mayEdit ? null : (
           <>
-            <PopupPress icon="more" says={`Menu of ${view.name}`} shown={false}>
-              {(close) => (
-                <div className="at-menu">
-                  <MenuItem
-                    icon="settings"
-                    says="Rename view"
-                    off={view.locked === true}
-                    onPress={() => {
-                      close()
-                      setDialog('rename')
-                    }}
-                  />
-                  <MenuItem
-                    icon="duplicate"
-                    says="Duplicate view"
-                    onPress={() => {
-                      close()
-                      const id = `v_${newId()}`
-                      if (
-                        act([{ edit: 'duplicateView', id, table: table.id, view: view.id }], `Duplicate ${view.name}`)
-                      )
-                        pickView(id)
-                    }}
-                  />
-                  <MenuItem
-                    icon={view.locked === true ? 'unlock' : 'lock'}
-                    says={view.locked === true ? 'Unlock view' : 'Lock view'}
-                    onPress={() => {
-                      close()
-                      act(
-                        [changeView(table, view, { locked: view.locked !== true })],
-                        view.locked === true ? 'Unlock a view' : 'Lock a view',
-                      )
-                    }}
-                  />
-                  <MenuItem
-                    icon="settings"
-                    says={view.owner === undefined ? 'Make it only mine' : 'Share it with everyone'}
-                    off={view.locked === true || isOnlyShared}
-                    onPress={() => {
-                      close()
-                      act([changeView(table, view, { personal: view.owner === undefined })], 'Change whose view it is')
-                    }}
-                  />
-                  <MenuItem
-                    icon="bin"
-                    says="Delete view"
-                    off={isOnlyShared || view.locked === true}
-                    onPress={() => {
-                      close()
-                      setDialog('delete')
-                    }}
-                  />
-                </div>
-              )}
-            </PopupPress>
-            <PopupPress icon="plus" says="Add view">
+            {!mayArrange ? null : (
+              <PopupPress icon="more" says={`Menu of ${view.name}`} shown={false}>
+                {(close) => (
+                  <div className="at-menu">
+                    <MenuItem
+                      icon="settings"
+                      says="Rename view"
+                      off={view.locked === true}
+                      onPress={() => {
+                        close()
+                        setDialog('rename')
+                      }}
+                    />
+                    <MenuItem
+                      icon="duplicate"
+                      says="Duplicate view"
+                      onPress={() => {
+                        close()
+                        const id = `v_${newId()}`
+                        if (
+                          act([{ edit: 'duplicateView', id, table: table.id, view: view.id }], `Duplicate ${view.name}`)
+                        )
+                          pickView(id)
+                      }}
+                    />
+                    <MenuItem
+                      icon={view.locked === true ? 'unlock' : 'lock'}
+                      says={view.locked === true ? 'Unlock view' : 'Lock view'}
+                      onPress={() => {
+                        close()
+                        act(
+                          [changeView(table, view, { locked: view.locked !== true })],
+                          view.locked === true ? 'Unlock a view' : 'Lock a view',
+                        )
+                      }}
+                    />
+                    {limited ? null : (
+                      <MenuItem
+                        icon="settings"
+                        says={view.owner === undefined ? 'Make it only mine' : 'Share it with everyone'}
+                        off={view.locked === true || isOnlyShared}
+                        onPress={() => {
+                          close()
+                          act(
+                            [changeView(table, view, { personal: view.owner === undefined })],
+                            'Change whose view it is',
+                          )
+                        }}
+                      />
+                    )}
+                    <MenuItem
+                      icon="bin"
+                      says="Delete view"
+                      off={isOnlyShared || view.locked === true}
+                      onPress={() => {
+                        close()
+                        setDialog('delete')
+                      }}
+                    />
+                  </div>
+                )}
+              </PopupPress>
+            )}
+            <PopupPress icon="plus" says={limited ? 'Add a view only for you' : 'Add view'}>
               {(close) => (
                 <div className="at-menu">
                   {viewKinds.map((kind) => (
@@ -190,7 +205,7 @@ export function TableView({
             mayEdit={mayEdit}
           />
         }
-        mayEdit={mayEdit}
+        mayEdit={mayArrange}
         more={mayEdit ? <RecordTools act={act} base={base} table={table} view={view} rows={rows} open={open} /> : null}
       />
       <Show
@@ -202,6 +217,7 @@ export function TableView({
         view={view}
         rows={rows}
         mayEdit={mayEdit}
+        mayArrange={mayArrange}
         open={open}
         find={{ words: sought, found, hides, setHides, step }}
       />

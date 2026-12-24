@@ -5,6 +5,7 @@ import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress } from '../../controls/press.tsx'
+import { FieldLock } from '../dialogs/access.tsx'
 import { FieldDialog } from '../dialogs/field-dialog.tsx'
 import { changeView, orderWith } from '../fields.ts'
 import { kindIcons } from './kind-icons.ts'
@@ -18,7 +19,7 @@ export function GridHead({
   fields,
   widths,
   columns,
-  mayEdit,
+  mayBuild,
   mayArrange,
   size,
   sized,
@@ -31,7 +32,8 @@ export function GridHead({
   readonly fields: readonly Field[]
   readonly widths: readonly number[]
   readonly columns: Columns
-  readonly mayEdit: boolean
+  /** Whether the fields themselves can be changed. */
+  readonly mayBuild: boolean
   /** Whether the view itself can be changed. */
   readonly mayArrange: boolean
   readonly size: (at: { readonly field: string; readonly width: number }) => void
@@ -83,7 +85,8 @@ export function GridHead({
         >
           {field.name}
         </span>
-        {!mayEdit ? null : (
+        <FieldLock table={table} field={field} />
+        {!mayBuild && !mayArrange ? null : (
           <PopupPress icon="down" says={`Menu of ${field.name}`} shown={false}>
             {(close) => {
               const run = (work: () => void) => () => {
@@ -96,18 +99,22 @@ export function GridHead({
                 )
               return (
                 <div className="at-menu">
-                  <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
-                  <MenuItem
-                    icon="duplicate"
-                    says="Duplicate field"
-                    onPress={run(() =>
-                      act(
-                        [{ edit: 'duplicateField', table: table.id, field: field.id }],
-                        `Duplicate the field ${field.name}`,
-                      ),
-                    )}
-                  />
-                  {isWorkedOut(field) ? null : (
+                  {!mayBuild ? null : (
+                    <>
+                      <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
+                      <MenuItem
+                        icon="duplicate"
+                        says="Duplicate field"
+                        onPress={run(() =>
+                          act(
+                            [{ edit: 'duplicateField', table: table.id, field: field.id }],
+                            `Duplicate the field ${field.name}`,
+                          ),
+                        )}
+                      />
+                    </>
+                  )}
+                  {!mayBuild || isWorkedOut(field) ? null : (
                     <MenuItem
                       icon="duplicate"
                       says="Duplicate without values"
@@ -167,7 +174,7 @@ export function GridHead({
                       />
                     </>
                   )}
-                  {isFirst(field) ? null : (
+                  {!mayBuild || isFirst(field) ? null : (
                     <MenuItem
                       icon="bin"
                       says="Delete field"
@@ -218,7 +225,7 @@ export function GridHead({
       {Array.from({ length: still }, (_, index) => heading(index))}
       <span style={{ width: columns.before, flex: 'none' }} />
       {Array.from({ length: columns.to - columns.from }, (_, index) => heading(columns.from + index))}
-      {!mayEdit ? null : (
+      {!mayBuild ? null : (
         <button
           type="button"
           className="ao-press at-add-field"

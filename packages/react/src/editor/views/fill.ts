@@ -3,13 +3,13 @@ import {
   type Cell,
   cell,
   type Field,
-  isWorkedOut,
   type Json,
   type RawEdit,
   type Row,
   type Table,
   textOf,
 } from '@agent-tables/engine'
+import type { MayWrite } from '../../cells/base-now.ts'
 import { addMonths, dayNumber, dayText, onDay } from './days.ts'
 import type { Box, Spot } from './lines.ts'
 
@@ -93,10 +93,11 @@ export function fillEdits(
   from: { readonly rows: readonly Row[]; readonly fields: readonly Field[] },
   to: { readonly rows: readonly Row[]; readonly fields: readonly Field[] },
   isAcross: boolean,
+  mayWrite: MayWrite,
 ): readonly RawEdit[] {
   const filled = new Map<string, Record<string, Json>>()
   const put = (row: Row | undefined, field: Field | undefined, value: Json) => {
-    if (row === undefined || field === undefined || isWorkedOut(field)) return
+    if (row === undefined || field === undefined || !mayWrite(table, field)) return
     const values = filled.get(row.id) ?? {}
     values[field.id] = value
     filled.set(row.id, values)

@@ -1,5 +1,4 @@
 import {
-  atLeast,
   canAsk,
   colors,
   type Form,
@@ -11,6 +10,7 @@ import {
   submission,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { mayBuildIn } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
@@ -26,7 +26,7 @@ type Parts = { readonly [Part in keyof Form]?: Form[Part] | null | undefined }
 export function FormScreen({
   host,
   act,
-  now: { base, role },
+  now: { base, role, limited },
   form,
 }: {
   readonly host: BaseHost
@@ -36,7 +36,7 @@ export function FormScreen({
 }): ReactNode {
   const [copied, setCopied] = useState(false)
   const table = base.tables[form.table],
-    mayEdit = atLeast(role, 'editor'),
+    mayEdit = mayBuildIn({ role, limited }),
     address = host.formAddress?.(form.id)
   if (table === undefined) return <p className="ao-empty">The table of this form is gone.</p>
   const change = (parts: Parts, says = 'Change a form') => act([{ edit: 'changeForm', form: form.id, ...parts }], says)

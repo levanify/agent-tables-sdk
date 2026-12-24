@@ -8,7 +8,6 @@ import {
   type Field,
   fieldsIn,
   isList,
-  isWorkedOut,
   type Json,
   nameField,
   type Row,
@@ -27,6 +26,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useMayBuild, useMayWrite } from '../../cells/base-now.ts'
 import { addFiles } from '../../cells/files-input.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
@@ -70,6 +70,8 @@ export interface ViewProps {
   readonly view: View
   readonly rows: readonly Row[]
   readonly mayEdit: boolean
+  /** Whether this person can change the view itself. */
+  readonly mayArrange: boolean
   /** Opens a record, of this table if no other is named. */
   readonly open: (record: string, table?: string) => void
   /** Only the grid finds one match after the other. */
@@ -81,17 +83,30 @@ interface Place {
   readonly field: string
   readonly group: string | undefined
 }
-export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }: ViewProps): ReactNode {
+export function Grid({
+  host,
+  act,
+  base,
+  table,
+  view,
+  rows,
+  mayEdit,
+  mayArrange: isTheirs,
+  open,
+  find,
+}: ViewProps): ReactNode {
   const [seen, watch, onScroll] = useSeen(),
     box = useRef<HTMLDivElement>(null)
   const [chosen, choose] = useState<{ readonly at: Place; readonly from: Place }>(),
     [writing, write] = useState<{ readonly at: Place; readonly start?: string }>(),
     [sizing, size] = useState<{ readonly field: string; readonly width: number }>(),
     /** How far the chosen cells are being continued. Nothing is written until that ends. */
-    [filling, fillTo] = useState<Spot>()
+    [filling, fillTo] = useState<Spot>(),
+    mayWrite = useMayWrite(),
+    mayBuild = useMayBuild()
 
   const first = nameField(table),
-    mayArrange = mayEdit && view.locked !== true
+    mayArrange = isTheirs && view.locked !== true
   const fields = fieldsIn(table, view).filter((field) => field === first || !view.hidden.includes(field.id)),
     widths = fields.map((field) => (sizing?.field === field.id ? sizing.width : widthOf(view, field)))
   const { lines, tops, isGrouped, toggle, shutAll } = useLines(base, table, view, rows, mayEdit)
@@ -163,7 +178,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     const field = table.fields[place.field],
       row = table.records[place.row]
     if (field?.kind === 'person') void host.loadPeople()
-    if (!mayEdit || field === undefined || row === undefined || isWorkedOut(field)) return
+    if (field === undefined || row === undefined || !mayWrite(table, field)) return
     if (field.kind === 'checkbox') set(place, cell(base, table, row, field) !== true)
     else write({ at: place, ...(text === undefined ? {} : { start: text }) })
   }
@@ -183,9 +198,9 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     )
   /** What a new record needs to show in these groups of the view. */
   const startIn = (within: readonly Branch[]) => {
-    const values = startValues(table, view, base)
+    const values = startValues(table, view, base, mayWrite)
     for (const { field, key } of within)
-      if (key !== '' && !isWorkedOut(field))
+      if (key !== '' && mayWrite(table, field))
         values[field.id] = isList(field) ? [key] : field.kind === 'checkbox' ? key === 'true' : key
     return values
   }
@@ -199,7 +214,9 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     write({ at: place })
   }
   const clear = () => {
-    const values = Object.fromEntries(pickedFields.filter((field) => !isWorkedOut(field)).map(({ id }) => [id, null]))
+    const values = Object.fromEntries(
+      pickedFields.filter((field) => mayWrite(table, field)).map(({ id }) => [id, null]),
+    )
     if (Object.keys(values).length > 0 && pickedRows.length > 0)
       act(
         [{ edit: 'setValues', table: table.id, records: pickedRows.map(({ id }) => ({ id, values })) }],
@@ -229,6 +246,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
         fields: inOrder(fields.slice(filled.left, filled.right + 1)),
       },
       isAcross,
+      mayWrite,
     )
     if (edits.length === 0 || !act(edits, 'Fill cells')) return
     const begin = placeAt({
@@ -250,7 +268,14 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     const [source] = rowsIn(above, above),
       to = isOne ? pickedRows : pickedRows.slice(1)
     if (source === undefined) return
-    const edits = fillEdits(base, table, { rows: [source], fields: pickedFields }, { rows: to, fields: [] }, false)
+    const edits = fillEdits(
+      base,
+      table,
+      { rows: [source], fields: pickedFields },
+      { rows: to, fields: [] },
+      false,
+      mayWrite,
+    )
     if (edits.length > 0) act(edits, 'Fill down')
   }
   const onFillMove = ({ clientX, clientY, pointerId, currentTarget: grid }: PointerEvent<HTMLElement>) => {
@@ -350,7 +375,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     const field = chosen === undefined ? undefined : table.fields[chosen.at.field],
       row = chosen === undefined ? undefined : table.records[chosen.at.row],
       files = [...event.clipboardData.files]
-    if (field?.kind === 'files' && row !== undefined && files.length > 0)
+    if (field?.kind === 'files' && row !== undefined && files.length > 0 && mayWrite(table, field))
       return void addFiles({ host, act, table, row, field }, files)
     const below = lines.slice(range.top).flatMap((line) => (line.kind === 'row' ? [line.row] : []))
     const edits = pasteEdits(
@@ -359,15 +384,16 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
       below,
       fields.slice(range.left),
       { rows: pickedRows.length, fields: pickedFields.length },
-      startValues(table, view, base),
+      startValues(table, view, base, mayWrite),
+      mayWrite,
     )
     if (edits.length > 0) act(edits, 'Paste')
   }
 
   const top = lineAtHeight(tops, seen.top - extra),
     bottom = Math.min(lines.length, lineAtHeight(tops, seen.top + seen.height + extra) + 1)
-  const wide = leftOf(widths, widths.length) + (mayEdit ? 48 : 0),
-    canFill = mayEdit && writing === undefined && pickedFields.some((field) => !isWorkedOut(field))
+  const wide = leftOf(widths, widths.length) + (mayBuild ? 48 : 0),
+    canFill = writing === undefined && pickedFields.some((field) => mayWrite(table, field))
   const isWhole = range !== undefined && range.left === 0 && range.right === fields.length - 1
 
   const cellOf = (line: Extract<Line, { kind: 'row' }>, lineAt: number, column: number) => {
@@ -388,7 +414,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
         role="gridcell"
         aria-colindex={column + 2}
         aria-selected={range !== undefined && isIn(range, lineAt, column)}
-        aria-readonly={!mayEdit || isWorkedOut(field)}
+        aria-readonly={!mayWrite(table, field)}
         className="at-cell"
         data-at={isAt}
         data-still={column < columns.still}
@@ -513,7 +539,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
             fields={fields}
             widths={widths}
             columns={columns}
-            mayEdit={mayEdit}
+            mayBuild={mayBuild}
             mayArrange={mayArrange}
             size={size}
             sized={(field, width) => {

@@ -22,7 +22,9 @@ afterEach(() => {
   for (const close of closing.splice(0)) close()
 })
 type App = ReturnType<typeof createTables>['app']
-type Reply = { readonly status: number; readonly body: any }
+/** What the server says is whatever it is, and the tests look at it. */
+type Answer = ReturnType<typeof JSON.parse>
+type Reply = { readonly status: number; readonly body: Answer }
 let turn = 0
 
 /** Somebody at a page. Everything the server ever tells them is kept. */
@@ -74,7 +76,7 @@ class Person {
       headers: { Cookie: this.cookie },
       signal: stop.signal,
     })
-    const reader = response.body!.getReader()
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader()
     closing.push(() => {
       stop.abort()
       void reader.cancel().catch(() => undefined)
@@ -112,10 +114,10 @@ async function shared(role: string, edits: readonly (readonly RawEdit[])[]) {
   }
   const ben = await invited('ben')
   const { members } = (await ann.send('GET', `/api/bases/${base}/members`)).body,
-    idOf = (name: string): string => members.find((one: any) => one.name === name).id
+    idOf = (name: string): string => members.find((one: { id: string; name: string }) => one.name === name).id
   let revision = 0
   /** Ann changes something, which has to work. */
-  const change = async (list: readonly RawEdit[], says?: string): Promise<any> => {
+  const change = async (list: readonly RawEdit[], says?: string): Promise<Answer> => {
     const reply = await ann.edit(base, revision, withPeople(list, idOf), says)
     expect(reply.body.message ?? '', JSON.stringify(list)).toBe('')
     revision = reply.body.change.revision
@@ -356,7 +358,7 @@ test('no action gives somebody anything that is hidden from them, whatever they 
     for (const part of known)
       for (const value of parts[part] ?? []) {
         if (part === 'table' && known.includes('record'))
-          for (const record of parts['record'] ?? []) asked.push({ ...least, table: value, record })
+          for (const record of parts.record ?? []) asked.push({ ...least, table: value, record })
         else asked.push({ ...least, [part]: value })
         if (known.includes('table') && ['fields', 'by', 'view', 'field', 'match'].includes(part))
           asked.push({ ...least, table: 't_zebra', [part]: value })
@@ -530,7 +532,7 @@ test('what a rule hid stays unsaid when the table is deleted and its rule goes w
   const now = await ben.send('GET', `/api/bases/${base}`)
   expect(now.body.limited).toBe(false)
   const { changes } = (await ben.send('GET', `/api/bases/${base}/history`)).body
-  expect(changes.map(({ says }: any) => says)).toEqual(['Rename Tasks'])
+  expect(changes.map(({ says }: { says: string }) => says)).toEqual(['Rename Tasks'])
   expect((await ben.send('GET', `/api/bases/${base}/trash`)).body.items).toEqual([])
   const item = 'tables/t_zebra'
   const back = await ben.send('POST', `/api/bases/${base}/trash`, {

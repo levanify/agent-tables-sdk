@@ -1,5 +1,4 @@
 import {
-  atLeast,
   type Field,
   filesIn,
   type HeldFile,
@@ -15,6 +14,7 @@ import { DropFiles } from '../controls/choose-files.tsx'
 import { Popup } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
 import type { BaseHost } from '../host.ts'
+import { useMayWrite } from './base-now.ts'
 import { Download, FilesShow, Thumb, Viewer } from './files.tsx'
 import type { Act } from './input.tsx'
 
@@ -193,7 +193,7 @@ export function FilesCell({
 }): ReactNode {
   const [viewed, view] = useState<string>(),
     files = filesIn(value),
-    mayEdit = atLeast(place.host.view().role, 'editor')
+    mayEdit = useMayWrite()(place.table, place.field)
   return (
     <span
       className="at-cell-shown at-files-cell"

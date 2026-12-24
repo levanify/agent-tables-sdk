@@ -13,11 +13,10 @@ Lark Base, Notion and SmartSuite. Vendor columns come from the vendors' document
 
 Of what both Airtable and Univer have, only files in comments are missing. The gaps, largest first:
 
-1. **Permission for single records and fields.** Six and five of the others have them. See [Access](#access).
-2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
-3. **Custom app pages** with buttons and record review.
-4. **Public links to a view, synced tables, AI fields and scripts.**
-5. Notifications, file questions in forms, printing, maps, more chart kinds and other languages.
+1. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
+2. **Custom app pages** with buttons and record review.
+3. **Public links to a view, synced tables, AI fields and scripts.**
+4. Notifications, file questions in forms, printing, maps, more chart kinds and other languages.
 
 ## Fields
 
@@ -69,7 +68,7 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Nested filter groups | 2 levels | no | 5 | 3 levels | |
 | Relative dates | yes | in colours only | ? | yes, in the time zone of the base | |
 | Locked views | paid | view switch | 4 | yes | |
-| Personal views | paid | ? | 6 | yes, but not secret | |
+| Personal views | paid | ? | 6 | yes, others never get them | |
 | Map | no | no | 3 | no | later |
 | Chart as a view | no | pivot | 2 | no, only on dashboards | later |
 | Public link to a view | yes | no | 5 | no | decide |
@@ -139,11 +138,13 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Feature | Airtable | Univer | Others | Today | Plan |
 | --- | --- | --- | --- | --- | --- |
 | Roles for a base | 5 roles | host app decides | ? | 4 roles | |
-| Permission for a field | paid | switches, host enforces | 5 | no | decide |
-| Permission for single records | not confirmed; filters in interfaces | no | **6** | no | **decide** |
+| Permission for a table | ? | ? | ? | who sees it, by role | |
+| Permission for a field | paid | switches, host enforces | 5 | who sees and who changes it, by role | |
+| Permission for single records | not confirmed; filters in interfaces | no | **6** | own records only, by maker or person field | |
 
-A base goes to the browser whole, so permission for fields or records needs a change to how bases are sent, to live
-updates, history, undo and links. It cannot be added by hiding things in the page.
+The server works out what each person sees and sends only that, also in live changes, histories, files and answers to
+agents. Who does not see or change everything changes records, comments and their own views, and has no history or trash
+of the whole base. Rules are for roles, not for single people or groups.
 
 ## Import, export and developers
 

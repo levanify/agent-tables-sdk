@@ -1,5 +1,6 @@
 import type { Base, Table, View } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
@@ -22,7 +23,10 @@ export function AddDated({
   readonly mayEdit: boolean
   readonly open: (record: string) => void
 }): ReactNode {
-  const dates = [table.fields[view.start ?? ''], table.fields[view.end ?? '']].filter((field) => field?.kind === 'date')
+  const mayWrite = useMayWrite(),
+    dates = [table.fields[view.start ?? ''], table.fields[view.end ?? '']].filter(
+      (field) => field?.kind === 'date' && mayWrite(table, field),
+    )
   if (!mayEdit || dates[0]?.id !== view.start) return null
   return (
     <Press
@@ -31,7 +35,7 @@ export function AddDated({
       onPress={() => {
         const id = `r_${newId()}`,
           values = {
-            ...startValues(table, view, base),
+            ...startValues(table, view, base, mayWrite),
             ...Object.fromEntries(
               dates.flatMap((field) => (field === undefined ? [] : [[field.id, dayText(today())]])),
             ),

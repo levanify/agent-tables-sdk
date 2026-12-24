@@ -1,6 +1,7 @@
 import {
   type Base,
   type Cell,
+  canWrite,
   exactDuration,
   type Field,
   type FieldOf,
@@ -14,7 +15,7 @@ import { type KeyboardEvent, type ReactNode, use, useState } from 'react'
 import { Popup } from '../controls/popup.tsx'
 import type { BaseHost } from '../host.ts'
 import { newId } from '../host.ts'
-import { BaseNow } from './base-now.ts'
+import { BaseNow, mayBuildIn } from './base-now.ts'
 import { Picker } from './picker.tsx'
 import { CellShow, ratingSigns } from './show.tsx'
 
@@ -227,32 +228,38 @@ function PeopleInput({
 /** Writes what somebody picked for a choice or link of one record. A new option or record comes in the same step. */
 export function pickFor(host: BaseHost, act: Act, table: Table, record: string, field: Picked, value: Cell) {
   const says = `Change ${field.name}`,
-    chosen: readonly string[] = Array.isArray(value) ? value : []
+    chosen: readonly string[] = Array.isArray(value) ? value : [],
+    { base, role, limited } = host.view(),
+    target = field.kind === 'link' ? base.tables[field.table] : undefined,
+    first = target === undefined ? undefined : nameField(target),
+    mayMake =
+      field.kind === 'link'
+        ? target !== undefined && first !== undefined && canWrite(base, target, first, role)
+        : mayBuildIn({ role, limited })
   const write = (next: Json, newOptions = false) => ({
     edit: 'setValues',
     table: table.id,
     records: [{ id: record, values: { [field.id]: next } }],
     ...(newOptions ? { newOptions } : {}),
   })
+  const make = (name: string) => {
+    if (field.kind !== 'link') return act([write(field.kind === 'choice' ? name : [...chosen, name], true)], says)
+    const id = `r_${newId()}`
+    if (first === undefined) return undefined
+    return act(
+      [
+        { edit: 'addRecords', table: field.table, records: [{ id, values: { [first.id]: name } }] },
+        write(field.single === true ? [id] : [...chosen, id]),
+      ],
+      says,
+    )
+  }
   return {
     opened: () => {
       if (field.kind === 'person') void host.loadPeople()
     },
     pick: (ids: readonly string[]) => act([write(field.kind === 'choice' ? (ids[0] ?? null) : [...ids])], says),
-    make: (name: string) => {
-      if (field.kind !== 'link') return act([write(field.kind === 'choice' ? name : [...chosen, name], true)], says)
-      const target = host.view().base.tables[field.table],
-        first = target === undefined ? undefined : nameField(target),
-        id = `r_${newId()}`
-      if (first === undefined) return undefined
-      return act(
-        [
-          { edit: 'addRecords', table: field.table, records: [{ id, values: { [first.id]: name } }] },
-          write(field.single === true ? [id] : [...chosen, id]),
-        ],
-        says,
-      )
-    },
+    ...(mayMake ? { make } : {}),
   }
 }
 type Picked = FieldOf<'choice' | 'choices' | 'link' | 'person'>
@@ -283,7 +290,8 @@ export function PickField({
   readonly field: Picked
   readonly value: Cell
   readonly pick: (ids: readonly string[]) => void
-  readonly make: (name: string) => void
+  /** Left out where this person cannot add options or records. */
+  readonly make?: (name: string) => void
   readonly opened: () => void
 }): ReactNode {
   const [isOpen, setOpen] = useState(false)
@@ -307,7 +315,14 @@ export function PickField({
       </button>
       {isOpen ? (
         <Popup says={field.name} close={close}>
-          <Picker base={base} field={field} value={value} pick={pick} make={make} done={close} />
+          <Picker
+            base={base}
+            field={field}
+            value={value}
+            pick={pick}
+            {...(make === undefined ? {} : { make })}
+            done={close}
+          />
         </Popup>
       ) : null}
     </span>

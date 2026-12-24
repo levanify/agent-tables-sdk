@@ -1,5 +1,6 @@
 import { type Base, type Json, type Table, templatesOf, type View } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { newId } from '../../host.ts'
@@ -23,6 +24,7 @@ export function TemplateItems({
   readonly open: (record: string) => void
   readonly close: () => void
 }): ReactNode {
+  const mayWrite = useMayWrite()
   return templatesOf(table).map((template) => (
     <MenuItem
       key={template.id}
@@ -36,7 +38,7 @@ export function TemplateItems({
             table: table.id,
             template: template.id,
             id,
-            values: { ...startValues(table, view, base), ...values },
+            values: { ...startValues(table, view, base, mayWrite), ...values },
           }
         if (act([edit], `Add a record from ${template.name}`)) open(id)
       }}

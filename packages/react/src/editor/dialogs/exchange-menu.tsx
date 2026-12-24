@@ -10,7 +10,8 @@ import {
   writeCsv,
   writeExcel,
 } from '@agent-tables/engine'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, use, useState } from 'react'
+import { MayNow } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
@@ -39,7 +40,9 @@ export function ExchangeMenu({
   readonly rows: readonly Row[]
   readonly mayEdit: boolean
 }): ReactNode {
-  const [isImporting, setImporting] = useState(false)
+  const [isImporting, setImporting] = useState(false),
+    // A file of all that they see could be taken for the whole base.
+    { limited } = use(MayNow)
   const fields = fieldsIn(table, view).filter((field) => field === nameField(table) || !view.hidden.includes(field.id))
   const saved = (name: string, bytes: Promise<Uint8Array<ArrayBuffer>>) =>
     void bytes.then(
@@ -66,19 +69,23 @@ export function ExchangeMenu({
                 says="This view as Excel"
                 onPress={item(() => saved(`${table.name}.xlsx`, writeExcel(base, [{ table, rows, fields }])))}
               />
-              <MenuItem
-                icon="duplicate"
-                says="All tables as Excel"
-                onPress={item(() => saved(`${title}.xlsx`, writeBaseExcel(base)))}
-              />
-              <MenuItem
-                icon="file"
-                says="The whole base as a file"
-                onPress={item(() =>
-                  saveFile(`${title}.json`, 'application/json', JSON.stringify(fileOfBase(title, base))),
-                )}
-              />
-              <span className="ao-quiet">The base file has no comments and no names of people.</span>
+              {limited ? null : (
+                <>
+                  <MenuItem
+                    icon="duplicate"
+                    says="All tables as Excel"
+                    onPress={item(() => saved(`${title}.xlsx`, writeBaseExcel(base)))}
+                  />
+                  <MenuItem
+                    icon="file"
+                    says="The whole base as a file"
+                    onPress={item(() =>
+                      saveFile(`${title}.json`, 'application/json', JSON.stringify(fileOfBase(title, base))),
+                    )}
+                  />
+                  <span className="ao-quiet">The base file has no comments and no names of people.</span>
+                </>
+              )}
             </div>
           )
         }}

@@ -1,5 +1,6 @@
 import { type Base, type Json, settingEdits, type Table } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import { canDraft, DraftValue } from '../../cells/draft.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
@@ -18,7 +19,8 @@ export function SetField({
   readonly records: readonly string[]
   readonly close: () => void
 }): ReactNode {
-  const fields = canDraft(table)
+  const mayWrite = useMayWrite(),
+    fields = canDraft(table).filter((field) => mayWrite(table, field))
   const [chosen, choose] = useState(''),
     [value, setValue] = useState<Json>(null)
   const field = fields.find(({ id }) => id === chosen) ?? fields[0]

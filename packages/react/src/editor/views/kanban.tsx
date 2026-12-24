@@ -1,5 +1,6 @@
-import { canBeLane, isNumeric, measured, measuredText, type RawEdit } from '@agent-tables/engine'
+import { canBeLane, isNumeric, measured, measuredText, nameField, type RawEdit } from '@agent-tables/engine'
 import { type DragEvent, type KeyboardEvent, type ReactNode, useState } from 'react'
+import { useMayBuild, useMayWrite } from '../../cells/base-now.ts'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
@@ -21,7 +22,9 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
   const [more, setMore] = useState<Readonly<Record<string, number>>>({}),
     [shut, setShut] = useState<readonly string[]>([]),
     [over, setOver] = useState<Over>(),
-    [naming, setNaming] = useState<Lane | 'new'>()
+    [naming, setNaming] = useState<Lane | 'new'>(),
+    mayWrite = useMayWrite(),
+    mayBuild = useMayBuild()
   const by = table.fields[view.group ?? '']
   if (by === undefined || !canBeLane(by))
     return (
@@ -32,7 +35,9 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
   const lanes = lanesOf(base, table, rows, by),
     total = table.fields[view.total ?? ''],
     // With an order of its own, the view decides where a card goes in its lane.
-    isFree = view.sorts.length === 0
+    isFree = view.sorts.length === 0,
+    // Moving a card writes in this field.
+    mayMove = mayEdit && mayWrite(table, by)
   const put = (record: string, from: string, lane: string, before: string | null | undefined): boolean => {
     const edits = moveCard(base, table, by, { record, lane: from }, lane, isFree ? before : undefined)
     return edits.length > 0 && act(edits, 'Move a card')
@@ -84,7 +89,11 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
     const beside = next.rows[at]?.id
     if (put(record, lane.key, next.key, beside ?? null)) focusSoon(box, record)
   }
-  const mayName = addLane(base, table, by, 'x') !== undefined,
+  const target = by.kind === 'link' ? base.tables[by.table] : undefined,
+    named = target === undefined ? undefined : nameField(target),
+    // Options belong to how the base is built, and linked records are records like others.
+    mayShape = mayEdit && (target === undefined ? mayBuild : named !== undefined && mayWrite(target, named)),
+    mayName = addLane(base, table, by, 'x') !== undefined,
     // People come in the order of their names.
     mayShift = by.kind !== 'person'
   return (
@@ -136,7 +145,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
             onDrop={(event) => drop(event, lane)}
           >
             <header
-              draggable={mayEdit && mayShift && key !== ''}
+              draggable={mayShape && mayShift && key !== ''}
               onDragStart={(event) => startDrag(event, 'lane', key)}
             >
               {isShut ? (
@@ -168,7 +177,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                       return (
                         <div className="at-menu">
                           <MenuItem icon="minus" says="Collapse" onPress={item(() => setShut([...shut, key]))} />
-                          {!mayEdit || key === '' ? null : (
+                          {!mayShape || key === '' ? null : (
                             <>
                               <MenuItem
                                 icon="settings"
@@ -207,10 +216,10 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                     view={view}
                     row={row}
                     lane={key}
-                    mayDrag={mayEdit}
+                    mayDrag={mayMove}
                     open={open}
                     drop={over?.lane === key && over.card === row.id ? over.side : undefined}
-                    {...(mayEdit ? { onKeyDown: (event) => press(event, row.id, lane, at) } : {})}
+                    {...(mayMove ? { onKeyDown: (event) => press(event, row.id, lane, at) } : {})}
                   />
                 ))}
                 {cards.length <= count ? null : (
@@ -219,13 +228,13 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                     onPress={() => setMore({ ...more, [key]: count + atOnce })}
                   />
                 )}
-                {!mayEdit ? null : (
+                {!mayEdit || (key !== '' && !mayMove) ? null : (
                   <Press
                     icon="plus"
                     says="Add"
                     onPress={() => {
                       const id = `r_${newId()}`,
-                        values = { ...startValues(table, view, base), ...startInLane(by, key) }
+                        values = { ...startValues(table, view, base, mayWrite), ...startInLane(by, key) }
                       if (act([{ edit: 'addRecords', table: table.id, records: [{ id, values }] }], 'Add a card'))
                         open(id)
                     }}
@@ -236,7 +245,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
           </section>
         )
       })}
-      {!mayEdit || !mayName ? null : <IconPress icon="plus" says="Add a lane" onPress={() => setNaming('new')} />}
+      {!mayShape || !mayName ? null : <IconPress icon="plus" says="Add a lane" onPress={() => setNaming('new')} />}
       {naming === undefined ? null : (
         <NameDialog
           title={naming === 'new' ? 'Add a lane' : `Rename ${naming.name}`}

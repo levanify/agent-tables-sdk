@@ -1,4 +1,14 @@
-import { type Base, branches, fieldsOf, isRefusal, query, type Table, type View } from '@agent-tables/engine'
+import {
+  type Base,
+  branches,
+  canWrite,
+  type Field,
+  fieldsOf,
+  isRefusal,
+  query,
+  type Table,
+  type View,
+} from '@agent-tables/engine'
 import { describe, expect, test } from 'vitest'
 import { MemoryBase } from '../memory-base.ts'
 import { startValues, withTest } from './fields.ts'
@@ -11,6 +21,7 @@ const rule = (field: string, test: string, value?: unknown) => ({
   test,
   ...(value === undefined ? {} : { value }),
 })
+const mayWrite = (base: Base) => (table: Table, field: Field) => canWrite(base, table, field, 'editor')
 /** Tasks with this filter on their view. */
 function tasks(filter: object | null) {
   const host = new MemoryBase()
@@ -82,7 +93,7 @@ describe('a new record starts with what the filter needs', () => {
     const host = tasks(filter),
       { base } = host.view(),
       { table, view } = parts(base)
-    const values = startValues(table, view, base)
+    const values = startValues(table, view, base, mayWrite(base))
     expect(Object.keys(values).length > 0).toBe(shows)
     expect(host.edit([{ edit: 'addRecords', table: 'Tasks', records: [{ values }] }])).toBeUndefined()
     const after = parts(host.view().base)
@@ -93,7 +104,7 @@ describe('a new record starts with what the filter needs', () => {
     host.edit([{ edit: 'deleteRecords', table: 'People', records: ['r_ann'] }])
     const { base } = host.view(),
       { table, view } = parts(base)
-    expect(Object.values(startValues(table, view, base))).toEqual([['r_ben']])
+    expect(Object.values(startValues(table, view, base, mayWrite(base)))).toEqual([['r_ben']])
   })
 })
 

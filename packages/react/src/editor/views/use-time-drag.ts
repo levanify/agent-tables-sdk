@@ -1,5 +1,6 @@
 import type { RawEdit, Row, Table, View } from '@agent-tables/engine'
 import { type KeyboardEvent, useRef, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { type Dates, type Part, reshaped } from './days.ts'
 import { focusSoon } from './focus-soon.ts'
@@ -57,10 +58,15 @@ export function useTimeDrag({
 }): TimeDrag {
   const [drag, setDrag] = useState<Drag>(),
     /** The browser sends a click after a drag too. */
-    wasDragged = useRef(false)
+    wasDragged = useRef(false),
+    mayWrite = useMayWrite()
   const start = table.fields[view.start ?? ''],
     end = table.fields[view.end ?? '']
-  const mayMove = mayEdit && start?.kind === 'date' && (end === undefined || end.kind === 'date'),
+  const mayMove =
+      mayEdit &&
+      start?.kind === 'date' &&
+      mayWrite(table, start) &&
+      (end === undefined || (end.kind === 'date' && mayWrite(table, end))),
     mayStretch = mayMove && end !== undefined
   const after = (row: Row, part: Part, by: number): Dates => {
     const at = (id: string | undefined) => {

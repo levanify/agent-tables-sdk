@@ -1,5 +1,4 @@
 import {
-  atLeast,
   type Base,
   type Dashboard,
   inOrder,
@@ -13,6 +12,7 @@ import {
   withPlace,
 } from '@agent-tables/engine'
 import { type CSSProperties, type PointerEvent, type ReactNode, useState } from 'react'
+import { mayBuildIn } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
@@ -47,7 +47,7 @@ const steps: Readonly<Record<string, readonly [across: number, down: number]>> =
 
 export function DashboardScreen({
   act,
-  now: { base, role },
+  now: { base, role, limited },
   dashboard,
   open,
 }: {
@@ -62,7 +62,7 @@ export function DashboardScreen({
     [own, filterForMe] = useState<Dashboard['filters']>(),
     [shown, show] = useState<{ readonly title: string; readonly table: string; readonly rows: readonly Row[] }>(),
     [said, say] = useState('')
-  const mayEdit = atLeast(role, 'editor'),
+  const mayEdit = mayBuildIn({ role, limited }),
     { widgets } = dashboard,
     filters = own ?? dashboard.filters,
     [table] = inOrder(base.tables)

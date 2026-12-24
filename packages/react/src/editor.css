@@ -1014,6 +1014,11 @@ textarea.at-writing {
 .at-head-cell > .at-cut {
   flex: 1;
 }
+.at-field-lock {
+  display: flex;
+  flex: none;
+  color: var(--ink-3);
+}
 .at-head-cell > .at-anchor {
   opacity: 0;
 }
@@ -1782,6 +1787,12 @@ span.at-time-name {
 .at-import thead th {
   color: var(--ink-3);
   font-size: 12px;
+}
+.at-access td {
+  overflow: visible;
+}
+.at-access .ao-input {
+  width: 100%;
 }
 .at-import-problems {
   margin: 4px 0 0;

@@ -1,5 +1,6 @@
 import { cell, colorsIn, type FieldOf, nameOf, planOf, type Row, type Tie, wouldLoop } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
@@ -15,7 +16,8 @@ const atOnce = 200,
 export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
   const axis = useAxis(view),
     [count, setCount] = useState(atOnce),
-    [showsPath, showPath] = useState(false)
+    [showsPath, showPath] = useState(false),
+    mayWrite = useMayWrite()
   const { from, to, setFrom } = axis
   const drag = useTimeDrag({
     act,
@@ -75,7 +77,7 @@ export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: Vie
                     <button type="button" className="ao-press at-cut" onClick={() => open(row.id)}>
                       {name}
                     </button>
-                    {!mayEdit || after?.kind !== 'link' ? null : (
+                    {after?.kind !== 'link' || !mayWrite(table, after) ? null : (
                       <PopupPress icon="link" says={`What ${name} waits for`} shown={false}>
                         {(close) => (
                           <>

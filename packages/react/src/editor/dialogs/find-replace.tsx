@@ -10,6 +10,7 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { type ReactNode, useDeferredValue, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
@@ -37,8 +38,9 @@ export function FindReplace({
     [only, setOnly] = useState(''),
     [left, leave] = useState<ReadonlySet<string>>(new Set()),
     [count, setCount] = useState(atOnce)
-  const wanted = useDeferredValue(find)
-  const fields = fieldsOf(table).filter(canReplace),
+  const wanted = useDeferredValue(find),
+    mayWrite = useMayWrite()
+  const fields = fieldsOf(table).filter((field) => canReplace(field) && mayWrite(table, field)),
     asked = { find: wanted, replace, matchCase, whole },
     all = replaced(base, table, rows, only === '' ? fields : fields.filter(({ id }) => id === only), asked),
     ready = all.filter((one) => one.problem === undefined && !left.has(keyOf(one)))
