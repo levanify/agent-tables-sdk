@@ -1,0 +1,20 @@
+{
+  "name": "@agent-tables/react",
+  "version": "0.1.0",
+  "description": "The board editor for React, and the live connection to a server.",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./editor.css": "./src/editor.css"
+  },
+  "dependencies": {
+    "@agent-tables/engine": "workspace:*",
+    "react": "19.3.1",
+    "zod": "4.6.7"
+  }
+}

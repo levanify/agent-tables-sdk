@@ -1,0 +1,28 @@
+{
+  "name": "agent-tables-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.11.1",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @agent-tables/app dev",
+    "build": "pnpm --filter @agent-tables/app build",
+    "start": "pnpm --filter @agent-tables/app start",
+    "typecheck": "tsc -p .",
+    "lint": "biome check .",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,142 @@
+html,
+body,
+#page {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: #f3f4f7;
+}
+.ao h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+}
+.ao a {
+  color: var(--accent);
+}
+.aw-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.aw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-block: 12px;
+}
+.aw-title {
+  flex: 1;
+}
+.aw-door {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding-top: 16vh;
+}
+.aw-door p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.aw-home {
+  width: min(760px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding-block: 32px;
+}
+.aw-boards {
+  display: flex;
+  flex-direction: column;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.aw-boards:empty {
+  display: none;
+}
+.aw-boards li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+}
+.aw-boards li + li {
+  border-top: 1px solid var(--line);
+}
+.aw-boards li > :first-child {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.aw-boards li > :first-child > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aw-boards li > :first-child > span {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.aw-boards li > a:hover b {
+  color: var(--accent);
+}
+.aw-long {
+  max-height: 55vh;
+  overflow: auto;
+}
+.aw-board {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.aw-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  flex-wrap: wrap;
+}
+.aw-bar > a {
+  color: inherit;
+  text-decoration: none;
+}
+.aw-name {
+  min-width: 120px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  font-weight: 600;
+  field-sizing: content;
+  max-width: 40vw;
+}
+.aw-name:hover {
+  background: var(--hover);
+}
+.aw-board > .ao-wrong {
+  padding: 6px 12px;
+  background: var(--bad-soft);
+}
+.aw-notice {
+  margin: 0;
+  padding: 4px 12px;
+  background: var(--warn-soft);
+}
+.aw-face {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--good);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}

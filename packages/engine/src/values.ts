@@ -1,0 +1,161 @@
+import type { Json } from './tree.ts'
+import { cell, nameOf } from './cells.ts'
+import {
+  type Base,
+  type Field,
+  type FieldOf,
+  isWorkedOut,
+  nameField,
+  type Table,
+  type Value,
+} from './model.ts'
+import { isRefusal, type Refusal, refuse } from './refusal.ts'
+
+const longest = 100_000
+const named = (text: string): string => text.trim().toLowerCase()
+
+/** Finds a table, field or anything else by its ID, or by its name if only one has it. */
+export function find<Item extends { readonly id: string; readonly name: string }>(
+  what: string,
+  items: Readonly<Record<string, Item>> | readonly Item[],
+  key: string,
+): Item | Refusal {
+  const all = Array.isArray(items) ? (items as readonly Item[]) : Object.values(items as Readonly<Record<string, Item>>)
+  const exact = all.find(({ id }) => id === key)
+  if (exact !== undefined) return exact
+  const same = all.filter(({ name }) => named(name) === named(key))
+  const [only, other] = same
+  if (only !== undefined && other === undefined) return only
+  if (other !== undefined) return refuse('invalid', `More than one ${what} is called "${key}". Use the ID`)
+  const names = all.slice(0, 30).map(({ name }) => `"${name}"`)
+  return refuse('not_there', `There is no ${what} "${key}"${names.length === 0 ? '' : `. There are ${names.join(', ')}`}`)
+}
+
+export function dateIn(text: string, withTime: boolean): string | undefined {
+  const trimmed = text.trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const date = new Date(`${trimmed}T00:00:00Z`)
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== trimmed) return undefined
+    return withTime ? `${trimmed}T00:00` : trimmed
+  }
+  const parts = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(trimmed)
+  if (parts === null || Number.isNaN(Date.parse(`${parts[1]}T${parts[2]}Z`))) return undefined
+  return withTime ? `${parts[1]}T${parts[2]}` : parts[1]
+}
+function numberIn(input: Json, field: FieldOf<'number'>): number | undefined {
+  if (typeof input === 'number') return Number.isFinite(input) ? input : undefined
+  if (typeof input !== 'string') return undefined
+  let text = input.trim().replaceAll(/[,\s]/g, '')
+  if (field.symbol !== '') text = text.replace(field.symbol, '')
+  const percent = text.endsWith('%')
+  if (percent) text = text.slice(0, -1)
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return undefined
+  const number = Number(text)
+  return Number.isFinite(number) ? (percent ? number / 100 : number) : undefined
+}
+const listIn = (input: Json): readonly string[] | undefined => {
+  if (typeof input === 'string') return [input]
+  if (!Array.isArray(input)) return undefined
+  return input.every((item) => typeof item === 'string') ? input : undefined
+}
+
+/** Finds the option by ID or name. The caller may offer to make the ones that are missing. */
+export type NewOption = (field: FieldOf<'choice' | 'choices'>, name: string) => string | undefined
+function optionIn(field: FieldOf<'choice' | 'choices'>, text: string, make: NewOption | undefined): string | Refusal {
+  const found =
+    field.options.find(({ id }) => id === text) ?? field.options.find(({ name }) => named(name) === named(text))
+  if (found !== undefined) return found.id
+  const names = field.options.map(({ name }) => `"${name}"`).join(', ')
+  return make?.(field, text.trim()) ?? refuse('invalid', `"${text}" is not an option of ${field.name}. There are ${names}`)
+}
+function recordIn(base: Base, target: Table, text: string): string | Refusal {
+  if (target.records[text] !== undefined) return text
+  const first = nameField(target)
+  const found = first === undefined ? [] : Object.keys(target.records).filter((id) => named(nameOf(base, target, id)) === named(text))
+  const [only, other] = found
+  if (only !== undefined && other === undefined) return only
+  return refuse(
+    'not_there',
+    other === undefined
+      ? `There is no record "${text}" in ${target.name}`
+      : `More than one record in ${target.name} is called "${text}". Use the ID`,
+  )
+}
+
+/** Turns what a person or an agent wrote into what the field keeps. Null is blank. */
+export function valueIn(base: Base, field: Field, input: Json, make?: NewOption): Value | null | Refusal {
+  if (isWorkedOut(field)) return refuse('invalid', `${field.name} is worked out by itself and cannot be written`)
+  if (input === null || input === '' || (Array.isArray(input) && input.length === 0)) return null
+  const no = (needs: string) => refuse('invalid', `${field.name} needs ${needs}, not ${JSON.stringify(input).slice(0, 100)}`)
+  switch (field.kind) {
+    case 'number':
+      return numberIn(input, field) ?? no('a number')
+    case 'rating': {
+      const stars = Number(input)
+      return stars === 0 ? null : Number.isInteger(stars) && stars >= 1 && stars <= 5 ? stars : no('a number from 1 to 5')
+    }
+    case 'checkbox': {
+      const text = named(String(input))
+      if (input === true || input === 1 || ['true', 'yes', 'y', '1', 'x', '✓', 'checked'].includes(text)) return true
+      return input === false || input === 0 || ['false', 'no', 'n', '0', 'unchecked'].includes(text) ? null : no('true or false')
+    }
+    case 'date':
+      return (typeof input === 'string' ? dateIn(input, field.time) : undefined) ??
+        no(field.time ? 'a date and time such as 2026-01-31T09:30' : 'a date such as 2026-01-31')
+    case 'choice':
+      return typeof input === 'string' ? optionIn(field, input, make) : no('one option')
+    case 'choices': {
+      const list =
+        typeof input === 'string' && !field.options.some(({ id, name }) => id === input || named(name) === named(input))
+          ? input.split(',').filter((part) => part.trim() !== '')
+          : listIn(input)
+      if (list === undefined) return no('a list of options')
+      const ids: string[] = []
+      for (const text of list) {
+        const id = optionIn(field, text, make)
+        if (isRefusal(id)) return id
+        if (!ids.includes(id)) ids.push(id)
+      }
+      return ids
+    }
+    case 'link': {
+      const target = base.tables[field.table],
+        list = listIn(input)
+      if (target === undefined || list === undefined) return no('a list of records')
+      const ids: string[] = []
+      for (const text of list) {
+        const id = recordIn(base, target, text)
+        if (isRefusal(id)) return id
+        if (!ids.includes(id)) ids.push(id)
+      }
+      return ids
+    }
+    default: {
+      const text =
+        typeof input === 'string' ? input : typeof input === 'number' || typeof input === 'boolean' ? String(input) : undefined
+      if (text === undefined) return no('text')
+      if (text.length > longest) return refuse('too_large', `${field.name} holds at most ${longest} characters`)
+      // Only addresses that a browser may open safely.
+      if (field.kind === 'url' && !/^https?:\/\/\S+$/i.test(text.trim())) return no('an address that starts with https://')
+      return field.kind === 'long' || field.kind === 'text' ? text : text.trim()
+    }
+  }
+}
+
+/** A cell the way an agent reads it, and can write it back: names for options, IDs with names for links. */
+export function readable(base: Base, table: Table, id: string, field: Field): Json {
+  const row = table.records[id]
+  if (row === undefined) return null
+  const value = cell(base, table, row, field)
+  if (value === undefined) return null
+  if (field.kind === 'choice') return field.options.find((option) => option.id === value)?.name ?? null
+  if (field.kind === 'choices')
+    return field.options.flatMap((option) => (Array.isArray(value) && value.includes(option.id) ? [option.name] : []))
+  if (field.kind === 'link') {
+    const target = base.tables[field.table]
+    return target === undefined || !Array.isArray(value)
+      ? null
+      : value.map((to: string) => ({ id: to, name: nameOf(base, target, to) }))
+  }
+  return value
+}

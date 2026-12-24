@@ -1,0 +1,81 @@
+import { z } from 'zod'
+import type { Context } from './edits/edit.ts'
+import { editNamed } from './edits/all.ts'
+import type { Base } from './model.ts'
+import { atLeast, isRefusal, type Refusal, type Role, refuse } from './refusal.ts'
+import { apply, inverse, type Put, put } from './tree.ts'
+
+export const rawEdit = z.looseObject({ edit: z.string().max(60) })
+export interface RawEdit {
+  readonly edit: string
+  readonly [part: string]: unknown
+}
+export const change = z.object({
+  id: z.string(),
+  revision: z.int(),
+  changeId: z.string(),
+  by: z.string(),
+  byName: z.string(),
+  via: z.enum(['web', 'agent', 'form', 'workflow']),
+  /** The page, key or program it came from. */
+  session: z.string(),
+  at: z.string(),
+  undoes: z.string().optional(),
+  says: z.string(),
+  puts: z.array(put),
+})
+export interface Change extends Omit<z.output<typeof change>, 'puts' | 'undoes'> {
+  readonly undoes?: string | undefined
+  readonly puts: readonly Put[]
+}
+export const readChange = (input: unknown): Change => change.parse(input) as Change
+
+/** The same IDs for the same change everywhere, so a page can show a new record before the server has it. */
+export function idsFrom(changeId: string): Context['id'] {
+  let high = 0xdeadbeef,
+    low = 0x41c6ce57
+  for (const letter of changeId) {
+    const code = letter.codePointAt(0) ?? 0
+    high = Math.imul(high ^ code, 2_654_435_761)
+    low = Math.imul(low ^ code, 1_597_334_677)
+  }
+  high = Math.imul(high ^ (high >>> 16), 2_246_822_507) ^ Math.imul(low ^ (low >>> 13), 3_266_489_909)
+  low = Math.imul(low ^ (low >>> 16), 2_246_822_507) ^ Math.imul(high ^ (high >>> 13), 3_266_489_909)
+  const seed = (high >>> 0).toString(36).padStart(7, '0') + (low >>> 0).toString(36).padStart(7, '0')
+  let count = 0
+  return (prefix) => `${prefix}${seed}${(count++).toString(36)}`
+}
+
+export interface Done {
+  readonly base: Base
+  readonly puts: readonly Put[]
+}
+/** Works out a batch of edits, all or none. */
+export function request(base: Base, edits: readonly RawEdit[], context: Context, role: Role): Done | Refusal {
+  const puts: Put[] = []
+  let now = base
+  for (const [index, { edit: name, ...input }] of edits.entries()) {
+    const which = edits.length === 1 ? '' : `Edit ${index + 1} of ${edits.length}: `,
+      edit = editNamed.get(name)
+    if (edit === undefined) return refuse('invalid', `${which}There is no edit called ${name}`)
+    if (!atLeast(role, edit.role)) return refuse('not_allowed', `${which}You are ${role} here, and ${name} needs ${edit.role}`)
+    const made = edit.run(now, input, context)
+    if (isRefusal(made)) return refuse(made.refused, which + made.message)
+    const next = apply(now, made)
+    if (isRefusal(next)) return next
+    puts.push(...made)
+    now = next
+  }
+  return puts.length === 0 ? refuse('invalid', 'That changes nothing') : { base: now, puts }
+}
+export function undoOf(base: Base, { puts }: Pick<Change, 'puts'>): Done | Refusal {
+  const back = inverse(puts),
+    next = apply(base, back)
+  return isRefusal(next)
+    ? refuse('changed_since', 'Somebody changed this afterwards, so it can no longer be undone')
+    : { base: next, puts: back }
+}
+/** Several changes as one that has the same result. */
+export function together(changes: readonly Pick<Change, 'puts'>[]): readonly Put[] {
+  return changes.flatMap(({ puts }) => puts)
+}
