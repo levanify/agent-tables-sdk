@@ -3,7 +3,7 @@ import type { RawEdit } from './change.ts'
 import { type Input, mostColumns, tableFromRows } from './csv.ts'
 import { exactDuration } from './durations.ts'
 import { mostRecords } from './edits/records.ts'
-import { type Base, type Field, fieldsOf, inOrder, type Row, recordsOf, type Table } from './model.ts'
+import { type Base, type Field, fieldsOf, inOrder, type Row, recordsOf, showsEach, type Table } from './model.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import { walkXml, xmlText } from './xml.ts'
 import { readZip, writeZip } from './zip.ts'
@@ -295,7 +295,7 @@ function numberFormat(field: Field): string | undefined {
 }
 function cellXml(address: string, base: Base, table: Table, kept: Field, value: Cell, styles: Styles): string {
   // The total of prices is a price, and the latest of some dates a date.
-  const field = kept.kind === 'lookup' ? kept : lookOf(base, kept, table).field
+  const field = showsEach(kept) ? kept : lookOf(base, kept, table).field
   if (field.kind === 'checkbox') return `<c r="${address}" t="b"><v>${value === true ? 1 : 0}</v></c>`
   if (value === undefined || value === '') return ''
   if (typeof value === 'number' && field.kind === 'duration') return textXml(address, exactDuration(value), 0)

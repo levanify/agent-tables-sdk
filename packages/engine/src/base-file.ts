@@ -13,6 +13,7 @@ import {
   type Step,
   type Table,
   type Template,
+  takesFrom,
   type Value,
   type View,
   type Written,
@@ -56,6 +57,9 @@ const mayLeave: Readonly<Record<Kind, boolean>> = {
   duration: true,
   barcode: true,
   button: true,
+  location: true,
+  signature: false,
+  match: true,
 }
 const map = <From, To>(items: Readonly<Record<string, From>>, turn: (item: From) => To): Record<string, To> =>
   Object.fromEntries(Object.entries(items).map(([id, item]) => [id, turn(item)]))
@@ -89,7 +93,8 @@ function bareField(base: Base, field: Field): Field {
     return rest
   }
   if (field.kind === 'link') return withBare(base.tables[field.table], field)
-  if (field.kind !== 'rollup' && field.kind !== 'lookup') return field
+  if (!takesFrom(field)) return field
+  if (field.kind === 'match') return withBare(base.tables[field.table], field)
   const link = Object.values(base.tables).flatMap(({ fields }) => fields[field.link] ?? [])[0]
   return withBare(link?.kind === 'link' ? base.tables[link.table] : undefined, field)
 }

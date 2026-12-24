@@ -38,6 +38,7 @@ import {
   type Workflow,
   widgetId,
 } from '../model.ts'
+import { placeIn, pointOf } from '../places.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { summariesFor, summaryIn } from '../summaries.ts'
 import { type Json, same } from '../tree.ts'
@@ -64,14 +65,14 @@ const ruleInput = z.strictObject({
   test: z
     .enum(tests)
     .describe(
-      'anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is "this week", between "last month" and "today"',
+      'anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is "this week", between "last month" and "today". hasPoint, noPoint and near are for locations. near takes a point as value, such as "1.3521, 103.8198", and kilometres as to',
     ),
   value: value
     .optional()
     .describe(
       'Dates can be 2026-01-31, "today", "tomorrow", "yesterday", "today+7", "today-30", "this week", "last month", "next year", "past 7 days" or "next 7 days". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today',
     ),
-  to: value.optional().describe('between: the other end'),
+  to: value.optional().describe('between: the other end. near: how many kilometres'),
 })
 type RuleInput = z.output<typeof ruleInput>
 interface FilterInput {
@@ -123,7 +124,13 @@ function ruleIn(base: Base, table: Table, { field: key, test, value, to }: RuleI
   if (isRefusal(found)) return found
   const field = ruleField(base, table, found)
   const about = { field: field.id, test }
-  if (test === 'empty' || test === 'filled' || value === undefined) return about
+  if (test === 'empty' || test === 'filled') return about
+  if (test === 'hasPoint' || test === 'noPoint' || test === 'near') {
+    // A field can have become another kind since the rule was made.
+    if (field.kind !== 'location' && !held.has(field.id)) return refuse('invalid', `${field.name} is not a location`)
+    return test === 'near' ? nearIn(about, value, to) : about
+  }
+  if (value === undefined) return about
   if (test === 'contains' || test === 'containsNot' || test === 'startsWith' || test === 'endsWith')
     return { ...about, value: String(value) }
   const from = endIn(base, field, test, value, held),
@@ -131,6 +138,17 @@ function ruleIn(base: Base, table: Table, { field: key, test, value, to }: RuleI
   if (isRefusal(from)) return from
   if (isRefusal(till)) return till
   return { ...about, ...(from === null ? {} : { value: from }), ...(till === null ? {} : { to: till }) }
+}
+function nearIn(about: Pick<Rule, 'field' | 'test'>, value: Value | undefined, to: Value | undefined): Rule | Refusal {
+  const middle = value === undefined || value === '' ? undefined : (placeIn(value as string) ?? ''),
+    far = to === undefined || to === '' ? undefined : Number(to)
+  if (middle !== undefined && pointOf(middle) === undefined)
+    return refuse(
+      'invalid',
+      `near needs a point such as "1.3521, 103.8198", not ${JSON.stringify(value).slice(0, 100)}`,
+    )
+  if (far !== undefined && !(far > 0)) return refuse('invalid', 'near needs a number of kilometres above 0 as "to"')
+  return { ...about, ...(middle === undefined ? {} : { value: middle }), ...(far === undefined ? {} : { to: far }) }
 }
 export function filterIn(
   base: Base,
@@ -716,7 +734,7 @@ export const screenEdits = [
   edit(
     {
       name: 'addView',
-      says: 'Add a way to look at a table: a grid, kanban, calendar, timeline, gallery, gantt or list',
+      says: 'Add a way to look at a table: a grid, kanban, calendar, timeline, gallery, gantt, list or map',
       example: { table: 'People', name: 'Pipeline', kind: 'kanban', group: 'Stage' },
     },
     { id: ownId, table: tableKey, name, kind: z.enum(viewKinds).default('grid'), ...viewParts },
