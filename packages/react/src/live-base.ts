@@ -61,6 +61,7 @@ const secrets = z.object({
   webhooks: z.array(z.object({ workflow: z.string(), created: z.string() })),
   headers: z.array(z.object({ host: z.string(), name: z.string() })),
 })
+const passwords = z.object({ forms: z.array(z.object({ form: z.string() })) })
 const recordHistory = z.object({
   changes: z.array(
     z.object({
@@ -211,6 +212,12 @@ export class LiveBase implements BaseHost {
     return new URL(this.#server === '' ? '/' : this.#server, location.href).origin
   }
   readonly formAddress = (form: string): string => `${this.#origin}/#form/${this.#id}/${form}`
+  readonly embedAddress = (form: string): string => `${this.#origin}/form/${this.#id}/${form}`
+  readonly formPasswords = async (): Promise<readonly string[]> =>
+    (await get(`${this.#address}/form-passwords`, passwords)).forms.map(({ form }) => form)
+  readonly setFormPassword = async (form: string, password: string | null): Promise<void> => {
+    await get(`${this.#address}/form-passwords`, z.object({}), { form, password })
+  }
   readonly recordAddress = (table: string, record: string): string => `${this.#origin}/#${this.#id}/${table}/${record}`
   readonly recordHistory = (table: string, record: string, before?: number) =>
     get(

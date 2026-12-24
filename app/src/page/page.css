@@ -7,6 +7,20 @@ body,
 body {
   background: #f3f4f7;
 }
+/* In a frame, the page around it is the background. */
+body:has(.aw-framed) {
+  background: transparent;
+}
+.aw-framed {
+  display: flow-root;
+}
+.aw-framed .at-form {
+  width: auto;
+  margin: 0;
+}
+.aw-framed .at-form + .at-form {
+  margin-top: 16px;
+}
 .ao h1 {
   margin: 0;
   font-size: 20px;

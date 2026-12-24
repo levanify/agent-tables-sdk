@@ -33,7 +33,8 @@ export class Resource<T> {
     for (const listener of this.#listeners) listener()
   }
 }
-export const useResource = <T>(resource: Resource<T>) => useSyncExternalStore(resource.subscribe, resource.read)
+export const useResource = <T>(resource: Resource<T>) =>
+  useSyncExternalStore(resource.subscribe, resource.read, resource.read)
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong')
 /** A long list that is read a part at a time. Reading it again reads as many parts as are shown. */
 export function paged<Item>(

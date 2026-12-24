@@ -13,7 +13,8 @@ same records change as it happens, and the history says who did what.
   tables and rollups over those links.
 - **Views.** Grid, kanban, calendar, timeline, gantt, gallery and list, each with its own filters,
   sorting, groups, colors and hidden fields. Keep a view to yourself, or lock it.
-- **Forms.** Share a link and every answer becomes a record. Questions can depend on earlier answers.
+- **Forms.** Share a link or show the form on another site, and every answer becomes a record. Questions,
+  sections and pages can depend on earlier answers. Ask for files, or set a password.
 - **Dashboards.** Numbers, charts, pivot tables and lists that follow the records. Press a bar to see
   what is in it.
 - **Workflows.** When a record changes, a form comes in, a schedule is due, another program calls or you
@@ -82,6 +83,7 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | `GET /v1/bases/:base/comments` | Comments on a record |
 | `GET /v1/bases/:base/duplicates` | Records that have the same values |
 | `GET /v1/bases/:base/replace`, `POST /v1/bases/:base/replace` | See what a replacement would change, make it |
+| `POST /v1/bases/:base/forms/password` | Set or take away the password of a form |
 | `POST /v1/bases/:base/workflows/try`, `.../run`, `GET .../runs` | Try a workflow, run it, see what it did |
 | `POST /v1/bases/:base/workflows/webhook`, `.../secrets` | The address that sets one off, keys for what it sends |
 | `POST /v1/bases/:base/import`, `GET /v1/bases/:base/csv` | CSV in and out |
@@ -121,6 +123,7 @@ else reach the server: the first one needs no invitation, and all later ones do.
 | `ORIGIN` | The address people open, such as `https://tables.example.com`. Put a proxy that ends TLS in front |
 | `PORT`, `HOST` | Where it listens. 4500 and 127.0.0.1, or 0.0.0.0 in Docker |
 | `DATABASE` | The SQLite file |
+| `PROXIES` | How many proxies stand in front, such as `1`. Without it, all visitors of a form behind a proxy share one limit on tries and uploads. Set too high, visitors can get round the limits |
 | `SEND_TO` | Hosts that workflows may send records to, such as `hooks.example.com,localhost:9000`. None by default |
 | `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
 | `MAX_BASE_FILES_MB` | How much the files of one base may take, with those its history keeps. 1000 by default |

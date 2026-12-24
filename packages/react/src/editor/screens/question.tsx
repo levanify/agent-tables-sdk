@@ -2,8 +2,12 @@ import {
   asFilter,
   type Base,
   type Field,
+  type Filter,
+  type fileKinds,
   hasOptions,
+  mostAsked,
   type Question,
+  type Rule,
   rulesIn,
   type Section,
   type Table,
@@ -14,6 +18,12 @@ import { Rules } from '../dialogs/rules.tsx'
 import { freshRule } from '../fields.ts'
 import { Text } from './text.tsx'
 
+/** Where the questions come from, and the fields that a condition can be about. */
+interface Context {
+  readonly base: Base
+  readonly table: Table
+  readonly before: readonly Field[]
+}
 interface Moves {
   readonly remove: () => void
   readonly up: (() => void) | undefined
@@ -28,11 +38,48 @@ const Head = ({ says, what, remove, up, down }: Moves & { readonly says: string;
   </div>
 )
 
+/** When something is asked or shown. It can only depend on questions before it. */
+function Condition({
+  says,
+  base,
+  table,
+  before,
+  when,
+  change,
+}: Context & {
+  readonly says: string
+  readonly when: Question['when']
+  readonly change: (condition: { readonly when?: Filter | Rule }) => void
+}): ReactNode {
+  const [first] = before
+  if (when !== undefined)
+    return (
+      <div className="ao-field">
+        {says}
+        <Rules
+          base={base}
+          table={table}
+          fields={before}
+          filter={asFilter(when)}
+          change={(next) => change(rulesIn(next).length === 0 ? {} : { when: next })}
+        />
+      </div>
+    )
+  return first === undefined ? null : (
+    <div>
+      <Press says={`${says}…`} onPress={() => change({ when: freshRule(first) })} />
+    </div>
+  )
+}
 export function SectionEditor({
   section,
   change,
+  base,
+  table,
+  before,
   ...moves
-}: Moves & { readonly section: Section; readonly change: (section: Section) => void }): ReactNode {
+}: Moves & Context & { readonly section: Section; readonly change: (section: Section) => void }): ReactNode {
+  const { when, ...plain } = section
   return (
     <div className="ao-thread at-section-editor">
       <Head says={section.heading || 'Section'} what="section" {...moves} />
@@ -46,6 +93,14 @@ export function SectionEditor({
         />
         Start a new page here
       </label>
+      <Condition
+        says={section.page ? 'Show this page only when' : 'Show this section only when'}
+        base={base}
+        table={table}
+        before={before}
+        when={when}
+        change={(condition) => change({ ...plain, ...condition })}
+      />
     </div>
   )
 }
@@ -57,16 +112,13 @@ export function QuestionEditor({
   before,
   change,
   ...moves
-}: Moves & {
-  readonly base: Base
-  readonly table: Table
-  readonly field: Field
-  readonly question: Question
-  readonly before: readonly Field[]
-  readonly change: (question: Question) => void
-}): ReactNode {
+}: Moves &
+  Context & {
+    readonly field: Field
+    readonly question: Question
+    readonly change: (question: Question) => void
+  }): ReactNode {
   const { when, options, ...plain } = question,
-    [first] = before,
     offers = options === undefined ? {} : { options },
     condition = when === undefined ? {} : { when }
   return (
@@ -93,14 +145,23 @@ export function QuestionEditor({
           </label>
         </>
       )}
-      <label className="at-tick">
-        <input
-          type="checkbox"
-          checked={question.hidden === true}
-          onChange={(event) => change({ ...question, hidden: event.currentTarget.checked })}
-        />
-        Hidden, filled from the address only
-      </label>
+      {field.kind === 'files' ? (
+        <FilesAsked question={question} change={change} />
+      ) : field.kind === 'link' ? (
+        <p className="ao-said" data-kind="warn">
+          Anyone with the link to this form can search the names of the records in{' '}
+          {base.tables[field.table]?.name ?? 'the other table'} that this field offers.
+        </p>
+      ) : (
+        <label className="at-tick">
+          <input
+            type="checkbox"
+            checked={question.hidden === true}
+            onChange={(event) => change({ ...question, hidden: event.currentTarget.checked })}
+          />
+          Hidden, filled from the address only
+        </label>
+      )}
       {!hasOptions(field) ? null : (
         <>
           {question.hidden === true ? null : (
@@ -145,31 +206,49 @@ export function QuestionEditor({
           </fieldset>
         </>
       )}
-      {when !== undefined ? (
-        <div className="ao-field">
-          Ask only when
-          <Rules
-            base={base}
-            table={table}
-            fields={before}
-            filter={asFilter(when)}
-            change={(next) => change({ ...plain, ...offers, ...(rulesIn(next).length === 0 ? {} : { when: next }) })}
-          />
-        </div>
-      ) : first === undefined ? null : (
-        <div>
-          <Press
-            says="Ask only when…"
-            onPress={() =>
-              change({
-                ...plain,
-                ...offers,
-                when: freshRule(first),
-              })
-            }
-          />
-        </div>
-      )}
+      <Condition
+        says="Ask only when"
+        base={base}
+        table={table}
+        before={before}
+        when={when}
+        change={(next) => change({ ...plain, ...offers, ...next })}
+      />
     </div>
+  )
+}
+/** Which files people outside can send, and how many. */
+function FilesAsked({
+  question,
+  change,
+}: {
+  readonly question: Question
+  readonly change: (question: Question) => void
+}): ReactNode {
+  const { most, ...rest } = question
+  return (
+    <>
+      <label className="ao-field">
+        People can send
+        <select
+          className="ao-input"
+          value={question.takes ?? 'any'}
+          onChange={(event) => change({ ...question, takes: event.currentTarget.value as (typeof fileKinds)[number] })}
+        >
+          <option value="any">Any file</option>
+          <option value="pictures">Pictures</option>
+          <option value="pdf">PDF files</option>
+        </select>
+      </label>
+      <Text
+        says="Most files in one answer"
+        value={most === undefined ? '' : String(most)}
+        placeholder={String(mostAsked)}
+        save={(text) => change(text === '' ? rest : { ...rest, most: Number(text) })}
+      />
+      <p className="ao-quiet">
+        Anyone with the link can send files, which take up room in this base. They are not checked for viruses.
+      </p>
+    </>
   )
 }

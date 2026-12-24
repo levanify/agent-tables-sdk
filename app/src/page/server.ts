@@ -15,10 +15,12 @@ export async function ask<T extends z.ZodType>(
   path: string,
   shape: T,
   body?: unknown,
+  headers: Readonly<Record<string, string>> = {},
 ): Promise<z.output<T>> {
   const response = await fetch(path, {
     method,
-    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
+    ...(body === undefined ? {} : { body: body instanceof Blob ? body : JSON.stringify(body) }),
   }).catch(() => {
     throw new ServerError(0, 'There is no connection to the server')
   })
@@ -27,7 +29,7 @@ export async function ask<T extends z.ZodType>(
     throw new ServerError(response.status, said.safeParse(answer).data?.message ?? 'Something went wrong')
   return shape.parse(answer)
 }
-export const openForm = z.object({ form, table })
+export const openForm = z.object({ form, table, mostInFile: z.number() })
 export const nothing = z.object({})
 export const role = z.enum(roles)
 export const person = z.object({ id: z.string(), name: z.string(), email: z.string() })
