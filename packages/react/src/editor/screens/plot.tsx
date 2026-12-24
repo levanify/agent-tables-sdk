@@ -144,7 +144,7 @@ export function Plot({
   readonly data: ChartData
   readonly by: Field | undefined
   readonly of: Field | undefined
-  readonly open: OpenRows
+  readonly open: OpenRows | undefined
 }): ReactNode {
   const [strong, stress] = useState<string>()
   const isColumns = widget.kind === 'columns',
@@ -238,7 +238,7 @@ export function Plot({
             pointTo={pointTo}
             press={(index) => {
               const mark = marks[index]
-              if (mark !== undefined) open(mark.name, mark.rows)
+              if (mark !== undefined) open?.(mark.name, mark.rows)
             }}
           >
             {(width, height) => {
@@ -357,7 +357,7 @@ export function Scatter({
   readonly dots: readonly Dot[]
   readonly series: readonly Series[]
   readonly nameOf: (dot: Dot) => string
-  readonly open: OpenRows
+  readonly open: OpenRows | undefined
 }): ReactNode {
   const [strong, stress] = useState<string>()
   // Sorted, so that the arrow keys go from left to right.
@@ -406,7 +406,7 @@ export function Scatter({
             pointTo={pointTo}
             press={(index) => {
               const mark = marks[index]
-              if (mark !== undefined) open(mark.name, mark.rows)
+              if (mark !== undefined) open?.(mark.name, mark.rows)
             }}
           >
             {(width, height) => {

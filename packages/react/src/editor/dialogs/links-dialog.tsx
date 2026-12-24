@@ -38,7 +38,8 @@ export function LinksDialog({
   const [password, setPassword] = useState(''),
     [day, setDay] = useState(''),
     [csv, setCsv] = useState(false)
-  const isHere = (link: ViewLink) => link.table === table.id && link.view === view.id,
+  const isChart = view.kind === 'chart',
+    isHere = (link: ViewLink) => link.table === table.id && link.view === view.id,
     // The ones of this view first.
     all = [...(value ?? [])].sort((a, b) => Number(isHere(b)) - Number(isHere(a)))
   return (
@@ -61,8 +62,9 @@ export function LinksDialog({
       }
     >
       <p className="ao-quiet">
-        Whoever has a link sees the records and fields of the view, without an account, and can change nothing. Hidden
-        fields and filtered records stay here.
+        {isChart
+          ? 'Whoever has a link sees this chart, without an account, and can change nothing. Their browser draws it from the values of each record, without the names. So somebody who looks closely can read those values too.'
+          : 'Whoever has a link sees the records and fields of the view, without an account, and can change nothing. Hidden fields and filtered records stay here.'}
       </p>
       <label className="ao-field">
         Password, if you want one
@@ -80,10 +82,12 @@ export function LinksDialog({
         Last day, if it should end
         <input className="ao-input" type="date" value={day} onChange={(event) => setDay(event.currentTarget.value)} />
       </label>
-      <label className="at-tick">
-        <input type="checkbox" checked={csv} onChange={(event) => setCsv(event.currentTarget.checked)} />
-        Visitors may download it as CSV
-      </label>
+      {isChart ? null : (
+        <label className="at-tick">
+          <input type="checkbox" checked={csv} onChange={(event) => setCsv(event.currentTarget.checked)} />
+          Visitors may download it as CSV
+        </label>
+      )}
       {all.length === 0 ? null : <h3 className="ao-panel-title">Links in this base</h3>}
       <ul className="ao-list at-long">
         {all.map((link) => (

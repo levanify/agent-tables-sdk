@@ -1,6 +1,7 @@
 import { baselineIn } from './baselines.ts'
 import { type Cell, cell, isList, linked, lookedUp, lookOf, safeAddress, textOf } from './cells.ts'
 import { mostInCell } from './files.ts'
+import { chartWith, type Use } from './flat-chart.ts'
 import {
   type Base,
   type Color,
@@ -37,7 +38,8 @@ const shownPlan = 'b_plan'
  * One view as a base of its own, for somebody who may see that view and nothing else. It has one table with one
  * view, the records that pass its filter in its order, and the fields it shows. Whatever is worked out, linked or
  * a person is there as the text, number or date that it comes to, so nothing leads back to where it is from.
- * Fields that are hidden, but that the view needs to draw itself, are there as hidden fields.
+ * Fields that are hidden, but that the view needs to draw itself, are there as hidden fields. A chart has only those:
+ * it shows no records, so none of the other fields go along.
  */
 export function flatView(base: Base, table: Table, view: View): Base {
   // In a list, the records under each one show even where their link is hidden.
@@ -46,12 +48,13 @@ export function flatView(base: Base, table: Table, view: View): Base {
     here = new Set(rows.map((row) => row.id)),
     all = fieldsIn(table, view),
     [first] = all,
-    isShown = ({ id }: Field) => id === first?.id || !view.hidden.includes(id) || id === below
+    isShown = ({ id }: Field) =>
+      view.kind !== 'chart' && (id === first?.id || !view.hidden.includes(id) || id === below)
   // A setting that this kind of view does not draw with brings no field along.
   const only = (id: string | undefined, ...kinds: readonly View['kind'][]) =>
     kinds.includes(view.kind) ? at(id) : undefined
   const at = (id: string | undefined) => (id === undefined ? undefined : table.fields[id]),
-    colorBy = colorByOf(table, view),
+    colorBy = view.kind === 'chart' ? undefined : colorByOf(table, view),
     lane = only(view.group, 'kanban', 'timeline'),
     grouped =
       view.kind === 'grid' ? groupsOf(table, view) : lane === undefined ? [] : [{ field: lane.id, down: false }],
@@ -102,7 +105,10 @@ export function flatView(base: Base, table: Table, view: View): Base {
       about,
       outer && (lane !== undefined || view.hideEmptyGroups !== true),
     )
-    const plain = (isGroup ? inGroups(base, table, rows, field, about) : undefined) ?? flat
+    const plain =
+      (isGroup && (field.kind === 'person' || field.kind === 'link')
+        ? inGroups(base, table, rows, field, about)
+        : undefined) ?? flat
     // A map only needs to know where its pins are. The address beside that stays hidden.
     add(
       field === place && !shown && canPlace(field) ? { ...plain, values: plain.values.map(onlyPoint) } : plain,
@@ -127,7 +133,18 @@ export function flatView(base: Base, table: Table, view: View): Base {
   }
   const progress = only(view.progress, 'gantt'),
     plan = view.kind === 'gantt' ? baselineIn(table, view) : undefined
+  const drawn = new Map<string, string>()
+  const charted = (field: Field, use: Use): string => {
+    const known = `${use} ${field.id}`,
+      made = drawn.get(known)
+    if (made !== undefined) return made
+    let id = field.id
+    while (fields[id] !== undefined || (id !== field.id && table.fields[id] !== undefined)) id += 'x'
+    drawn.set(known, id)
+    return add(flatFor(use, base, table, rows, field, { id, name: field.name, order: next() }), true)
+  }
   const parts = {
+    chart: view.kind !== 'chart' || view.chart === undefined ? undefined : chartWith(table, view.chart, charted),
     colorBy: colored,
     start: start?.id,
     end: end?.id,
@@ -346,9 +363,39 @@ function workedOut(about: About, cells: readonly Cell[]): Flat | undefined {
   }
 }
 
-/** People and records that make lanes or groups, as options that have only their names. */
+/** A field as far as a chart uses it, so that nothing goes along that the chart does not draw with. */
+function flatFor(use: Use, base: Base, table: Table, rows: readonly Row[], field: Field, about: About): Flat {
+  const cells = rows.map((row) => cell(base, table, row, field)),
+    numbers = cells.map((value) => (typeof value === 'number' ? value : undefined)),
+    isDate = field.kind === 'date' || field.kind === 'madeAt',
+    asTexts = (values: Flat['values']): Flat => ({ field: { ...about, kind: 'text' }, values })
+  const flat = flatField(base, table, rows, field, about, use === 'group')
+  switch (use) {
+    case 'value':
+      return flat
+    case 'group':
+      // Everything else becomes options with names, or only names if there are too many.
+      return isDate || field.kind === 'choice' || field.kind === 'choices'
+        ? flat
+        : (inGroups(base, table, rows, field, about) ??
+            asTexts(cells.map((value) => textOf(base, field, value, table) || undefined)))
+    case 'place':
+      return isDate || flat.field.kind === 'number' || flat.field.kind === 'duration'
+        ? flat
+        : (workedOut(about, numbers) ?? asTexts(numbers))
+    default: {
+      if (field.kind === 'number' || field.kind === 'duration') return flat
+      const isLowOrHigh = use === 'min' || use === 'max',
+        hasNumbers = numbers.some((value) => value !== undefined)
+      // The lowest or highest can be a date or a text. A sum has only numbers, which show here without a format.
+      return isLowOrHigh && !hasNumbers && cells.some((value) => typeof value === 'string')
+        ? { ...flat, values: flat.values.map((value, index) => (typeof cells[index] === 'string' ? value : undefined)) }
+        : asTexts(numbers)
+    }
+  }
+}
+/** People, records and whatever else makes lanes or groups, as options that have only their names. */
 function inGroups(base: Base, table: Table, rows: readonly Row[], field: Field, about: About): Flat | undefined {
-  if (field.kind !== 'person' && field.kind !== 'link') return undefined
   const found = groups(base, table, rows, field).filter(({ key }) => key !== '')
   if (found.length > mostOptions) return undefined
   const lists = new Map<string, string[]>()

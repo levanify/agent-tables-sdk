@@ -21,13 +21,15 @@ const kinds = (Object.keys(kindNames) as (keyof typeof kindNames)[]).filter(
   (kind): kind is ViewChart['kind'] => kind in partsOfChart,
 )
 /** One chart of the records of a view. */
-export function ChartView({ act, base, table, view, rows, mayEdit, open, paper }: ViewProps): ReactNode {
+export function ChartView({ host, act, base, table, view, rows, mayEdit, open, paper }: ViewProps): ReactNode {
   const [asNumbers, showNumbers] = useState(false),
     [isSetting, setSetting] = useState(false),
     [shown, show] = useState<{ readonly title: string; readonly rows: readonly Row[] }>()
   const { chart } = view,
     lost = chart === undefined ? 'This view has no chart yet.' : lostInChart(table, chart),
     maySet = mayEdit && view.locked !== true,
+    // Visitors have only what the chart draws with, so there are no records to look at.
+    mayOpen = host.visits === undefined,
     hasNumbers = chart !== undefined && !['number', 'gauge', 'pivot'].includes(chart.kind)
   const openRecord = (of: string, record: string) => open(record, of)
   return (
@@ -57,8 +59,8 @@ export function ChartView({ act, base, table, view, rows, mayEdit, open, paper }
           widget={{ ...chart, id: view.id, title: view.name, wide: true, table: table.id } as ChartWidget}
           rows={rows}
           asNumbers={asNumbers}
-          open={(title, of) => show({ title, rows: of })}
-          openRecord={openRecord}
+          open={mayOpen ? (title, of) => show({ title, rows: of }) : undefined}
+          openRecord={mayOpen ? openRecord : undefined}
         />
       )}
       {!isSetting ? null : (
