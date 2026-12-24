@@ -2689,7 +2689,7 @@ i.at-part[data-at="true"] {
   flex: none;
   margin-inline: 4px -4px;
 }
-.at-ai > .at-anchor > .ao-press {
+.at-ai[data-is] > .at-anchor > .ao-press {
   height: 22px;
   min-width: 22px;
   color: var(--ink-3);
