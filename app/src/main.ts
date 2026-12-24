@@ -1,4 +1,5 @@
-import { mkdirSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
 import { claude, createTables, mayBeFramed, pagePolicy, readMaps, smtpMail } from '@agent-tables/server'
@@ -46,8 +47,30 @@ const { SMTP_URL: smtp = '', MAIL_FROM: from = '' } = process.env
 if ((smtp === '') !== (from === '')) throw new Error('Set both SMTP_URL and MAIL_FROM, or neither')
 const mail = smtp === '' ? undefined : smtpMail(smtp, from)
 
+/** What addresses of shared views are made with. It is beside the database and not in it, for its owner's eyes only. */
+function secretIn(file: string): string {
+  try {
+    writeFileSync(file, randomBytes(32).toString('base64url'), { mode: 0o600, flag: 'wx' })
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+  }
+  const secret = readFileSync(file, 'utf8').trim()
+  if (secret.length < 32) throw new Error(`${file} has no secret in it. Delete it to get a new one`)
+  return secret
+}
 mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo, mail, fileLimits, proxies, ai, aiPerDay, maps })
+const { app, close } = createTables({
+  database,
+  origin,
+  sendTo,
+  mail,
+  fileLimits,
+  secret: secretIn(`${database}.key`),
+  proxies,
+  ai,
+  aiPerDay,
+  maps,
+})
 
 /** An address without a # for the pages of a base, to hand around. */
 app.get('/app/:base/:page?', (c) =>

@@ -2,13 +2,15 @@ import { atLeast, fieldsOf, inOrder, query, type Table, type View, viewKinds, wo
 import { type ComponentType, type ReactNode, useContext, useDeferredValue, useRef, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Confirm } from '../../controls/dialog.tsx'
-import type { IconName } from '../../controls/icon.tsx'
+import { Icon, type IconName } from '../../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import { ExtensionsHere, ExtensionView } from '../../extensions/extension.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
 import { ExchangeMenu } from '../dialogs/exchange-menu.tsx'
+import { LinksDialog } from '../dialogs/links-dialog.tsx'
 import { NameDialog } from '../dialogs/name-dialog.tsx'
+import { SyncBar } from '../dialogs/sync.tsx'
 import { changeView } from '../fields.ts'
 import { Calendar } from './calendar.tsx'
 import { ChartView } from './chart-view.tsx'
@@ -65,7 +67,7 @@ export function TableView({
 }): ReactNode {
   const [search, setSearch] = useState(''),
     [hides, setHides] = useState(true),
-    [dialog, setDialog] = useState<'rename' | 'delete'>(),
+    [dialog, setDialog] = useState<'rename' | 'delete' | 'links'>(),
     /** An extension that shows the records instead of the view. */
     [extended, extend] = useState<string>(),
     [looks, setLooks] = useState<Readonly<Record<string, Look>>>({})
@@ -164,6 +166,16 @@ export function TableView({
                       act([changeView(table, view, { personal: view.owner === undefined })], 'Change whose view it is')
                     }}
                   />
+                  {host.links === undefined || view.owner !== undefined ? null : (
+                    <MenuItem
+                      icon="link"
+                      says="Links for people without an account"
+                      onPress={() => {
+                        close()
+                        setDialog('links')
+                      }}
+                    />
+                  )}
                   <MenuItem
                     icon="bin"
                     says="Delete view"
@@ -196,6 +208,9 @@ export function TableView({
           </>
         )}
       </div>
+      {table.source === undefined || host.syncs === undefined ? null : (
+        <SyncBar act={act} syncs={host.syncs} table={table} mayEdit={mayEdit} />
+      )}
       <Toolbar
         act={act}
         base={base}
@@ -205,17 +220,24 @@ export function TableView({
         setSearch={setSearch}
         findNext={isGrid ? (way) => step.current?.(way) : undefined}
         exchange={
-          <ExchangeMenu
-            host={host}
-            act={act}
-            base={base}
-            title={title}
-            table={table}
-            view={view}
-            rows={rows}
-            look={look}
-            mayEdit={mayEdit}
-          />
+          host.visits === undefined ? (
+            <ExchangeMenu
+              host={host}
+              act={act}
+              base={base}
+              title={title}
+              table={table}
+              view={view}
+              rows={rows}
+              look={look}
+              mayEdit={mayEdit}
+            />
+          ) : host.visits.csv === undefined ? null : (
+            <a className="ao-press" href={host.visits.csv} download={`${view.name}.csv`}>
+              <Icon name="download" />
+              Download CSV
+            </a>
+          )
         }
         mayEdit={mayEdit}
         more={mayEdit ? <RecordTools act={act} base={base} table={table} view={view} rows={rows} open={open} /> : null}
@@ -245,6 +267,9 @@ export function TableView({
           close={() => setDialog(undefined)}
           save={(name) => act([{ edit: 'changeView', table: table.id, view: view.id, name }], 'Rename a view')}
         />
+      ) : null}
+      {dialog === 'links' && host.links !== undefined ? (
+        <LinksDialog links={host.links} table={table} view={view} close={() => setDialog(undefined)} />
       ) : null}
       {dialog === 'delete' ? (
         <Confirm

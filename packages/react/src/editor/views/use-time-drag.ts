@@ -1,4 +1,14 @@
-import { type Base, isRefusal, pushed, type RawEdit, type Row, type Table, type View } from '@agent-tables/engine'
+import {
+  type Base,
+  canType,
+  type Field,
+  isRefusal,
+  pushed,
+  type RawEdit,
+  type Row,
+  type Table,
+  type View,
+} from '@agent-tables/engine'
 import { type KeyboardEvent, useRef, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { type Dates, type Part, reshaped } from './days.ts'
@@ -84,7 +94,8 @@ export function useTimeDrag({
     wasDragged = useRef(false)
   const start = table.fields[view.start ?? ''],
     end = table.fields[view.end ?? '']
-  const mayMove = mayEdit && start?.kind === 'date' && (end === undefined || end.kind === 'date'),
+  const isFree = (field: Field) => field.kind === 'date' && canType(field)
+  const mayMove = mayEdit && start !== undefined && isFree(start) && (end === undefined || isFree(end)),
     mayStretch = mayMove && end !== undefined
   const after = (row: Row, part: Part, by: number): Dates => {
     const at = (id: string | undefined) => {

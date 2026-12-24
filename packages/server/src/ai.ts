@@ -40,10 +40,10 @@ const tellEvery = 1_000
 const lookEvery = 60_000
 export const usualADay = 1_000
 
-/** Marks what AI wrote because of a workflow. It sets off no workflow again, so the two cannot keep each other going. */
-const afterWorkflow = 'ai after a workflow'
+/** Marks what AI wrote because of a workflow or a sync. It sets off no workflow, so they cannot keep each other going. */
+const afterOthers = 'ai after a workflow'
 export const isQuiet = ({ via, session }: Pick<Change, 'via' | 'session'>): boolean =>
-  via === 'workflow' || (via === 'ai' && session === afterWorkflow)
+  via === 'workflow' || via === 'sync' || (via === 'ai' && session === afterOthers)
 
 interface Asker {
   /** The ID of the person it is for, or "ai" where a form or workflow set it off. */
@@ -465,7 +465,7 @@ export class AiFields {
           by,
           byName: `AI for ${name}`,
           via: 'ai',
-          session: isQuiet ? afterWorkflow : 'ai',
+          session: isQuiet ? afterOthers : 'ai',
         } as const
         const says = `AI: ${place.field.name}`,
           edits = [{ edit: 'setValues', table, records: [{ id: record, values: { [field]: value } }] }],

@@ -1,6 +1,7 @@
 import {
   type Base,
   canPlace,
+  canType,
   colorsIn,
   type Field,
   fieldsOf,
@@ -113,6 +114,8 @@ function Placed({
     // Until somebody moves the map, it shows everything.
     look = kept ?? fitted(pins, size),
     whole = worldSize(look.zoom),
+    mayAdd = mayEdit && table.source === undefined,
+    mayMove = mayEdit && canType(place),
     // Groups change at every half step, and not all the time while somebody zooms.
     found = clusters(pins, Math.floor(look.zoom * 2) / 2)
   const isIn = ({ x, y }: Flat) =>
@@ -178,7 +181,7 @@ function Placed({
     ) {
       hold.current = undefined
       setDragged(undefined)
-    } else hold.current = { x: event.clientX, y: event.clientY, pin: mayEdit ? pin : undefined, isMoving: false }
+    } else hold.current = { x: event.clientX, y: event.clientY, pin: mayMove ? pin : undefined, isMoving: false }
   }
   const move = (event: PointerEvent<HTMLElement>) => {
     const before = pointers.current.get(event.pointerId),
@@ -229,7 +232,7 @@ function Placed({
     if (held.isMoving) {
       if (held.pin !== undefined) write(held.pin, spot)
       setDragged(undefined)
-    } else if (mayEdit && isOnMap) add(onEarth(spot))
+    } else if (mayAdd && isOnMap) add(onEarth(spot))
   }
   const pressKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
@@ -241,7 +244,7 @@ function Placed({
       },
       way = ways[event.key],
       pin = pins.find(({ id }) => id === (event.target as HTMLElement).dataset['pin'])
-    if (way !== undefined && event.altKey && pin !== undefined && mayEdit) {
+    if (way !== undefined && event.altKey && pin !== undefined && mayMove) {
       setLook(look)
       write(pin.id, { x: pin.x + (way[0] * 10) / whole, y: pin.y + (way[1] * 10) / whole })
     } else if (event.altKey) return
@@ -310,7 +313,7 @@ function Placed({
                     data-color={color}
                     title={first.name}
                     aria-label={first.name}
-                    aria-description={mayEdit ? 'Alt with the arrow keys moves this pin' : undefined}
+                    aria-description={mayMove ? 'Alt with the arrow keys moves this pin' : undefined}
                     onClick={() => open(first.id)}
                   />
                 ) : (
@@ -338,7 +341,7 @@ function Placed({
           <IconPress icon="plus" says="Zoom in" onPress={() => setLook(zoomed(look, look.zoom + 1))} />
           <IconPress icon="minus" says="Zoom out" onPress={() => setLook(zoomed(look, look.zoom - 1))} />
           <Press says="Show all" onPress={() => setLook(undefined)} />
-          {mayEdit ? <Press icon="pin" says="Add in the middle" onPress={() => add(onEarth(look))} /> : null}
+          {mayAdd ? <Press icon="pin" says="Add in the middle" onPress={() => add(onEarth(look))} /> : null}
         </div>
       </section>
       {without.length === 0 ? null : (

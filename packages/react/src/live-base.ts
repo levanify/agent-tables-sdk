@@ -35,17 +35,20 @@ import {
   newId,
   type Run,
   type Secrets,
+  type Syncs,
   type TrashItem,
+  type ViewLinks,
 } from './host.ts'
 import { Resource } from './resource.ts'
 
 const opened = z.object({ title: z.string(), role: z.enum(roles), revision: z.number(), base: baseShape })
+export const mapTiles = z.object({ tiles: z.string(), credit: z.string().optional() })
 const signedIn = z.object({
   person: z.object({ id: z.string(), name: z.string() }).nullable(),
   sendTo: z.array(z.string()).default([]),
   canMail: z.boolean().default(false),
   mostInFile: z.number().default(Number.POSITIVE_INFINITY),
-  maps: z.object({ tiles: z.string(), credit: z.string().optional() }).optional(),
+  maps: mapTiles.optional(),
 })
 const keptFile = z.object({ file: heldFile })
 const known = z.object({
@@ -105,7 +108,7 @@ const recordHistory = z.object({
       at: z.string(),
       by: z.string(),
       byName: z.string(),
-      via: z.enum(['web', 'agent', 'form', 'workflow', 'ai']),
+      via: z.enum(['web', 'agent', 'form', 'workflow', 'ai', 'sync']),
       says: z.string(),
       what: z.enum(['added', 'changed', 'deleted']),
       fields: z.array(z.object({ field: z.string(), before: z.string(), after: z.string() })),
@@ -123,6 +126,29 @@ const trashItem = z.object({
 })
 const trash = z.object({ items: z.array(trashItem), count: z.number(), next: z.number().optional() })
 const cameBack = z.object({ change: z.unknown(), missing: z.array(z.string()) })
+const viewLink = z.object({
+  id: z.string(),
+  table: z.string(),
+  view: z.string(),
+  name: z.string(),
+  address: z.string().optional(),
+  embed: z.string().optional(),
+  hasPassword: z.boolean(),
+  ends: z.string().optional(),
+  csv: z.boolean(),
+  madeBy: z.string(),
+  problem: z.string().optional(),
+})
+const syncState = z.object({
+  table: z.string(),
+  kind: z.enum(['view', 'csv']),
+  keeps: z.boolean(),
+  updated: z.string().nullable(),
+  problem: z.string().nullable(),
+  setUpBy: z.string().optional(),
+  minutes: z.number().optional(),
+})
+const named = z.object({ id: z.string(), name: z.string() })
 type Answer = { readonly change: Change } | { readonly refused: string }
 
 const posting = (body: unknown): RequestInit => ({
@@ -132,8 +158,13 @@ const posting = (body: unknown): RequestInit => ({
 })
 const pause = (milliseconds: number) => new Promise<void>((done) => setTimeout(done, milliseconds))
 /** Reads from the server, or sends something when there is a body. */
-async function get<T extends z.ZodType>(address: string, shape: T, body?: object): Promise<z.output<T>> {
-  const response = await fetch(address, body === undefined ? {} : posting(body))
+async function get<T extends z.ZodType>(
+  address: string,
+  shape: T,
+  body?: object,
+  method = body === undefined ? 'GET' : 'POST',
+): Promise<z.output<T>> {
+  const response = await fetch(address, body === undefined ? { method } : { ...posting(body), method })
   const answer: unknown = await response.json()
   if (!response.ok) throw new Error(refused.safeParse(answer).data?.message ?? 'The base could not be opened')
   return shape.parse(answer)
@@ -329,6 +360,46 @@ export class LiveBase implements BaseHost {
     (await get(`${this.#address}/change-hooks`, changeHooks)).hooks
   readonly removeChangeHook = async (hook: string): Promise<void> => {
     await get(`${this.#address}/change-hooks/remove`, z.object({}), { hook })
+  }
+
+  readonly links: ViewLinks = {
+    list: async () => (await get(`${this.#address}/links`, z.object({ links: z.array(viewLink) }))).links,
+    add: (table, view, settings) => get(`${this.#address}/links`, viewLink, { table, view, ...settings }),
+    change: (link, settings) => get(`${this.#address}/links/${link}`, viewLink, settings, 'PATCH'),
+    remove: async (link) => {
+      await get(`${this.#address}/links/${link}`, z.object({}), undefined, 'DELETE')
+    },
+  }
+  readonly syncs: Syncs = {
+    list: async () => (await get(`${this.#address}/syncs`, z.object({ syncs: z.array(syncState) }))).syncs,
+    bases: async () =>
+      (
+        await get(
+          `${this.#address}/syncs/from`,
+          z.object({ bases: z.array(z.object({ id: z.string(), title: z.string() })) }),
+        )
+      ).bases.map(({ id, title }) => ({ id, name: title })),
+    tables: async (base) =>
+      (
+        await get(
+          `${this.#address}/syncs/from?base=${encodeURIComponent(base)}`,
+          z.object({ tables: z.array(named.extend({ views: z.array(named) })) }),
+        )
+      ).tables,
+    add: async (name, source) => {
+      const { table } = await get(`${this.#address}/syncs`, z.object({ table: z.string() }), { name, ...source })
+      return table
+    },
+    change: async (table, { keeps, minutes }) => {
+      const parts = {
+        ...(keeps === undefined ? {} : { keeps }),
+        ...(minutes === undefined ? {} : { csv: { minutes } }),
+      }
+      await get(`${this.#address}/syncs/${table}`, z.object({}), parts, 'PATCH')
+    },
+    update: async (table) => {
+      await get(`${this.#address}/syncs/${table}/update`, z.object({}), {})
+    },
   }
 
   readonly files: FileHome = {

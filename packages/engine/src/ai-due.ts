@@ -25,6 +25,15 @@ function reach(before: Base, after: Base, puts: readonly Put[]) {
     if (field.kind === 'formula' || field.kind === 'button')
       for (const [, inside] of madeFrom(after, table, field))
         for (const record of reached(table, inside)) found.add(record)
+    if (field.kind === 'match') {
+      for (const [of, inside] of madeFrom(after, table, field)) {
+        const changed = reached(of, inside)
+        // Any record can have found one of the others. Whether its value is another one now is looked at later.
+        const may = of.id === field.table && changed.size > 0 ? Object.keys(table.records) : changed
+        for (const record of may) found.add(record)
+      }
+      return found
+    }
     const link = field.kind === 'lookup' || field.kind === 'rollup' ? table.fields[field.link] : field
     if (link?.kind !== 'link') return found
     // What it links to now, and what it did before.

@@ -29,6 +29,9 @@ import type { MapTiles } from './maps.ts'
 import { handleMcp } from './mcp.ts'
 import type { Actor, People } from './people.ts'
 import { statusOf } from './refusals.ts'
+import { linkRoutes, visitorRoutes } from './share-routes.ts'
+import type { Syncs } from './syncs.ts'
+import type { ViewLinks } from './view-links.ts'
 import { visitorOf } from './visitors.ts'
 
 export interface Parts {
@@ -39,6 +42,8 @@ export interface Parts {
   readonly inbox: Inbox
   readonly forms: Forms
   readonly aiFields: AiFields
+  readonly links: ViewLinks
+  readonly syncs: Syncs
   /** In bytes. */
   readonly mostInFile: number
   /** How many proxies stand in front. */
@@ -47,7 +52,7 @@ export interface Parts {
   /** The address people open, such as https://tables.example.com. */
   readonly origin: string
 }
-type Env = { Variables: { actor: Actor } }
+export type Env = { Variables: { actor: Actor } }
 
 const cookie = 'agent_tables'
 const name = z.string().trim().min(1).max(120),
@@ -96,8 +101,8 @@ export function createApp(parts: Parts): Hono<Env> {
     if (error instanceof z.ZodError)
       return c.json({ refused: 'invalid', message: error.issues[0]?.message ?? 'Check what you sent' }, 400)
     if (error instanceof SyntaxError) return c.json({ refused: 'invalid', message: 'Send JSON' }, 400)
-    // The address of a webhook has its secret in it.
-    const path = new URL(c.req.url).pathname.replace(/^(\/v1\/hooks\/[^/]*\/[^/]*\/).*/, '$1...')
+    // The address of a webhook has its secret in it, and so has a shared view.
+    const path = new URL(c.req.url).pathname.replace(/^(\/v1\/hooks\/[^/]*\/[^/]*\/|\/api\/views\/).*/, '$1...')
     console.error(`${c.req.method} ${path} failed:`, error)
     return c.json({ refused: 'broken', message: 'Something went wrong here. Try again' }, 500)
   })
@@ -158,6 +163,7 @@ export function createApp(parts: Parts): Hono<Env> {
     form: c.req.param('form') ?? '',
     pass: c.req.header('X-Form-Pass') ?? '',
   })
+  app.route('/api/views', visitorRoutes(parts))
   const visitor = (c: Context) => visitorOf(c, proxies),
     little = most(0.01)
   app.get('/api/forms/:base/:form', (c) => {
@@ -458,6 +464,7 @@ export function createApp(parts: Parts): Hono<Env> {
       isKnown = c.req.header('If-None-Match')?.includes(headers.ETag) === true
     return isKnown ? c.body(null, 304, headers) : c.body(kept.content(), 200, headers)
   })
+  app.route('/api/bases/:id', linkRoutes(parts))
   app.get('/api/bases/:id/live', (c) => {
     const actor = c.get('actor'),
       base = id(c),

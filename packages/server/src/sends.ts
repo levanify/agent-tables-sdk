@@ -1,4 +1,15 @@
-import { appNames, appRequest, apps, isEmailAddress, isRefusal, type Letter, type Sending } from '@agent-tables/engine'
+import {
+  appNames,
+  appRequest,
+  apps,
+  isEmailAddress,
+  isRefusal,
+  type Letter,
+  type Refusal,
+  refuse,
+  type Sending,
+  sizeText,
+} from '@agent-tables/engine'
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
 import type { Connections } from './connections.ts'
@@ -14,7 +25,8 @@ const mostWaiting = 1_000,
   atOnce = 32,
   atOnceForABase = 2,
   /** Emails of one base in a day. */
-  mostMail = 500
+  mostMail = 500,
+  mostToRead = 10_000_000
 export const noMail = 'This server has no mail set up. Its owner can do that with SMTP_URL and MAIL_FROM'
 const request = z.object({
   method: z.string(),
@@ -213,6 +225,40 @@ export class Sends {
     }
   }
 
+  /** Reads text from a host that may be sent to, with the same care: no other host, no redirects and no waiting. */
+  async read(base: string, url: string): Promise<string | Refusal> {
+    const { host } = new URL(url)
+    if (!this.#sendTo.includes(host))
+      return refuse('not_allowed', `This server does not read from ${host}. Its owner can allow that with SEND_TO`)
+    try {
+      const response = await fetch(url, {
+        headers: this.#headersFor(base, host, { Accept: 'text/csv, text/plain;q=0.9, */*;q=0.1' }),
+        redirect: 'manual',
+        signal: AbortSignal.any([this.#stop.signal, AbortSignal.timeout(20_000)]),
+      })
+      const { status } = response
+      if (!response.ok) {
+        await response.body?.cancel()
+        return refuse(
+          'not_there',
+          status >= 300 && status < 400
+            ? `${host} wants this read from somewhere else, which is not done`
+            : `${host} answered ${status}`,
+        )
+      }
+      const parts: Uint8Array[] = []
+      let size = 0
+      for await (const part of response.body ?? []) {
+        size += part.length
+        // Leaving the loop ends the request.
+        if (size > mostToRead) return refuse('too_large', `${host} sent more than ${sizeText(mostToRead)}`)
+        parts.push(part)
+      }
+      return new TextDecoder().decode(Buffer.concat(parts))
+    } catch {
+      return refuse('not_there', `${host} did not answer`)
+    }
+  }
   #headersFor(base: string, host: string, given: Readonly<Record<string, string>>): Headers {
     const headers = new Headers(given)
     for (const { name, value } of this.#store.all(

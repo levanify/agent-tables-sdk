@@ -28,4 +28,5 @@ export {
 } from './host.ts'
 export { LiveBase } from './live-base.ts'
 export { MemoryBase } from './memory-base.ts'
-export { messageOf, Resource, useResource } from './resource.ts'
+export { messageOf, Resource, useAction, useResource } from './resource.ts'
+export { SharedView, VisitedView } from './shared-view.tsx'

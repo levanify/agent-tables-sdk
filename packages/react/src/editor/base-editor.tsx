@@ -23,6 +23,7 @@ import { ExtensionList } from '../extensions/extension-list.tsx'
 import { type BaseHost, newId, useBase } from '../host.ts'
 import { NameDialog } from './dialogs/name-dialog.tsx'
 import { AppDialog, PageDialog } from './dialogs/page-dialog.tsx'
+import { SyncDialog } from './dialogs/sync.tsx'
 import { Trash } from './dialogs/trash.tsx'
 import { isOnControl, undoKeys } from './fields.ts'
 import { readTableFile, tableFiles } from './read-file.ts'
@@ -82,6 +83,7 @@ function Editor({
     [dialog, setDialog] = useState<Place & { readonly does: 'rename' | 'delete' }>(),
     [settingUp, setUp] = useState<string>(),
     [isTrashOpen, showTrash] = useState(false),
+    [isSyncing, setSyncing] = useState(false),
     [isListOpen, showList] = useState(false),
     [picked] = useState(() => new PickedRecords())
   const { base, role } = now,
@@ -212,6 +214,16 @@ function Editor({
                           if (file !== undefined) void importFile(file)
                         }}
                       />
+                      {host.syncs === undefined ? null : (
+                        <MenuItem
+                          icon="link"
+                          says="Add a table from elsewhere"
+                          onPress={() => {
+                            close()
+                            setSyncing(true)
+                          }}
+                        />
+                      )}
                     </div>
                   )}
                 </PopupPress>
@@ -385,6 +397,14 @@ function Editor({
         <Known item={base.dashboards[settingUp ?? '']}>
           {(page) => <PageDialog act={act} base={base} page={page} close={() => setUp(undefined)} />}
         </Known>
+      )}
+      {!isSyncing || host.syncs === undefined ? null : (
+        <SyncDialog
+          syncs={host.syncs}
+          sendTo={host.sendTo ?? []}
+          close={() => setSyncing(false)}
+          added={(id) => go({ kind: 'table', id })}
+        />
       )}
       {renaming === undefined || dialog === undefined ? null : (
         <NameDialog

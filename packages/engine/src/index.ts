@@ -26,6 +26,7 @@ export {
   rawEdit,
   readChange,
   request,
+  takenBack,
   together,
   undoOf,
 } from './change.ts'
@@ -76,6 +77,7 @@ export {
   sizeText,
 } from './files.ts'
 export { asFilter, keepRules, rulesIn } from './filters.ts'
+export { flatView } from './flat-view.ts'
 export { areOffered, type Found, findOffered } from './form-links.ts'
 export {
   type Answers,
@@ -168,6 +170,8 @@ export { type Reported, type ReportKind, reportKinds, reportOf, type Wanted } fr
 export { isZone, nextAfter } from './schedule.ts'
 export { type Ink, inkOf, inkSheet, longestSigned, mostDots, packInk, signedAs } from './signatures.ts'
 export { summariesFor, summaryIn, summaryOf, summaryText } from './summaries.ts'
+export { withoutSources } from './synced.ts'
+export { broughtIn, type Incoming, incomingCsv, tableFrom } from './syncing.ts'
 export { type FieldChange, isAbout, type RecordChange, recordChange, touchedIn } from './trail.ts'
 export { type BroughtBack, broughtBack, type Gone, goneIn, type InTrash, trashName, wasAt } from './trash.ts'
 export { apply, type Json, meet, type Put } from './tree.ts'

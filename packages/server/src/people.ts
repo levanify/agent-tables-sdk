@@ -125,6 +125,13 @@ export class People {
     const person = personOf(row)
     return { person, via: 'web', shownAs: person.name, mayEdit: true }
   }
+  /** For what goes on in somebody's name while they are away. */
+  byId(id: string): Actor | undefined {
+    const row = this.#store.one('SELECT id, name, email FROM people WHERE id = ?', id)
+    if (row === undefined) return undefined
+    const person = personOf(row)
+    return { person, via: 'web', shownAs: person.name, mayEdit: true }
+  }
   byKey(token: string): Actor | undefined {
     const row = this.#store.one(
       'SELECT p.id, p.name, p.email, k.id AS key, k.name AS agent, k.edits FROM keys k JOIN people p ON p.id = k.person WHERE k.token = ?',

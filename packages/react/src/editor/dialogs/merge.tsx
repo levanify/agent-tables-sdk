@@ -1,4 +1,4 @@
-import { type Base, type Cell, cell, fieldsOf, isWorkedOut, nameOf, type Table } from '@agent-tables/engine'
+import { type Base, type Cell, canType, cell, fieldsOf, nameOf, type Table } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { CellShow } from '../../cells/show.tsx'
@@ -26,7 +26,7 @@ export function Merge({
   // The record that stays comes first, so its own value is the one that is offered.
   const inTurn = [stays, ...rows.filter((row) => row !== stays)]
   const differing = fieldsOf(table).flatMap((field) => {
-    if (isWorkedOut(field) || field.kind === 'link') return []
+    if (!canType(field) || field.kind === 'link') return []
     const values = new Map<string, { readonly record: string; readonly value: Cell }>()
     for (const row of inTurn) {
       const value = cell(base, table, row, field),

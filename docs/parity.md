@@ -15,8 +15,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 
 1. **Permission for single records and fields.** Six and five of the others have them. See [Access](#access).
 2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
-3. **Public links to a view, synced tables and scripts.**
-4. Other languages.
+3. Other languages.
 
 ## Fields
 
@@ -71,7 +70,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Personal views | paid | ? | 6 | yes, but not secret | |
 | Map | no | no | 3 | yes, land and borders, or tiles of a server you choose | |
 | Chart as a view | no | pivot | 2 | yes, every chart kind | |
-| Public link to a view | yes | no | 5 | no | decide |
+| Public link to a view | yes | no | 5 | yes | |
 
 ## Records
 
@@ -156,7 +155,7 @@ updates, history, undo and links. It cannot be added by hiding things in the pag
 | Update or add by matching fields | yes | ? | ? | yes | |
 | Webhooks that report changes | yes | no, in-page events | 3 | yes, signed and in order | |
 | MCP that reads and edits bases | yes | no, documentation only | 6 | yes | |
-| Synced tables | paid | no, needs an own agent | 4 | no | decide |
+| Synced tables | paid | no, needs an own agent | 4 | yes | |
 | Extensions | paid, about 35 | plugins in code | ? | in code, 2 come with the app | |
 | Languages of the interface | ? | 19 | ? | English | later |
 | Records in one base | 1,000 free, 50,000 Team, 125,000 Business | ? | ? | 100,000 | |

@@ -2,10 +2,11 @@ import {
   aiOf,
   atLeast,
   authorName,
+  canType,
   cell,
   type Field,
+  fieldsIn,
   fieldsOf,
-  isWorkedOut,
   nameField,
   nameOf,
   type Row,
@@ -56,7 +57,7 @@ export function RecordPanel({
     row = table?.records[opened.record]
   if (table === undefined || row === undefined) return null
   const mayEdit = atLeast(role, 'editor'),
-    forFiles = mayEdit ? fieldsOf(table).find(({ kind }) => kind === 'files') : undefined
+    forFiles = mayEdit ? fieldsOf(table).find((field) => field.kind === 'files' && canType(field)) : undefined
   const among = (opened.among ?? recordsOf(table).map(({ id }) => id)).filter((id) => table.records[id] !== undefined),
     at = among.indexOf(row.id)
   const goTo = (record: string | undefined) => {
@@ -97,7 +98,7 @@ export function RecordPanel({
         <IconPress icon="close" says="Close" onPress={close} />
       </div>
       <div key={row.id} className="ao-panel-part">
-        {fieldsOf(table).map((field) => (
+        {(host.visits === undefined ? fieldsOf(table) : shownFields(table)).map((field) => (
           <div key={field.id} className="ao-field">
             <span className="at-field-name">
               <Icon name={kindIcons[field.kind]} />
@@ -119,18 +120,31 @@ export function RecordPanel({
             )}
           </div>
         ))}
-        <p className="ao-quiet">
-          Made by {authorName(base, row.by)} on{' '}
-          {new Date(row.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-        </p>
+        {host.visits !== undefined ? null : (
+          <p className="ao-quiet">
+            Made by {authorName(base, row.by)} on{' '}
+            {new Date(row.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          </p>
+        )}
       </div>
-      <RecordExtensions table={table} row={row} />
-      <Comments key={`comments ${row.id}`} host={host} act={act} view={view} table={table} row={row} />
+      {host.visits !== undefined ? null : (
+        <>
+          <RecordExtensions table={table} row={row} />
+          <Comments key={`comments ${row.id}`} host={host} act={act} view={view} table={table} row={row} />
+        </>
+      )}
       {host.recordHistory === undefined ? null : (
         <RecordHistory key={`history ${row.id}`} load={host.recordHistory} view={view} table={table} row={row} />
       )}
     </aside>
   )
+}
+/** Visitors see one view. What it hides is only there to draw it. */
+function shownFields(table: Table): readonly Field[] {
+  const [view] = Object.values(table.views)
+  return view === undefined
+    ? []
+    : fieldsIn(table, view).filter((field) => field === nameField(table) || !view.hidden.includes(field.id))
 }
 /** Being told about a record. Everybody who can open the base can watch. */
 function Watch({
@@ -194,7 +208,7 @@ export function FieldOfRecord({
             ))}
           </span>
         )}
-        {mayEdit ? (
+        {mayEdit && canType(field) ? (
           <PickField
             base={base}
             table={table}
@@ -207,8 +221,10 @@ export function FieldOfRecord({
     )
   }
   if (field.kind === 'files')
-    return <FilesField host={host} act={act} table={table} row={row} field={field} mayEdit={mayEdit} />
-  if (!mayEdit || isWorkedOut(field))
+    return (
+      <FilesField host={host} act={act} table={table} row={row} field={field} mayEdit={mayEdit && canType(field)} />
+    )
+  if (!mayEdit || !canType(field))
     return (
       <span className="at-read">
         <CellShow base={base} table={table} field={field} value={value} isOpen />
@@ -271,7 +287,7 @@ function PanelMenu({
     const own = nameField(table)
     const values = Object.fromEntries(
       fieldsOf(table).flatMap((field) => {
-        const value = isWorkedOut(field) || field === own ? undefined : cell(base, table, row, field)
+        const value = !canType(field) || field === own ? undefined : cell(base, table, row, field)
         return value === undefined ? [] : [[field.id, value]]
       }),
     )
@@ -304,16 +320,23 @@ function PanelMenu({
                 <MenuItem
                   icon="duplicate"
                   says="Duplicate"
+                  off={table.source !== undefined}
                   onPress={run(() => {
                     const id = `r_${newId()}`,
                       edit = { edit: 'duplicateRecords', table: table.id, records: [{ id: row.id, as: id }] }
                     if (act([edit], 'Duplicate a record')) copied(id)
                   })}
                 />
-                <MenuItem icon="plus" says="Save as a template" onPress={run(() => setNaming(true))} />
+                <MenuItem
+                  icon="plus"
+                  says="Save as a template"
+                  off={table.source !== undefined}
+                  onPress={run(() => setNaming(true))}
+                />
                 <MenuItem
                   icon="bin"
                   says="Delete"
+                  off={table.source !== undefined}
                   onPress={run(() => {
                     if (act([{ edit: 'deleteRecords', table: table.id, records: [row.id] }], 'Delete a record'))
                       deleted()

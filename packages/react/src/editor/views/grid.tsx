@@ -3,12 +3,12 @@
 import {
   type Base,
   type Branch,
+  canType,
   cell,
   colorsIn,
   type Field,
   fieldsIn,
   isList,
-  isWorkedOut,
   type Json,
   nameField,
   type Row,
@@ -107,10 +107,12 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     [filling, fillTo] = useState<Spot>()
 
   const first = nameField(table),
-    mayArrange = mayEdit && view.locked !== true
+    mayArrange = mayEdit && view.locked !== true,
+    // A table that is filled from elsewhere gets and loses its records there.
+    mayAdd = mayEdit && table.source === undefined
   const fields = fieldsIn(table, view).filter((field) => field === first || !view.hidden.includes(field.id)),
     widths = fields.map((field) => (sizing?.field === field.id ? sizing.width : widthOf(view, field)))
-  const { lines, tops, isGrouped, toggle, shutAll } = useLines(base, table, view, rows, mayEdit)
+  const { lines, tops, isGrouped, toggle, shutAll } = useLines(base, table, view, rows, mayAdd)
   const { high, text: textLines } = rowSizes[view.rowHeight ?? 'short'],
     whole = tops.at(-1) ?? 0,
     columns = columnsOf(widths, view.frozen ?? 1, seen.left, seen.width),
@@ -191,7 +193,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     const field = table.fields[place.field],
       row = table.records[place.row]
     if (field?.kind === 'person') void host.loadPeople()
-    if (!mayEdit || field === undefined || row === undefined || isWorkedOut(field)) return
+    if (!mayEdit || field === undefined || row === undefined || !canType(field)) return
     if (field.kind === 'checkbox') set(place, cell(base, table, row, field) !== true)
     else write({ at: place, ...(text === undefined ? {} : { start: text }) })
   }
@@ -213,7 +215,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
   const startIn = (within: readonly Branch[]) => {
     const values = startValues(table, view, base)
     for (const { field, key } of within)
-      if (key !== '' && !isWorkedOut(field) && field.kind !== 'signature')
+      if (key !== '' && canType(field) && field.kind !== 'signature')
         values[field.id] = isList(field) ? [key] : field.kind === 'checkbox' ? key === 'true' : key
     return values
   }
@@ -227,7 +229,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     write({ at: place })
   }
   const clear = () => {
-    const values = Object.fromEntries(pickedFields.filter((field) => !isWorkedOut(field)).map(({ id }) => [id, null]))
+    const values = Object.fromEntries(pickedFields.filter((field) => canType(field)).map(({ id }) => [id, null]))
     if (Object.keys(values).length > 0 && pickedRows.length > 0)
       act(
         [{ edit: 'setValues', table: table.id, records: pickedRows.map(({ id }) => ({ id, values })) }],
@@ -396,7 +398,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
   const top = lineAtHeight(tops, seen.top - extra),
     bottom = Math.min(lines.length, lineAtHeight(tops, seen.top + seen.height + extra) + 1)
   const wide = leftOf(widths, widths.length) + (mayEdit ? 48 : 0),
-    canFill = mayEdit && writing === undefined && pickedFields.some((field) => !isWorkedOut(field))
+    canFill = mayEdit && writing === undefined && pickedFields.some((field) => canType(field))
   const isWhole = range !== undefined && range.left === 0 && range.right === fields.length - 1
 
   const cellOf = (line: Extract<Line, { kind: 'row' }>, lineAt: number, column: number) => {
@@ -417,7 +419,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
         role="gridcell"
         aria-colindex={column + 2}
         aria-selected={range !== undefined && isIn(range, lineAt, column)}
-        aria-readonly={!mayEdit || isWorkedOut(field)}
+        aria-readonly={!mayEdit || !canType(field)}
         className="at-cell"
         data-at={isAt}
         data-still={column < columns.still}
@@ -622,7 +624,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
                   role="rowheader"
                   className="at-edge"
                   style={{ width: edgeWidth }}
-                  draggable={mayEdit && view.sorts.length === 0 && !isGrouped}
+                  draggable={mayAdd && view.sorts.length === 0 && !isGrouped}
                   onDragStart={(event) => event.dataTransfer.setData('application/x-row', line.row.id)}
                   onClick={(event) => {
                     const end = placeAt({ line: lineAt, column: fields.length - 1 }),
@@ -672,7 +674,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
         rows={pickedRows}
         fields={pickedFields}
         remove={
-          mayEdit && isWhole && pickedRows.length > 0
+          mayAdd && isWhole && pickedRows.length > 0
             ? () => {
                 if (
                   act(
@@ -699,7 +701,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
                 value={cell(base, table, onlyRow, onlyField)}
               />
             )}
-            {isWhole && pickedRows.length > 0 ? (
+            {isWhole && pickedRows.length > 0 && host.visits === undefined ? (
               <RowActions act={act} base={base} table={table} rows={pickedRows} mayEdit={mayEdit} />
             ) : null}
           </>

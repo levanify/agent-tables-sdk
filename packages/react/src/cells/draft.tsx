@@ -1,4 +1,4 @@
-import { type Base, type Cell, type Field, fieldsOf, isWorkedOut, type Json, type Table } from '@agent-tables/engine'
+import { type Base, type Cell, canType, type Field, fieldsOf, type Json, type Table } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { Popup } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
@@ -12,7 +12,7 @@ export const drafted = (field: Field, value: Json): Json =>
   field.kind === 'number' || field.kind === 'duration' ? typed(field, value as Cell) : value
 /** Files are added to a record itself, because each one goes to the server at once. */
 export const canDraft = (table: Table): readonly Field[] =>
-  fieldsOf(table).filter((field) => !isWorkedOut(field) && field.kind !== 'files')
+  fieldsOf(table).filter((field) => canType(field) && field.kind !== 'files')
 
 /** One value in a dialog, kept there until the dialog is done. */
 export function DraftValue({

@@ -104,6 +104,11 @@ describe('circles', () => {
     const closed = attempt(all, change('Summary', { ai: { prompt: 'Sum up {Company report}' } }))
     expect(why(closed)).toContain('from itself')
   })
+  test('a circle by way of records with equal values is refused too', () => {
+    const pairs = [{ here: 'Name', there: 'Name' }],
+      all = made(helped, add({ name: 'Same name', kind: 'match', table: 'People', pairs, field: 'Summary' }))
+    expect(why(attempt(all, change('Summary', { ai: { prompt: 'Sum up {Same name}' } })))).toContain('from itself')
+  })
 })
 
 describe('what is due', () => {
@@ -157,6 +162,37 @@ describe('what is due', () => {
     expect(due(base, set('r_acme', { Name: 'Acme Inc' }, 'Companies')).sort()).toEqual(['r_ada Intro', 'r_bob Intro'])
     expect(due(base, set('r_bolt', { People: ['r_ada'] }, 'Companies'))).toContain('r_ada Intro')
     expect(due(base, { edit: 'deleteRecords', table: 'Companies', records: ['r_acme'] })).toContain('r_bob Intro')
+  })
+  test('changes in records with equal values count too', () => {
+    const pairs = [{ here: 'Town', there: 'Name' }]
+    const base = made(
+      crm,
+      add({ name: 'Slogan', kind: 'text' }, 'Companies'),
+      add({ name: 'Town', kind: 'text' }),
+      add({ name: 'Found', kind: 'match', table: 'Companies', pairs, field: 'Slogan' }),
+      set('r_ada', { Town: 'Acme' }),
+      add({ name: 'Letter', kind: 'long', ai: { prompt: 'Write about {Found}', when: 'changed' } }),
+    )
+    expect(due(base, set('r_acme', { Slogan: 'Hello' }, 'Companies'))).toEqual(['r_ada Letter'])
+    const said = made(base, set('r_acme', { Slogan: 'Hello' }, 'Companies'))
+    expect(due(said, set('r_bob', { Town: 'Acme' }))).toEqual(['r_bob Letter'])
+    expect(due(said, set('r_acme', { Name: 'Other' }, 'Companies'))).toEqual(['r_ada Letter'])
+    // In its own table, one change can concern both sides.
+    const same = made(
+      crm,
+      add({ name: 'Town', kind: 'text' }),
+      add({
+        name: 'Count',
+        kind: 'match',
+        table: 'People',
+        pairs: [{ here: 'Town', there: 'Town' }],
+        how: 'count',
+        field: 'Name',
+      }),
+      set('r_ada', { Town: 'Oslo' }),
+      add({ name: 'Letter', kind: 'long', ai: { prompt: 'There are {Count}', when: 'changed' } }),
+    )
+    expect(due(same, set('r_bob', { Town: 'Oslo' })).sort()).toEqual(['r_ada Letter', 'r_bob Letter'])
   })
   test('a new name of an option or another look of a field is no change', () => {
     expect(due(written, change('Stage', { options: ['Lead', 'Client', 'Lost'] }))).toEqual([])

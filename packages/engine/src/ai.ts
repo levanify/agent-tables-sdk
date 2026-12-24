@@ -83,6 +83,18 @@ export function madeFrom(base: Base, table: Table, field: Field): readonly Node[
         ? []
         : [field.field, ...rulesIn(field.filter).map((rule) => rule.field)].map((id) => [target, id] as const)
     }
+    case 'match': {
+      const target = base.tables[field.table],
+        there = [
+          field.field,
+          ...field.pairs.map((pair) => pair.there),
+          ...rulesIn(field.filter).map((one) => one.field),
+        ]
+      return [
+        ...here(field.pairs.map((pair) => pair.here)),
+        ...(target === undefined ? [] : there.map((id) => [target, id] as const)),
+      ]
+    }
     default: {
       const ai = aiOf(field)
       return ai === undefined ? [] : here(inputsOf(ai))

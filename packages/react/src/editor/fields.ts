@@ -1,11 +1,11 @@
 import {
   type Base,
+  canType,
   daysOf,
   type Field,
   type Filter,
   fieldsIn,
   howOf,
-  isWorkedOut,
   type Json,
   type Kind,
   type RawEdit,
@@ -221,7 +221,7 @@ export function startValues(table: Table, view: View, base: Base): Record<string
   const values: Record<string, Json> = {}
   for (const { field: id, test, value } of view.filter === undefined ? [] : needed(view.filter)) {
     const field = table.fields[id]
-    if (field === undefined || isWorkedOut(field) || value === undefined) continue
+    if (field === undefined || !canType(field) || value === undefined) continue
     const start = startValue(base, field, test, value),
       before = values[id]
     if (start !== undefined)

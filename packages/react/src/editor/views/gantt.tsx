@@ -1,5 +1,6 @@
 import {
   baselineIn,
+  canType,
   cell,
   colorsIn,
   type FieldOf,
@@ -114,7 +115,7 @@ export function Gantt({
                       <button type="button" className="ao-press at-cut" onClick={() => open(row.id)}>
                         {name}
                       </button>
-                      {!mayEdit || after?.kind !== 'link' ? null : (
+                      {!mayEdit || after?.kind !== 'link' || !canType(after) ? null : (
                         <PopupPress icon="link" says={`What ${name} waits for`} shown={false}>
                           {(close) => (
                             <>

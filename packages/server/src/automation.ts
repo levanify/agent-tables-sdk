@@ -131,6 +131,10 @@ export class Automation {
       this.#look()
     })
   }
+  /** Text from an address on one of the hosts that may be sent to. */
+  readFrom(base: string, url: string): Promise<string | Refusal> {
+    return this.#sends.read(base, url)
+  }
   close(): void {
     this.#isClosed = true
     this.#callOff()

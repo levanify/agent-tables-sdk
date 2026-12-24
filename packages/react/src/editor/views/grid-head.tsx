@@ -112,7 +112,11 @@ export function GridHead({
                 )
               return (
                 <div className="at-menu">
-                  <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
+                  {field.synced === true ? (
+                    <span className="ao-quiet">Comes from {table.source?.name}</span>
+                  ) : (
+                    <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
+                  )}
                   {aiOf(field) === undefined || host.ai === undefined ? null : (
                     <MenuItem icon="robot" says="Write with AI" onPress={run(() => setDialog({ runs: field }))} />
                   )}
@@ -186,7 +190,7 @@ export function GridHead({
                       />
                     </>
                   )}
-                  {isFirst(field) ? null : (
+                  {isFirst(field) || field.synced === true ? null : (
                     <MenuItem
                       icon="bin"
                       says="Delete field"

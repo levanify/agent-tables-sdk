@@ -1,5 +1,5 @@
 import { opensAsApp } from '@agent-tables/engine'
-import { LiveBase, type Opened } from '@agent-tables/react'
+import { LiveBase, type Opened, VisitedView } from '@agent-tables/react'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { AppPage } from './app-page.tsx'
@@ -10,6 +10,7 @@ import { hearInbox } from './inbox.tsx'
 import { messageOf, Resource, useResource } from './resource.ts'
 import { ask, type Me, me, nothing } from './server.ts'
 import { SignIn } from './sign-in.tsx'
+import { ViewPage } from './view-page.tsx'
 
 type Shown =
   | { readonly at: 'door'; readonly isNew: boolean; readonly invite: string | null }
@@ -23,9 +24,12 @@ type Shown =
       readonly turn: number
     }
   | { readonly at: 'form'; readonly form: OpenAt }
+  | { readonly at: 'view'; readonly visited: VisitedView }
   | { readonly at: 'nowhere'; readonly why: string; readonly isAlone?: boolean }
 
-let open: LiveBase | undefined
+let open: LiveBase | undefined, visited: VisitedView | undefined
+/** Other sites can show the page at /embed/. So nothing is there that needs an account. */
+const isEmbedded = /^\/embed(\/|$)/.test(location.pathname)
 /** Counts up each time a base or a record is asked for, so that the same record opens again after it was closed. */
 let turn = 0
 
@@ -52,6 +56,15 @@ async function look(): Promise<Shown> {
   // A link to another record of the base that is open leaves it open.
   if (open !== undefined && open.view().closed === undefined && open.view().id === id) return inside(open)
   leave()
+  const token = /^#view\/([\w-]+)$/.exec(location.hash)?.[1]
+  if (token !== undefined)
+    try {
+      visited = await VisitedView.open(token)
+      return { at: 'view', visited }
+    } catch (error) {
+      return { at: 'nowhere', why: messageOf(error), isAlone: isEmbedded }
+    }
+  if (isEmbedded) return { at: 'nowhere', why: 'There is nothing to show at this address', isAlone: true }
   const { person, isNew } = await ask('GET', '/api/me', me)
   const invite = new URLSearchParams(location.search).get('invite')
   if (person === null) return { at: 'door', isNew, invite }
@@ -75,6 +88,8 @@ async function look(): Promise<Shown> {
 function leave(): void {
   open?.close()
   open = undefined
+  visited?.close()
+  visited = undefined
 }
 /** The record that the address asks for. */
 function startIn(base: LiveBase, table = '', record = ''): Opened | undefined {
@@ -123,6 +138,8 @@ export function App(): ReactNode {
       )
     case 'form':
       return <FormPlace key={`${value.form.address}?${value.form.given}`} {...value.form} />
+    case 'view':
+      return <ViewPage visited={value.visited} />
     case 'nowhere':
       return (
         <main className="ao aw-door">

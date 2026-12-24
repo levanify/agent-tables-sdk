@@ -36,7 +36,14 @@ export const ratingIcons = ['star', 'heart', 'dot', 'flag'] as const
 export const barcodes = ['qr', 'code128', 'code39', 'ean13', 'ean8', 'upca'] as const
 export const dateLooks = ['iso', 'local', 'dmy', 'mdy'] as const
 
-const about = { id: fieldId, name, order, description: z.string().max(2_000).optional() }
+const about = {
+  id: fieldId,
+  name,
+  order,
+  description: z.string().max(2_000).optional(),
+  /** Filled by the source of the table, so nobody here writes it. */
+  synced: z.literal(true).optional(),
+}
 /** What a new record starts with. A date can also be "today+7", and people "me", who is whoever makes the record. */
 const start = { default: z.lazy(() => value).optional() }
 /** No two records may have the same. */
@@ -173,6 +180,8 @@ export const isWorkedOut = (field: Field): boolean =>
   field.kind === 'madeBy' ||
   field.kind === 'changedAt' ||
   field.kind === 'changedBy'
+/** Whether people, agents and workflows write its values. */
+export const canType = (field: Field): boolean => !isWorkedOut(field) && field.synced !== true
 /** A field that shows what other records have. */
 export type Taking = FieldOf<'rollup' | 'lookup' | 'match'>
 export const takesFrom = (field: Field): field is Taking =>
@@ -369,6 +378,17 @@ export const template = z
   })
   .readonly()
 export type Template = z.output<typeof template>
+/** What fills a table from elsewhere. Where that is exactly, and on whose behalf, only the server knows. */
+export const source = z
+  .object({
+    kind: z.enum(['view', 'csv']),
+    /** What it is called: a base with its table and view, or a host. */
+    name: z.string().max(1_000),
+    /** Records that are gone there stay here. */
+    keeps: z.boolean().optional(),
+  })
+  .readonly()
+export type Source = z.output<typeof source>
 const planned = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 /** A plan as it was once: the first and last day of each record, from the two fields it was read from. */
 export const baseline = z
@@ -392,6 +412,7 @@ export const table = z
     records: z.record(recordId, record).readonly(),
     views: z.record(viewId, view).readonly(),
     templates: z.record(templateId, template).readonly().optional(),
+    source: source.optional(),
     baselines: z.record(baselineId, baseline).readonly().optional(),
   })
   .readonly()
