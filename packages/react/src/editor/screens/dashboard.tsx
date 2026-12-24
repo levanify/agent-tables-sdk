@@ -12,11 +12,12 @@ import {
   type Widget,
   withPlace,
 } from '@agent-tables/engine'
-import { type CSSProperties, type PointerEvent, type ReactNode, useState } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useContext, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
+import { ExtensionsHere, ExtensionWidget } from '../../extensions/extension.tsx'
 import type { BaseView } from '../../host.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { Printing } from '../print/printing.tsx'
@@ -64,7 +65,8 @@ export function DashboardScreen({
     [shown, show] = useState<{ readonly title: string; readonly table: string; readonly rows: readonly Row[] }>(),
     [said, say] = useState(''),
     [isPrinting, setPrinting] = useState(false)
-  const mayEdit = atLeast(role, 'editor'),
+  const extensions = useContext(ExtensionsHere)?.list.filter(({ widget }) => widget !== undefined) ?? [],
+    mayEdit = atLeast(role, 'editor'),
     { widgets } = dashboard,
     filters = own ?? dashboard.filters,
     [table] = inOrder(base.tables)
@@ -258,6 +260,24 @@ export function DashboardScreen({
             <b>Add a number, chart, list or text</b>
           </button>
         )}
+        {!mayEdit || extensions.length === 0 ? null : (
+          <div className="at-after">
+            {extensions.map(({ id, name, icon }) => (
+              <Press
+                key={id}
+                icon={icon ?? 'extension'}
+                says={`Add ${name}`}
+                look="plain"
+                onPress={() =>
+                  save(
+                    [...widgets, { title: name, kind: 'text', text: '', extension: id, wide: false }],
+                    `Add ${name} to a dashboard`,
+                  )
+                }
+              />
+            ))}
+          </div>
+        )}
         <p className="at-unseen" role="status">
           {said}
         </p>
@@ -330,7 +350,13 @@ function WidgetBody({
   return (
     <div className="at-widget-body">
       {widget.kind === 'text' ? (
-        <Markdown text={widget.text} />
+        widget.extension === undefined ? (
+          <Markdown text={widget.text} />
+        ) : (
+          <ExtensionWidget key={widget.extension} extension={widget.extension} title={widget.title} text={widget.text}>
+            <Markdown text={widget.text || `This needs the extension “${widget.extension}”, which is not here.`} />
+          </ExtensionWidget>
+        )
       ) : table === undefined ? (
         <p className="ao-empty">The table of this chart is gone.</p>
       ) : (

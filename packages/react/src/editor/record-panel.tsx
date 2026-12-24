@@ -19,6 +19,7 @@ import { CellShow } from '../cells/show.tsx'
 import { Icon } from '../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
+import { RecordExtensions } from '../extensions/extension.tsx'
 import { type BaseHost, type BaseView, newId } from '../host.ts'
 import { Comments } from './comments.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
@@ -116,6 +117,7 @@ export function RecordPanel({
           {new Date(row.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
         </p>
       </div>
+      <RecordExtensions table={table} row={row} />
       <Comments key={`comments ${row.id}`} act={act} view={view} table={table} row={row} />
       {host.recordHistory === undefined ? null : (
         <RecordHistory key={`history ${row.id}`} load={host.recordHistory} view={view} table={table} row={row} />

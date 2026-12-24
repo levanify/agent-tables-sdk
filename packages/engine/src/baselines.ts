@@ -29,7 +29,9 @@ export function plannedIn(
     }
   const from = day(start) ?? day(end),
     to = day(end) ?? from
-  return from === undefined || to === undefined ? undefined : [from, to < from ? from : to]
+  if (from === undefined || to === undefined) return undefined
+  const isTurned = to < from
+  return [from, isTurned ? from : to]
 }
 /** How many days later a record ends than it did in a plan. Less than 0 is earlier. */
 export function slippedIn(base: Base, table: Table, plan: Baseline, record: string): number | undefined {

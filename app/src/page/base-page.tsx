@@ -1,11 +1,14 @@
 import { atLeast } from '@agent-tables/engine'
 import { BaseEditor, IconPress, type LiveBase, type Opened, Press } from '@agent-tables/react'
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
+import { cleanText } from '../extensions/clean-text.tsx'
+import { describeTable } from '../extensions/describe-table.tsx'
 import { History } from './history.tsx'
 import { useAction, Wrong } from './parts.tsx'
 import { ask, nothing } from './server.ts'
 import { Sharing } from './sharing.tsx'
 
+const extensions = [describeTable, cleanText]
 const ended = {
   deleted: 'This base was deleted.',
   no_access: 'You no longer have access to this base.',
@@ -68,7 +71,7 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
           <IconPress icon="close" says="Dismiss" onPress={() => base.forget(notice.id)} />
         </p>
       ))}
-      <BaseEditor host={base} start={start} />
+      <BaseEditor host={base} start={start} extensions={extensions} />
       {shows === 'sharing' ? (
         <Sharing base={id} me={me.id} isOwner={role === 'owner'} close={() => show(undefined)} />
       ) : null}

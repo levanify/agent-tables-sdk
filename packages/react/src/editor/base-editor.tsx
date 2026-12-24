@@ -10,6 +10,8 @@ import { askBeside } from '../controls/hooks/ask-beside.ts'
 import { Icon, type IconName } from '../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
+import { type Extension, ExtensionsHere, PickedRecords } from '../extensions/extension.tsx'
+import { ExtensionList } from '../extensions/extension-list.tsx'
 import { type BaseHost, newId, useBase } from '../host.ts'
 import { NameDialog } from './dialogs/name-dialog.tsx'
 import { Trash } from './dialogs/trash.tsx'
@@ -19,7 +21,7 @@ import { type Opened, RecordPanel } from './record-panel.tsx'
 import { DashboardScreen } from './screens/dashboard.tsx'
 import { FormScreen } from './screens/form.tsx'
 import { WorkflowScreen } from './screens/workflow.tsx'
-import { TableView } from './views/table-view.tsx'
+import { TableView, viewIn } from './views/table-view.tsx'
 import { ZoneChoice } from './zone-choice.tsx'
 
 type Kind = 'table' | 'dashboard' | 'form' | 'workflow'
@@ -38,18 +40,29 @@ const kinds: Readonly<Record<Kind, { readonly icon: IconName; readonly name: str
 export const BaseEditor = ({
   host,
   start,
+  extensions = [],
 }: {
   readonly host: BaseHost
   /** A record to open at once. */
   readonly start?: Opened | undefined
+  /** What an app adds to the editor. */
+  readonly extensions?: readonly Extension[]
 }): ReactNode => (
   <BaseNow value={useBase(host).base}>
     <FilesFrom value={host.files}>
-      <Editor host={host} start={start} />
+      <Editor host={host} start={start} extensions={extensions} />
     </FilesFrom>
   </BaseNow>
 )
-function Editor({ host, start }: { readonly host: BaseHost; readonly start: Opened | undefined }): ReactNode {
+function Editor({
+  host,
+  start,
+  extensions,
+}: {
+  readonly host: BaseHost
+  readonly start: Opened | undefined
+  readonly extensions: readonly Extension[]
+}): ReactNode {
   const now = useBase(host),
     act = actOn(host)
   const [chosen, go] = useState<Place | undefined>(
@@ -58,7 +71,9 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
     [views, setViews] = useState<Readonly<Record<string, string>>>({}),
     [opened, open] = useState<Opened | undefined>(start),
     [dialog, setDialog] = useState<Place & { readonly does: 'rename' | 'delete' }>(),
-    [isTrashOpen, showTrash] = useState(false)
+    [isTrashOpen, showTrash] = useState(false),
+    [isListOpen, showList] = useState(false),
+    [picked] = useState(() => new PickedRecords())
   const { base, role } = now,
     mayEdit = atLeast(role, 'editor'),
     tables = inOrder(base.tables),
@@ -74,6 +89,7 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
 
   const move = (next: Place) => {
     go(next)
+    picked.pick('', [])
     if (next.kind !== 'table' || next.id !== opened?.table) open(undefined)
   }
   const freeName = (kind: Kind, wanted: string): string => {
@@ -103,239 +119,271 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
   const table = place?.kind === 'table' ? base.tables[place.id] : undefined
   const renaming = dialog?.does === 'rename' ? lists[dialog.kind].find(({ id }) => id === dialog.id) : undefined,
     deleting = dialog?.does === 'delete' ? lists[dialog.kind].find(({ id }) => id === dialog.id) : undefined
+  const withPanel = extensions.filter(({ panel }) => panel !== undefined)
   const capital = (kind: Kind) => `${kind[0]?.toUpperCase()}${kind.slice(1)}`
+  const here = {
+    list: extensions,
+    common: {
+      base,
+      role,
+      me: now.me,
+      edit: act,
+      say: host.say,
+      open: (table: string, record: string) => open({ table, record }),
+    },
+    screen: { table, view: table === undefined ? undefined : viewIn(table, now.me.id, views[table.id]) },
+    picked,
+    opened,
+  }
   return (
-    <div
-      className="ao at-editor"
-      onDragOver={keepPage}
-      onKeyDown={(event) => {
-        if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
-        // A box that is being typed in has its own undo.
-        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
-        event.preventDefault()
-        void (event.shiftKey ? host.redo() : host.undo())
-      }}
-    >
-      <nav className="at-side" aria-label="Parts of the base">
-        <div className="ao-row">
-          <span />
-          <IconPress icon="undo" says="Undo" off={!now.canUndo} onPress={() => void host.undo()} />
-          <IconPress icon="redo" says="Redo" off={!now.canRedo} onPress={() => void host.redo()} />
-          {!mayEdit ? null : (
-            <PopupPress icon="settings" says="Settings of this base" shown={false}>
-              {() => (
-                <div className="at-menu">
-                  <ZoneChoice
-                    value={base.zone ?? 'UTC'}
-                    change={(zone) => act([{ edit: 'setTimeZone', zone }], 'Change the time zone')}
-                  />
-                  <span className="ao-quiet">For "today" in filters and formulas, and when records were made.</span>
-                </div>
-              )}
-            </PopupPress>
-          )}
-          {!mayEdit || host.trash === undefined || host.bringBack === undefined ? null : (
-            <IconPress icon="bin" says="Trash" onPress={() => showTrash(true)} />
-          )}
-        </div>
-        {(Object.keys(kinds) as Kind[]).map((kind) => (
-          <section key={kind}>
-            <header className="ao-row">
-              <h2>{kinds[kind].name}</h2>
-              {!mayEdit ? null : kind === 'table' ? (
-                <PopupPress icon="plus" says="Add a table" shown={false}>
-                  {(close) => (
-                    <div className="at-menu">
-                      <MenuItem
-                        icon="table"
-                        says="Empty table"
-                        onPress={() => {
-                          close()
-                          add('table')
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="ao-press at-menu-item"
-                        onClick={(event) => askBeside(event.currentTarget)}
-                      >
-                        <Icon name="upload" />
-                        From a CSV or Excel file
-                      </button>
-                      <FileField
-                        says="CSV or Excel file"
-                        accept={tableFiles}
-                        onFiles={([file]) => {
-                          close()
-                          if (file !== undefined) void importFile(file)
-                        }}
-                      />
-                    </div>
-                  )}
-                </PopupPress>
-              ) : kind === 'dashboard' ? (
-                <IconPress icon="plus" says="Add a dashboard" onPress={() => add('dashboard')} />
-              ) : tables.length === 0 ? null : (
-                <PopupPress icon="plus" says={`Add a ${kind}`} shown={false}>
-                  {(close) => (
-                    <div className="at-menu">
-                      <span className="ao-quiet">For which table?</span>
-                      {tables.map(({ id, name }) => (
-                        <MenuItem
-                          key={id}
-                          icon="table"
-                          says={name}
-                          onPress={() => {
-                            close()
-                            add(kind, id)
-                          }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </PopupPress>
-              )}
-            </header>
-            {lists[kind].map(({ id, name }) => (
-              <div
-                key={id}
-                className="at-side-item"
-                data-on={place?.kind === kind && place.id === id}
-                onDoubleClick={(event) => {
-                  if (mayEdit && !isOnControl(event.target)) setDialog({ kind, id, does: 'rename' })
-                }}
-              >
-                <button
-                  type="button"
-                  className="ao-press at-menu-item"
-                  aria-current={place?.kind === kind && place.id === id ? 'page' : undefined}
-                  onClick={() => move({ kind, id })}
-                >
-                  <Icon name={kinds[kind].icon} />
-                  <span className="at-cut">{name}</span>
-                </button>
-                {!mayEdit ? null : (
-                  <PopupPress icon="more" says={`Menu of ${name}`} shown={false}>
+    <ExtensionsHere value={extensions.length === 0 ? undefined : here}>
+      <div
+        className="ao at-editor"
+        onDragOver={keepPage}
+        onKeyDown={(event) => {
+          if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
+          // A box that is being typed in has its own undo.
+          if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+          event.preventDefault()
+          void (event.shiftKey ? host.redo() : host.undo())
+        }}
+      >
+        <nav className="at-side" aria-label="Parts of the base">
+          <div className="ao-row">
+            <span />
+            <IconPress icon="undo" says="Undo" off={!now.canUndo} onPress={() => void host.undo()} />
+            <IconPress icon="redo" says="Redo" off={!now.canRedo} onPress={() => void host.redo()} />
+            {!mayEdit ? null : (
+              <PopupPress icon="settings" says="Settings of this base" shown={false}>
+                {() => (
+                  <div className="at-menu">
+                    <ZoneChoice
+                      value={base.zone ?? 'UTC'}
+                      change={(zone) => act([{ edit: 'setTimeZone', zone }], 'Change the time zone')}
+                    />
+                    <span className="ao-quiet">For "today" in filters and formulas, and when records were made.</span>
+                  </div>
+                )}
+              </PopupPress>
+            )}
+            {!mayEdit || host.trash === undefined || host.bringBack === undefined ? null : (
+              <IconPress icon="bin" says="Trash" onPress={() => showTrash(true)} />
+            )}
+            {withPanel.length === 0 ? null : (
+              <IconPress icon="extension" says="Extensions" on={isListOpen} onPress={() => showList(!isListOpen)} />
+            )}
+          </div>
+          {(Object.keys(kinds) as Kind[]).map((kind) => (
+            <section key={kind}>
+              <header className="ao-row">
+                <h2>{kinds[kind].name}</h2>
+                {!mayEdit ? null : kind === 'table' ? (
+                  <PopupPress icon="plus" says="Add a table" shown={false}>
                     {(close) => (
                       <div className="at-menu">
                         <MenuItem
-                          icon="settings"
-                          says="Rename"
+                          icon="table"
+                          says="Empty table"
                           onPress={() => {
                             close()
-                            setDialog({ kind, id, does: 'rename' })
+                            add('table')
                           }}
                         />
-                        {kind !== 'table'
-                          ? null
-                          : [true, false].map((records) => (
-                              <MenuItem
-                                key={String(records)}
-                                icon="duplicate"
-                                says={records ? 'Duplicate' : 'Duplicate without records'}
-                                onPress={() => {
-                                  close()
-                                  const copy = `t_${newId()}`
-                                  if (
-                                    act([{ edit: 'duplicateTable', table: id, id: copy, records }], `Duplicate ${name}`)
-                                  )
-                                    move({ kind, id: copy })
-                                }}
-                              />
-                            ))}
-                        <MenuItem
-                          icon="bin"
-                          says="Delete"
-                          onPress={() => {
+                        <button
+                          type="button"
+                          className="ao-press at-menu-item"
+                          onClick={(event) => askBeside(event.currentTarget)}
+                        >
+                          <Icon name="upload" />
+                          From a CSV or Excel file
+                        </button>
+                        <FileField
+                          says="CSV or Excel file"
+                          accept={tableFiles}
+                          onFiles={([file]) => {
                             close()
-                            setDialog({ kind, id, does: 'delete' })
+                            if (file !== undefined) void importFile(file)
                           }}
                         />
                       </div>
                     )}
                   </PopupPress>
+                ) : kind === 'dashboard' ? (
+                  <IconPress icon="plus" says="Add a dashboard" onPress={() => add('dashboard')} />
+                ) : tables.length === 0 ? null : (
+                  <PopupPress icon="plus" says={`Add a ${kind}`} shown={false}>
+                    {(close) => (
+                      <div className="at-menu">
+                        <span className="ao-quiet">For which table?</span>
+                        {tables.map(({ id, name }) => (
+                          <MenuItem
+                            key={id}
+                            icon="table"
+                            says={name}
+                            onPress={() => {
+                              close()
+                              add(kind, id)
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </PopupPress>
                 )}
-              </div>
-            ))}
-          </section>
-        ))}
-      </nav>
-      <main className="at-main">
-        {place === undefined ? (
-          <div className="at-welcome">
-            <h2>This base is empty</h2>
-            <p>Start with a table, or import a CSV or Excel file with the + beside Tables.</p>
-            {mayEdit ? (
-              <button type="button" className="ao-press" data-look="main" onClick={() => add('table')}>
-                Add a table
-              </button>
-            ) : null}
-          </div>
-        ) : table !== undefined ? (
-          <TableView
-            key={table.id}
-            host={host}
-            act={act}
-            now={now}
-            table={table}
-            viewId={views[table.id]}
-            pickView={(view) => setViews({ ...views, [table.id]: view })}
-            open={(record, among, of) => open({ table: of, record, ...(among === undefined ? {} : { among }) })}
-          />
-        ) : place.kind === 'dashboard' ? (
-          <Known item={base.dashboards[place.id]}>
-            {(item) => (
-              <DashboardScreen
-                key={item.id}
-                act={act}
-                now={now}
-                dashboard={item}
-                open={(table, record) => open({ table, record })}
-              />
-            )}
-          </Known>
-        ) : place.kind === 'form' ? (
-          <Known item={base.forms[place.id]}>
-            {(item) => <FormScreen key={item.id} host={host} act={act} now={now} form={item} />}
-          </Known>
-        ) : (
-          <Known item={base.workflows[place.id]}>
-            {(item) => <WorkflowScreen key={item.id} host={host} act={act} now={now} workflow={item} />}
-          </Known>
+              </header>
+              {lists[kind].map(({ id, name }) => (
+                <div
+                  key={id}
+                  className="at-side-item"
+                  data-on={place?.kind === kind && place.id === id}
+                  onDoubleClick={(event) => {
+                    if (mayEdit && !isOnControl(event.target)) setDialog({ kind, id, does: 'rename' })
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="ao-press at-menu-item"
+                    aria-current={place?.kind === kind && place.id === id ? 'page' : undefined}
+                    onClick={() => move({ kind, id })}
+                  >
+                    <Icon name={kinds[kind].icon} />
+                    <span className="at-cut">{name}</span>
+                  </button>
+                  {!mayEdit ? null : (
+                    <PopupPress icon="more" says={`Menu of ${name}`} shown={false}>
+                      {(close) => (
+                        <div className="at-menu">
+                          <MenuItem
+                            icon="settings"
+                            says="Rename"
+                            onPress={() => {
+                              close()
+                              setDialog({ kind, id, does: 'rename' })
+                            }}
+                          />
+                          {kind !== 'table'
+                            ? null
+                            : [true, false].map((records) => (
+                                <MenuItem
+                                  key={String(records)}
+                                  icon="duplicate"
+                                  says={records ? 'Duplicate' : 'Duplicate without records'}
+                                  onPress={() => {
+                                    close()
+                                    const copy = `t_${newId()}`
+                                    if (
+                                      act(
+                                        [{ edit: 'duplicateTable', table: id, id: copy, records }],
+                                        `Duplicate ${name}`,
+                                      )
+                                    )
+                                      move({ kind, id: copy })
+                                  }}
+                                />
+                              ))}
+                          <MenuItem
+                            icon="bin"
+                            says="Delete"
+                            onPress={() => {
+                              close()
+                              setDialog({ kind, id, does: 'delete' })
+                            }}
+                          />
+                        </div>
+                      )}
+                    </PopupPress>
+                  )}
+                </div>
+              ))}
+            </section>
+          ))}
+        </nav>
+        <main className="at-main">
+          {place === undefined ? (
+            <div className="at-welcome">
+              <h2>This base is empty</h2>
+              <p>Start with a table, or import a CSV or Excel file with the + beside Tables.</p>
+              {mayEdit ? (
+                <button type="button" className="ao-press" data-look="main" onClick={() => add('table')}>
+                  Add a table
+                </button>
+              ) : null}
+            </div>
+          ) : table !== undefined ? (
+            <TableView
+              key={table.id}
+              host={host}
+              act={act}
+              now={now}
+              table={table}
+              viewId={views[table.id]}
+              pickView={(view) => {
+                setViews({ ...views, [table.id]: view })
+                picked.pick('', [])
+              }}
+              open={(record, among, of) => open({ table: of, record, ...(among === undefined ? {} : { among }) })}
+            />
+          ) : place.kind === 'dashboard' ? (
+            <Known item={base.dashboards[place.id]}>
+              {(item) => (
+                <DashboardScreen
+                  key={item.id}
+                  act={act}
+                  now={now}
+                  dashboard={item}
+                  open={(table, record) => open({ table, record })}
+                />
+              )}
+            </Known>
+          ) : place.kind === 'form' ? (
+            <Known item={base.forms[place.id]}>
+              {(item) => <FormScreen key={item.id} host={host} act={act} now={now} form={item} />}
+            </Known>
+          ) : (
+            <Known item={base.workflows[place.id]}>
+              {(item) => <WorkflowScreen key={item.id} host={host} act={act} now={now} workflow={item} />}
+            </Known>
+          )}
+        </main>
+        {opened === undefined ? null : (
+          <RecordPanel host={host} act={act} view={now} opened={opened} open={open} close={() => open(undefined)} />
         )}
-      </main>
-      {opened === undefined ? null : (
-        <RecordPanel host={host} act={act} view={now} opened={opened} open={open} close={() => open(undefined)} />
-      )}
-      {!isTrashOpen || host.trash === undefined || host.bringBack === undefined ? null : (
-        <Trash load={host.trash} bringBack={host.bringBack} close={() => showTrash(false)} />
-      )}
-      {renaming === undefined || dialog === undefined ? null : (
-        <NameDialog
-          title={`Rename ${renaming.name}`}
-          name={renaming.name}
-          close={() => setDialog(undefined)}
-          save={(name) =>
-            act([{ edit: `change${capital(dialog.kind)}`, [dialog.kind]: dialog.id, name }], `Rename a ${dialog.kind}`)
-          }
-        />
-      )}
-      {deleting === undefined || dialog === undefined ? null : (
-        <Confirm
-          title={`Delete ${deleting.name}?`}
-          says={
-            dialog.kind === 'table'
-              ? 'Its records, views, forms and workflows go too, and so do links to it. You can undo this.'
-              : 'You can undo this.'
-          }
-          doneSays="Delete"
-          close={() => setDialog(undefined)}
-          done={() =>
-            act([{ edit: `delete${capital(dialog.kind)}`, [dialog.kind]: dialog.id }], `Delete ${deleting.name}`)
-          }
-        />
-      )}
-    </div>
+        {!isListOpen || withPanel.length === 0 ? null : (
+          <ExtensionList list={withPanel} close={() => showList(false)} />
+        )}
+        {!isTrashOpen || host.trash === undefined || host.bringBack === undefined ? null : (
+          <Trash load={host.trash} bringBack={host.bringBack} close={() => showTrash(false)} />
+        )}
+        {renaming === undefined || dialog === undefined ? null : (
+          <NameDialog
+            title={`Rename ${renaming.name}`}
+            name={renaming.name}
+            close={() => setDialog(undefined)}
+            save={(name) =>
+              act(
+                [{ edit: `change${capital(dialog.kind)}`, [dialog.kind]: dialog.id, name }],
+                `Rename a ${dialog.kind}`,
+              )
+            }
+          />
+        )}
+        {deleting === undefined || dialog === undefined ? null : (
+          <Confirm
+            title={`Delete ${deleting.name}?`}
+            says={
+              dialog.kind === 'table'
+                ? 'Its records, views, forms and workflows go too, and so do links to it. You can undo this.'
+                : 'You can undo this.'
+            }
+            doneSays="Delete"
+            close={() => setDialog(undefined)}
+            done={() =>
+              act([{ edit: `delete${capital(dialog.kind)}`, [dialog.kind]: dialog.id }], `Delete ${deleting.name}`)
+            }
+          />
+        )}
+      </div>
+    </ExtensionsHere>
   )
 }
 function Known<Item>({

@@ -100,5 +100,5 @@ export interface BaseHost {
   /** Puts things from the trash back, and says what could not come with them. */
   readonly bringBack?: (items: readonly string[]) => Promise<readonly string[]>
 }
-export const useBase = (host: BaseHost): BaseView => useSyncExternalStore(host.subscribe, host.view)
+export const useBase = (host: BaseHost): BaseView => useSyncExternalStore(host.subscribe, host.view, host.view)
 export const newId = (): string => crypto.randomUUID().replaceAll('-', '')

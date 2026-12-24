@@ -17,6 +17,7 @@ pnpm check    # lint, types and tests: run this before you finish
 | Something only a person can do in the browser | `packages/server/src/http.ts` |
 | A view | `packages/react/src/editor/views` |
 | A page | `app/src/page` |
+| An extension that comes with the app | `app/src/extensions`, with only what [docs/extensions.md](docs/extensions.md) names |
 
 ## Rules
 

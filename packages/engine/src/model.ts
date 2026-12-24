@@ -427,7 +427,15 @@ export const chartKinds = [
 ] as const
 export const sortedBy = z.enum(['given', 'largest', 'smallest'])
 const everyWidget = { id: widgetId, title: z.string().max(200), wide: z.boolean(), place: place.optional() }
-export const textWidget = z.object({ ...everyWidget, kind: z.literal('text'), text: z.string().max(20_000) }).readonly()
+export const textWidget = z
+  .object({
+    ...everyWidget,
+    kind: z.literal('text'),
+    text: z.string().max(20_000),
+    /** The extension of the page that draws this. Where it is missing, the text shows. */
+    extension: z.string().min(1).max(100).optional(),
+  })
+  .readonly()
 export type TextWidget = z.output<typeof textWidget>
 export const chartWidget = z
   .object({

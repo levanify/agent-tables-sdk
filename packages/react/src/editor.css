@@ -2705,6 +2705,30 @@ i.at-part[data-at="true"] {
   padding: 0;
 }
 
+/* Extensions */
+.at-extension {
+  justify-content: flex-start;
+  height: auto;
+  padding: 8px;
+  text-align: start;
+  white-space: normal;
+}
+.at-extension > span > * {
+  display: block;
+}
+.at-extension-name {
+  margin: 0;
+  font-size: 13px;
+}
+.at-broken {
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.at-broken p {
+  margin: 0 0 6px;
+}
 /* On the screen it waits out of sight, with the width of the page, so that charts and pictures have their size. */
 .at-print {
   position: fixed;
