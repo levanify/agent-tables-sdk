@@ -552,6 +552,26 @@ textarea.ao-input {
   width: auto;
   min-width: 0;
 }
+.at-km {
+  display: flex;
+  flex: 0 1 110px;
+  align-items: center;
+  gap: 4px;
+}
+.at-km > .ao-input {
+  min-width: 0;
+}
+.at-match-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.at-match-pair > .ao-input {
+  flex: 1 1 130px;
+  width: auto;
+  min-width: 0;
+}
 .at-rule-group {
   display: flex;
   align-items: flex-start;
@@ -998,6 +1018,102 @@ textarea.ao-input {
   outline-offset: -2px;
   background: var(--paper);
 }
+input.at-writing:has(+ .at-scan) {
+  padding-inline-end: 34px;
+}
+.at-scan {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-end: 3px;
+  z-index: 5;
+  height: auto;
+}
+.at-beside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.at-beside > .ao-input {
+  flex: 1 1 140px;
+  width: auto;
+  min-width: 0;
+}
+.at-beside > .ao-quiet {
+  flex-basis: 100%;
+}
+.at-scanner {
+  width: 400px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.at-camera {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-s);
+  background: #000;
+  object-fit: cover;
+}
+.at-ink {
+  display: block;
+  height: 100%;
+  min-height: 16px;
+  max-height: 24px;
+  aspect-ratio: 3;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.at-ink path {
+  vector-effect: non-scaling-stroke;
+}
+.at-signed-name {
+  font-family: "Snell Roundhand", "Segoe Script", "Apple Chancery", cursive;
+  font-size: 1.25em;
+  line-height: 1.1;
+}
+.at-signed,
+.at-sign {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.at-signed > .at-ink,
+.at-sign > .at-ink {
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  max-height: none;
+}
+.at-signed > .at-signed-name {
+  font-size: 2em;
+}
+.at-ink.at-ink-sheet {
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-s);
+  background: var(--paper);
+  cursor: crosshair;
+  touch-action: none;
+}
+.at-ink .at-ink-line {
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+.at-sign .ao-row {
+  width: 100%;
+  max-width: 480px;
+}
+.at-sign .ao-row > .ao-input {
+  flex: 1;
+  min-width: 0;
+}
 textarea.at-writing {
   height: 120px;
   padding-block: 8px;
@@ -1231,6 +1347,156 @@ textarea.at-writing {
 .at-scroll {
   flex: 1;
   min-height: 0;
+  overflow: auto;
+}
+.at-map {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.at-map-empty {
+  padding: 24px;
+}
+.at-map-sheet {
+  --at-land: #f4f2ec;
+  --at-coast: #a9b4c2;
+  --at-border: #c9c3b6;
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+  overflow: clip;
+  background: #dbe6f0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.at-map-sheet:active {
+  cursor: grabbing;
+}
+.at-map-sheet:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.at-map-land {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.at-map-tiles > img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+.at-map-pins {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.at-pin {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.at-pin:is(:hover, :focus-within) {
+  z-index: 1;
+}
+.at-pin > .at-pin-press {
+  position: absolute;
+  left: -14px;
+  top: -28px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.at-pin-press:not([data-color]) {
+  color: var(--accent);
+}
+.at-pin-press::before {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: currentColor;
+  box-shadow: 0 1px 3px rgb(20 23 31 / 45%);
+  content: "";
+  rotate: -45deg;
+}
+.at-pin > .at-pin-group {
+  left: -16px;
+  top: -16px;
+  min-width: 32px;
+  width: auto;
+  height: 32px;
+  padding: 0 6px;
+  border: 2px solid currentColor;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 1px 3px rgb(20 23 31 / 30%);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.at-pin-group::before {
+  content: none;
+}
+.at-pin-press:focus-visible {
+  outline: 2px solid var(--ink);
+  border-radius: 6px;
+}
+.at-pin-name {
+  position: absolute;
+  top: 3px;
+  width: max-content;
+  max-width: 160px;
+  overflow: hidden;
+  font-size: 12px;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 0 3px #fff,
+    0 0 3px #fff,
+    0 0 3px #fff;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.at-map-tools {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 10px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 1px 4px rgb(20 23 31 / 22%);
+  cursor: default;
+}
+.at-map-credit {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  padding: 1px 6px;
+  background: rgb(255 255 255 / 75%);
+  color: var(--ink-2);
+  font-size: 11px;
+  pointer-events: none;
+}
+.at-map-without {
+  flex: none;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.at-map-records {
+  max-height: 240px;
   overflow: auto;
 }
 .at-lanes {

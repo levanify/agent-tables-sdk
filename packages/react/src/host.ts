@@ -49,6 +49,12 @@ export interface FileHome {
   /** Where its content is, to show or to download. Undefined if it is not there. */
   readonly address: (file: HeldFile, isDownload?: boolean) => string | undefined
 }
+/** Where the pictures of a map come from, such as https://tile.example.com/{z}/{x}/{y}.png. */
+export interface MapTiles {
+  readonly tiles: string
+  /** Who made the map. It is shown in a corner. */
+  readonly credit?: string | undefined
+}
 export interface TrashItem extends InTrash {
   /** What brings it back. */
   readonly item: string
@@ -74,6 +80,8 @@ export interface BaseHost {
   readonly runs?: () => Promise<readonly Run[]>
   /** Hosts that workflows may send to. */
   readonly sendTo?: readonly string[]
+  /** Without it, maps draw only land and borders, which come with the editor. */
+  readonly maps?: MapTiles
   /** Without it, files show by name and none can be added. */
   readonly files?: FileHome
   /** Runs a workflow by hand. Throws with the reason if that does not work. */

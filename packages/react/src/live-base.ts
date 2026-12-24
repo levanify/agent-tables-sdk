@@ -21,13 +21,23 @@ import {
   sizeText,
 } from '@agent-tables/engine'
 import { z } from 'zod'
-import { type BaseHost, type BaseView, type FileHome, newId, type Run, type Secrets, type TrashItem } from './host.ts'
+import {
+  type BaseHost,
+  type BaseView,
+  type FileHome,
+  type MapTiles,
+  newId,
+  type Run,
+  type Secrets,
+  type TrashItem,
+} from './host.ts'
 
 const opened = z.object({ title: z.string(), role: z.enum(roles), revision: z.number(), base: baseShape })
 const signedIn = z.object({
   person: z.object({ id: z.string(), name: z.string() }).nullable(),
   sendTo: z.array(z.string()).default([]),
   mostInFile: z.number().default(Number.POSITIVE_INFINITY),
+  maps: z.object({ tiles: z.string(), credit: z.string().optional() }).optional(),
 })
 const keptFile = z.object({ file: heldFile })
 const known = z.object({
@@ -113,6 +123,7 @@ export class LiveBase implements BaseHost {
   readonly #id: string
   readonly #me: Me
   readonly sendTo: readonly string[]
+  readonly maps?: MapTiles
   readonly #mostInFile: number
   readonly #session = newId()
   readonly #listeners = new Set<() => void>()
@@ -135,7 +146,7 @@ export class LiveBase implements BaseHost {
     server: string,
     id: string,
     me: Me,
-    { sendTo, mostInFile }: Pick<z.output<typeof signedIn>, 'sendTo' | 'mostInFile'>,
+    { sendTo, mostInFile, maps }: Omit<z.output<typeof signedIn>, 'person'>,
     { title, role, revision, base }: { title: string; role: Role; revision: number; base: Base },
   ) {
     this.#server = server
@@ -144,6 +155,7 @@ export class LiveBase implements BaseHost {
     this.#me = me
     this.sendTo = sendTo
     this.#mostInFile = mostInFile
+    if (maps !== undefined) this.maps = maps
     this.#title = title
     this.#copy = new LocalCopy(base, revision, me, role)
     this.#view = this.#look()

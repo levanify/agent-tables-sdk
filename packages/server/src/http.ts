@@ -11,6 +11,7 @@ import { type Bases, trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
 import { headersFor } from './files.ts'
 import type { Rooms } from './live.ts'
+import type { MapTiles } from './maps.ts'
 import { handleMcp } from './mcp.ts'
 import type { Actor, People } from './people.ts'
 import { statusOf } from './refusals.ts'
@@ -22,6 +23,7 @@ export interface Parts {
   readonly automation: Automation
   /** In bytes. */
   readonly mostInFile: number
+  readonly maps?: MapTiles | undefined
   /** The address people open, such as https://tables.example.com. */
   readonly origin: string
 }
@@ -49,7 +51,7 @@ function nameSent(text = ''): string {
 }
 
 export function createApp(parts: Parts): Hono<Env> {
-  const { people, bases, rooms, automation, mostInFile, origin } = parts
+  const { people, bases, rooms, automation, mostInFile, maps, origin } = parts
   const app = new Hono<Env>()
   const secure = origin.startsWith('https:')
   const answer = (c: Context, result: object | undefined | Refusal) =>
@@ -80,6 +82,8 @@ export function createApp(parts: Parts): Hono<Env> {
       xFrameOptions: 'DENY',
       referrerPolicy: 'same-origin',
       strictTransportSecurity: secure,
+      // Scanning a barcode and putting in where somebody is. No page inside of ours may do either.
+      permissionsPolicy: { camera: ['self'], geolocation: ['self'], microphone: [] },
     }),
   )
   const most = (megabytes: number) =>
@@ -133,6 +137,7 @@ export function createApp(parts: Parts): Hono<Env> {
       isNew: people.isEmpty,
       sendTo: actor === undefined ? [] : automation.sendTo,
       mostInFile,
+      ...(maps === undefined ? {} : { maps }),
     })
   })
   app.post('/api/sign-up', async (c) => {

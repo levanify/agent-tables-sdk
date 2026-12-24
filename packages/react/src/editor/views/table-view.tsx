@@ -16,6 +16,7 @@ import { Gantt } from './gantt.tsx'
 import { Grid, type ViewProps } from './grid.tsx'
 import { Kanban } from './kanban.tsx'
 import { List } from './list.tsx'
+import { MapView } from './map.tsx'
 import { RecordTools } from './record-tools.tsx'
 import { Timeline } from './timeline.tsx'
 import { Toolbar } from './toolbar.tsx'
@@ -30,6 +31,7 @@ const screens: Readonly<
   gallery: { icon: 'gallery', name: 'Gallery', Show: Gallery },
   gantt: { icon: 'gantt', name: 'Gantt', Show: Gantt },
   list: { icon: 'bullets', name: 'List', Show: List },
+  map: { icon: 'map', name: 'Map', Show: MapView },
 }
 export function TableView({
   host,

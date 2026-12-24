@@ -10,6 +10,7 @@ import {
   optionsIn,
   personName,
   safeAddress,
+  showsEach,
   type Table,
   textOf,
 } from '@agent-tables/engine'
@@ -19,6 +20,7 @@ import { dateShown } from './dates.ts'
 import { FilesShow } from './files.tsx'
 import { plainMarkdown } from './markdown.ts'
 import { Markdown } from './rich.tsx'
+import { SignatureShow } from './signature.tsx'
 
 export const ratingSigns: Readonly<Record<NonNullable<FieldOf<'rating'>['icon']>, string>> = {
   star: '★',
@@ -49,7 +51,7 @@ export function CellShow({
   readonly isOpen?: boolean
 }): ReactNode {
   if (value === undefined && kept.kind !== 'checkbox') return null
-  if (kept.kind === 'lookup') return <LookedUp base={base} table={here} field={kept} value={value} isOpen={isOpen} />
+  if (showsEach(kept)) return <LookedUp base={base} table={here} field={kept} value={value} isOpen={isOpen} />
   // The total of prices looks like a price, and the latest of some dates like a date.
   const { field, table = here } = lookOf(base, kept, here),
     tabIndex = isOpen ? undefined : -1
@@ -124,6 +126,14 @@ export function CellShow({
       ) : (
         plainMarkdown(String(value))
       )
+    case 'signature':
+      return isOpen ? (
+        <span className="at-signed">
+          <SignatureShow value={value} />
+        </span>
+      ) : (
+        <SignatureShow value={value} />
+      )
     case 'button': {
       // Checked here again, whatever is in the base.
       const to = safeAddress(value)
@@ -161,12 +171,12 @@ function LookedUp({
 }: {
   readonly base: Base
   readonly table: Table
-  readonly field: FieldOf<'lookup'>
+  readonly field: FieldOf<'lookup' | 'match'>
   readonly value: Cell
   readonly isOpen: boolean
 }): ReactNode {
   const { look, table: from = table, cells } = lookedUp(base, field, value, table)
-  if (look.kind === 'lookup') return null
+  if (showsEach(look)) return null
   const hasChips = look.kind === 'choice' || look.kind === 'choices' || look.kind === 'link' || look.kind === 'person'
   return (
     <span className="at-chips">

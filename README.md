@@ -9,9 +9,9 @@ same records change as it happens, and the history says who did what.
 
 ![A kanban view of projects, with their companies, budgets and dates](docs/images/base.jpg)
 
-- **Records.** 25 kinds of field, among them choices, dates, people, files, formulas, links between
-  tables and rollups over those links.
-- **Views.** Grid, kanban, calendar, timeline, gantt, gallery and list, each with its own filters,
+- **Records.** 28 kinds of field, among them choices, dates, people, files, places, signatures, formulas,
+  links between tables and rollups over those links.
+- **Views.** Grid, kanban, calendar, timeline, gantt, gallery, list and map, each with its own filters,
   sorting, groups, colors and hidden fields. Keep a view to yourself, or lock it.
 - **Forms.** Share a link and every answer becomes a record. Questions can depend on earlier answers.
 - **Dashboards.** Numbers, charts, pivot tables and lists that follow the records. Press a bar to see
@@ -124,9 +124,14 @@ else reach the server: the first one needs no invitation, and all later ones do.
 | `SEND_TO` | Hosts that workflows may send records to, such as `hooks.example.com,localhost:9000`. None by default |
 | `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
 | `MAX_BASE_FILES_MB` | How much the files of one base may take, with those its history keeps. 1000 by default |
+| `MAP_TILES` | Pictures for maps, such as `https://tile.example.com/{z}/{x}/{y}.png`. Browsers then ask that host for them, so it sees which places people look at. Without it, maps show land and borders that come with the app |
+| `MAP_CREDIT` | Who made those pictures. Shown in a corner of each map, as most of their makers ask |
 
 A base is held in memory while it is open. With 40,000 records in one, an edit takes about 7 ms and a
 search with sorting about 45 ms on a laptop.
+
+Pages may use the camera, to scan barcodes, and the position of the device, to fill in a place, only over
+HTTPS or on localhost. Scanning also needs a browser that can read barcodes, such as Chrome on Android.
 
 ## Status
 

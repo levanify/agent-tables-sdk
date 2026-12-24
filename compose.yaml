@@ -6,6 +6,9 @@
 #
 # MAX_FILE_MB and MAX_BASE_FILES_MB say how large a file, and all files of a base, may be.
 #
+# MAP_TILES=https://tile.example.com/{z}/{x}/{y}.png shows map pictures of that host, and MAP_CREDIT says who made
+# them. Without it, maps show land and borders that come with the app.
+#
 # SEND_TO=hooks.example.com lets workflows send records to that host. They can send nowhere without it.
 services:
   server:
@@ -17,6 +20,8 @@ services:
       SEND_TO: ${SEND_TO:-}
       MAX_FILE_MB: ${MAX_FILE_MB:-}
       MAX_BASE_FILES_MB: ${MAX_BASE_FILES_MB:-}
+      MAP_TILES: ${MAP_TILES:-}
+      MAP_CREDIT: ${MAP_CREDIT:-}
     volumes: ["data:/data"]
     stop_grace_period: 30s
     restart: unless-stopped

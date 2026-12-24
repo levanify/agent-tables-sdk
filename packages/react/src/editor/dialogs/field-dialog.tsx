@@ -12,32 +12,19 @@ import {
   type RollupHow,
   rollupHows,
   type Table,
+  takesFrom,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
-import { kindNames } from '../fields.ts'
+import { howNames, kindNames } from '../fields.ts'
 import { draftOf, FieldParts, partsOf } from './field-parts.tsx'
 import { FormulaBox } from './formula-box.tsx'
+import { MatchParts, matchOf } from './match-parts.tsx'
 
 type OptionDraft = Pick<Option, 'name' | 'color'> & { readonly id?: string; readonly key: string }
-const howNames: Readonly<Record<RollupHow, string>> = {
-  count: 'Count',
-  sum: 'Sum',
-  average: 'Average',
-  min: 'Smallest',
-  max: 'Largest',
-  list: 'List without repeats',
-  joined: 'All as text',
-  median: 'Median',
-  range: 'Largest minus smallest',
-  unique: 'Count of different values',
-  filled: 'Count of filled',
-  all: 'All of them are on or filled',
-  any: 'Any of them is on or filled',
-}
 const symbols = ['$', '€', '£', '¥', '₹', 'S$']
 
 export function FieldDialog({
@@ -69,8 +56,9 @@ export function FieldDialog({
     [link, setLink] = useState(
       field?.kind === 'rollup' || field?.kind === 'lookup' ? field.link : (links[0]?.id ?? ''),
     ),
-    [from, setFrom] = useState(field?.kind === 'rollup' || field?.kind === 'lookup' ? field.field : ''),
+    [from, setFrom] = useState(field !== undefined && takesFrom(field) ? field.field : ''),
     [how, setHow] = useState<RollupHow>(field?.kind === 'rollup' ? field.how : 'count'),
+    [match, setMatch] = useState(() => matchOf(base, table, field)),
     [formula, setFormula] = useState(field?.kind === 'formula' ? formulaShown(table, field) : ''),
     [draft, setDraft] = useState(() => draftOf(base, table, field)),
     [problem, setProblem] = useState<string>()
@@ -78,7 +66,8 @@ export function FieldDialog({
   const offered =
     field === undefined ? kinds : field.kind === 'link' ? ['link' as const] : kinds.filter((one) => one !== 'link')
   const linked = table.fields[link],
-    linkedTable = linked?.kind === 'link' ? base.tables[linked.table] : undefined,
+    linkedTable =
+      kind === 'match' ? base.tables[match.table] : linked?.kind === 'link' ? base.tables[linked.table] : undefined,
     isTaken = kind === 'rollup' || kind === 'lookup'
 
   const save = () => {
@@ -89,14 +78,18 @@ export function FieldDialog({
     if (kind === 'date') parts['time'] = time
     if (kind === 'link' && field === undefined) parts['table'] = target
     if (kind === 'formula') parts['formula'] = formula
-    if (isTaken)
+    if (isTaken) Object.assign(parts, { link, ...(kind === 'rollup' ? { how } : {}) })
+    if (kind === 'match') {
+      const pairs = match.pairs.filter(({ here, there }) => here !== '' && there !== '')
+      if (pairs.length === 0) return setProblem('Choose the fields that have to be the same')
       Object.assign(parts, {
-        link,
-        ...(kind === 'rollup' ? { how } : {}),
-        ...(from === '' || linkedTable?.fields[from] === undefined
-          ? {}
-          : { [field === undefined ? 'field' : 'from']: from }),
+        ...(field === undefined ? { table: match.table } : { fromTable: match.table }),
+        pairs,
+        how: match.how === '' ? null : match.how,
       })
+    }
+    if ((isTaken || kind === 'match') && linkedTable?.fields[from] !== undefined)
+      Object.assign(parts, field === undefined ? { field: from } : { from })
     if (isTaken && links.length === 0) return setProblem('Add a link to another table first')
     if (name.trim() === '') return setProblem('Give the field a name')
     const edit: RawEdit =
@@ -329,6 +322,21 @@ export function FieldDialog({
             )}
           </div>
         </>
+      )}
+      {kind !== 'match' ? null : (
+        <MatchParts
+          base={base}
+          table={table}
+          field={field}
+          match={match}
+          from={from}
+          change={(next) => {
+            // Rules about one table say nothing about another.
+            if (next.table !== match.table) setDraft({ ...draft, filter: undefined })
+            setMatch(next)
+          }}
+          take={setFrom}
+        />
       )}
       {kind !== 'formula' ? null : <FormulaBox table={table} formula={formula} change={setFormula} />}
       <FieldParts

@@ -1,0 +1,45 @@
+import { z } from 'zod'
+
+/** Where the pictures of maps come from. */
+export interface MapTiles {
+  /** Such as https://tile.example.com/{z}/{x}/{y}.png. */
+  readonly tiles: string
+  /** Who made the map. It is shown in a corner of it. */
+  readonly credit?: string
+}
+const shape = z.object({
+  tiles: z
+    .string()
+    .max(500)
+    .refine(
+      (tiles) =>
+        URL.canParse(tiles) &&
+        new URL(tiles).protocol === 'https:' &&
+        // A part of the name of the host would let one setting open many hosts.
+        !/[{}%*;,'"\s]/.test(new URL(tiles).host) &&
+        ['{z}', '{x}', '{y}'].every((part) => tiles.includes(part)),
+      'The address of map tiles has to look like https://tile.example.com/{z}/{x}/{y}.png',
+    ),
+  credit: z.string().max(200).optional(),
+})
+/** Checks what whoever runs this has set. A wrong setting stops the start, and not a map much later. */
+export function readMaps(tiles = '', credit = ''): MapTiles | undefined {
+  if (tiles.trim() === '') return undefined
+  const read = shape.safeParse({ tiles: tiles.trim(), ...(credit.trim() === '' ? {} : { credit: credit.trim() }) })
+  if (!read.success) throw new Error(read.error.issues[0]?.message ?? 'The settings of the map are wrong')
+  const { tiles: address, credit: by } = read.data
+  return { tiles: address, ...(by === undefined ? {} : { credit: by }) }
+}
+/** What a page of the app may load. Pictures come from here, and from the one host of the map tiles if there is one. */
+export const pagePolicy = (maps?: MapTiles): string =>
+  [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data:${maps === undefined ? '' : ` ${new URL(maps.tiles).origin}`}`,
+    "font-src 'self'",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ')
