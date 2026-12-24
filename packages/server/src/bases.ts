@@ -107,6 +107,10 @@ export class Bases {
     )
     return row === undefined ? undefined : role.parse(row['role'])
   }
+  /** Whether somebody can see a record now. Everything that is told about records asks here. */
+  maySee(person: string, base: string, _table: string, _record: string): boolean {
+    return this.roleOf(base, person) !== undefined
+  }
   /** What the actor may do here, or why they may not. */
   access(actor: Actor, base: string, needs: Role = 'viewer'): Role | Refusal {
     const has = this.roleOf(base, actor.person.id)
@@ -261,9 +265,9 @@ export class Bases {
     return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.['title'])
   }
 
-  /** Keeps a file for this base. A change can then put it in a record. */
+  /** Keeps a file for this base. A change can then put it in a comment or, if an editor makes it, in a record. */
   addFile(actor: Actor, base: string, name: string, content: Uint8Array) {
-    const may = this.access(actor, base, 'editor')
+    const may = this.access(actor, base, 'commenter')
     return isRefusal(may) ? may : this.#files.add(base, name, content)
   }
   /** A file belongs to one base, and only people who can open that base get it. */

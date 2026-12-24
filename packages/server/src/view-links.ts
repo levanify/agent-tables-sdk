@@ -14,16 +14,19 @@ import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
 import { csvOf } from './csv.ts'
 import type { Files } from './files.ts'
+import { Limits } from './limits.ts'
+import type { MapTiles } from './maps.ts'
 import { mayPassOn, viewToPassOn } from './passing-on.ts'
 import type { Actor } from './people.ts'
 import type { Store } from './store.ts'
 import { hashPassword, newId, passwordMatches, printOf } from './tokens.ts'
-import { Tries } from './tries.ts'
 
 const mostLinks = 100,
   /** How long a password counts before it is asked for again. */
   passLasts = 12 * 60 * 60_000,
   mostKept = 50
+/** In a quarter of an hour. The one for the link is for guesses that come from many places. */
+const tries = { visitor: 10, link: 200 }
 /** What can be set about a link. */
 export const linkSettings = {
   password: z.string().min(6).max(200).nullable().optional().describe('Visitors need it. Null takes it away'),
@@ -73,12 +76,12 @@ export class ViewLinks {
   readonly #clock: Clock
   readonly #key: string
   readonly #origin: string
-  readonly #tries: Tries
+  readonly #maps: MapTiles | undefined
+  readonly #tries: { readonly visitor: Limits; readonly link: Limits }
   readonly #shown = new Map<string, Shown>()
   constructor(
     { store, bases, files, clock }: { store: Store; bases: Bases; files: Files; clock: Clock },
-    key: string,
-    origin: string,
+    { key, origin, maps }: { key: string; origin: string; maps?: MapTiles | undefined },
   ) {
     this.#store = store
     this.#bases = bases
@@ -86,7 +89,10 @@ export class ViewLinks {
     this.#clock = clock
     this.#key = key
     this.#origin = origin
-    this.#tries = new Tries(clock, 10, 15 * 60_000)
+    this.#maps = maps
+    // Kept apart, so that many visitors cannot push out what is counted for a link.
+    const quarter = 15 * 60_000
+    this.#tries = { visitor: new Limits(clock, quarter), link: new Limits(clock, quarter) }
   }
 
   list(actor: Actor, base: string) {
@@ -255,18 +261,24 @@ export class ViewLinks {
     if (isRefusal(found)) return found
     const { link, shown } = found
     if (!this.#isOpen(link, pass)) return { print: 'locked', text: '{"locked":true}' }
-    const csv = link.csv === 1
-    return { print: `${shown.print}${csv ? '-csv' : ''}`, text: `{"csv":${csv},"base":${shown.text}}` }
+    const maps = this.#maps === undefined ? '' : `"maps":${JSON.stringify(this.#maps)},`,
+      about = `"csv":${link.csv === 1},${maps}`
+    return { print: printOf(`${about} ${shown.print}`), text: `{${about}"base":${shown.text}}` }
   }
   /** Takes the password and gives a pass for a while. */
-  async open(token: string, password: string): Promise<{ readonly pass: string } | Refusal> {
+  async open(token: string, password: string, visitor: string): Promise<{ readonly pass: string } | Refusal> {
     const found = this.#find(token)
     if (isRefusal(found)) return found
     const { link } = found
     if (link.password === null) return { pass: '' }
-    if (this.#tries.tooOften(link.id)) return refuse('too_many', 'Too many tries. Wait 15 minutes and try again')
+    const own = `${link.id} ${visitor}`
+    // Counted before the password is checked, so that tries sent at the same time all count.
+    if (!this.#tries.visitor.take(own, tries.visitor) || !this.#tries.link.take(link.id, tries.link))
+      return refuse('too_many', 'Too many tries. Wait 15 minutes and try again')
     if (!(await passwordMatches(password, link.password))) return refuse('not_allowed', 'The password is wrong')
-    this.#tries.wasFine(link.id)
+    // One that was right does not count. The others still do, so it does not help somebody who guesses.
+    this.#tries.visitor.giveBack(own)
+    this.#tries.link.giveBack(link.id)
     return { pass: this.#passFor(link, this.#clock.now() + passLasts) }
   }
   #opened(token: string, pass: string) {

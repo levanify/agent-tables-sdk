@@ -110,16 +110,14 @@ test('a gallery shows a cover, and outlives the field it came from', () => {
   ])
     expect(view(made(shown, after, change({ name: 'Faces', hidden: ['Notes'] })))?.cover).toBeUndefined()
 })
-test('a form never asks for files, also when a field came to hold them later', () => {
+test('a form asks for files only when told to, also when a field came to hold them later', () => {
   const form = { edit: 'addForm', id: 'm_ask', table: 'People', name: 'Ask', open: true }
   const asked = (base: Base) => {
     const open = openForm(base, 'm_ask')
     if (isRefusal(open)) throw new Error(open.message)
     return Object.values(open.table.fields).map(({ name }) => name)
   }
-  expect(attempt(people, { ...form, questions: [{ field: 'Papers' }] })).toMatchObject({
-    message: 'A form cannot ask for Papers',
-  })
+  expect(asked(made(people, { ...form, questions: [{ field: 'Papers' }] }))).toEqual(['Papers'])
   const asking = made(people, form)
   expect(asked(asking)).toEqual(['Name', 'Notes'])
   const later = made(

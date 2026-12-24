@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { createTables, mayBeFramed } from '@agent-tables/server'
+import { claude, createTables, mayBeFramed, pagePolicy, readMaps } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
@@ -27,6 +27,20 @@ const fileLimits = {
   file: megabytes('MAX_FILE_MB', 25, 500),
   base: megabytes('MAX_BASE_FILES_MB', 1_000, 1_000_000),
 }
+/** Writes AI fields. Without a key there are none to run, and everything else works. */
+const key = process.env['AI_KEY'] || undefined,
+  ai =
+    key === undefined
+      ? undefined
+      : claude({ key, model: process.env['AI_MODEL'] || undefined, url: process.env['AI_URL'] || undefined })
+const aiPerDay = Number(process.env['AI_PER_DAY'] || 1_000)
+if (!(Number.isInteger(aiPerDay) && aiPerDay >= 1)) throw new Error('AI_PER_DAY has to be a whole number from 1')
+
+/** How many proxies stand in front, so that tries and uploads are counted for each visitor and not for the proxy. */
+const proxies = Number(process.env['PROXIES'] || 0)
+if (!Number.isInteger(proxies) || proxies < 0) throw new Error('PROXIES has to be a whole number, such as 1')
+
+const maps = readMaps(process.env['MAP_TILES'], process.env['MAP_CREDIT'])
 
 /** What addresses of shared views are made with. It is beside the database and not in it, for its owner's eyes only. */
 function secretIn(file: string): string {
@@ -40,17 +54,24 @@ function secretIn(file: string): string {
   return secret
 }
 mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo, fileLimits, secret: secretIn(`${database}.key`) })
-
-const policyFor = (path: string) =>
-  `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors ${mayBeFramed(path) ? '*' : "'none'"}`
+const { app, close } = createTables({
+  database,
+  origin,
+  sendTo,
+  fileLimits,
+  secret: secretIn(`${database}.key`),
+  proxies,
+  ai,
+  aiPerDay,
+  maps,
+})
 
 async function listener() {
   if (!isDev) {
     app.use('*', async (c, next) => {
       await next()
       if (c.res.headers.get('Content-Type')?.startsWith('text/html') === true) {
-        c.res.headers.set('Content-Security-Policy', policyFor(c.req.path))
+        c.res.headers.set('Content-Security-Policy', pagePolicy(maps, mayBeFramed(c.req.path)))
         c.res.headers.set('Cache-Control', 'no-cache')
       }
     })
@@ -58,9 +79,14 @@ async function listener() {
       await next()
       if (c.res.ok) c.res.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
     })
-    // The same page, at an address that other sites may show.
-    app.get('/embed/', serveStatic({ root: resolve(root, 'dist'), path: 'index.html' }))
-    app.get('*', serveStatic({ root: resolve(root, 'dist') }))
+    app.get(
+      '*',
+      serveStatic({
+        root: resolve(root, 'dist'),
+        // Pages that can be framed have an address of their own. The page works out what to show there.
+        rewriteRequestPath: (path) => (mayBeFramed(path) ? '/index.html' : path),
+      }),
+    )
     return getRequestListener(app.fetch)
   }
   const api = getRequestListener(app.fetch)

@@ -7,7 +7,7 @@ import { type Base, fieldsOf, inOrder, type RawEdit, recordsOf } from '@agent-ta
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
-import { createTables, mayBeFramed } from './index.ts'
+import { type Ai, createTables, type MapTiles, mayBeFramed } from './index.ts'
 
 const origin = 'http://localhost:4500',
   second = 1_000,
@@ -43,12 +43,22 @@ const said = z.looseObject({ message: z.string().optional() })
 type Said = z.output<typeof said>
 
 /** A server that can be started again on the same file. Ann has a base with people in it. */
-async function setUp({ sendTo = [] as readonly string[] } = {}) {
+async function setUp({
+  sendTo = [],
+  ai,
+  maps,
+  proxies = 0,
+}: {
+  readonly sendTo?: readonly string[]
+  readonly ai?: Ai
+  readonly maps?: MapTiles
+  readonly proxies?: number
+} = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
   closing.push(() => rmSync(folder, { recursive: true }))
   const clock = new TestClock(),
     open = (secret = 'a secret for tests') =>
-      createTables({ database: join(folder, 'test.db'), origin, sendTo, clock, secret })
+      createTables({ database: join(folder, 'test.db'), origin, sendTo, ai, maps, proxies, clock, secret })
   let tables = open(),
     turn = 0
   closing.push(() => tables.close())
@@ -259,6 +269,44 @@ describe('a link to a view', () => {
     server.clock.pass(16 * minute)
     expect((await open('another one')).status).toBe(200)
   }, 20_000)
+  test('counts the tries of each visitor apart', async () => {
+    const server = await setUp({ proxies: 1 })
+    const { token } = await share(server, { password: 'open sesame' })
+    const attempt = async (from: string, password: string) =>
+      (
+        await server.raw(
+          'POST',
+          `/api/views/${token}/open`,
+          { 'Content-Type': 'application/json', 'X-Forwarded-For': from },
+          JSON.stringify({ password }),
+        )
+      ).status
+    for (let count = 0; count < 10; count++) expect(await attempt('192.0.2.1', 'a guess')).toBe(403)
+    expect(await attempt('192.0.2.1', 'open sesame')).toBe(429)
+    // What a visitor says about earlier proxies does not make them somebody else.
+    expect(await attempt('198.51.100.9, 192.0.2.1', 'open sesame')).toBe(429)
+    expect(await attempt('192.0.2.2', 'open sesame')).toBe(200)
+  })
+  test('uses the map pictures of the server, and shows a saved plan without its name', async () => {
+    const maps = { tiles: 'https://tile.example.com/{z}/{x}/{y}.png', credit: 'Example Maps' },
+      server = await setUp({ maps }),
+      { token } = await share(server)
+    expect(JSON.parse((await visit(server, token)).text).maps).toEqual(maps)
+    const plain = await setUp()
+    expect((await visit(plain, (await share(plain)).token)).text).not.toMatch(/maps/)
+    await server.edit(
+      server.sales,
+      { edit: 'addField', table: 'People', field: { name: 'Day', kind: 'date' } },
+      { edit: 'setValues', table: 'People', records: [{ id: 'r_ada', values: { Day: '2026-01-05' } }] },
+      { edit: 'addView', table: 'People', name: 'Plan', kind: 'gantt', start: 'Day', hidden: ['Secret', 'Scan'] },
+      { edit: 'addBaseline', table: 'People', view: 'Plan', name: 'Before the layoffs' },
+    )
+    const plan = Object.values((await server.read(server.sales)).base.tables['t_people']?.baselines ?? {})[0]
+    await server.edit(server.sales, { edit: 'changeView', table: 'People', view: 'Plan', baseline: plan?.id ?? '' })
+    const { text } = await visit(server, (await share(server, { view: 'Plan' })).token)
+    expect(text).toMatch(/"days":{"r_ada":\["2026-01-05","2026-01-05"\]}/)
+    expect(text).not.toMatch(/layoffs/)
+  })
   test('stops when it ends, is removed or gets a new address', async () => {
     const server = await setUp()
     const soon = await share(server, { ends: '2026-01-05T11:00:00Z' }),
@@ -401,14 +449,11 @@ describe('a link to a view', () => {
   })
   test('may be shown inside other sites, and the rest of the app may not', async () => {
     const server = await setUp()
-    expect(['/embed', '/embed/', '/', '/embedded', '/api/me', '/x/embed/'].map(mayBeFramed)).toEqual([
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-    ])
+    expect(
+      ['/embed', '/embed/', '/form/a_1/m_1', '/', '/embedded', '/embed/x', '/form/a_1', '/api/me', '/x/embed/'].filter(
+        mayBeFramed,
+      ),
+    ).toEqual(['/embed', '/embed/', '/form/a_1/m_1'])
     expect((await server.raw('GET', '/embed/')).headers.get('X-Frame-Options')).toBeNull()
     expect((await server.raw('GET', '/api/me')).headers.get('X-Frame-Options')).toBe('DENY')
   })
@@ -641,6 +686,110 @@ describe('a synced table', () => {
     server.clock.pass(2 * hour)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|8||'])
     expect(await status(server, base)).toEqual({})
+  })
+  /** Lets answers of AI arrive while time goes by. */
+  const passSlowly = async (server: Server, seconds: number) => {
+    for (let count = 0; count < seconds; count++) {
+      server.clock.pass(second)
+      await new Promise<void>((done) => setImmediate(() => setImmediate(done)))
+    }
+  }
+  const sumUp = (prompt: string) => ({
+    edit: 'addField' as const,
+    table: 'Deals',
+    field: { id: 'f_note', name: 'Note', kind: 'text' as const, ai: { prompt, when: 'changed' as const } },
+  })
+  test('has AI write its own fields when what comes changes, and never what comes', async () => {
+    const asks: string[] = []
+    const server = await setUp({
+      ai: async (ask) => {
+        asks.push(JSON.stringify(ask))
+        return { json: { value: `Note ${asks.length}` } }
+      },
+    })
+    const { base } = await report(server)
+    await server.edit(base, sumUp('Judge {Deal}'))
+    await server.edit(server.sales, deal('r_ada', 7))
+    await passSlowly(server, 20)
+    expect(asks).toHaveLength(1)
+    expect(await server.rows(base, 'Deals')).toEqual(['Ada|7||Note 1'])
+    // A record that is new there is one as well.
+    await server.edit(server.sales, deal('r_bob', 9))
+    await passSlowly(server, 20)
+    expect(await server.rows(base, 'Deals')).toEqual(['Ada|7||Note 1', 'Bob|9||Note 2'])
+    const { status, body } = await server.change(base, [
+      { edit: 'changeField', table: 'Deals', field: 'Deal', ai: { prompt: 'Guess from {Name}', when: 'changed' } },
+    ])
+    expect([status, body.message]).toEqual([403, expect.stringMatching(/filled from .* Change the field Deal there/)])
+    const run = await server.send('POST', `/api/bases/${base}/ai`, {
+      table: 'Deals',
+      field: 'Deal',
+      records: ['r_ada'],
+    })
+    expect(run.body.message).toMatch(/not an AI field/)
+  })
+  test('does not go round for ever by way of AI', async () => {
+    let asked = 0
+    const server = await setUp({ ai: async () => ({ json: { value: `Note ${++asked}` } }) }),
+      { base } = await report(server)
+    const view = Object.values((await server.read(base)).base.tables)[0]
+    await server.edit(base, { ...sumUp('Judge {Name}') })
+    await server.ok('POST', `/api/bases/${server.sales}/syncs`, {
+      name: 'Back',
+      view: { base, table: 'Deals', view: inOrder(view?.views ?? {})[0]?.id },
+    })
+    // The name that the first base sends is what AI last made of it.
+    await server.edit(
+      server.sales,
+      { edit: 'addField', table: 'Back', field: { name: 'Person', kind: 'link', table: 'People' } },
+      { edit: 'setValues', table: 'Back', records: [{ id: 'r_ada', values: { Person: ['r_ada'] } }] },
+      {
+        edit: 'addField',
+        table: 'People',
+        field: { name: 'Heard', kind: 'rollup', link: 'Back', field: 'Note', how: 'joined' },
+      },
+    )
+    await passSlowly(server, 20)
+    await server.edit(base, {
+      edit: 'changeField',
+      table: 'Deals',
+      field: 'Note',
+      ai: { prompt: 'Judge {Name} {Heard}', when: 'changed' },
+    })
+    await server.edit(server.sales, {
+      edit: 'setValues',
+      table: 'People',
+      records: [{ id: 'r_ada', values: { Name: 'Ada B' } }],
+    })
+    await passSlowly(server, 600)
+    const before = asked
+    expect(before).toBeGreaterThan(0)
+    await passSlowly(server, 600)
+    expect(asked).toBe(before)
+    expect(before).toBeLessThan(10)
+    const problems = [await status(server, base), await status(server, server.sales)].map(({ problem }) => problem)
+    expect(problems.join()).toMatch(/round in a circle/)
+  })
+  test('tells who watches its records in a few lines, however many come', async () => {
+    const server = await setUp()
+    const many = Array.from({ length: 40 }, (_, at) => `r_more${at}`)
+    await server.edit(server.sales, {
+      edit: 'addRecords',
+      table: 'People',
+      records: many.map((id) => ({ id, values: { Name: id, Deal: 10 } })),
+    })
+    const { base } = await report(server)
+    for (const record of many) await server.ok('POST', `/api/bases/${base}/watch`, { table: 'Deals', record, on: true })
+    const inbox = async () => (await server.ok('GET', '/api/inbox')) as unknown as { unread: number }
+    expect((await inbox()).unread).toBe(0)
+    await server.edit(server.sales, {
+      edit: 'setValues',
+      table: 'People',
+      records: many.map((id) => ({ id, values: { Deal: 11 } })),
+    })
+    server.clock.pass(10 * second)
+    expect(await server.rows(base, 'Deals')).toContain('r_more0|11|')
+    expect(await inbox()).toMatchObject({ unread: 1, items: [{ who: ['Sync'], fields: ['Deal'], more: 39 }] })
   })
   test('goes on after the server was stopped', async () => {
     const server = await setUp()

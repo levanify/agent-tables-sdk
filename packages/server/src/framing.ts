@@ -1,6 +1,6 @@
 /**
- * Whether other sites may show the page at this path inside their own. The pages for that need no account and show
- * no controls that change anything of the person who looks, so nobody can be tricked into pressing one. Every
- * other page stays out of frames.
+ * Whether other sites may show this page inside their own. Only pages that need no session and never show
+ * anything of whoever is signed in, or a site could trick people into pressing something of theirs. A form and
+ * a shared view are such pages, and what they show at these paths is nothing else.
  */
-export const mayBeFramed = (path: string): boolean => path === '/embed' || path.startsWith('/embed/')
+export const mayBeFramed = (path: string): boolean => /^\/(form\/[^/]+\/[^/]+|embed\/?)$/.test(path)

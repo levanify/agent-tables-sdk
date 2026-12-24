@@ -1,8 +1,6 @@
 import { type Cell, cell } from './cells.ts'
 import type { Base, Field, Row, Table, View } from './model.ts'
-
-/** Days are counted from 1970, so that adding them is plain arithmetic and no clock change matters. */
-export const dayNumber = (day: string): number => Math.round(Date.parse(`${day.slice(0, 10)}T00:00:00Z`) / 86_400_000)
+import { dayNumber } from './workdays.ts'
 
 export interface Task {
   readonly row: Row
@@ -42,9 +40,9 @@ export function doneOf(field: Field, value: Cell): number | undefined {
   return Math.min(1, Math.max(0, share))
 }
 
-type Pair = readonly [from: string, to: string]
+export type Pair = readonly [from: string, to: string]
 const turned = (pairs: readonly Pair[]) => pairs.map(([from, to]): Pair => [to, from])
-function nextOf(pairs: readonly Pair[]): ReadonlyMap<string, readonly string[]> {
+export function nextOf(pairs: readonly Pair[]): ReadonlyMap<string, readonly string[]> {
   const next = new Map<string, string[]>()
   for (const [from, to] of pairs) {
     const list = next.get(from)
@@ -54,7 +52,7 @@ function nextOf(pairs: readonly Pair[]): ReadonlyMap<string, readonly string[]> 
   return next
 }
 /** Takes away, again and again, what nothing leads to. Gives them in that order. Loops never come. */
-function peel(ids: readonly string[], pairs: readonly Pair[]): readonly string[] {
+export function peel(ids: readonly string[], pairs: readonly Pair[]): readonly string[] {
   const count = new Map(ids.map((id) => [id, 0])),
     next = nextOf(pairs)
   for (const [, to] of pairs) count.set(to, (count.get(to) ?? 0) + 1)

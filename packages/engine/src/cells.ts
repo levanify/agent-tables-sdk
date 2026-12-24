@@ -2,17 +2,22 @@ import { durationText } from './durations.ts'
 import { filesIn } from './files.ts'
 import { errorShown, type Formula, parseFormula, work } from './formula.ts'
 import { asText, type Plain } from './functions/plain.ts'
+// biome-ignore lint/suspicious/noImportCycles: a cell can show records that are found by the values of their cells.
+import { type Indexes, matching } from './matching.ts'
 import {
   type Base,
   type Field,
   type FieldOf,
-  type Filter,
+  howOf,
   nameField,
   type Option,
   type RollupHow,
   type Row,
   recordsOf,
+  showsEach,
   type Table,
+  type Taking,
+  takesFrom,
   type Value,
 } from './model.ts'
 import { authorName, personName } from './people.ts'
@@ -107,6 +112,9 @@ const exactly = (value: number): number => Number.parseFloat(value.toPrecision(1
 
 interface WorkedOut {
   readonly cells: Map<string, Cell>
+  readonly indexes: Indexes
+  /** How many cells wait for each other right now. */
+  depth: number
   /** The minute that NOW and TODAY gave, once a formula has asked for it. */
   minute?: number
   readonly effort: number
@@ -138,6 +146,53 @@ function atHome(zone: string | undefined, at: string): string {
   return `${new Date(time + ahead * 60_000).toISOString().slice(0, -1)}${ahead < 0 ? '-' : '+'}${two(Math.floor(size / 60))}:${two(size % 60)}`
 }
 const minuteNow = (): number => Math.floor(Date.now() / 60_000) * 60_000
+/** Cells that wait for each other can fill the stack, as in a balance that starts from the record before. */
+const deepest = 60
+class TooDeep extends Error {
+  readonly key: string
+  readonly work: () => Cell
+  constructor(key: string, work: () => Cell) {
+    super('Too many cells wait for each other')
+    this.key = key
+    this.work = work
+  }
+}
+/** Works out a value the first time that it is asked for. */
+function once(done: WorkedOut, key: string, work: () => Cell): Cell {
+  const { cells } = done
+  if (cells.has(key)) return cells.get(key)
+  if (done.depth >= deepest) throw new TooDeep(key, work)
+  // A field that needs itself finds this blank, so a loop ends.
+  cells.set(key, undefined)
+  done.depth += 1
+  let isDone = false
+  try {
+    const value = work()
+    cells.set(key, value)
+    isDone = true
+    return value
+  } finally {
+    done.depth -= 1
+    if (!isDone) cells.delete(key)
+  }
+}
+/** The same, starting again from further down for as long as it gets too deep. */
+function worked(done: WorkedOut, key: string, work: () => Cell): Cell {
+  if (done.depth > 0) return once(done, key, work)
+  const waiting = [{ key, work }]
+  let value: Cell
+  for (let next = waiting.at(-1); next !== undefined; next = waiting.at(-1))
+    try {
+      value = once(done, next.key, next.work)
+      waiting.pop()
+    } catch (problem) {
+      if (!(problem instanceof TooDeep)) throw problem
+      // It waits for itself, by a long way round.
+      if (waiting.some((one) => one.key === problem.key)) done.cells.set(problem.key, undefined)
+      else waiting.push(problem)
+    }
+  return value
+}
 export function cell(base: Base, table: Table, row: Row, field: Field): Cell {
   switch (field.kind) {
     case 'link': {
@@ -168,29 +223,23 @@ export function cell(base: Base, table: Table, row: Row, field: Field): Cell {
     }
     case 'rollup':
     case 'lookup':
+    case 'match':
     case 'button':
     case 'formula': {
       let done = known.get(base)
       // Cells last as long as the base stays the same, but a formula that asks for the time only for that minute.
       if (done === undefined || (done.minute !== undefined && done.minute !== minuteNow())) {
-        done = { cells: new Map(), effort: effortIn(base) }
+        done = { cells: new Map(), indexes: new Map(), depth: 0, effort: effortIn(base) }
         known.set(base, done)
       }
-      const { cells } = done,
-        key = `${row.id}/${field.id}`
-      if (cells.has(key)) return cells.get(key)
-      // A field that needs itself finds this blank, so a loop ends.
-      cells.set(key, undefined)
-      const value =
+      const now = done
+      return worked(now, `${row.id}/${field.id}`, () =>
         field.kind === 'formula'
-          ? formulaCell(base, table, row, field, done)
+          ? formulaCell(base, table, row, field, now)
           : field.kind === 'button'
-            ? safeAddress(formulaCell(base, table, row, { ...field, kind: 'formula', formula: field.address }, done))
-            : field.kind === 'lookup'
-              ? lookupCell(base, table, row, field)
-              : rollupCell(base, table, row, field)
-      cells.set(key, value)
-      return value
+            ? safeAddress(formulaCell(base, table, row, { ...field, kind: 'formula', formula: field.address }, now))
+            : takenCell(base, table, row, field, now),
+      )
     }
     default:
       return row.values[field.id]
@@ -231,7 +280,7 @@ function formulaCell(base: Base, table: Table, row: Row, field: FieldOf<'formula
     },
     list: (id) => {
       const from = table.fields[id]
-      return from === undefined ? [] : listed(base, table, row, from)
+      return from === undefined ? [] : listed(base, table, row, from, done)
     },
     id: row.id,
     madeAt: atHome(base.zone, row.at),
@@ -248,20 +297,17 @@ function formulaCell(base: Base, table: Table, row: Row, field: FieldOf<'formula
 const unlessWrong = (field: Field, value: Plain): Plain | undefined =>
   field.kind === 'formula' && value === errorShown ? undefined : value
 /** A cell as formulas see a list: each option, linked record or rolled up value by itself. */
-function listed(base: Base, table: Table, row: Row, field: Field): readonly (Plain | undefined)[] {
-  if (field.kind === 'rollup' && field.how === 'list') {
-    const link = table.fields[field.link],
-      target = link?.kind === 'link' ? base.tables[link.table] : undefined,
-      from = target?.fields[field.field]
-    if (link?.kind !== 'link' || target === undefined || from === undefined) return []
-    return linked(base, link, row).flatMap((id) => {
-      const one = target.records[id]
-      return one === undefined ? [] : [unlessWrong(from, plain(base, target, one, from))]
-    })
+function listed(base: Base, table: Table, row: Row, field: Field, done: WorkedOut): readonly (Plain | undefined)[] {
+  if (takesFrom(field) && howOf(field) === 'list') {
+    const taken = takenBy(base, table, row, field, done.indexes),
+      from = taken?.target.fields[field.field]
+    if (taken === undefined || from === undefined) return []
+    const rows = field.kind === 'match' ? taken.rows.slice(0, mostMatched) : taken.rows
+    return rows.map((one) => unlessWrong(from, plain(base, taken.target, one, from)))
   }
   const value = cell(base, table, row, field)
   return Array.isArray(value)
-    ? (value as readonly string[]).map((id) => textOf(base, field, [id]))
+    ? (value as readonly string[]).map((id) => textOf(base, field, [id], table))
     : [unlessWrong(field, plain(base, table, row, field))]
 }
 /** A cell as formulas see it: numbers, dates and checks as they are, the rest as people read it. */
@@ -269,74 +315,57 @@ function plain(base: Base, table: Table, row: Row, field: Field): Plain {
   const value = cell(base, table, row, field)
   if (field.kind === 'checkbox') return value === true
   if (value === undefined) return null
-  return Array.isArray(value) || field.kind === 'choice' ? textOf(base, field, value, table) : (value as Plain)
+  return Array.isArray(value) || field.kind === 'choice' || field.kind === 'signature'
+    ? textOf(base, field, value, table)
+    : (value as Plain)
 }
-/** The cells of the linked records that count, blanks included. */
-function linkedCells(
-  base: Base,
-  table: Table,
-  row: Row,
-  {
-    link: linkId,
-    field,
-    filter,
-  }: { readonly link: string; readonly field: string; readonly filter?: Filter | undefined },
-):
-  | {
-      readonly count: number
-      readonly target: Table
-      readonly from: Field | undefined
-      readonly cells: readonly Cell[]
-    }
-  | undefined {
-  const link = table.fields[linkId],
-    target = link?.kind === 'link' ? base.tables[link.table] : undefined
-  if (link?.kind !== 'link' || target === undefined) return undefined
-  const rows = linked(base, link, row).flatMap((id) => {
-    const one = target.records[id]
-    return one !== undefined && passesAll(base, target, one, filter) ? [one] : []
-  })
-  const from = target.fields[field]
-  return {
-    count: rows.length,
-    target,
-    from,
-    cells: from === undefined ? [] : rows.map((one) => cell(base, target, one, from)),
-  }
+/** Most values that a field shows of the records it finds by equal values, as there can be any number of them. */
+export const mostMatched = 200
+/** The table that a field takes values from. */
+export function sourceTable(base: Base, table: Table | undefined, field: Taking): Table | undefined {
+  if (field.kind === 'match') return base.tables[field.table]
+  const link = table?.fields[field.link]
+  return link?.kind === 'link' ? base.tables[link.table] : undefined
 }
-/** Every value on its own, as text. `lookedUp` gives them back as they are in the linked table. */
-function lookupCell(base: Base, table: Table, row: Row, field: FieldOf<'lookup'>): Cell {
-  const all = linkedCells(base, table, row, field)?.cells.flatMap((value) =>
-    value === undefined ? [] : Array.isArray(value) ? (value as readonly string[]) : [String(value)],
-  )
-  return all === undefined || all.length === 0 ? undefined : all
+/** The records of the other table that count. The key is there if other records can have the same ones. */
+function takenBy(base: Base, table: Table, row: Row, field: Taking, indexes: Indexes) {
+  if (field.kind === 'match') return matching(base, table, row, field, indexes)
+  const link = table.fields[field.link],
+    target = sourceTable(base, table, field)
+  return link?.kind !== 'link' || target === undefined
+    ? undefined
+    : { target, rows: linked(base, link, row).flatMap((id) => target.records[id] ?? []) }
 }
-/** What a lookup shows: the field it takes from, and each value the way that field shows it. */
-export function lookedUp(base: Base, field: FieldOf<'lookup'>, value: Cell, table: Table) {
-  const { field: look, table: from } = lookOf(base, field, table)
-  const cells = (Array.isArray(value) ? (value as readonly string[]) : []).map((one): Cell => {
-    if (look.kind === 'number' || look.kind === 'duration' || look.kind === 'rating' || look.kind === 'counter')
-      return Number(one)
-    if (look.kind === 'checkbox') return one === 'true'
-    return isList(look) ? [one] : one
-  })
-  return { look, table: from, cells }
+function takenCell(base: Base, table: Table, row: Row, field: Taking, done: WorkedOut): Cell {
+  const taken = takenBy(base, table, row, field, done.indexes)
+  if (taken === undefined) return undefined
+  const work = () => together(base, taken.target, taken.rows, field)
+  // Many records can find the same ones, so what those come to is worked out once.
+  return 'key' in taken ? once(done, `${table.id}/${field.id} ${taken.key}`, work) : work()
 }
-export const isList = ({ kind }: Field): boolean =>
-  kind === 'choices' || kind === 'link' || kind === 'person' || kind === 'files' || kind === 'lookup'
-function rollupCell(base: Base, table: Table, row: Row, field: FieldOf<'rollup'>): Cell {
-  const found = linkedCells(base, table, row, field)
-  if (found === undefined) return undefined
-  const { count, target, from, cells } = found,
-    { how } = field
-  if (how === 'count') return count
+/** What the records come to in one field. Values that show by themselves are text, and `lookedUp` reads them back. */
+function together(base: Base, target: Table, all: readonly Row[], field: Taking): Cell {
+  const from = target.fields[field.field],
+    how = howOf(field),
+    rows = all.filter((one) => passesAll(base, target, one, field.filter)),
+    cells = from === undefined ? [] : rows.map((one) => cell(base, target, one, from)),
+    most = field.kind === 'match' ? mostMatched : Number.POSITIVE_INFINITY
+  if (how === 'count') return rows.length
   if (from === undefined) return undefined
   const texts = () => cells.map((value) => textOf(base, from, value, target)).filter((text) => text !== '')
   switch (how) {
+    case undefined: {
+      const each = cells
+        .flatMap((value) =>
+          value === undefined ? [] : Array.isArray(value) ? (value as readonly string[]) : [String(value)],
+        )
+        .slice(0, most)
+      return each.length === 0 ? undefined : each
+    }
     case 'list':
     case 'joined': {
-      const all = how === 'list' ? [...new Set(texts())] : texts()
-      return all.length === 0 ? undefined : all.join(', ')
+      const every = (how === 'list' ? [...new Set(texts())] : texts()).slice(0, most)
+      return every.length === 0 ? undefined : every.join(', ')
     }
     case 'unique':
       return new Set(texts()).size
@@ -351,6 +380,23 @@ function rollupCell(base: Base, table: Table, row: Row, field: FieldOf<'rollup'>
       return gather(cells, how)
   }
 }
+/** What a lookup shows: the field it takes from, and each value the way that field shows it. */
+export function lookedUp(base: Base, field: FieldOf<'lookup' | 'match'>, value: Cell, table: Table) {
+  const { field: look, table: from } = lookOf(base, field, table)
+  const cells = (Array.isArray(value) ? (value as readonly string[]) : []).map((one): Cell => {
+    if (look.kind === 'number' || look.kind === 'duration' || look.kind === 'rating' || look.kind === 'counter')
+      return Number(one)
+    if (look.kind === 'checkbox') return one === 'true'
+    return isList(look) ? [one] : one
+  })
+  return { look, table: from, cells }
+}
+export const isList = (field: Field): boolean =>
+  field.kind === 'choices' ||
+  field.kind === 'link' ||
+  field.kind === 'person' ||
+  field.kind === 'files' ||
+  showsEach(field)
 const isOn = (value: Cell): boolean => value !== undefined && value !== false && value !== ''
 
 const formats = new Map<string, Intl.NumberFormat>()
@@ -380,19 +426,19 @@ export function lookOf(
 ): { readonly field: Field; readonly table?: Table } {
   const itself = { field, ...(table === undefined ? {} : { table }) }
   // Two lookups can point at each other.
-  if (depth > 10 || (field.kind !== 'lookup' && (field.kind !== 'rollup' || plainHows.includes(field.how))))
-    return itself
-  if (field.kind === 'rollup' && (field.how === 'all' || field.how === 'any'))
+  if (depth > 10 || !takesFrom(field)) return itself
+  const how = howOf(field)
+  if (how !== undefined && plainHows.includes(how)) return itself
+  if (how === 'all' || how === 'any')
     return { ...itself, field: { id: field.id, name: field.name, order: field.order, kind: 'checkbox' } }
-  const link = table?.fields[field.link],
-    target = link?.kind === 'link' ? base.tables[link.table] : undefined,
+  const target = sourceTable(base, table, field),
     from = target?.fields[field.field]
-  if (from === undefined) return itself
+  if (target === undefined || from === undefined) return itself
   const look = lookOf(base, from, target, depth + 1)
   // The days between two dates, and the average of some stars, are plain numbers.
-  return field.kind === 'rollup' &&
-    ((field.how === 'range' && look.field.kind !== 'number' && look.field.kind !== 'duration') ||
-      (look.field.kind === 'rating' && field.how !== 'min' && field.how !== 'max'))
+  return how !== undefined &&
+    ((how === 'range' && look.field.kind !== 'number' && look.field.kind !== 'duration') ||
+      (look.field.kind === 'rating' && how !== 'min' && how !== 'max'))
     ? itself
     : look
 }
@@ -402,10 +448,10 @@ export const counterText = (value: number, { prefix = '', digits = 1 }: FieldOf<
 /** A cell in words, as it is shown, searched and exported. */
 export function textOf(base: Base, shown: Field, value: Cell, table?: Table): string {
   if (value === undefined) return ''
-  if (shown.kind === 'lookup') {
+  if (showsEach(shown)) {
     if (table === undefined || !Array.isArray(value)) return String(value)
     const { look, table: from, cells } = lookedUp(base, shown, value, table)
-    return look.kind === 'lookup' ? value.join(', ') : cells.map((one) => textOf(base, look, one, from)).join(', ')
+    return showsEach(look) ? value.join(', ') : cells.map((one) => textOf(base, look, one, from)).join(', ')
   }
   const { field } = lookOf(base, shown, table)
   switch (field.kind) {
@@ -437,8 +483,11 @@ export function textOf(base: Base, shown: Field, value: Cell, table?: Table): st
       return typeof value === 'number' ? durationText(value, field.seconds) : String(value)
     case 'counter':
       return typeof value === 'number' ? counterText(value, field) : String(value)
+    case 'signature':
+      return 'Signed'
     case 'formula':
     case 'rollup':
+    case 'match':
       return typeof value === 'number' ? String(Number.parseFloat(value.toPrecision(12))) : asText(value as Plain)
     default:
       return String(value)

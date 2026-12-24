@@ -23,6 +23,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  useContext,
   useImperativeHandle,
   useRef,
   useState,
@@ -30,8 +31,10 @@ import {
 import { addFiles } from '../../cells/files-input.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
+import { CellActions, ExtensionsHere } from '../../extensions/extension.tsx'
 import { type BaseHost, newId } from '../../host.ts'
 import { changeView, startValues } from '../fields.ts'
+import type { Paper } from '../print/paper.ts'
 import { AddFromTemplate } from './add-from-template.tsx'
 import { copied, pasteEdits } from './clipboard.ts'
 import { fillBox, fillEdits } from './fill.ts'
@@ -43,6 +46,7 @@ import { GroupHeading } from './grid-group.tsx'
 import { GridHead } from './grid-head.tsx'
 import { ColumnSum } from './grid-sums.tsx'
 import {
+  type Box,
   boxOf,
   columnsOf,
   edgeWidth,
@@ -55,10 +59,13 @@ import {
   type Spot,
   step,
 } from './lines.ts'
+import type { Look } from './look.ts'
 import { RowActions } from './row-actions.tsx'
 import { useLines } from './use-lines.ts'
 import { useSeen } from './use-size.ts'
 
+/** Typing a letter does not start writing in these. */
+const untyped: readonly string[] = ['checkbox', 'signature']
 const headHeight = lineHeight,
   extra = 270
 
@@ -72,6 +79,10 @@ export interface ViewProps {
   readonly mayEdit: boolean
   /** Opens a record, of this table if no other is named. */
   readonly open: (record: string, table?: string) => void
+  readonly look: Look
+  readonly setLook: (look: Look) => void
+  /** The page it is printed on. Then it shows all there is, without anything to press. */
+  readonly paper?: Paper | undefined
   /** Only the grid finds one match after the other. */
   readonly find?: Find
 }
@@ -81,10 +92,15 @@ interface Place {
   readonly field: string
   readonly group: string | undefined
 }
+interface Chosen {
+  readonly at: Place
+  readonly from: Place
+}
 export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }: ViewProps): ReactNode {
   const [seen, watch, onScroll] = useSeen(),
     box = useRef<HTMLDivElement>(null)
-  const [chosen, choose] = useState<{ readonly at: Place; readonly from: Place }>(),
+  const picked = useContext(ExtensionsHere)?.picked,
+    [chosen, setChosen] = useState<Chosen>(),
     [writing, write] = useState<{ readonly at: Place; readonly start?: string }>(),
     [sizing, size] = useState<{ readonly field: string; readonly width: number }>(),
     /** How far the chosen cells are being continued. Nothing is written until that ends. */
@@ -109,6 +125,17 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
       line = lines.findIndex((one) => one.kind === 'row' && one.row.id === place.row && one.group === place.group)
     return column < 0 || line < 0 ? undefined : { line, column }
   }
+  const rowsOf = (box: Box | undefined): readonly Row[] =>
+    box === undefined
+      ? []
+      : lines.slice(box.top, box.bottom + 1).flatMap((line) => (line.kind === 'row' ? [line.row] : []))
+  const choose = (next: Chosen | undefined) => {
+    setChosen(next)
+    if (picked === undefined) return
+    const [at, from] = next === undefined ? [] : [spotOf(next.at), spotOf(next.from)],
+      box = at === undefined || from === undefined ? undefined : boxOf(at, from)
+    picked.pick(view.id, [...new Set(rowsOf(box).map(({ id }) => id))])
+  }
   const at = chosen === undefined ? undefined : spotOf(chosen.at),
     from = chosen === undefined ? undefined : (spotOf(chosen.from) ?? at),
     range = at === undefined || from === undefined ? undefined : boxOf(at, from)
@@ -119,9 +146,10 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
       ? { row: one.row.id, field: field.id, group: one.group }
       : undefined
   }
-  const inRange = range === undefined ? [] : lines.slice(range.top, range.bottom + 1)
-  const pickedRows = inRange.flatMap((line) => (line.kind === 'row' ? [line.row] : [])),
-    pickedFields = range === undefined ? [] : fields.slice(range.left, range.right + 1)
+  const pickedRows = rowsOf(range),
+    [onlyRow] = pickedRows,
+    pickedFields = range === undefined ? [] : fields.slice(range.left, range.right + 1),
+    [onlyField] = pickedFields
 
   const filled = range === undefined || filling === undefined ? undefined : fillBox(range, filling)
 
@@ -187,7 +215,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
   const startIn = (within: readonly Branch[]) => {
     const values = startValues(table, view, base)
     for (const { field, key } of within)
-      if (key !== '' && canType(field))
+      if (key !== '' && canType(field) && field.kind !== 'signature')
         values[field.id] = isList(field) ? [key] : field.kind === 'checkbox' ? key === 'true' : key
     return values
   }
@@ -336,7 +364,8 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
     else if (event.key === 'Backspace' || event.key === 'Delete') {
       if (mayEdit) clear()
     } else if (event.key === 'Escape') choose({ at: chosen.at, from: chosen.at })
-    else if (event.key.length === 1 && table.fields[chosen.at.field]?.kind !== 'checkbox') start(chosen.at, event.key)
+    else if (event.key.length === 1 && !untyped.includes(table.fields[chosen.at.field]?.kind ?? 'checkbox'))
+      start(chosen.at, event.key)
     else return
     event.preventDefault()
   }
@@ -421,6 +450,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
           table={table}
           row={line.row}
           field={field}
+          mayEdit={mayEdit}
           writing={
             !isWriting
               ? undefined
@@ -508,10 +538,12 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
       >
         <div style={{ height: Math.max(headHeight + whole + sumsHeight + 40, seen.height), width: wide }}>
           <GridHead
+            host={host}
             act={act}
             base={base}
             table={table}
             view={view}
+            rows={rows}
             fields={fields}
             widths={widths}
             columns={columns}
@@ -655,9 +687,24 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
             : undefined
         }
         more={
-          mayEdit && isWhole && pickedRows.length > 0 ? (
-            <RowActions act={act} base={base} table={table} rows={pickedRows} />
-          ) : null
+          <>
+            {pickedRows.length !== 1 ||
+            pickedFields.length !== 1 ||
+            onlyRow === undefined ||
+            onlyField === undefined ? null : (
+              <CellActions
+                key={`${onlyRow.id} ${onlyField.id}`}
+                base={base}
+                table={table}
+                row={onlyRow}
+                field={onlyField}
+                value={cell(base, table, onlyRow, onlyField)}
+              />
+            )}
+            {isWhole && pickedRows.length > 0 && host.visits === undefined ? (
+              <RowActions act={act} base={base} table={table} rows={pickedRows} mayEdit={mayEdit} />
+            ) : null}
+          </>
         }
       />
     </>

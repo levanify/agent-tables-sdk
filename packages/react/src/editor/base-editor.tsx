@@ -10,6 +10,8 @@ import { askBeside } from '../controls/hooks/ask-beside.ts'
 import { Icon, type IconName } from '../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
+import { type Extension, ExtensionsHere, PickedRecords } from '../extensions/extension.tsx'
+import { ExtensionList } from '../extensions/extension-list.tsx'
 import { type BaseHost, newId, useBase } from '../host.ts'
 import { NameDialog } from './dialogs/name-dialog.tsx'
 import { SyncDialog } from './dialogs/sync.tsx'
@@ -20,7 +22,7 @@ import { type Opened, RecordPanel } from './record-panel.tsx'
 import { DashboardScreen } from './screens/dashboard.tsx'
 import { FormScreen } from './screens/form.tsx'
 import { WorkflowScreen } from './screens/workflow.tsx'
-import { TableView } from './views/table-view.tsx'
+import { TableView, viewIn } from './views/table-view.tsx'
 import { ZoneChoice } from './zone-choice.tsx'
 
 type Kind = 'table' | 'dashboard' | 'form' | 'workflow'
@@ -39,18 +41,29 @@ const kinds: Readonly<Record<Kind, { readonly icon: IconName; readonly name: str
 export const BaseEditor = ({
   host,
   start,
+  extensions = [],
 }: {
   readonly host: BaseHost
   /** A record to open at once. */
   readonly start?: Opened | undefined
+  /** What an app adds to the editor. */
+  readonly extensions?: readonly Extension[]
 }): ReactNode => (
   <BaseNow value={useBase(host).base}>
     <FilesFrom value={host.files}>
-      <Editor host={host} start={start} />
+      <Editor host={host} start={start} extensions={extensions} />
     </FilesFrom>
   </BaseNow>
 )
-function Editor({ host, start }: { readonly host: BaseHost; readonly start: Opened | undefined }): ReactNode {
+function Editor({
+  host,
+  start,
+  extensions,
+}: {
+  readonly host: BaseHost
+  readonly start: Opened | undefined
+  readonly extensions: readonly Extension[]
+}): ReactNode {
   const now = useBase(host),
     act = actOn(host)
   const [chosen, go] = useState<Place | undefined>(
@@ -60,7 +73,9 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
     [opened, open] = useState<Opened | undefined>(start),
     [dialog, setDialog] = useState<Place & { readonly does: 'rename' | 'delete' }>(),
     [isTrashOpen, showTrash] = useState(false),
-    [isSyncing, setSyncing] = useState(false)
+    [isSyncing, setSyncing] = useState(false),
+    [isListOpen, showList] = useState(false),
+    [picked] = useState(() => new PickedRecords())
   const { base, role } = now,
     mayEdit = atLeast(role, 'editor'),
     tables = inOrder(base.tables),
@@ -76,6 +91,7 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
 
   const move = (next: Place) => {
     go(next)
+    picked.pick('', [])
     if (next.kind !== 'table' || next.id !== opened?.table) open(undefined)
   }
   const freeName = (kind: Kind, wanted: string): string => {
@@ -105,8 +121,23 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
   const table = place?.kind === 'table' ? base.tables[place.id] : undefined
   const renaming = dialog?.does === 'rename' ? lists[dialog.kind].find(({ id }) => id === dialog.id) : undefined,
     deleting = dialog?.does === 'delete' ? lists[dialog.kind].find(({ id }) => id === dialog.id) : undefined
+  const withPanel = extensions.filter(({ panel }) => panel !== undefined)
   const capital = (kind: Kind) => `${kind[0]?.toUpperCase()}${kind.slice(1)}`
-  return (
+  const here = {
+    list: extensions,
+    common: {
+      base,
+      role,
+      me: now.me,
+      edit: act,
+      say: host.say,
+      open: (table: string, record: string) => open({ table, record }),
+    },
+    screen: { table, view: table === undefined ? undefined : viewIn(table, now.me.id, views[table.id]) },
+    picked,
+    opened,
+  }
+  const editor = (
     <div
       className="ao at-editor"
       onDragOver={keepPage}
@@ -138,6 +169,9 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
           )}
           {!mayEdit || host.trash === undefined || host.bringBack === undefined ? null : (
             <IconPress icon="bin" says="Trash" onPress={() => showTrash(true)} />
+          )}
+          {withPanel.length === 0 ? null : (
+            <IconPress icon="extension" says="Extensions" on={isListOpen} onPress={() => showList(!isListOpen)} />
           )}
         </div>
         {(Object.keys(kinds) as Kind[]).map((kind) => (
@@ -291,7 +325,10 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
             now={now}
             table={table}
             viewId={views[table.id]}
-            pickView={(view) => setViews({ ...views, [table.id]: view })}
+            pickView={(view) => {
+              setViews({ ...views, [table.id]: view })
+              picked.pick('', [])
+            }}
             open={(record, among, of) => open({ table: of, record, ...(among === undefined ? {} : { among }) })}
           />
         ) : place.kind === 'dashboard' ? (
@@ -319,6 +356,7 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
       {opened === undefined ? null : (
         <RecordPanel host={host} act={act} view={now} opened={opened} open={open} close={() => open(undefined)} />
       )}
+      {!isListOpen || withPanel.length === 0 ? null : <ExtensionList list={withPanel} close={() => showList(false)} />}
       {!isTrashOpen || host.trash === undefined || host.bringBack === undefined ? null : (
         <Trash load={host.trash} bringBack={host.bringBack} close={() => showTrash(false)} />
       )}
@@ -357,6 +395,7 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
       )}
     </div>
   )
+  return <ExtensionsHere value={extensions.length === 0 ? undefined : here}>{editor}</ExtensionsHere>
 }
 function Known<Item>({
   item,

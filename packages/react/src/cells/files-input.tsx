@@ -38,16 +38,22 @@ const write = ({ act, table, row, field }: FilesPlace, files: readonly HeldFile[
     ],
     says,
   )
-/** Sends files to where the base keeps them, and then puts them in the record after the ones it has by then. */
+/** Sends files to where the base keeps them. Gives those that arrived, and says what is wrong with the others. */
+export async function keepFiles(host: BaseHost, chosen: readonly File[]): Promise<readonly HeldFile[]> {
+  const added: HeldFile[] = []
+  if (host.files === undefined) host.say('Files cannot be added here')
+  else
+    for (const one of chosen) {
+      const file = await host.files.add(one)
+      if (isRefusal(file)) host.say(file.message)
+      else added.push(file)
+    }
+  return added
+}
+/** Keeps files, and then puts them in the record after the ones it has by then. */
 export async function addFiles(place: FilesPlace, chosen: readonly File[]): Promise<void> {
   const { host, table, row, field } = place,
-    added: HeldFile[] = []
-  if (host.files === undefined) return host.say('Files cannot be added here')
-  for (const one of chosen) {
-    const file = await host.files.add(one)
-    if (isRefusal(file)) host.say(file.message)
-    else added.push(file)
-  }
+    added = await keepFiles(host, chosen)
   if (added.length === 0) return
   const now = host.view().base.tables[table.id]?.records[row.id]?.values[field.id]
   write(

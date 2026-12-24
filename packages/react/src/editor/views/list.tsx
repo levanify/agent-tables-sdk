@@ -37,9 +37,9 @@ const pathsOf = (branches: readonly Outlined[], above = ''): readonly string[] =
   )
 
 /** Records under each other: those of one table under their parent, or linked records under each record. */
-export function List({ act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
+export function List({ act, base, table, view, rows, mayEdit, open, paper }: ViewProps): ReactNode {
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set()),
-    [count, setCount] = useState(atOnce)
+    [count, setCount] = useState(paper === undefined ? atOnce : Number.POSITIVE_INFINITY)
   const parent = table.fields[view.parent ?? ''],
     outline = outlineOf(base, table, view, rows),
     lines = linesOf(outline, shut),

@@ -46,6 +46,9 @@ test.each([
   [{ kind: 'lookup', link: 'Link', field: 'Name', filter: rule }],
   [{ kind: 'rollup', link: 'Link', field: 'Name', how: 'unique', filter: rule }],
   [{ kind: 'link', table: 'Other', single: true, filter: rule }],
+  [{ kind: 'location', default: 'Office (1.3521, 103.8198)' }],
+  [{ kind: 'signature', description: 'Of the driver' }],
+  [{ kind: 'match', table: 'Other', pairs: [{ here: 'Name', there: 'Name' }], field: 'Name', filter: rule }],
 ])('opening the settings of %o and saving them changes nothing', (settings) => {
   const { host, table, field } = start(toOther, { name: 'Any', ...settings }),
     was = field()

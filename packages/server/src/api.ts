@@ -23,6 +23,7 @@ const textFields = new Set([
   'change',
   'workflow',
   'record',
+  'field',
   'find',
   'replace',
   'link',

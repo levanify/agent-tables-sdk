@@ -1,20 +1,34 @@
 // biome-ignore-all lint/a11y/useFocusableInteractive: focus stays on the grid, which names its active cell.
-import { type Base, type Field, fieldsIn, isWorkedOut, nameField, type Table, type View } from '@agent-tables/engine'
+import {
+  aiOf,
+  type Base,
+  type Field,
+  fieldsIn,
+  isWorkedOut,
+  nameField,
+  type Row,
+  type Table,
+  type View,
+} from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress } from '../../controls/press.tsx'
+import type { BaseHost } from '../../host.ts'
+import { AiRun } from '../dialogs/ai-run.tsx'
 import { FieldDialog } from '../dialogs/field-dialog.tsx'
 import { changeView, orderWith } from '../fields.ts'
 import { kindIcons } from './kind-icons.ts'
 import { type Columns, edgeWidth, leftOf } from './lines.ts'
 
 export function GridHead({
+  host,
   act,
   base,
   table,
   view,
+  rows,
   fields,
   widths,
   columns,
@@ -24,10 +38,12 @@ export function GridHead({
   sized,
   shutAll,
 }: {
+  readonly host: BaseHost
   readonly act: Act
   readonly base: Base
   readonly table: Table
   readonly view: View
+  readonly rows: readonly Row[]
   readonly fields: readonly Field[]
   readonly widths: readonly number[]
   readonly columns: Columns
@@ -39,7 +55,7 @@ export function GridHead({
   /** Closes or opens every group, if there are groups. */
   readonly shutAll: ((isShut: boolean) => void) | undefined
 }): ReactNode {
-  const [dialog, setDialog] = useState<{ readonly field?: Field }>()
+  const [dialog, setDialog] = useState<{ readonly field?: Field; readonly runs?: Field }>()
   const isFirst = (field: Field) => nameField(table) === field
   const all = fieldsIn(table, view),
     { still } = columns,
@@ -100,6 +116,9 @@ export function GridHead({
                     <span className="ao-quiet">Comes from {table.source?.name}</span>
                   ) : (
                     <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
+                  )}
+                  {aiOf(field) === undefined || host.ai === undefined ? null : (
+                    <MenuItem icon="robot" says="Write with AI" onPress={run(() => setDialog({ runs: field }))} />
                   )}
                   <MenuItem
                     icon="duplicate"
@@ -233,8 +252,11 @@ export function GridHead({
           <Icon name="plus" />
         </button>
       )}
-      {dialog === undefined ? null : (
+      {dialog === undefined ? null : dialog.runs !== undefined && host.ai !== undefined ? (
+        <AiRun ai={host.ai} table={table} rows={rows} field={dialog.runs} close={() => setDialog(undefined)} />
+      ) : (
         <FieldDialog
+          host={host}
           act={act}
           base={base}
           table={table}

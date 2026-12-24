@@ -1,7 +1,9 @@
 import { z } from 'zod'
+import { isByAi } from '../ai.ts'
 import { cell, lookOf, textOf } from '../cells.ts'
 import { exactDuration } from '../durations.ts'
 import { parseFormula, renameFields } from '../formula.ts'
+import { canPair } from '../matching.ts'
 import {
   type Base,
   barcodes,
@@ -15,6 +17,7 @@ import {
   inOrder,
   isWorkedOut,
   kinds,
+  mostPairs,
   name,
   numberFormat,
   type Option,
@@ -30,6 +33,7 @@ import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isZone } from '../schedule.ts'
 import type { Json, Put } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
+import { aiInput, noteAi, withAi } from './ai.ts'
 import {
   before,
   type Context,
@@ -45,26 +49,35 @@ import {
   tableKey,
 } from './edit.ts'
 import { addressProblem, countingIn, given, withOptions } from './field-options.ts'
-import { filterInput } from './screens.ts'
+import { each, filterInput } from './screens.ts'
 
 export const mostFields = 200
 export const mostTables = 100
 const optionInput = z.union([name, z.strictObject({ id: optionId.optional(), name, color: color.optional() })])
 const parts = {
   options: z.array(optionInput).max(500).optional().describe('choice and choices: what can be chosen, as names'),
-  table: tableKey.optional().describe('link: the table it links to'),
+  table: tableKey.optional().describe('link: the table it links to. match: the table to look in'),
   link: fieldKey.optional().describe('rollup and lookup: the link field of this table to follow'),
-  field: fieldKey.optional().describe('rollup and lookup: the field of the linked records to take'),
-  how: rollupHow
+  field: fieldKey.optional().describe('rollup, lookup and match: the field of the other records to take'),
+  pairs: z
+    .array(z.strictObject({ here: fieldKey, there: fieldKey }))
+    .min(1)
+    .max(mostPairs)
     .optional()
     .describe(
-      'rollup: how to take them together. median and range are for numbers and dates, unique and filled count, all and any answer yes or no, list leaves out repeats and joined keeps them',
+      'match: finds the records of the other table where each field "there" has the same value as the field "here" of this table. A blank matches nothing, and case does not count',
+    ),
+  how: rollupHow
+    .nullable()
+    .optional()
+    .describe(
+      'rollup: how to take them together. match: the same, and null or left out shows each value by itself, up to 200. median and range are for numbers and dates, unique and filled count, all and any answer yes or no, list leaves out repeats and joined keeps them',
     ),
   filter: filterInput
     .nullable()
     .optional()
     .describe(
-      'rollup and lookup: only the linked records that pass count. link: the picker offers only these, as a guide and not a check. It is about fields of the other table',
+      'rollup, lookup and match: only the records that pass count. link: the picker offers only these, as a guide and not a check. It is about fields of the other table',
     ),
   single: z
     .boolean()
@@ -85,6 +98,7 @@ const parts = {
     .optional()
     .describe('What new records start with. A date can be "today" or "today+7", and people "me". Null for nothing'),
   unique: z.boolean().optional().describe('text, email, url, phone and number: no two records may have the same'),
+  ai: aiInput,
   rich: z.boolean().optional().describe('long: the text is Markdown and shows as formatted text'),
   most: z.int().min(1).max(10).optional().describe('rating: the highest, 5 if left out'),
   icon: z.enum(ratingIcons).optional().describe('rating: star if left out'),
@@ -142,7 +156,8 @@ function optionsFrom(
 /** The kept form of a field, with names turned into IDs. A link needs its other half, so it is made elsewhere. */
 function fieldFrom(...[base, table, input, about, old, context]: Parameters<typeof kindFrom>): Field | Refusal {
   const made = kindFrom(base, table, input, about, old, context)
-  return isRefusal(made) ? made : withOptions(base, made, input, old)
+  const next = isRefusal(made) ? made : withOptions(base, made, input, old)
+  return isRefusal(next) ? next : withAi(table, next, input.ai, old)
 }
 function kindFrom(
   base: Base,
@@ -234,6 +249,34 @@ function kindFrom(
       const taken = { ...shared, link: link.id, field: from.id, ...counting }
       return how === 'lookup' ? { ...taken, kind: 'lookup' } : { ...taken, kind: 'rollup', how }
     }
+    case 'match': {
+      const target = input.table === undefined ? undefined : tableIn(base, input.table)
+      if (target === undefined) return refuse('invalid', 'Give the table to look in')
+      if (isRefusal(target)) return target
+      const pairs = each(input.pairs ?? [], (pair) => {
+        const here = find('field', table.fields, pair.here),
+          there = find('field', target.fields, pair.there)
+        if (isRefusal(here)) return here
+        if (isRefusal(there)) return there
+        const wrong = [here, there].find((one) => !canPair(one))
+        if (wrong !== undefined) return refuse('invalid', `Records cannot be matched by ${wrong.name}`)
+        return here.id === about.id
+          ? refuse('invalid', `${here.name} cannot be matched by itself`)
+          : { here: here.id, there: there.id }
+      })
+      if (isRefusal(pairs)) return pairs
+      if (pairs.length === 0) return refuse('invalid', 'Give the pairs of fields that have to be the same')
+      const how = input.how ?? undefined,
+        from =
+          input.field === undefined && how === 'count'
+            ? fieldsOf(target)[0]
+            : find('field', target.fields, input.field ?? '')
+      if (from === undefined) return refuse('invalid', 'Choose a field of the other table')
+      if (isRefusal(from)) return from
+      const counting = countingIn(base, target, input.filter, old)
+      if (isRefusal(counting)) return counting
+      return { ...shared, kind: 'match', table: target.id, pairs, field: from.id, ...given({ how }), ...counting }
+    }
     case 'link':
       return refuse('invalid', 'Make a link as a new field')
     default:
@@ -290,7 +333,7 @@ function newField(base: Base, tableKey: string, input: FieldInput, context: Cont
 function linkFrom(
   base: Base,
   link: FieldOf<'link'>,
-  input: Pick<FieldInput, 'filter' | 'single' | 'description' | 'default' | 'unique'>,
+  input: Pick<FieldInput, 'filter' | 'single' | 'description' | 'default' | 'unique' | 'ai'>,
 ): Field | Refusal {
   const { filter, single: _single, description: _description, ...plain } = link,
     target = base.tables[link.table]
@@ -298,12 +341,13 @@ function linkFrom(
   const wanted = input.filter === undefined ? filter : input.filter,
     offers = countingIn(base, target, wanted, link)
   if (isRefusal(offers)) return offers
-  return withOptions(
+  const next = withOptions(
     base,
     { ...plain, ...given({ single: input.single ?? link.single }), ...offers },
     { ...input, description: input.description ?? link.description },
     undefined,
   )
+  return isRefusal(next) ? next : withAi(target, next, input.ai, undefined)
 }
 /** A cell the way it can be read as another kind. */
 function readAgain(base: Base, table: Table, old: Field, next: Field, value: Value): Json {
@@ -334,6 +378,7 @@ function convert(puts: Puts, table: Table, old: Field, next: Field, context: Con
     const value = cell(base, table, row, old),
       read = value === undefined ? null : valueIn(base, next, readAgain(base, table, old, next, value), make)
     puts.set(`tables/${table.id}/records/${row.id}/values/${next.id}`, isRefusal(read) ? null : read)
+    if (isByAi(row, old.id)) noteAi(puts, table.id, row.id, next.id, isRefusal(read) ? null : read)
   }
   puts.set(at(table.id, next.id), next.kind === 'choice' || next.kind === 'choices' ? { ...next, options } : next)
 }
@@ -456,11 +501,12 @@ export const tableEdits = [
       table: tableKey,
       field: fieldKey,
       from: parts.field,
+      fromTable: parts.table.describe('match: another table to look in. Give pairs and from along with it'),
       name: name.optional(),
       kind: kind.optional(),
       before,
     },
-    (puts, { table: tableName, field: fieldName, from, before: target, ...input }, context) => {
+    (puts, { table: tableName, field: fieldName, from, fromTable, before: target, ...input }, context) => {
       const { base } = puts,
         table = tableIn(base, tableName)
       if (isRefusal(table)) return table
@@ -485,10 +531,11 @@ export const tableEdits = [
       if (isRefusal(orders)) return orders
       for (const [id, order] of orders ?? []) if (id !== old.id) puts.set(`${at(table.id, id)}/order`, order)
       const about = { id: old.id, order: orders?.get(old.id) ?? old.order }
-      const { table: _table, ...kept } = old as Field & { readonly table?: string }
+      const { table: wasTable, ...kept } = old as Field & { readonly table?: string },
+        source = fromTable ?? (old.kind === 'match' ? wasTable : undefined)
       const shown = { ...old, ...about, name: input.name ?? old.name },
         // A new name or place must not need everything that the field is made of to be there still.
-        isSame = Object.keys(input).every((part) => part === 'name') && from === undefined
+        isSame = Object.keys(input).every((part) => part === 'name') && from === undefined && fromTable === undefined
       const next = isSame
         ? shown
         : old.kind === 'link'
@@ -499,6 +546,7 @@ export const tableEdits = [
               {
                 ...(kept as FieldInput),
                 ...(from === undefined ? {} : { field: from }),
+                ...(source === undefined ? {} : { table: source }),
                 ...input,
                 name: input.name ?? old.name,
                 kind: wanted,

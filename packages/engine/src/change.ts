@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { newCircle } from './ai.ts'
 import { editNamed } from './edits/all.ts'
 import type { Context } from './edits/edit.ts'
 import { repeated, tooManyLinks } from './edits/limits.ts'
@@ -18,7 +19,7 @@ export const change = z.object({
   changeId: z.string(),
   by: z.string(),
   byName: z.string(),
-  via: z.enum(['web', 'agent', 'form', 'workflow', 'sync']),
+  via: z.enum(['web', 'agent', 'form', 'workflow', 'ai', 'sync']),
   /** The page, key or program it came from. */
   session: z.string(),
   at: z.string(),
@@ -71,7 +72,7 @@ export function request(base: Base, edits: readonly RawEdit[], context: Context,
     puts.push(...made)
     now = next
   }
-  const no = repeated(now, puts) ?? tooManyLinks(now, puts)
+  const no = repeated(now, puts) ?? tooManyLinks(now, puts) ?? newCircle(base, now, puts)
   if (no !== undefined) return no
   return puts.length === 0 ? refuse('no_change', 'That changes nothing') : { base: now, puts }
 }

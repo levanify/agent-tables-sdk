@@ -6,9 +6,13 @@ import { FilesFrom } from './cells/files.tsx'
 import { actOn } from './cells/input.tsx'
 import { type Opened, RecordPanel } from './editor/record-panel.tsx'
 import { TableView } from './editor/views/table-view.tsx'
-import { type BaseHost, type BaseView, type FileHome, useBase } from './host.ts'
+import { type BaseHost, type BaseView, type FileHome, type MapTiles, useBase } from './host.ts'
+import { mapTiles } from './live-base.ts'
 
-const answered = z.union([z.object({ locked: z.literal(true) }), z.object({ csv: z.boolean(), base: baseShape })]),
+const answered = z.union([
+    z.object({ locked: z.literal(true) }),
+    z.object({ csv: z.boolean(), maps: mapTiles.optional(), base: baseShape }),
+  ]),
   refused = z.object({ message: z.string() }),
   looksAgain = 20_000
 const noOne = { id: '', name: 'Visitor' },
@@ -30,6 +34,7 @@ export class VisitedView implements BaseHost {
   #revision = 0
   #connected = true
   #csv = false
+  maps?: MapTiles
   #view: BaseView
   private constructor(token: string, server: string) {
     this.#address = `${server}/api/views/${encodeURIComponent(token)}`
@@ -91,6 +96,7 @@ export class VisitedView implements BaseHost {
       this.#print = response?.headers.get('ETag') ?? ''
       this.#base = 'base' in read ? (read.base as Base) : undefined
       this.#csv = 'csv' in read && read.csv
+      if ('maps' in read && read.maps !== undefined) this.maps = read.maps
       this.#revision++
     } else if (this.#revision === 0) throw new Error('There is no connection to the server')
     this.#tell()

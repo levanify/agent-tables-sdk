@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import { LinksDialog } from '../../../packages/react/src/editor/dialogs/links-dialog.tsx'
 import { SyncBar, SyncDialog } from '../../../packages/react/src/editor/dialogs/sync.tsx'
+import { RecordPanel } from '../../../packages/react/src/editor/record-panel.tsx'
 import { MemoryBase } from '../../../packages/react/src/memory-base.ts'
 import { ViewPage } from './view-page.tsx'
 
@@ -25,6 +26,7 @@ const views: readonly (readonly [kind: string, settings: object])[] = [
   ['timeline', { start: 'Day', end: 'Last day', group: 'Stage' }],
   ['gallery', {}],
   ['gantt', { start: 'Day', end: 'Last day' }],
+  ['map', { place: 'Site' }],
   ['list', {}],
 ]
 /** A server with one person, whose page asks it as a browser would. */
@@ -67,6 +69,8 @@ async function setUp() {
         { name: 'Day', kind: 'date' },
         { name: 'Last day', kind: 'date' },
         { name: 'Cost', kind: 'number' },
+        { name: 'Site', kind: 'location' },
+        { name: 'Mood', kind: 'text', ai: { prompt: 'Is {Cost} much?', when: 'hand' } },
       ],
     },
     { edit: 'addField', table: 'Tasks', field: { name: 'Boss', kind: 'link', table: 'Tasks' } },
@@ -76,7 +80,14 @@ async function setUp() {
       records: [
         {
           id: 'r_plan',
-          values: { Name: 'Plan it', Stage: 'Open', Day: '2026-01-05', 'Last day': '2026-01-07', Cost: 77 },
+          values: {
+            Name: 'Plan it',
+            Stage: 'Open',
+            Day: '2026-01-05',
+            'Last day': '2026-01-07',
+            Cost: 77,
+            Site: '1.35, 103.8',
+          },
         },
         { id: 'r_do', values: { Name: 'Do it', Stage: 'Done', Day: '2026-01-06', 'Last day': '2026-01-09' } },
       ],
@@ -104,8 +115,27 @@ test('a shared view of each kind shows its records, and nothing to change them w
     expect(page, kind).toMatch(new RegExp(`View ${at}`))
     expect(page, kind).not.toMatch(/needs a (field|date)/)
     expect(page, kind).not.toMatch(/Cost|77|Between us|Private title|Ann/)
-    expect(page, kind).not.toMatch(/>(Add|Export|Import|Filter|Sort|Delete|Rename)[^<]*</)
+    expect(page, kind).not.toMatch(/>(Add|Export|Import|Print|Write|Filter|Sort|Delete|Rename)[^<]*</)
   }
+})
+test('the panel of a record has nothing for visitors but what the view shows', async () => {
+  const { edit, share } = await setUp()
+  await edit({ edit: 'addView', table: 'Tasks', name: 'List', kind: 'list', hidden: ['Cost'] })
+  const visited = await share('List'),
+    view = visited.view(),
+    [table] = Object.values(view.base.tables)
+  const page = show(
+    createElement(RecordPanel, {
+      host: visited,
+      act: () => false,
+      view,
+      opened: { table: table?.id ?? '', record: 'r_plan' },
+      open: () => undefined,
+      close: () => undefined,
+    }),
+  )
+  expect(page).toMatch(/Plan it.*Mood/s)
+  expect(page).not.toMatch(/Cost|77|Made by|Comment|Watch|AI|Between us/)
 })
 test('lanes of people and links are there for visitors too', async () => {
   const { edit, share } = await setUp()

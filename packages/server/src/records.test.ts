@@ -207,9 +207,10 @@ test('a database of the first version opens, and knows what was deleted before',
   first.close()
   const db = new DatabaseSync(file)
   // Everything the first version did not have.
-  for (const table of ['touches', 'gone', 'trails', 'left_people', 'files', 'contents']) db.exec(`DROP TABLE ${table}`)
-  for (const table of ['sends', 'schedules', 'webhooks', 'secret_headers']) db.exec(`DROP TABLE ${table}`)
-  for (const table of ['view_links', 'syncs']) db.exec(`DROP TABLE ${table}`)
+  const had = ['people', 'sessions', 'keys', 'bases', 'members', 'invites', 'runs', 'changes']
+  db.exec('PRAGMA foreign_keys = OFF')
+  for (const { name } of db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all())
+    if (!had.includes(String(name))) db.exec(`DROP TABLE ${name}`)
   db.exec('DROP INDEX runs_id')
   for (const column of ['id', 'took', 'steps']) db.exec(`ALTER TABLE runs DROP COLUMN ${column}`)
   db.exec('PRAGMA user_version = 1')

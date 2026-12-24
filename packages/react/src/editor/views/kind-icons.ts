@@ -27,4 +27,7 @@ export const kindIcons: Readonly<Record<Kind, IconName>> = {
   barcode: 'barcode',
   button: 'expand',
   lookup: 'search',
+  location: 'pin',
+  signature: 'pen',
+  match: 'equals',
 }

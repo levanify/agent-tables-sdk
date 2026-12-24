@@ -20,6 +20,7 @@ import {
   tryOut,
   type Workflow,
 } from '@agent-tables/engine'
+import { isQuiet } from './ai.ts'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
 import type { Actor } from './people.ts'
@@ -73,7 +74,7 @@ export class Automation {
         this.#wait()
       }
       // What a workflow writes sets off nothing, so two of them cannot keep each other going.
-      if (change.via === 'workflow' || change.undoes !== undefined) return
+      if (isQuiet(change) || change.undoes !== undefined) return
       const found = due(before, after, change)
       for (const one of found) this.#run(base, one)
       if (found.length > 0) this.#look()
@@ -274,6 +275,7 @@ export class Automation {
     )
   }
 
+  /** The caller checks the password, if it has one. */
   form(base: string, id: string) {
     const held = this.#bases.readOpen(base)
     if (held === undefined) return refuse('not_there', 'This form is closed, or the link is wrong')

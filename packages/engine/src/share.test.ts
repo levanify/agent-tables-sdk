@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { baseFromFile, fileOfBase } from './base-file.ts'
+import { baselineIn } from './baselines.ts'
 import { cell, textOf } from './cells.ts'
 import { type RawEdit, request, takenBack, undoOf } from './change.ts'
 import { describeBase } from './describe.ts'
@@ -212,6 +213,97 @@ describe('what a visitor gets of a view', () => {
     expect(text).not.toMatch(/r_bob|Bob|Waits for|Half/)
     const tree = shared(made(base, { ...view('list', { parent: 'Waits for' }), name: 'Tree' }), 'People', 'Tree')
     expect(tree.table.fields[tree.view.parent ?? '']).toMatchObject({ kind: 'link', table: 't_people' })
+  })
+  test('has places, signatures and what was found by equal values, and no prompt of AI', () => {
+    const base = made(
+      people,
+      { edit: 'addField', table: 'People', field: { name: 'Office', kind: 'location' } },
+      { edit: 'addField', table: 'People', field: { name: 'Signed', kind: 'signature' } },
+      {
+        edit: 'addField',
+        table: 'People',
+        field: { name: 'Mood', kind: 'text', ai: { prompt: 'Is {Secret} rude?', when: 'hand' } },
+      },
+      {
+        edit: 'addTable',
+        name: 'Bonuses',
+        fields: [
+          { name: 'Who', kind: 'text' },
+          { name: 'Sum', kind: 'number' },
+        ],
+      },
+      { edit: 'addRecords', table: 'Bonuses', records: [{ values: { Who: 'Ada', Sum: 30 } }] },
+      {
+        edit: 'setValues',
+        table: 'People',
+        records: [
+          {
+            id: 'r_ada',
+            values: { Office: 'Quiet Lane 5 (1.3521, 103.8198)', Signed: { typed: 'Ada L' }, Mood: 'Polite' },
+          },
+        ],
+      },
+      ...(['Bonus', 'All bonuses'] as const).map((name, at) => ({
+        edit: 'addField' as const,
+        table: 'People',
+        field: {
+          name,
+          kind: 'match' as const,
+          table: 'Bonuses',
+          pairs: [{ here: 'Name', there: 'Who' }],
+          field: 'Sum',
+          ...(at === 0 ? {} : { how: 'sum' as const }),
+        },
+      })),
+      { edit: 'addView', table: 'People', name: 'Open', kind: 'grid', hidden: ['Secret'] },
+      { edit: 'addView', table: 'People', name: 'World', kind: 'map', place: 'Office', hidden: ['Secret', 'Office'] },
+    )
+    const open = shared(base, 'People', 'Open'),
+      ada = open.rows.find(({ Name }) => Name === 'Ada')
+    expect(ada).toMatchObject({
+      Office: 'Quiet Lane 5 (1.3521, 103.8198)',
+      Signed: 'Signed',
+      Mood: 'Polite',
+      Bonus: '30',
+      'All bonuses': '30',
+    })
+    expect(kindsOf(open.table)).toMatchObject({ Office: 'location', Signed: 'signature', Bonus: 'number' })
+    expect(open.text).toMatch(/typed:Ada L/)
+    expect(open.text).not.toMatch(/rude|prompt|Bonuses|hush/)
+    // A map whose place is hidden has its pins, and not the addresses.
+    const world = shared(base, 'People', 'World')
+    expect(world.view.place).toBe(fieldNamed(base, 'People', 'Office').id)
+    expect(world.text).toMatch(/1\.3521, 103\.8198/)
+    expect(world.text).not.toMatch(/Quiet Lane/)
+    expect(baseShape.safeParse(world.flat).success).toBe(true)
+  })
+  test('has the days of the saved plan that a gantt compares with, and not what it is called', () => {
+    const base = made(
+      people,
+      {
+        edit: 'addView',
+        table: 'People',
+        name: 'Plan',
+        kind: 'gantt',
+        start: 'Next call',
+        filter: { rules: [{ field: 'Name', test: 'is', value: 'Ada' }] },
+      },
+      {
+        edit: 'setValues',
+        table: 'People',
+        records: ['r_ada', 'r_bob'].map((id) => ({ id, values: { 'Next call': '2026-03-02' } })),
+      },
+      { edit: 'addBaseline', table: 'People', view: 'Plan', name: 'Before the crisis' },
+      { edit: 'addBaseline', table: 'People', view: 'Plan', name: 'Another crisis' },
+      { edit: 'changeView', table: 'People', view: 'Plan', baseline: 'Before the crisis', critical: true },
+    )
+    const { flat, table, view, text } = shared(base, 'People', 'Plan'),
+      plan = baselineIn(table, view)
+    expect(plan?.days).toEqual({ r_ada: ['2026-03-02', '2026-03-02'] })
+    expect(view.critical).toBe(true)
+    expect(Object.keys(table.baselines ?? {})).toHaveLength(1)
+    expect(text).not.toMatch(/crisis|r_bob/)
+    expect(baseShape.safeParse(flat).success).toBe(true)
   })
   test('has no hidden field that this kind of view does not draw with', () => {
     const base = made(people, view('grid', { hidden: ['Next call', 'Soon'] })),

@@ -7,6 +7,7 @@ import type { Env, Parts } from './http.ts'
 import { statusOf } from './refusals.ts'
 import { syncAsked, syncChanged } from './syncs.ts'
 import { linkSettings } from './view-links.ts'
+import { visitorOf } from './visitors.ts'
 
 const answer = (c: Context, result: object | undefined | Refusal) =>
   isRefusal(result)
@@ -18,7 +19,7 @@ const csvHeaders = {
 }
 
 /** What a shared view needs, for people without an account. The token in the address is all that lets them in. */
-export function visitorRoutes({ links }: Parts): Hono {
+export function visitorRoutes({ links, proxies }: Parts): Hono {
   const app = new Hono()
   // The page sends the pass along, and an address of a file or a download has it in itself.
   const pass = (c: Context) => c.req.header('X-View-Pass') ?? c.req.query('pass') ?? '',
@@ -33,7 +34,7 @@ export function visitorRoutes({ links }: Parts): Hono {
   })
   app.post('/:token/open', bodyLimit({ maxSize: 4_096 }), async (c) => {
     const { password } = z.object({ password: z.string().max(200) }).parse(await c.req.json())
-    return answer(c, await links.open(token(c), password))
+    return answer(c, await links.open(token(c), password, visitorOf(c, proxies)))
   })
   app.get('/:token/csv', (c) => {
     const csv = links.csv(token(c), pass(c))

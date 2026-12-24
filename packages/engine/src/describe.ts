@@ -1,3 +1,5 @@
+import { promptShown } from './ai.ts'
+import { baselineIn, baselinesOf, slippedIn } from './baselines.ts'
 import { threadsOf } from './comments.ts'
 import { given } from './edits/field-options.ts'
 import { filterIn, sortsIn } from './edits/screens.ts'
@@ -43,6 +45,9 @@ const describeField = (base: Base, table: Table, field: Field) => ({
     : {}),
   ...('unique' in field && field.unique === true ? { unique: true } : {}),
   ...(field.synced === true ? { synced: true } : {}),
+  ...('ai' in field && field.ai !== undefined
+    ? { ai: { prompt: promptShown(table, field.ai), when: field.ai.when } }
+    : {}),
 })
 function describeDefault(base: Base, field: Field, value: Value) {
   const names = (list: readonly string[]) =>
@@ -117,6 +122,19 @@ function describeKind(base: Base, table: Table, field: Field) {
         ...describeFilter(base, target, field.filter),
       }
     }
+    case 'match': {
+      const target = base.tables[field.table]
+      return {
+        id,
+        name,
+        kind,
+        table: target?.name,
+        pairs: field.pairs.map(({ here, there }) => ({ here: nameIn(table, here), there: nameIn(target, there) })),
+        field: nameIn(target, field.field),
+        ...given({ how: field.how }),
+        ...describeFilter(base, target, field.filter),
+      }
+    }
     case 'formula':
       return { id, name, kind, formula: formulaShown(table, field) }
     default:
@@ -187,6 +205,10 @@ function describeSettings(base: Base, table: Table, view: ViewSettings) {
     ...(locked === undefined ? {} : { locked }),
   }
 }
+const describeWhen = (base: Base, table: Table | undefined, when: Question['when']) =>
+  when === undefined
+    ? {}
+    : { when: 'rules' in when ? describeFilter(base, table, when).filter : describeRule(base, table, when) }
 function describeQuestion(base: Base, table: Table | undefined, { field: id, when, options, ...rest }: Question) {
   const field = table?.fields[id]
   return {
@@ -195,9 +217,7 @@ function describeQuestion(base: Base, table: Table | undefined, { field: id, whe
     ...(options === undefined || field === undefined || !hasOptions(field)
       ? {}
       : { options: field.options.filter((option) => options.includes(option.id)).map(({ name }) => name) }),
-    ...(when === undefined
-      ? {}
-      : { when: 'rules' in when ? describeFilter(base, table, when).filter : describeRule(base, table, when) }),
+    ...describeWhen(base, table, when),
   }
 }
 function describeWidget(base: Base, widget: ChartWidget) {
@@ -331,6 +351,18 @@ const describeTemplates = (base: Base, table: Table) => {
   }))
   return templates.length === 0 ? {} : { templates }
 }
+/** Plans as they were once. The records of a view that shows one say how many days they slipped. */
+const describeBaselines = (table: Table) => {
+  const plans = baselinesOf(table).map(({ id, name, at, start, end, days }) => ({
+    id,
+    name,
+    at,
+    start: nameIn(table, start),
+    ...(end === undefined ? {} : { end: nameIn(table, end) }),
+    records: Object.keys(days).length,
+  }))
+  return plans.length === 0 ? {} : { baselines: plans }
+}
 
 /** Everything about a base but its records, in names an agent can write back. */
 export function describeBase(base: Base) {
@@ -360,18 +392,23 @@ export function describeBase(base: Base) {
           ...(end === undefined ? {} : { end: nameIn(table, end) }),
           ...(cover === undefined ? {} : { cover: nameIn(table, cover) }),
           ...describeSettings(base, table, { ...settings, kind, group }),
-          ...describeExtras(base, table, settings),
+          ...describeExtras(base, table, { ...settings, start, end }),
           ...(owner === undefined ? {} : { personalViewOf: authorName(base, owner) }),
         }),
       ),
       ...describeTemplates(base, table),
+      ...describeBaselines(table),
     })),
     forms: inOrder(base.forms).map(({ id, name, table, order: _order, questions, ...rest }) => ({
       id,
       name,
       table: base.tables[table]?.name,
       ...rest,
-      questions: questions.map((item) => (isSection(item) ? item : describeQuestion(base, base.tables[table], item))),
+      questions: questions.map((item) =>
+        isSection(item)
+          ? { ...item, ...describeWhen(base, base.tables[table], item.when) }
+          : describeQuestion(base, base.tables[table], item),
+      ),
     })),
     dashboards: inOrder(base.dashboards).map(({ id, name, widgets, filters }) => ({
       id,
@@ -451,8 +488,10 @@ export function describeRecords(
     }
     fields = named
   }
+  const plan = view === undefined ? undefined : baselineIn(table, view)
   const records = rows.slice(after, after + limit).map(({ id }) => ({
     id,
+    ...(plan === undefined ? {} : { slipped: slippedIn(base, table, plan, id) }),
     values: Object.fromEntries(
       fields.flatMap((field) => {
         const value = readable(base, table, id, field)

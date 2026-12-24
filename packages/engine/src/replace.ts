@@ -15,6 +15,7 @@ const written: ReadonlySet<Kind> = new Set([
   'number',
   'date',
   'choice',
+  'location',
 ])
 /** Fields whose values are words or figures that somebody wrote. */
 export const canReplace = (field: Field): boolean => written.has(field.kind) && field.synced !== true

@@ -15,14 +15,15 @@ import {
   tableFrom,
 } from '@agent-tables/engine'
 import { z } from 'zod'
+import { isQuiet } from './ai.ts'
 import type { Author, Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
 import type { Files } from './files.ts'
+import { Limits } from './limits.ts'
 import { mayPassOn, viewToPassOn } from './passing-on.ts'
 import type { Actor, People } from './people.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
-import { Tries } from './tries.ts'
 
 /** Changes that come within this time are one update. */
 const settles = 2_000,
@@ -36,6 +37,8 @@ const settles = 2_000,
   shortestWait = 100,
   mostAtOnce = 4,
   mostInBase = 50,
+  /** In a minute, for each base. */
+  mostAsks = 30,
   /** How often one sync may set itself off again through others. */
   mostRounds = 3
 const minutes = z.int().min(15).max(1_440)
@@ -111,7 +114,7 @@ export class Syncs {
   readonly #files: Files
   readonly #clock: Clock
   readonly #readFrom: (base: string, url: string) => Promise<string | Refusal>
-  readonly #asks: Tries
+  readonly #asks: Limits
   readonly #going = new Set<string>()
   /** The syncs that led to the next run of one, if no person did. */
   readonly #trails = new Map<string, readonly string[]>()
@@ -119,6 +122,8 @@ export class Syncs {
   readonly #rests = new Map<string, number>()
   /** The trail of the change that is being saved right now. */
   #trail: readonly string[] = []
+  /** The trail of the last sync into each base. What AI makes of it goes on from there, or the two could go round for ever. */
+  readonly #brought = new Map<string, readonly string[]>()
   #isClosed = false
   #callOff = (): void => undefined
   constructor(
@@ -131,7 +136,7 @@ export class Syncs {
     this.#files = parts.files
     this.#clock = parts.clock
     this.#readFrom = readFrom
-    this.#asks = new Tries(parts.clock, 30, 60_000)
+    this.#asks = new Limits(parts.clock, 60_000)
     this.#bases.watch((base, change) => this.#follow(base, change))
     // Somebody came, left or lost the base, or it was deleted.
     this.#bases.listen((base, event) => {
@@ -144,8 +149,10 @@ export class Syncs {
     this.#callOff()
   }
 
-  #follow(base: string, { puts, via, undoes }: Change): void {
-    this.#plan('source_base = ?', [base], via === 'sync' ? this.#trail : [])
+  #follow(base: string, change: Change): void {
+    const { puts, via, undoes } = change,
+      byAi = via === 'ai' && isQuiet(change) ? this.#brought.get(base) : undefined
+    this.#plan('source_base = ?', [base], via === 'sync' ? this.#trail : (byAi ?? []))
     if (via === 'sync') return
     // Undo, the trash and an earlier version can bring back a table, or records as they were some time ago.
     const back = new Set(
@@ -304,6 +311,7 @@ export class Syncs {
   ): Refusal | undefined {
     const now = new Date(this.#clock.now()).toISOString()
     this.#trail = trail
+    this.#brought.set(base, trail)
     try {
       const change = this.#bases.write(
         author,
@@ -400,7 +408,7 @@ export class Syncs {
     const may = this.#bases.access(actor, base, 'editor')
     if (isRefusal(may)) return may
     if ((view === undefined) === (csv === undefined)) return refuse('invalid', 'Give either a view or a CSV address')
-    if (this.#asks.tooOften(base)) return refuse('too_many', 'Too many at once. Wait a minute')
+    if (!this.#asks.take(base, mostAsks)) return refuse('too_many', 'Too many at once. Wait a minute')
     const count = Number(
       this.#store.one('SELECT count(*) AS count FROM syncs WHERE base = ? AND next IS NOT NULL', base)?.['count'],
     )
@@ -493,7 +501,7 @@ export class Syncs {
   async updateNow(actor: Actor, base: string, table: string, keeps?: boolean): Promise<object | Refusal> {
     const one = this.#known(actor, base, table)
     if (isRefusal(one)) return one
-    if (this.#asks.tooOften(base)) return refuse('too_many', 'Too many updates at once. Wait a minute')
+    if (!this.#asks.take(base, mostAsks)) return refuse('too_many', 'Too many updates at once. Wait a minute')
     if (this.#going.has(keyOf(one))) return refuse('too_many', 'It is being updated right now')
     this.#trails.delete(keyOf(one))
     const problem = await this.#run(one, keeps)

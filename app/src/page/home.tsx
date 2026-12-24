@@ -1,6 +1,7 @@
 import { ChooseFiles, Press } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { AgentKeys } from './agent-keys.tsx'
+import { Bell } from './inbox.tsx'
 import { Form, useAction, Wrong, when } from './parts.tsx'
 import { Resource, useResource } from './resource.ts'
 import { ask, type Bases, list, made, nothing, type Person } from './server.ts'
@@ -31,6 +32,7 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
         <h1>Agent Tables</h1>
         <span className="ao-spread" />
         <Press icon="robot" says="Agents" onPress={() => show('keys')} />
+        <Bell me={me.id} />
         <span className="ao-quiet">{me.name}</span>
         <Press says="Sign out" onPress={signOut} />
       </header>

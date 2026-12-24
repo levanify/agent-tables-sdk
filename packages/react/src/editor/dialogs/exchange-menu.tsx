@@ -15,7 +15,9 @@ import type { Act } from '../../cells/input.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
+import { PrintView } from '../print/print-view.tsx'
 import { saveFile } from '../save-file.ts'
+import type { Look } from '../views/look.ts'
 import { ImportDialog } from './import-dialog.tsx'
 
 const excelType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -28,6 +30,7 @@ export function ExchangeMenu({
   table,
   view,
   rows,
+  look,
   mayEdit,
 }: {
   readonly host: BaseHost
@@ -37,9 +40,11 @@ export function ExchangeMenu({
   readonly table: Table
   readonly view: View
   readonly rows: readonly Row[]
+  readonly look: Look
   readonly mayEdit: boolean
 }): ReactNode {
-  const [isImporting, setImporting] = useState(false)
+  const [isImporting, setImporting] = useState(false),
+    [isPrinting, setPrinting] = useState(false)
   const fields = fieldsIn(table, view).filter((field) => field === nameField(table) || !view.hidden.includes(field.id))
   const saved = (name: string, bytes: Promise<Uint8Array<ArrayBuffer>>) =>
     void bytes.then(
@@ -56,6 +61,7 @@ export function ExchangeMenu({
           }
           return (
             <div className="at-menu">
+              <MenuItem icon="print" says="Print or save as PDF" onPress={item(() => setPrinting(true))} />
               <MenuItem
                 icon="table"
                 says="This view as CSV"
@@ -85,6 +91,17 @@ export function ExchangeMenu({
       </PopupPress>
       {!mayEdit || table.source !== undefined ? null : (
         <Press icon="upload" says="Import" onPress={() => setImporting(true)} />
+      )}
+      {!isPrinting ? null : (
+        <PrintView
+          host={host}
+          base={base}
+          table={table}
+          view={view}
+          rows={rows}
+          look={look}
+          close={() => setPrinting(false)}
+        />
       )}
       {isImporting ? <ImportDialog act={act} base={base} table={table} close={() => setImporting(false)} /> : null}
     </>

@@ -15,6 +15,7 @@ import {
   schedule,
   stepId,
   type Table,
+  takesFrom,
   value,
   type Workflow,
   type Written,
@@ -427,7 +428,7 @@ function workflowIn(
         : each(input.fields, (key) => {
             const field = find('field', table.fields, key)
             if (isRefusal(field)) return field
-            return field.kind === 'rollup' || field.kind === 'lookup'
+            return takesFrom(field)
               ? refuse('invalid', `${field.name} follows records of another table. Set off a workflow of that table`)
               : field.id
           })

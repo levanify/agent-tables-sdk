@@ -1,3 +1,4 @@
+import { baselineIn } from './baselines.ts'
 import { type Cell, cell, isList, linked, lookedUp, lookOf, safeAddress, textOf } from './cells.ts'
 import { mostInCell } from './files.ts'
 import {
@@ -9,13 +10,16 @@ import {
   type Field,
   type Option,
   type Row,
+  showsEach,
   type Table,
   type Value,
   type View,
 } from './model.ts'
+import { placeText, pointOf } from './places.ts'
 import { doneOf } from './plan.ts'
 import { groups, query } from './query.ts'
 import { summaryIn } from './summaries.ts'
+import { canPlace } from './view-fields.ts'
 import { colorByOf, colorsIn, fieldsIn, groupsOf } from './views.ts'
 
 /** What a field comes to: a field that people could have typed into, and its value for each record. */
@@ -27,6 +31,7 @@ type About = Pick<Field, 'id' | 'name' | 'order' | 'description'>
 const mostOptions = 500
 /** A moment that says nothing. When and by whom records were made shows only in fields for that. */
 const noMoment = '2000-01-01T00:00:00.000Z'
+const shownPlan = 'b_plan'
 
 /**
  * One view as a base of its own, for somebody who may see that view and nothing else. It has one table with one
@@ -38,6 +43,7 @@ export function flatView(base: Base, table: Table, view: View): Base {
   // In a list, the records under each one show even where their link is hidden.
   const below = view.kind === 'list' && view.parent === undefined ? view.below?.[0] : undefined,
     rows = query(base, table, view),
+    here = new Set(rows.map((row) => row.id)),
     all = fieldsIn(table, view),
     [first] = all,
     isShown = ({ id }: Field) => id === first?.id || !view.hidden.includes(id) || id === below
@@ -53,12 +59,14 @@ export function flatView(base: Base, table: Table, view: View): Base {
     end = only(view.end, 'calendar', 'timeline', 'gantt'),
     cover = only(view.cover, 'gallery', 'kanban'),
     total = only(view.total, 'kanban'),
+    place = only(view.place, 'map'),
     draws = [
       ...grouped.map(({ field }) => at(field)),
       start,
       end,
       cover,
       total,
+      place,
       colorBy !== undefined && 'field' in colorBy ? at(colorBy.field) : undefined,
     ]
   const fields: Record<string, Field> = {},
@@ -94,7 +102,12 @@ export function flatView(base: Base, table: Table, view: View): Base {
       about,
       outer && (lane !== undefined || view.hideEmptyGroups !== true),
     )
-    add((isGroup ? inGroups(base, table, rows, field, about) : undefined) ?? flat, !shown)
+    const plain = (isGroup ? inGroups(base, table, rows, field, about) : undefined) ?? flat
+    // A map only needs to know where its pins are. The address beside that stays hidden.
+    add(
+      field === place && !shown && canPlace(field) ? { ...plain, values: plain.values.map(onlyPoint) } : plain,
+      !shown,
+    )
   }
   /** A field that the view needs and the table does not have. */
   const extra = (name: string, make: (about: About) => Flat): string => {
@@ -105,21 +118,24 @@ export function flatView(base: Base, table: Table, view: View): Base {
   const colored =
     colorBy === undefined || 'field' in colorBy ? colorBy : colorsOf(base, table, rows, { colorBy }, fields, extra)
   const ownLink = (id: string | undefined, name: string) => {
-    const link = at(id),
-      here = new Set(rows.map((row) => row.id))
+    const link = at(id)
     if (link?.kind !== 'link' || link.table !== table.id) return undefined
     return extra(name, (about) => ({
       field: { ...about, kind: 'link', table: table.id, mirror: `${about.id}back`, holds: true },
       values: rows.map((row) => someOf(linked(base, link, row).filter((one) => here.has(one)))),
     }))
   }
-  const progress = only(view.progress, 'gantt')
+  const progress = only(view.progress, 'gantt'),
+    plan = view.kind === 'gantt' ? baselineIn(table, view) : undefined
   const parts = {
     colorBy: colored,
     start: start?.id,
     end: end?.id,
     cover: cover?.id,
     total: total?.id,
+    place: place?.id,
+    baseline: plan === undefined ? undefined : shownPlan,
+    critical: view.kind === 'gantt' ? view.critical : undefined,
     ...(view.kind === 'gantt' ? { after: ownLink(view.after, 'After') } : {}),
     ...(view.kind === 'list' ? { parent: ownLink(view.parent, 'Parent') } : {}),
     progress:
@@ -179,6 +195,21 @@ export function flatView(base: Base, table: Table, view: View): Base {
         fields,
         records: Object.fromEntries(records.map((row) => [row.id, row])),
         views: { [view.id]: flat },
+        // The view draws the days of the plan it compares with. What the plan is called, and since when, stays behind.
+        ...(plan === undefined
+          ? {}
+          : {
+              baselines: {
+                [shownPlan]: {
+                  ...plan,
+                  id: shownPlan,
+                  name: 'Plan',
+                  order: 1,
+                  at: noMoment,
+                  days: kept(plan.days, (id) => here.has(id)) ?? {},
+                },
+              },
+            }),
       },
     },
   }
@@ -198,6 +229,10 @@ const usedIn = (options: readonly Option[], values: readonly (Value | undefined)
 }
 const isDay = (value: Cell): value is string =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}.*)?$/.test(value)
+const onlyPoint = (value: Cell): string | undefined => {
+  const point = pointOf(value)
+  return point === undefined ? undefined : placeText({ address: '', point })
+}
 const minute = (value: Cell): string | undefined => (value === undefined ? undefined : String(value).slice(0, 16))
 
 function flatField(
@@ -213,7 +248,7 @@ function flatField(
     field: { ...about, kind: 'text' },
     values: cells.map((value) => textOf(base, field, value, table) || undefined),
   })
-  if (field.kind !== 'lookup') return flatLike(lookOf(base, field, table).field, about, cells, withUnused) ?? asText()
+  if (!showsEach(field)) return flatLike(lookOf(base, field, table).field, about, cells, withUnused) ?? asText()
   const { look } = lookedUp(base, field, undefined, table),
     lists = cells.map((value) => lookedUp(base, field, value, table).cells)
   // Several options or files are still options and files. Several numbers are only a text.
@@ -249,16 +284,19 @@ function flatLike(look: Field, about: About, cells: readonly Cell[], withUnused:
     case 'long':
     case 'email':
     case 'url':
-    case 'phone': {
+    case 'phone':
+    case 'location':
+    case 'signature': {
       const {
         default: _default,
         unique: _unique,
         lowest: _lowest,
         highest: _highest,
+        ai: _ai,
         synced: _synced,
         description: _said,
         ...plain
-      } = look as Field & Record<'default' | 'unique' | 'lowest' | 'highest', unknown>
+      } = look as Field & Record<'default' | 'unique' | 'lowest' | 'highest' | 'ai', unknown>
       return { field: { ...plain, ...about } as Field, values: cells }
     }
     case 'counter':
@@ -275,6 +313,7 @@ function flatLike(look: Field, about: About, cells: readonly Cell[], withUnused:
       return { field: { ...about, kind: 'url' }, values: cells.map(safeAddress) }
     case 'formula':
     case 'rollup':
+    case 'match':
       return workedOut(about, cells)
     default:
       return undefined

@@ -1,4 +1,5 @@
 import {
+  aiOf,
   atLeast,
   authorName,
   canType,
@@ -20,9 +21,13 @@ import { CellShow } from '../cells/show.tsx'
 import { Icon } from '../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
+import { RecordExtensions } from '../extensions/extension.tsx'
 import { type BaseHost, type BaseView, newId } from '../host.ts'
+import { messageOf } from '../resource.ts'
+import { AiLine } from './ai-press.tsx'
 import { Comments } from './comments.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
+import { PrintRecords } from './print/print-records.tsx'
 import { RecordHistory } from './record-history.tsx'
 import { kindIcons } from './views/kind-icons.ts'
 
@@ -89,6 +94,7 @@ export function RecordPanel({
           copied={(record) => open({ ...opened, record, among: among.toSpliced(at + 1, 0, record) })}
           deleted={close}
         />
+        <Watch host={host} view={view} table={table} row={row} />
         <IconPress icon="close" says="Close" onPress={close} />
       </div>
       <div key={row.id} className="ao-panel-part">
@@ -109,6 +115,9 @@ export function RecordPanel({
               mayEdit={mayEdit}
               open={open}
             />
+            {aiOf(field) === undefined || host.ai === undefined ? null : (
+              <AiLine host={host} ai={host.ai} table={table} row={row} field={field} mayEdit={mayEdit} />
+            )}
           </div>
         ))}
         {host.visits !== undefined ? null : (
@@ -119,7 +128,10 @@ export function RecordPanel({
         )}
       </div>
       {host.visits !== undefined ? null : (
-        <Comments key={`comments ${row.id}`} act={act} view={view} table={table} row={row} />
+        <>
+          <RecordExtensions table={table} row={row} />
+          <Comments key={`comments ${row.id}`} host={host} act={act} view={view} table={table} row={row} />
+        </>
       )}
       {host.recordHistory === undefined ? null : (
         <RecordHistory key={`history ${row.id}`} load={host.recordHistory} view={view} table={table} row={row} />
@@ -133,6 +145,30 @@ function shownFields(table: Table): readonly Field[] {
   return view === undefined
     ? []
     : fieldsIn(table, view).filter((field) => field === nameField(table) || !view.hidden.includes(field.id))
+}
+/** Being told about a record. Everybody who can open the base can watch. */
+function Watch({
+  host,
+  view: { watching },
+  table,
+  row,
+}: {
+  readonly host: BaseHost
+  readonly view: BaseView
+  readonly table: Table
+  readonly row: Row
+}): ReactNode {
+  const { watch } = host
+  if (watch === undefined || watching === undefined) return null
+  const isOn = watching.has(`${table.id}/${row.id}`)
+  return (
+    <IconPress
+      icon="eye"
+      says="Watch: be told when this record changes or somebody comments on it"
+      on={isOn}
+      onPress={() => void watch(table.id, row.id, !isOn).catch((error: unknown) => host.say(messageOf(error)))}
+    />
+  )
 }
 function FieldOfRecord({
   host,
@@ -244,7 +280,8 @@ function PanelMenu({
   readonly deleted: () => void
 }): ReactNode {
   const [isNaming, setNaming] = useState(false),
-    [hasLink, setLink] = useState(false)
+    [hasLink, setLink] = useState(false),
+    [isPrinting, setPrinting] = useState(false)
   const mayEdit = atLeast(role, 'editor')
   const saveTemplate = (name: string): boolean => {
     const own = nameField(table)
@@ -270,6 +307,7 @@ function PanelMenu({
           }
         />
       )}
+      <IconPress icon="print" says="Print this record" onPress={() => setPrinting(true)} />
       {!mayEdit ? null : (
         <PopupPress icon="more" says="Menu of this record" shown={false}>
           {(close) => {
@@ -309,6 +347,7 @@ function PanelMenu({
           }}
         </PopupPress>
       )}
+      {isPrinting ? <PrintRecords base={base} table={table} rows={[row]} close={() => setPrinting(false)} /> : null}
       {isNaming ? (
         <NameDialog title="Save as a template" name="" close={() => setNaming(false)} save={saveTemplate} />
       ) : null}

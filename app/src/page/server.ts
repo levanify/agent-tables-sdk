@@ -1,4 +1,4 @@
-import { form, roles, table } from '@agent-tables/engine'
+import { form, inboxSettings, roles, table } from '@agent-tables/engine'
 import { z } from 'zod'
 
 /** What the server said when it did not do something. */
@@ -15,10 +15,12 @@ export async function ask<T extends z.ZodType>(
   path: string,
   shape: T,
   body?: unknown,
+  headers: Readonly<Record<string, string>> = {},
 ): Promise<z.output<T>> {
   const response = await fetch(path, {
     method,
-    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
+    ...(body === undefined ? {} : { body: body instanceof Blob ? body : JSON.stringify(body) }),
   }).catch(() => {
     throw new ServerError(0, 'There is no connection to the server')
   })
@@ -27,7 +29,7 @@ export async function ask<T extends z.ZodType>(
     throw new ServerError(response.status, said.safeParse(answer).data?.message ?? 'Something went wrong')
   return shape.parse(answer)
 }
-export const openForm = z.object({ form, table })
+export const openForm = z.object({ form, table, mostInFile: z.number() })
 export const nothing = z.object({})
 export const role = z.enum(roles)
 export const person = z.object({ id: z.string(), name: z.string(), email: z.string() })
@@ -39,6 +41,7 @@ export const list = z.object({
   deleted: z.array(z.object({ id: z.string(), title: z.string(), deleted: z.string() })),
 })
 export type Bases = z.output<typeof list>
+export const toldAbout = inboxSettings.extend({ sendsMail: z.boolean() })
 export const made = z.object({ id: z.string() })
 export const members = z.object({ members: z.array(person.extend({ role })) })
 export const invited = z.object({ invite: z.string().optional() })
