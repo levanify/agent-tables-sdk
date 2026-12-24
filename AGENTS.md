@@ -15,8 +15,10 @@ pnpm check    # lint, types and tests: run this before you finish
 | A function for formulas | `packages/engine/src/functions` |
 | Something an agent or a program can do | `packages/server/src/actions.ts`. MCP, HTTP and OpenAPI are made from that list |
 | Something only a person can do in the browser | `packages/server/src/http.ts` |
+| Something people are told about | `packages/engine/src/inbox.ts` and `packages/server/src/news.ts` |
 | A view | `packages/react/src/editor/views` |
 | A page | `app/src/page` |
+| An extension that comes with the app | `app/src/extensions`, with only what [docs/extensions.md](docs/extensions.md) names |
 
 ## Rules
 
@@ -30,7 +32,7 @@ pnpm check    # lint, types and tests: run this before you finish
 - `bases.open` gives a base as its person sees it. What that is stands in `sight.ts` and `access.ts` of the
   engine. Read the whole base only for work that nobody gets to see.
 - An agent acts as its person, never with more rights, and its changes carry its name.
-- A public form shows and takes only its own questions. Workflows send only to hosts in `SEND_TO`.
+- A public form shows and takes only its own questions. Workflows and change webhooks send only to hosts in `SEND_TO`.
 - No `useEffect`. Load data through `app/src/page/resource.ts`.
 - Stored data outlives the code. Add a step to `store.ts` for a new column; never edit an old step.
 - Tests check what a user or an agent can see.

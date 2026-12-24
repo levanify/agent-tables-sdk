@@ -1,21 +1,36 @@
 // biome-ignore-all lint/a11y/useFocusableInteractive: focus stays on the grid, which names its active cell.
-import { type Base, type Field, fieldsIn, isWorkedOut, nameField, type Table, type View } from '@agent-tables/engine'
+import {
+  aiOf,
+  type Base,
+  type Field,
+  fieldsIn,
+  isWorkedOut,
+  nameField,
+  type Row,
+  type Table,
+  type View,
+} from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress } from '../../controls/press.tsx'
+import type { BaseHost } from '../../host.ts'
 import { FieldLock } from '../dialogs/access.tsx'
+import { AiRun } from '../dialogs/ai-run.tsx'
 import { FieldDialog } from '../dialogs/field-dialog.tsx'
 import { changeView, orderWith } from '../fields.ts'
 import { kindIcons } from './kind-icons.ts'
 import { type Columns, edgeWidth, leftOf } from './lines.ts'
 
 export function GridHead({
+  host,
   act,
   base,
   table,
   view,
+  rows,
   fields,
   widths,
   columns,
@@ -25,10 +40,12 @@ export function GridHead({
   sized,
   shutAll,
 }: {
+  readonly host: BaseHost
   readonly act: Act
   readonly base: Base
   readonly table: Table
   readonly view: View
+  readonly rows: readonly Row[]
   readonly fields: readonly Field[]
   readonly widths: readonly number[]
   readonly columns: Columns
@@ -41,7 +58,8 @@ export function GridHead({
   /** Closes or opens every group, if there are groups. */
   readonly shutAll: ((isShut: boolean) => void) | undefined
 }): ReactNode {
-  const [dialog, setDialog] = useState<{ readonly field?: Field }>()
+  const [dialog, setDialog] = useState<{ readonly field?: Field; readonly runs?: Field }>(),
+    mayWrite = useMayWrite()
   const isFirst = (field: Field) => nameField(table) === field
   const all = fieldsIn(table, view),
     { still } = columns,
@@ -52,7 +70,8 @@ export function GridHead({
     const field = fields[at],
       width = widths[at] ?? 180
     if (field === undefined) return null
-    const next = all[all.indexOf(field) + 1]
+    const next = all[all.indexOf(field) + 1],
+      mayRun = aiOf(field) !== undefined && host.ai !== undefined && mayWrite(table, field)
     return (
       <div
         key={field.id}
@@ -86,7 +105,7 @@ export function GridHead({
           {field.name}
         </span>
         <FieldLock table={table} field={field} />
-        {!mayBuild && !mayArrange ? null : (
+        {!mayBuild && !mayArrange && !mayRun ? null : (
           <PopupPress icon="down" says={`Menu of ${field.name}`} shown={false}>
             {(close) => {
               const run = (work: () => void) => () => {
@@ -99,6 +118,9 @@ export function GridHead({
                 )
               return (
                 <div className="at-menu">
+                  {!mayRun ? null : (
+                    <MenuItem icon="robot" says="Write with AI" onPress={run(() => setDialog({ runs: field }))} />
+                  )}
                   {!mayBuild ? null : (
                     <>
                       <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
@@ -236,8 +258,11 @@ export function GridHead({
           <Icon name="plus" />
         </button>
       )}
-      {dialog === undefined ? null : (
+      {dialog === undefined ? null : dialog.runs !== undefined && host.ai !== undefined ? (
+        <AiRun ai={host.ai} table={table} rows={rows} field={dialog.runs} close={() => setDialog(undefined)} />
+      ) : (
         <FieldDialog
+          host={host}
           act={act}
           base={base}
           table={table}

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { worked } from '../../../engine/src/testing.ts'
 import { dateShown } from './dates.ts'
 import { linkTo, plainMarkdown, readMarkdown } from './markdown.ts'
 
@@ -41,9 +42,9 @@ test('signs in ordinary words stay', () => {
   expect(plainMarkdown('# A\n**b** [c](https://x.example)\n- [x] d')).toBe('A b c ☑ d')
 })
 test('a long text full of open marks is read quickly', () => {
-  const started = performance.now()
+  const started = worked()
   for (const part of ['*', '[', '**a', '`', '[a](', '_a ', '*a **b ']) readMarkdown(part.repeat(100_000 / part.length))
-  expect(performance.now() - started).toBeLessThan(3_000)
+  expect(worked() - started).toBeLessThan(3_000)
 })
 test('a date shows as its field says', () => {
   const field = { id: 'f_d', name: 'D', order: 1, kind: 'date', time: true } as const

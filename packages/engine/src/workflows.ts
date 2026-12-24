@@ -1,9 +1,11 @@
+import { appProblem, apps } from './apps.ts'
 import { cell, nameOf, textOf } from './cells.ts'
 import { idsFrom, type RawEdit, request } from './change.ts'
 import type { Context } from './edits/edit.ts'
-import { isJson } from './edits/workflows.ts'
-import { fill, hasRecord, onlyPlace, type Place } from './mixed.ts'
+import { isEmailAddress, isJson } from './edits/workflows.ts'
+import { allSteps, fill, hasRecord, onlyPlace, type Place } from './mixed.ts'
 import {
+  type AppName,
   type Base,
   type Field,
   type Filter,
@@ -17,10 +19,12 @@ import {
   type Workflow,
   type Written,
 } from './model.ts'
+import { personName } from './people.ts'
 import { dayOf, passesAll, query } from './query.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
+import { recordDone, touchedBy } from './report.ts'
 import { type Json, type Put, same, valueAt } from './tree.ts'
-import { readable, valueIn } from './values.ts'
+import { readable, ruleField, valueIn } from './values.ts'
 
 export interface Due {
   readonly workflow: Workflow
@@ -30,32 +34,6 @@ export interface Due {
   readonly data?: Json | undefined
 }
 
-const rowAt = (base: Base, table: string, id: string): Row | undefined => base.tables[table]?.records[id]
-/** The records that a change touched, by table. A link shows at both ends, so it touches both. */
-function touchedBy(before: Base, after: Base, puts: readonly Put[]): ReadonlyMap<string, ReadonlySet<string>> {
-  const touched = new Map<string, Set<string>>()
-  const touch = (table: string, record: string) => {
-    const records = touched.get(table) ?? new Set()
-    records.add(record)
-    touched.set(table, records)
-  }
-  for (const { at } of puts) {
-    const [top, table, part, record] = at.split('/')
-    if (top !== 'tables' || part !== 'records' || table === undefined || record === undefined) continue
-    if (touched.get(table)?.has(record) === true) continue
-    touch(table, record)
-    for (const field of Object.values(after.tables[table]?.fields ?? {})) {
-      if (field.kind !== 'link' || !field.holds) continue
-      const [was, is] = [before, after].map((base) => rowAt(base, table, record)?.values[field.id])
-      if (was === is) continue
-      for (const id of Array.isArray(was) ? was : [])
-        if (!(Array.isArray(is) && is.includes(id))) touch(field.table, id)
-      for (const id of Array.isArray(is) ? is : [])
-        if (!(Array.isArray(was) && was.includes(id))) touch(field.table, id)
-    }
-  }
-  return touched
-}
 /** Whether somebody changed one of these fields, or any if there are none. A field that was set up anew is not a change. */
 function isChanged(before: Base, after: Base, table: string, id: string, fields: readonly string[] = []): boolean {
   const was = before.tables[table],
@@ -121,6 +99,37 @@ export type Shown =
     }
   | { readonly did: 'commented'; readonly record: string; readonly text: string }
   | ({ readonly did: 'sent' } & Omit<Message, 'step'>)
+  /** `problem` says why this one would not arrive. */
+  | {
+      readonly did: 'emailed'
+      readonly to: string
+      readonly subject: string
+      readonly text: string
+      readonly problem?: string
+    }
+  | ({ readonly did: 'posted'; readonly problem?: string } & Omit<Posting, 'step'>)
+  | { readonly did: 'gave'; readonly output: Json }
+/** One email to one address, or to a person whose address the server knows. */
+export interface Letter {
+  readonly step: number
+  readonly to: { readonly address: string } | { readonly person: string }
+  readonly subject: string
+  readonly text: string
+}
+/** What goes to another service over a connection that the server keeps. */
+export interface Posting {
+  readonly step: number
+  readonly app: AppName
+  readonly connection: string
+  readonly fields: Readonly<Record<string, string>>
+}
+export type Sending = Message | Letter | Posting
+/** A script that has to run before the workflow can go on. */
+export interface Script {
+  readonly code: string
+  readonly input: Json
+}
+export type ScriptAnswer = { readonly output: Json } | { readonly problem: string }
 export interface Message {
   /** Which entry of the steps that ran it belongs to. */
   readonly step: number
@@ -133,25 +142,35 @@ export interface Outcome {
   /** The base with everything done, or as it was if there is a problem. */
   readonly base: Base
   readonly puts: readonly Put[]
-  readonly sends: readonly Message[]
+  readonly sends: readonly Sending[]
   readonly steps: readonly Ran[]
   readonly problem?: string
+  /** Scripts without an answer yet. Nothing was done. Run them, and carry the workflow out again with the answers. */
+  readonly wants?: readonly Script[]
 }
 export interface Way {
   /** Keeps what each step does, for people to look at. */
   readonly shows?: boolean
   /** Asked now and then. Once it is, the run stops. */
   readonly isLate?: () => boolean
+  /** What a script gave. Undefined if it has not run yet. Without this, a workflow with scripts does nothing. */
+  readonly answer?: (script: Script) => ScriptAnswer | undefined
 }
+export const hasScripts = ({ steps }: Workflow): boolean => allSteps(steps).some(({ kind }) => kind === 'script')
 
 const mostRecords = 5_000,
   mostRepeats = 500,
-  mostShown = 20
+  mostShown = 20,
+  mostRecipients = 50,
+  mostScripts = 200,
+  mostInput = 200_000
 const counted = (count: number, thing = 'record'): string => `${count} ${thing}${count === 1 ? '' : 's'}`
 /** One record that set the workflow off, with what its steps have found so far. */
 interface Line {
   readonly record: string | undefined
   readonly found: Map<string, readonly string[]>
+  /** What scripts gave, by step. */
+  readonly outputs: Map<string, Json>
 }
 /** Where values are read: a line and, where a step goes through the records of an earlier one, the one it is at. */
 interface At {
@@ -167,6 +186,7 @@ interface At {
 export function carryOut(base: Base, due: Due, context: Context, way: Way = {}): Outcome {
   const work = new Work(base, due, context, way),
     problem = work.all()
+  if (work.wants.length > 0) return { base, puts: [], sends: [], steps: [], wants: work.wants }
   return problem === undefined
     ? { base: work.base, puts: work.puts, sends: work.sends, steps: work.steps }
     : { base, puts: [], sends: [], steps: work.steps, problem: problem.message }
@@ -176,13 +196,15 @@ export interface Tried {
   readonly fits: boolean
   readonly steps: readonly Ran[]
   readonly problem?: string
+  /** Scripts to run first, as in an outcome. */
+  readonly wants?: readonly Script[]
 }
 /** What a workflow would do for one record, or with this JSON. Nothing changes. */
 export function tryOut(
   base: Base,
   workflow: Workflow,
   { record, data }: { readonly record?: string | undefined; readonly data?: Json | undefined },
-  { now, isLate }: { readonly now: string; readonly isLate?: () => boolean },
+  { now, ...way }: { readonly now: string } & Omit<Way, 'shows'>,
 ): Tried | Refusal {
   const table = base.tables[workflow.table],
     needsRecord = hasRecord(workflow.when),
@@ -195,7 +217,7 @@ export function tryOut(
   if (needsRecord && row === undefined) return refuse('not_there', `There is no record ${record} in ${table.name}`)
   const by = `workflow ${workflow.id}`,
     comment = { text: 'What somebody wrote', by: 'Somebody' }
-  const { steps, problem } = carryOut(
+  const { steps, problem, wants } = carryOut(
     base,
     {
       workflow,
@@ -203,16 +225,22 @@ export function tryOut(
       data: data ?? (workflow.when === 'commented' ? comment : undefined),
     },
     { id: idsFrom('try'), by, byName: workflow.name, isOwner: false, now },
-    { shows: true, ...(isLate === undefined ? {} : { isLate }) },
+    { ...way, shows: true },
   )
   const fits = row === undefined || passesAll(base, table, row, workflow.filter)
-  return { fits, steps, ...(problem === undefined ? {} : { problem }) }
+  return {
+    fits,
+    steps,
+    ...(problem === undefined ? {} : { problem }),
+    ...(wants === undefined ? {} : { wants }),
+  }
 }
 class Work {
   base: Base
   readonly puts: Put[] = []
-  readonly sends: Message[] = []
+  readonly sends: Sending[] = []
   readonly steps: Ran[] = []
+  wants: readonly Script[] = []
   readonly #due: Due
   readonly #context: Context
   readonly #way: Way
@@ -234,7 +262,7 @@ class Work {
     const start: readonly (string | undefined)[] = records.length === 0 ? [undefined] : records
     return this.#run(
       workflow.steps,
-      start.map((record) => ({ record, found: new Map() })),
+      start.map((record) => ({ record, found: new Map(), outputs: new Map() })),
     )
   }
   #lost(table: Table | undefined, filter: Filter | undefined): Refusal | undefined {
@@ -245,7 +273,7 @@ class Work {
         return refuse('not_there', 'A field that the rules look at was deleted. Set up the rules again')
     return undefined
   }
-  #run(steps: readonly (Step | PlainStep)[], lines: readonly Line[]): Refusal | undefined {
+  #run(steps: readonly Step[], lines: readonly Line[]): Refusal | undefined {
     for (const step of steps) {
       if (this.#way.isLate?.() === true) return tooLong()
       const no = this.#step(step, lines)
@@ -253,7 +281,7 @@ class Work {
     }
     return undefined
   }
-  #did(step: Step | PlainStep, says: string, shows: () => readonly Shown[] = () => []): void {
+  #did(step: Step, says: string, shows: () => readonly Shown[] = () => []): void {
     this.steps.push({
       step: step.id ?? '',
       says,
@@ -261,7 +289,7 @@ class Work {
     })
   }
 
-  #step(step: Step | PlainStep, lines: readonly Line[]): Refusal | undefined {
+  #step(step: Step, lines: readonly Line[]): Refusal | undefined {
     switch (step.kind) {
       case 'set':
       case 'change':
@@ -301,6 +329,31 @@ class Work {
         )
         return undefined
       }
+      case 'email':
+        return this.#email(step, lines)
+      case 'app': {
+        const { title, makes } = apps[step.app],
+          postings = lines.map(
+            (line): Omit<Posting, 'step'> => ({
+              app: step.app,
+              connection: step.connection,
+              fields: Object.fromEntries(
+                Object.entries(step.fields).map(([key, text]) => [key, this.#text(text, { line })]),
+              ),
+            }),
+          )
+        this.#send(postings)
+        this.#did(step, `Send ${counted(postings.length, makes)} to ${title}, ${step.connection}`, () =>
+          postings.map((posting) => ({
+            did: 'posted',
+            ...posting,
+            ...problemIn(appProblem(posting.app, posting.fields)),
+          })),
+        )
+        return undefined
+      }
+      case 'script':
+        return this.#script(step, lines)
       case 'if': {
         const table = this.#tableOf(step.of),
           lost = this.#lost(table, step.filter)
@@ -320,6 +373,7 @@ class Work {
           this.#recordsAt({ line }, step.of).map((id) => ({
             record: line.record,
             found: new Map([...line.found, [step.of, [id]]]),
+            outputs: new Map(line.outputs),
           })),
         )
         if (inner.length > mostRepeats) return refuse('too_large', `Steps are repeated at most ${mostRepeats} times`)
@@ -327,6 +381,99 @@ class Work {
         return inner.length === 0 ? undefined : this.#run(step.steps, inner)
       }
     }
+  }
+  /** The step is noted after what it sends. */
+  #send(sends: readonly (Omit<Posting, 'step'> | Omit<Letter, 'step'>)[]): void {
+    this.sends.push(...sends.map((one) => ({ step: this.steps.length, ...one })))
+  }
+  #email(step: Step & { readonly kind: 'email' }, lines: readonly Line[]): Refusal | undefined {
+    const letters: Omit<Letter, 'step'>[] = []
+    for (const line of lines) {
+      const to = this.#recipients(step.to, { line })
+      if (to.length > mostRecipients)
+        return refuse('too_large', `An email goes to at most ${mostRecipients} people, not ${to.length}`)
+      const at = { line },
+        // One line: more of them would be headers of their own.
+        subject = this.#text(step.subject, at)
+          .toWellFormed()
+          .replaceAll(/[\s\p{Cc}]+/gu, ' ')
+          .trim()
+          .slice(0, 300),
+        text = this.#text(step.text, at).toWellFormed().slice(0, 100_000)
+      for (const one of to) letters.push({ to: one, subject, text })
+    }
+    if (letters.length > mostRecords) return refuse('too_large', `A step sends at most ${mostRecords} emails`)
+    this.#send(letters)
+    this.#did(step, `Send ${counted(letters.length, 'email')}`, () =>
+      letters.map(({ to, subject, text }) => ({
+        did: 'emailed',
+        to: 'person' in to ? personName(this.base, to.person) : to.address,
+        subject,
+        text,
+        ...problemIn('person' in to || isEmailAddress(to.address) ? undefined : 'This is not an email address'),
+      })),
+    )
+    return undefined
+  }
+  /** What a value holds is one address, so that nobody can send to many by writing them into a field. */
+  #recipients(text: string, at: At): readonly Letter['to'][] {
+    const people = new Set<string>(),
+      addresses = new Map<string, string>()
+    const add = (address: string) => {
+      if (address.trim() !== '') addresses.set(address.trim().toLowerCase(), address.trim())
+    }
+    for (const part of text.split(/[,;\n]/)) {
+      const only = onlyPlace(part)
+      if (only?.kind === 'field') {
+        const table = this.#tableOf(only.of),
+          field = table?.fields[only.field]
+        if (table === undefined || field === undefined) continue
+        const isPerson = ruleField(this.base, table, field).kind === 'person'
+        for (const id of this.#recordsAt(at, only.of)) {
+          const row = table.records[id],
+            value = row === undefined ? undefined : cell(this.base, table, row, field)
+          if (!Array.isArray(value)) add(inWords(this.base, table, id, field))
+          else if (isPerson) for (const person of value) people.add(String(person))
+          else for (const one of value) add(String(one))
+        }
+      } else if (only === undefined) add(this.#text(part, at))
+      else {
+        const value = this.#place(only, at)
+        if (Array.isArray(value)) for (const one of value) add(String(one))
+        else add(this.#say(only, at))
+      }
+    }
+    return [...[...people].map((person) => ({ person })), ...[...addresses.values()].map((address) => ({ address }))]
+  }
+  #script(step: Step & { readonly kind: 'script' }, lines: readonly Line[]): Refusal | undefined {
+    const { answer } = this.#way
+    if (answer === undefined) return refuse('invalid', 'Scripts run on a server, and there is none here')
+    if (lines.length > mostScripts)
+      return refuse('too_large', `A script runs for at most ${mostScripts} records at once, not ${lines.length}`)
+    const scripts = lines.map(
+      (line): Script => ({
+        code: step.code,
+        input: Object.fromEntries(Object.entries(step.input).map(([name, text]) => [name, this.#json(text, { line })])),
+      }),
+    )
+    if (scripts.some(({ input }) => JSON.stringify(input).length > mostInput))
+      return refuse('too_large', `A script takes at most ${mostInput / 1_000} kB of values`)
+    const wants = scripts.filter((script) => answer(script) === undefined)
+    if (wants.length > 0) {
+      this.wants = wants
+      return refuse('invalid', 'A script has to run first')
+    }
+    const outputs: Json[] = []
+    for (const [at, script] of scripts.entries()) {
+      const said = answer(script) ?? { output: null }
+      if ('problem' in said) return refuse('invalid', `The script did not work: ${said.problem}`)
+      lines[at]?.outputs.set(step.id, said.output)
+      outputs.push(said.output)
+    }
+    this.#did(step, `Run the script ${counted(scripts.length, 'time')}`, () =>
+      outputs.map((output) => ({ did: 'gave', output })),
+    )
+    return undefined
   }
   #holds(step: Step & { readonly kind: 'if' }, table: Table | undefined, line: Line): boolean {
     if (step.text !== undefined) {
@@ -341,12 +488,7 @@ class Work {
   }
 
   /** Makes edits and notes the step. Says why if one is refused. */
-  #edit(
-    step: Step | PlainStep,
-    says: string,
-    about: readonly unknown[],
-    ...edits: readonly RawEdit[]
-  ): Refusal | undefined {
+  #edit(step: Step, says: string, about: readonly unknown[], ...edits: readonly RawEdit[]): Refusal | undefined {
     if (about.length > mostRecords) return refuse('too_large', `${says}: that is more than ${mostRecords} at once`)
     const before = this.base,
       done = about.length === 0 || edits.length === 0 ? undefined : request(before, edits, this.#context, 'editor')
@@ -497,7 +639,7 @@ class Work {
       [record] = this.#recordsAt(at, of),
       row = table?.records[record ?? '']
     if (table === undefined || field === undefined || row === undefined) return null
-    return field.kind === 'link'
+    return field.kind === 'link' || field.kind === 'signature'
       ? ((cell(this.base, table, row, field) as Json | undefined) ?? null)
       : readable(this.base, table, row.id, field)
   }
@@ -510,6 +652,8 @@ class Work {
         return inside(this.#due.data ?? null, place.path)
       case 'count':
         return this.#recordsAt(at, place.of).length
+      case 'output':
+        return inside(at.line.outputs.get(place.of) ?? null, place.path)
       case 'field': {
         const table = this.#tableOf(place.of),
           field = table?.fields[place.field]
@@ -609,6 +753,7 @@ class Work {
     }
   }
 }
+const problemIn = (problem: string | undefined) => (problem === undefined ? {} : { problem })
 const noTable = (): Refusal => refuse('not_there', 'The table that this step needs was deleted')
 const tooLong = (): Refusal =>
   refuse('too_large', 'This took too long, so nothing was done. Find fewer records, or change fewer at once')
@@ -638,21 +783,9 @@ function shownIn(before: Base, after: Base, puts: readonly Put[]): readonly Show
     }
     if (top !== 'tables' || part !== 'records') return []
     seen.add(place)
-    const was = before.tables[id],
-      is = after.tables[id]
-    if (was === undefined || is === undefined) return []
-    if (is.records[record] === undefined)
-      return [{ did: 'deleted', table: was.name, record: nameOf(before, was, record) }]
-    const isNew = was.records[record] === undefined
-    const values = Object.fromEntries(
-      fieldsOf(is).flatMap((field) => {
-        const value = readable(after, is, record, field)
-        const changed = isNew
-          ? value !== null
-          : !same(value, readable(before, was, record, was.fields[field.id] ?? field))
-        return changed ? [[field.name, value]] : []
-      }),
-    )
-    return [{ did: isNew ? 'added' : 'changed', table: is.name, record: nameOf(after, is, record), values }]
+    const done = recordDone(before, after, id, record)
+    if (done === undefined) return []
+    const { did, table, name, values } = done
+    return [{ did, table: table.name, record: name, ...(did === 'deleted' ? {} : { values }) }]
   })
 }

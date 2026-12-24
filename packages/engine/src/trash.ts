@@ -175,6 +175,8 @@ function oneFieldBack({ puts, miss }: Back, { place, puts: deleted }: Gone, tabl
   recallField(puts, deleted, table.id, field.id)
   if ((field.kind === 'rollup' || field.kind === 'lookup') && table.fields[field.link] === undefined)
     miss(`What ${field.name} shows, because its link is gone`)
+  if (field.kind === 'match' && field.pairs.some(({ here }) => table.fields[here] === undefined))
+    miss(`What ${field.name} shows, because a field that it compares is gone`)
   return undefined
 }
 function recordsBack({ puts, miss }: Back, items: readonly Gone[], table: Table): Refusal | undefined {

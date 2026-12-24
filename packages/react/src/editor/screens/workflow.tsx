@@ -4,7 +4,9 @@ import { mayBuildIn } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
+import { Resource } from '../../resource.ts'
 import { Text } from './form.tsx'
+import { ChangeHooks } from './workflow-hooks.tsx'
 import { Runs } from './workflow-runs.tsx'
 import { namesOf, Steps } from './workflow-steps.tsx'
 import { Trigger } from './workflow-trigger.tsx'
@@ -23,7 +25,8 @@ export function WorkflowScreen({
 }): ReactNode {
   const { base, role } = now
   const [draft, setDraft] = useState(workflow),
-    [was, setWas] = useState(workflow)
+    [was, setWas] = useState(workflow),
+    [kept] = useState(() => (host.secrets === undefined ? undefined : new Resource(host.secrets)))
   // Somebody else changed it. Their version wins over a draft that is not saved.
   if (was !== workflow) {
     setWas(workflow)
@@ -70,7 +73,7 @@ export function WorkflowScreen({
           <Text says="Name" value={name} save={(next) => next !== '' && change({ name: next })} />
           <Trigger host={host} base={base} table={table} draft={draft} saved={workflow} change={change} />
           <Steps
-            about={{ host, base, names: namesOf(base, steps) }}
+            about={{ host, base, names: namesOf(base, steps), kept }}
             scope={scopeOf(base, draft)}
             steps={steps}
             change={(next) => change({ steps: next })}
@@ -80,8 +83,9 @@ export function WorkflowScreen({
         {workflow.when === 'pressed' && mayEdit ? (
           <RunByHand host={host} now={now} table={table} workflow={workflow} isSaved={isSaved} />
         ) : null}
-        <TryIt now={now} table={table} draft={draft} saving={isSaved ? undefined : saving} />
+        <TryIt host={host} now={now} table={table} draft={draft} saving={isSaved ? undefined : saving} />
         <Runs key={workflow.id} host={host} workflow={workflow.id} />
+        <ChangeHooks host={host} mayEdit={mayBuildIn(now)} />
       </div>
     </div>
   )

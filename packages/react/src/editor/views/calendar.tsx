@@ -4,6 +4,7 @@ import { useMayWrite } from '../../cells/base-now.ts'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
 import { startValues } from '../fields.ts'
+import { hoursSeen, type Paper } from '../print/paper.ts'
 import {
   addMonths,
   besideOf,
@@ -37,17 +38,33 @@ interface Shown {
   readonly open: (record: string) => void
   /** Adds a record on a day, at a minute of it if there is one. */
   readonly add: ((day: number, minute?: number) => void) | undefined
+  readonly paper: Paper | undefined
 }
 
-export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
-  const [day, setDay] = useState(today),
-    [picked, setMode] = useState<Mode>(),
+export function Calendar({
+  host,
+  act,
+  base,
+  table,
+  view,
+  rows,
+  mayEdit,
+  open,
+  look,
+  setLook,
+  paper,
+}: ViewProps): ReactNode {
+  const day = look.day ?? today(),
+    setDay = (next: number) => setLook({ ...look, day: next }),
+    given = look.scale ?? view.scale,
+    mode = isMode(given) ? given : 'month',
     mayWrite = useMayWrite()
-  const mode = picked ?? (isMode(view.scale) ? view.scale : 'month')
   const first = mode === 'month' ? monthStart(day) : mode === 'week' ? day - weekday(day) : day,
     next = mode === 'month' || mode === 'list' ? addMonths(day, 1) : first + (mode === 'week' ? 7 : 1)
   const drag = useTimeDrag({
     act,
+    say: host.say,
+    base,
     table,
     view,
     rows,
@@ -75,6 +92,7 @@ export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewPr
     nameOf: (row) => nameOf(base, table, row.id),
     open,
     add: mayEdit && field.kind === 'date' && mayWrite(table, field) ? add : undefined,
+    paper,
   }
   const months = { month: 'long', year: 'numeric' } as const
   const step = (way: 1 | -1) =>
@@ -89,7 +107,7 @@ export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewPr
         </b>
         {undated === 0 ? null : <span className="ao-quiet">{undated} without a date</span>}
         {(Object.keys(modes) as Mode[]).map((one) => (
-          <Press key={one} says={modes[one]} on={one === mode} onPress={() => setMode(one)} />
+          <Press key={one} says={modes[one]} on={one === mode} onPress={() => setLook({ ...look, scale: one })} />
         ))}
         <Press says="Today" onPress={() => setDay(today())} />
         <IconPress icon="left" says={`${modes[mode === 'list' ? 'month' : mode]} before`} onPress={() => step(-1)} />
@@ -209,7 +227,7 @@ function Month({ shown, month }: { readonly shown: Shown; readonly month: number
           shown={shown}
           from={week}
           isOut={(day) => day < month || day >= next}
-          most={full === week ? Number.POSITIVE_INFINITY : linesInWeek}
+          most={full === week || shown.paper !== undefined ? Number.POSITIVE_INFINITY : linesInWeek}
           more={() => setFull(week)}
         />
       ))}
@@ -299,7 +317,13 @@ function Hours({
   readonly days: number
   readonly hasTimes: boolean
 }): ReactNode {
-  const { spans, add } = shown,
+  const { spans, add, paper } = shown,
+    // On the screen the hours scroll. On paper only those with records in them show, as high as they fit.
+    hours =
+      paper === undefined
+        ? { from: 0, to: 24 }
+        : hoursSeen(spans.filter(({ first }) => first >= from && first < from + days)),
+    high = paper === undefined ? hourHeight : Math.min(hourHeight, (paper.room - 160) / (hours.to - hours.from)),
     whole = spans.filter((span) => span.from === undefined),
     all = Array.from({ length: days }, (_, at) => from + at)
   return (
@@ -317,10 +341,13 @@ function Hours({
       </div>
       {!hasTimes ? null : (
         <div className="at-hours-scroll" ref={atSeven}>
-          <div className="at-hours-days" style={{ height: 24 * hourHeight }}>
+          <div
+            className="at-hours-days"
+            style={{ height: 24 * high, marginTop: -hours.from * high, marginBottom: (hours.to - 24) * high }}
+          >
             <div className="at-hours-names" aria-hidden="true">
               {Array.from({ length: 23 }, (_, at) => (
-                <span key={at} style={{ top: (at + 1) * hourHeight }}>
+                <span key={at} style={{ top: (at + 1) * high }}>
                   {timeText((at + 1) * 60)}
                 </span>
               ))}
@@ -333,7 +360,7 @@ function Hours({
                 data-day={day}
                 data-hours
                 data-today={day === today()}
-                style={{ backgroundSize: `100% ${hourHeight}px` }}
+                style={{ backgroundSize: `100% ${high}px` }}
                 onClick={(event) => {
                   if (event.target !== event.currentTarget) return
                   add?.(day, Math.floor(minuteIn(event.currentTarget, event.clientY) / 30) * 30)
@@ -366,7 +393,7 @@ function Hours({
 
 /** What is still to come from a day on, day by day. */
 function Coming({ shown, from }: { readonly shown: Shown; readonly from: number }): ReactNode {
-  const [count, setCount] = useState(atOnce)
+  const [count, setCount] = useState(shown.paper === undefined ? atOnce : shown.spans.length)
   const coming = shown.spans.filter(({ last }) => last >= from),
     byDay = new Map<number, Span[]>()
   for (const span of coming.slice(0, count)) {

@@ -9,20 +9,27 @@ same records change as it happens, and the history says who did what.
 
 ![A kanban view of projects, with their companies, budgets and dates](docs/images/base.jpg)
 
-- **Records.** 25 kinds of field, among them choices, dates, people, files, formulas, links between
-  tables and rollups over those links.
-- **Views.** Grid, kanban, calendar, timeline, gantt, gallery and list, each with its own filters,
+- **Records.** 28 kinds of field, among them choices, dates, people, files, places, signatures, formulas,
+  links between tables and rollups over those links.
+- **Views.** Grid, kanban, calendar, timeline, gantt, gallery, list and map, each with its own filters,
   sorting, groups, colors and hidden fields. Keep a view to yourself, or lock it.
-- **Forms.** Share a link and every answer becomes a record. Questions can depend on earlier answers.
+- **Forms.** Share a link or show the form on another site, and every answer becomes a record. Questions,
+  sections and pages can depend on earlier answers. Ask for files, or set a password.
 - **Dashboards.** Numbers, charts, pivot tables and lists that follow the records. Press a bar to see
   what is in it.
 - **Workflows.** When a record changes, a form comes in, a schedule is due, another program calls or you
-  press a button: find, change, add, delete and comment on records, or send them to another system. Try one
-  on a record first, without saving anything.
+  press a button: find, change, add, delete and comment on records, send an email, post to Slack, Microsoft
+  Teams, Discord or Google Chat, make an issue in Jira, GitHub or Linear or a page in Notion, or send
+  records to any other system. Steps can branch, repeat and run a script. Try one on a record first, without
+  saving or sending anything.
+- **AI fields.** Let a language model sum up, sort, translate or pull a value out of other fields of a
+  record, by hand or when they change. What you write over it stays. It needs a key for the Claude API.
 - **Agents as colleagues.** An MCP server and a plain HTTP API do the same things. Agents use names, such
   as "Projects" and "Stage", and can only open what their person can.
 - **Not everything for everyone.** An owner can say who sees a table, a field or only their own records,
   and who may change a field. The server never sends the rest, not to a page, a file or an agent.
+- **You hear what concerns you.** Mentions, answers, records you are put in and changes of records you watch
+  arrive behind a bell. Say for each kind whether you want it.
 - **Nothing gets lost.** Every change is kept. Undo takes back your own change and leaves other
   people's alone. If two edits clash, the later one is told why instead of overwriting.
 - **CSV and Excel in and out**, and a whole base as one JSON file.
@@ -81,17 +88,29 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | `POST /v1/bases/:base/undo` | Take back one change |
 | `GET /v1/bases/:base/history`, `.../record-history` | Who changed what, in the base or in one record |
 | `GET /v1/bases/:base/trash`, `POST /v1/bases/:base/trash` | Deleted records, bring them back |
-| `GET /v1/bases/:base/comments` | Comments on a record |
+| `GET /v1/bases/:base/comments`, `POST .../comments/files` | Comments on a record, add a file to one |
+| `GET /v1/notifications`, `POST /v1/bases/:base/watch` | What your person was told, watch a record for them |
 | `GET /v1/bases/:base/duplicates` | Records that have the same values |
 | `GET /v1/bases/:base/replace`, `POST /v1/bases/:base/replace` | See what a replacement would change, make it |
+| `POST /v1/bases/:base/forms/password` | Set or take away the password of a form |
 | `POST /v1/bases/:base/workflows/try`, `.../run`, `GET .../runs` | Try a workflow, run it, see what it did |
 | `POST /v1/bases/:base/workflows/webhook`, `.../secrets` | The address that sets one off, keys for what it sends |
+| `POST /v1/bases/:base/ai/run`, `.../ai/cancel`, `GET /v1/bases/:base/ai` | Have AI write a field, take that back, see what waits |
+| `GET /v1/bases/:base/workflows/connections`, `POST`, `.../remove` | Connections to other services, such as Slack |
+| `GET /v1/bases/:base/change-webhooks`, `POST`, `.../remove` | Have every change sent to your program |
 | `POST /v1/bases/:base/import`, `GET /v1/bases/:base/csv` | CSV in and out |
 | `POST /v1/bases/:base/import-excel`, `GET /v1/bases/:base/excel` | Excel in and out |
 | `POST /v1/bases/:base/import-records` | Rows into a table that is there, with a preview |
 | `POST /v1/bases/import`, `GET /v1/bases/:base/file` | A whole base as JSON |
 
 `GET /v1/openapi.json` describes all of it for code generators.
+
+A change webhook sends a `POST` for each change: `{hook, base, change, revision, at, by, via, says, changes}`. Each of
+`changes` has its `kind` (`added`, `changed`, `deleted` or `commented`), its `table` and `record`, and the `values` that
+are new, by field name. After 500 records, `more` counts the rest. They come in order, and one that fails is tried
+again for about a day before the webhook stops. The headers `webhook-id`, `webhook-timestamp` and `webhook-signature`
+follow [Standard Webhooks](https://www.standardwebhooks.com), so its libraries can check them with the secret you got.
+The same `webhook-id` can arrive twice.
 
 ## In your own app
 
@@ -106,6 +125,8 @@ const base = new MemoryBase()
 
 export const Tables = () => <BaseEditor host={base} />
 ```
+
+Panels, views, widgets and buttons of your own go in with `extensions`: see [docs/extensions.md](docs/extensions.md).
 
 The packages are not on npm yet. Use them from a checkout of this repository.
 
@@ -123,12 +144,23 @@ else reach the server: the first one needs no invitation, and all later ones do.
 | `ORIGIN` | The address people open, such as `https://tables.example.com`. Put a proxy that ends TLS in front |
 | `PORT`, `HOST` | Where it listens. 4500 and 127.0.0.1, or 0.0.0.0 in Docker |
 | `DATABASE` | The SQLite file |
-| `SEND_TO` | Hosts that workflows may send records to, such as `hooks.example.com,localhost:9000`. None by default |
+| `PROXIES` | How many proxies stand in front, such as `1`. Without it, all visitors of a form behind a proxy share one limit on tries and uploads. Set too high, visitors can get round the limits |
+| `SEND_TO` | Hosts that workflows and change webhooks may send to, such as `hooks.slack.com,api.github.com`. None by default |
+| `SMTP_URL`, `MAIL_FROM` | The mail server for emails of workflows, such as `smtps://user:password@smtp.example.com`, and the address they come from. Without them, workflows send no email |
 | `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
 | `MAX_BASE_FILES_MB` | How much the files of one base may take, with those its history keeps. 1000 by default |
+| `AI_KEY` | A key for the Claude API, for AI fields. Without it everything else works |
+| `AI_MODEL` | The model that writes them. `claude-haiku-5-5` by default |
+| `AI_URL` | Another address that takes the same requests, such as a gateway |
+| `AI_PER_DAY` | How often one base may ask AI on one day. 1000 by default. What is over waits for the next day |
+| `MAP_TILES` | Pictures for maps, such as `https://tile.example.com/{z}/{x}/{y}.png`. Browsers then ask that host for them, so it sees which places people look at. Without it, maps show land and borders that come with the app |
+| `MAP_CREDIT` | Who made those pictures. Shown in a corner of each map, as most of their makers ask |
 
 A base is held in memory while it is open. With 40,000 records in one, an edit takes about 7 ms and a
 search with sorting about 45 ms on a laptop.
+
+Pages may use the camera, to scan barcodes, and the position of the device, to fill in a place, only over
+HTTPS or on localhost. Scanning also needs a browser that can read barcodes, such as Chrome on Android.
 
 ## Status
 

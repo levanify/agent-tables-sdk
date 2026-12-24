@@ -1,6 +1,7 @@
 import { binds, isLimited } from './access.ts'
+import { aiOf, madeFrom } from './ai.ts'
 import type { Change } from './change.ts'
-import type { Base, Comment, Dashboard, Field, Row, Table, Value, View } from './model.ts'
+import type { Base, Baseline, Comment, Dashboard, Field, Row, Table, Value, View } from './model.ts'
 import type { Role } from './refusal.ts'
 import { type Json, type Put, same, valueAt } from './tree.ts'
 
@@ -76,7 +77,11 @@ class Rules {
         if (out === undefined || this.tables.has(id)) continue
         for (const field of Object.values(fields)) {
           // The filter of a link only guides the picker, so the link does not rest on it.
-          if (out.has(field.id) || !this.restsOnHidden(field, id, field.kind === 'link' ? ['filter'] : [])) continue
+          if (
+            out.has(field.id) ||
+            !(this.restsOnHidden(field, id, field.kind === 'link' ? ['filter'] : []) || this.#saysHidden(id, field))
+          )
+            continue
           out.add(field.id)
           isDone = false
         }
@@ -85,6 +90,33 @@ class Rules {
         isDone = false
       }
     }
+  }
+  /**
+   * Whether AI wrote a field from something hidden. Other fields are worked out anew from what somebody sees, but
+   * this text is kept, and holds whatever AI read. So it also counts what lies behind the links that it reads.
+   */
+  #saysHidden(table: string, field: Field): boolean {
+    if (aiOf(field) === undefined) return false
+    const looked = new Set<string>()
+    const look = (of: string, one: Field): boolean => {
+      // Each by itself is hidden already where it names something hidden.
+      if (one.kind === 'changedAt' || one.kind === 'changedBy') return false
+      const from = this.#whole.tables[of]
+      return (
+        from !== undefined &&
+        madeFrom(this.#whole, from, one).some(([target, id]) => {
+          const key = `${target.id}/${id}`,
+            next = target.fields[id]
+          if (this.tables.has(target.id) || this.fields.get(target.id)?.has(id) === true) return true
+          if (one.kind !== 'formula' && one.kind !== 'button' && aiOf(one) === undefined && this.#reach.has(target.id))
+            return true
+          if (next === undefined || looked.has(key)) return false
+          looked.add(key)
+          return look(target.id, next)
+        })
+      )
+    }
+    return look(table, field)
   }
   isHidden(record: string): boolean {
     return [...this.#reach].some(
@@ -130,8 +162,20 @@ interface Lens {
   readonly fields: Ids | undefined
   /** Links to tables where only some records are seen. */
   readonly links: readonly (readonly [field: string, seen: Ids])[]
-  /** Names of hidden workflows and forms, which records keep as their maker, and what to say instead. */
-  readonly names: ReadonlyMap<string, string>
+  readonly names: HiddenNames
+}
+/** Names of hidden workflows and forms, which records keep as their maker, and what to say instead. */
+export type HiddenNames = ReadonlyMap<string, string>
+export function hiddenNames(whole: Base, seen: Pick<Base, 'forms' | 'workflows'>): HiddenNames {
+  const names = new Map<string, string>()
+  for (const [all, left, says] of [
+    [whole.forms, seen.forms, 'A form'],
+    [whole.workflows, seen.workflows, 'A workflow'],
+  ] as const)
+    // AI writes for whoever set it off.
+    for (const { id, name } of Object.values(all))
+      if (left[id] === undefined) names.set(name, says).set(`AI for ${name}`, 'AI')
+  return names
 }
 const isSameLens = (a: Lens, b: Lens): boolean =>
   (a.fields === undefined) === (b.fields === undefined) &&
@@ -158,14 +202,18 @@ function through(row: Row, { fields, links, names }: Lens): Row {
     stamps =
       row.stamps === undefined
         ? undefined
-        : kept(row.stamps, (stamp, id) => (fields?.has(id) === false ? undefined : named(stamp)))
-  if (values === row.values && by === row.by && changed === row.changed && stamps === row.stamps) return row
+        : kept(row.stamps, (stamp, id) => (fields?.has(id) === false ? undefined : named(stamp))),
+    // The print of a value would tell whether a guess at it is right.
+    ai = row.ai === undefined ? undefined : kept(row.ai, (print, id) => (fields?.has(id) === false ? undefined : print))
+  if (values === row.values && by === row.by && changed === row.changed && stamps === row.stamps && ai === row.ai)
+    return row
   return {
     ...row,
     by,
     values,
     ...(changed === undefined ? {} : { changed }),
     ...(stamps === undefined ? {} : { stamps }),
+    ...(ai === undefined ? {} : { ai }),
   }
 }
 
@@ -234,14 +282,7 @@ export class Sight {
       workflows = again('workflows', () => left(whole.workflows)),
       dashboards = again('dashboards', () => kept(whole.dashboards, (one) => dashboardLeft(rules, one))),
       comments = again('comments', () => kept(whole.comments, (one) => commentLeft(rules, reach, one)))
-    const names = new Map([
-      ...Object.values(whole.forms).flatMap(({ id, name }) =>
-        forms[id] === undefined ? [[name, 'A form'] as const] : [],
-      ),
-      ...Object.values(whole.workflows).flatMap(({ id, name }) =>
-        workflows[id] === undefined ? [[name, 'A workflow'] as const] : [],
-      ),
-    ])
+    const names = hiddenNames(whole, { forms, workflows })
     const lenses = new Map<string, Lens>()
     const tables = kept(whole.tables, (table) => {
       if (rules.tables.has(table.id)) return undefined
@@ -324,9 +365,19 @@ export class Sight {
       table.templates === undefined
         ? undefined
         : kept(table.templates, (one) => (rules.restsOnHidden(one, table.id) ? undefined : one))
+    const baselines =
+      table.baselines === undefined
+        ? undefined
+        : kept(table.baselines, (plan) =>
+            rules.restsOnHidden(plan, table.id, ['days']) ? undefined : planLeft(plan, lens),
+          )
     const records = this.#records(table, lens, isLike)
     const isWhole =
-      fields === table.fields && views === table.views && templates === table.templates && records === table.records
+      fields === table.fields &&
+      views === table.views &&
+      templates === table.templates &&
+      baselines === table.baselines &&
+      records === table.records
     // Of the rules, somebody only learns what they cannot change among what they see.
     const locked = Object.entries(table.access?.fields ?? {}).flatMap(([id, { change }]) =>
       change !== undefined && !out.has(id) && binds(change, this.role) ? [[id, { change }] as const] : [],
@@ -339,6 +390,7 @@ export class Sight {
       records,
       views: isThere ? views : { ...views, ...plainView(table) },
       templates,
+      baselines,
       access: isWhole ? table.access : locked.length === 0 ? undefined : { fields: Object.fromEntries(locked) },
     })
   }
@@ -366,6 +418,11 @@ export class Sight {
     }
     return kept(table.records, (_row, id) => seenRow(id))
   }
+}
+/** A saved plan without the days of records that are not seen. */
+function planLeft(plan: Baseline, { seen }: Lens): Baseline {
+  const days = seen === undefined ? plan.days : kept(plan.days, (one, id) => (seen.has(id) ? one : undefined))
+  return days === plan.days ? plan : { ...plan, days }
 }
 /** Whether it is still decided in the same way whose record a record is. */
 const isSameRule = (was: Table | undefined, is: Table): boolean =>
@@ -464,12 +521,13 @@ export function withoutWords(change: Change, seen: Base, isEmpty: boolean): Chan
   const { undoes: _undoes, ...rest } = change,
     [, id = ''] = change.by.split(' '),
     isPart = change.via === 'form' || change.via === 'workflow',
-    isKnown = !isPart || (change.via === 'form' ? seen.forms[id] : seen.workflows[id]) !== undefined
+    // AI that nobody set off names the form or workflow that did.
+    isKnown = isPart ? (change.via === 'form' ? seen.forms[id] : seen.workflows[id]) !== undefined : change.by !== 'ai'
   const who = isEmpty
     ? { by: '', byName: 'Somebody' }
     : isKnown
       ? {}
-      : { by: '', byName: change.via === 'form' ? 'A form' : 'A workflow' }
+      : { by: '', byName: change.via === 'form' ? 'A form' : change.via === 'ai' ? 'AI' : 'A workflow' }
   return { ...rest, ...who, changeId: '', session: '', says: 'Something changed' }
 }
 /** Whether this person made a change, by hand or through an agent. */

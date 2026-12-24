@@ -1,14 +1,18 @@
 import type { RawEdit } from './change.ts'
+import { filesIn, isPicture } from './files.ts'
 import { asFilter } from './filters.ts'
 import {
+  type AiSetting,
   type Base,
   canAsk,
   emptyBase,
   type Field,
   type FieldOf,
   type Form,
+  mostAsked,
   type Question,
   type Row,
+  recordId,
   type Section,
   type Table,
   type Value,
@@ -23,11 +27,26 @@ type Item = Form['questions'][number]
 export const isSection = (item: Item): item is Section => 'heading' in item
 export const hasOptions = (field: Field): field is FieldOf<'choice' | 'choices'> =>
   field.kind === 'choice' || field.kind === 'choices'
-/** The field as this question asks for it, with only the options it offers. */
+/**
+ * Whether the form really asks this. Taking files from strangers and showing them the names of records are
+ * said on the question itself, so a field that comes to hold files later is not asked by accident.
+ */
+export const isAsked = (field: Field, { takes, names }: Question): boolean =>
+  canAsk(field) && (field.kind !== 'files' || takes !== undefined) && (field.kind !== 'link' || names === true)
+/**
+ * The field as people outside see it: with only the options it offers, and nothing that is for the people who
+ * work in the base, such as its description, what it starts with, and where a link goes.
+ */
 export function offered(field: Field, { options }: Question): Field {
-  return hasOptions(field) && options !== undefined
-    ? { ...field, options: field.options.filter(({ id }) => options.includes(id)) }
-    : field
+  const { description: _description, ...rest } = field,
+    { default: _default, ...shown } = rest as Field & { readonly default?: Value | undefined }
+  if (shown.kind === 'link') {
+    const { filter: _filter, ...link } = shown
+    return { ...link, table: 't_hidden', mirror: 'f_hidden', holds: true }
+  }
+  return hasOptions(shown) && options !== undefined
+    ? { ...shown, options: shown.options.filter(({ id }) => options.includes(id)) }
+    : shown
 }
 
 /** What somebody outside gets to see: the questions and their fields, and no records. */
@@ -44,15 +63,22 @@ export function openForm(base: Base, id: string): OpenForm | Refusal {
     questions = form.questions.filter((item) => {
       const field = isSection(item) ? undefined : table.fields[item.field]
       if (isSection(item)) return true
-      if (field === undefined || !canAsk(field)) return false
-      // The description is for the people who work in the base.
-      const { description: _description, ...shown } = offered(field, item)
+      if (field === undefined || !isAsked(field, item)) return false
+      // The description and the prompt are for the people who work in the base.
+      const {
+        description: _description,
+        ai: _ai,
+        ...shown
+      } = offered(field, item) as Field & { readonly ai?: AiSetting }
       fields[field.id] = shown as Field
       return true
     })
   const { limit: _limit, closes: _closes, ...shown } = form,
-    { name, order } = table
-  return { form: { ...shown, questions }, table: { id: table.id, name, order, fields, records: {}, views: {} } }
+    { id: tableId, order } = table
+  return {
+    form: { ...shown, questions },
+    table: { id: tableId, name: form.name, order, fields, records: {}, views: {} },
+  }
 }
 /** Why a form that is open takes no more answers, given how many it had. */
 export function endOf(form: Pick<Form, 'limit' | 'closes'>, answers: number, now: string): Refusal | undefined {
@@ -76,7 +102,8 @@ export function prefilled({ form, table }: OpenForm, address: Iterable<readonly 
     form.questions.flatMap((item) => {
       const field = isSection(item) ? undefined : table.fields[item.field],
         texts = given.get(field?.id ?? '')
-      if (field === undefined || texts === undefined) return []
+      // Files and records cannot come from an address.
+      if (field === undefined || texts === undefined || field.kind === 'files' || field.kind === 'link') return []
       const value = valueIn(base, field, field.kind === 'choices' && texts.length > 1 ? texts : (texts.at(-1) ?? ''))
       return value === null || isRefusal(value) ? [] : [[field.id, value]]
     }),
@@ -91,6 +118,32 @@ export interface Block {
   readonly section?: Section
   readonly questions: readonly Asked[]
 }
+const mostLinked = 50
+/** An answer as the field keeps it, or what is wrong with it. Null is blank. */
+function answerIn(
+  base: Base,
+  field: Field,
+  { most = mostAsked, takes }: Question,
+  given: Json,
+): Value | null | Refusal {
+  const no = (message: string) => refuse('invalid', message)
+  if (field.kind === 'link') {
+    // Which records there are is not known out here. Whoever has them checks that these are among those offered.
+    if (given === null) return null
+    if (!Array.isArray(given) || !given.every((id) => recordId.safeParse(id).success)) return no('Choose from the list')
+    const ids = [...new Set(given as readonly string[])]
+    if (ids.length > 1 && field.single === true) return no('Choose only one')
+    return ids.length > mostLinked ? no(`Choose at most ${mostLinked}`) : ids.length === 0 ? null : ids
+  }
+  const value = valueIn(base, field, given)
+  if (field.kind !== 'files' || value === null || isRefusal(value)) return value
+  const files = filesIn(value),
+    wrong = files.find((file) =>
+      takes === 'pictures' ? !isPicture(file) : takes === 'pdf' && file.type !== 'application/pdf',
+    )
+  if (files.length > most) return no(most === 1 ? 'Send only one file' : `Send at most ${most} files`)
+  return wrong === undefined ? value : no(`${wrong.name} is not a ${takes === 'pdf' ? 'PDF' : 'picture'}`)
+}
 /** The questions that count with these answers, page by page, and what is wrong with each answer. */
 export function asked({ form, table }: OpenForm, answers: Answers) {
   const base: Base = { ...emptyBase, tables: { [table.id]: table } },
@@ -98,20 +151,29 @@ export function asked({ form, table }: OpenForm, answers: Answers) {
     wrong: Record<string, string> = {}
   const row: Row = { id: 'r_form', order: 0, number: 0, at: '', by: '', values }
   const pages: { section?: Section; questions: Asked[]; isEmpty: boolean }[][] = [[{ questions: [], isEmpty: true }]]
+  const passes = ({ when }: Item) => when === undefined || passesAll(base, table, row, asFilter(when))
+  let isPageOff = false,
+    isOff = false
   for (const item of form.questions) {
     if (isSection(item)) {
-      if (item.page) pages.push([])
+      const holds = passes(item)
+      if (item.page) {
+        pages.push([])
+        isPageOff = !holds
+      }
+      isOff = isPageOff || !holds
       // A heading alone is a text. One that lost all its questions to conditions goes with them.
-      pages.at(-1)?.push({ section: item, questions: [], isEmpty: item.heading === '' && item.text === '' })
+      pages.at(-1)?.push({ section: item, questions: [], isEmpty: isOff || (item.heading === '' && item.text === '') })
       continue
     }
+    if (isOff) continue
     const block = pages.at(-1)?.at(-1),
       field = table.fields[item.field]
     if (block !== undefined && block.questions.length === 0) block.isEmpty = true
-    if (field === undefined || (item.when !== undefined && !passesAll(base, table, row, asFilter(item.when)))) continue
+    if (field === undefined || !passes(item)) continue
     // Nobody can answer a choice that has no options left.
     if (hasOptions(field) && field.options.length === 0) continue
-    const value = valueIn(base, field, answers[field.id] ?? null)
+    const value = answerIn(base, field, item, answers[field.id] ?? null)
     if (!isRefusal(value) && value !== null) values[field.id] = value
     if (item.hidden === true) continue
     block?.questions.push({ question: item, field })

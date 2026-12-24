@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import { linked } from '../cells.ts'
+import { packedFiles } from '../files.ts'
 import {
   type Base,
   colors,
   type Field,
   type FieldOf,
+  mostInComment,
   type Option,
   type Row,
   recordId,
@@ -16,6 +18,7 @@ import { makerOf } from '../people.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { type Json, type Put, same } from '../tree.ts'
 import { find, type NewOption, valueIn } from '../values.ts'
+import { noteAi } from './ai.ts'
 import {
   before,
   type Context,
@@ -41,9 +44,23 @@ export const recordKey = key.describe('The ID of a record, r_...')
 export const commentText = z
   .string()
   .trim()
-  .min(1)
   .max(10_000)
-  .describe('Write <@u_...> to mention a person. record_comments lists them')
+  .describe('Write <@u_...> to mention a person. record_comments lists them. Can be left out if there are files')
+export const commentFiles = z
+  .array(z.json())
+  .max(mostInComment)
+  .optional()
+  .describe('All files of the comment, each as record_comments gives it. add_comment_file adds a new one')
+/** The files of a comment as it keeps them. Undefined for none. */
+export function filesOfComment(
+  text: string,
+  files: readonly Json[] | undefined,
+): { readonly files?: readonly string[] } | Refusal {
+  const packed = packedFiles(files ?? [])
+  if (packed === undefined) return refuse('invalid', 'These are no files. Write each one as record_comments gives it')
+  if (packed.length > 0) return { files: packed }
+  return text === '' ? refuse('invalid', 'Write something, or add a file') : {}
+}
 
 /** Options that this edit makes, collected so that each field changes once. */
 function optionMaker(puts: Puts, table: Table, context: Context): NewOption {
@@ -116,6 +133,7 @@ export function writeValues(
     const at = `tables/${table.id}/records/${row.id}/values/${field.id}`
     if (!same(puts.now(at), value)) changed.push(field.id)
     puts.set(at, value)
+    if (context.isAi === true) noteAi(puts, table.id, row.id, field.id, value)
   }
   noteChange(puts, table, row.id, changed, context)
   return undefined
@@ -256,7 +274,13 @@ export const recordEdits = [
       role: 'commenter',
       example: { table: 'People', record: 'r_1', text: 'Called today, wants a quote' },
     },
-    { table: tableKey, record: recordKey, text: commentText, replyTo: key.optional().describe('A comment to answer') },
+    {
+      table: tableKey,
+      record: recordKey,
+      text: commentText.default(''),
+      files: commentFiles,
+      replyTo: key.optional().describe('A comment to answer'),
+    },
     (puts, input, context) => {
       const table = tableIn(puts.base, input.table)
       if (isRefusal(table)) return table
@@ -265,6 +289,8 @@ export const recordEdits = [
       const above = input.replyTo === undefined ? undefined : puts.base.comments[input.replyTo]
       if (input.replyTo !== undefined && (above?.table !== table.id || above.record !== input.record))
         return refuse('not_there', 'The comment to answer is not on this record')
+      const files = filesOfComment(input.text, input.files)
+      if (isRefusal(files)) return files
       const id = context.id('c_')
       const { by, byName, now } = context
       puts.set(`comments/${id}`, {
@@ -275,6 +301,7 @@ export const recordEdits = [
         byName,
         at: now,
         text: input.text,
+        ...files,
         done: false,
         // Threads are one level deep: an answer to an answer joins the same thread.
         ...(above === undefined ? {} : { replyTo: above.replyTo ?? above.id }),

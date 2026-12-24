@@ -2,15 +2,24 @@ import {
   type Answers,
   type Asked,
   asked,
+  filesIn,
+  type HeldFile,
   hasOptions,
+  isPicture,
   isRefusal,
+  mostAsked,
   type OpenForm,
+  packFile,
   prefilled,
+  type Refusal,
   submission,
+  type Value,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { ValueInput } from '../cells/input.tsx'
 import { Press } from '../controls/press.tsx'
+import { FilesAnswer, type FindRecords, RecordsAnswer } from './form-answers.tsx'
+import { forgetUnfinished, keepUnfinished, readUnfinished } from './unfinished.ts'
 
 const nothingWrong: Readonly<Record<string, string>> = {}
 /** A new page starts where a reader and the keyboard are. */
@@ -23,6 +32,9 @@ export function FormPage({
   send,
   address = '',
   go,
+  addFile,
+  findRecords,
+  keepAs,
 }: {
   readonly open: OpenForm
   readonly send: (answers: Answers) => Promise<string | undefined>
@@ -30,9 +42,22 @@ export function FormPage({
   readonly address?: string
   /** Opens the address the form goes to after sending. Without it, people get a link. */
   readonly go?: (address: string) => void
+  /** Keeps a file for the answer to this field. Without it, no files can be added. */
+  readonly addFile?: (field: string, file: File) => Promise<HeldFile | Refusal>
+  /** Finds the records that a link question offers. Without it, none can be chosen. */
+  readonly findRecords?: FindRecords
+  /** The name under which this browser keeps unfinished answers, where the form offers that. */
+  readonly keepAs?: string
 }): ReactNode {
+  const place = open.form.keeps === true ? keepAs : undefined
   const [start] = useState(() => prefilled(open, new URLSearchParams(address))),
-    [answers, setAnswers] = useState<Answers>(start),
+    [unfinished] = useState(() => (place === undefined ? undefined : readUnfinished(place, open))),
+    [answers, setAnswers] = useState<Answers>({ ...start, ...unfinished?.answers }),
+    [names, setNames] = useState<Readonly<Record<string, string>>>(unfinished?.names ?? {}),
+    [isKeeping, setKeeping] = useState(unfinished !== undefined),
+    [previews, setPreviews] = useState<Readonly<Record<string, string>>>({}),
+    [adding, setAdding] = useState<string>(),
+    [fileProblems, setFileProblems] = useState<Readonly<Record<string, string>>>({}),
     [state, setState] = useState<'filling' | 'sending' | 'sent'>('filling'),
     [at, setAt] = useState(0),
     [isMoved, move] = useState(false),
@@ -43,6 +68,38 @@ export function FormPage({
   const turn = (page: number) => {
     setAt(page)
     move(true)
+  }
+  const answer = (field: string, value: Answers[string], known = names) => {
+    setAnswers((now) => ({ ...now, [field]: value }))
+    if (known !== names) setNames(known)
+    if (isKeeping && place !== undefined)
+      keepUnfinished(place, open, { answers: { ...answers, [field]: value }, names: known })
+  }
+  const removeFile = (field: string, file: HeldFile) => {
+    const preview = previews[file.id]
+    if (preview !== undefined) URL.revokeObjectURL(preview)
+    setAnswers((now) => ({ ...now, [field]: textsIn(now[field]).filter((one) => one !== packFile(file)) }))
+  }
+  const addFiles = async ({ question, field }: Asked, chosen: readonly File[]) => {
+    if (addFile === undefined || adding !== undefined) return
+    const most = question.most ?? mostAsked,
+      room = most - textsIn(answers[field.id]).length,
+      problems = chosen.length > room ? [most === 1 ? 'Send only one file' : `Send at most ${most} files`] : []
+    setAdding(field.id)
+    for (const file of chosen.slice(0, room)) {
+      const held = await addFile(field.id, file)
+      if (isRefusal(held)) {
+        problems.push(held.message)
+        continue
+      }
+      setAnswers((now) => ({ ...now, [field.id]: [...textsIn(now[field.id]), packFile(held)] }))
+      if (isPicture(held)) {
+        const preview = URL.createObjectURL(file)
+        setPreviews((now) => ({ ...now, [held.id]: preview }))
+      }
+    }
+    setFileProblems((now) => ({ ...now, [field.id]: problems.join('. ') }))
+    setAdding(undefined)
   }
   const title = (
     <header className="at-form-head" data-color={form.cover}>
@@ -67,6 +124,8 @@ export function FormPage({
               look="plain"
               says="Send another answer"
               onPress={() => {
+                for (const preview of Object.values(previews)) URL.revokeObjectURL(preview)
+                setPreviews({})
                 setAnswers(start)
                 check(false)
                 setProblem(undefined)
@@ -103,6 +162,7 @@ export function FormPage({
     const message = await send(answers)
     setState(message === undefined ? 'sent' : 'filling')
     setProblem(message)
+    if (message === undefined && place !== undefined) forgetUnfinished(place)
     if (message === undefined && form.next !== undefined) go?.(form.next)
   }
   return (
@@ -142,12 +202,52 @@ export function FormPage({
                 asked={one}
                 answers={answers}
                 wrong={(isChecked ? wrong : nothingWrong)[one.field.id]}
-                answer={(value) => setAnswers({ ...answers, [one.field.id]: value })}
-              />
+                answer={(value) => answer(one.field.id, value)}
+              >
+                {one.field.kind === 'files' ? (
+                  <FilesAnswer
+                    question={one.question}
+                    label={saidOf(one)}
+                    files={filesIn(textsIn(answers[one.field.id]) as Value)}
+                    previews={previews}
+                    isAdding={adding === one.field.id}
+                    isBusy={adding !== undefined}
+                    problem={fileProblems[one.field.id] || undefined}
+                    add={addFile === undefined ? undefined : (chosen) => void addFiles(one, chosen)}
+                    remove={(file) => removeFile(one.field.id, file)}
+                  />
+                ) : one.field.kind === 'link' ? (
+                  <RecordsAnswer
+                    field={one.field}
+                    label={saidOf(one)}
+                    chosen={textsIn(answers[one.field.id])}
+                    names={names}
+                    find={findRecords}
+                    pick={(ids, known) =>
+                      answer(one.field.id, ids, known === undefined ? names : { ...names, [known.id]: known.name })
+                    }
+                  />
+                ) : null}
+              </QuestionInput>
             ))}
           </section>
         ))}
       </div>
+      {place === undefined ? null : (
+        <label className="at-tick">
+          <input
+            type="checkbox"
+            checked={isKeeping}
+            onChange={(event) => {
+              const { checked } = event.currentTarget
+              setKeeping(checked)
+              if (checked) keepUnfinished(place, open, { answers, names })
+              else forgetUnfinished(place)
+            }}
+          />
+          Save my unfinished answers in this browser, but no files
+        </label>
+      )}
       {problem === undefined ? null : (
         <p className="ao-wrong" role="alert">
           {problem}
@@ -164,26 +264,42 @@ export function FormPage({
             }}
           />
         )}
-        <button type="submit" className="ao-press" data-look="main" disabled={state === 'sending'}>
+        <button
+          type="submit"
+          className="ao-press"
+          data-look="main"
+          disabled={state === 'sending' || adding !== undefined}
+        >
           {isLast ? 'Send' : 'Next'}
         </button>
       </div>
     </form>
   )
 }
+/** The files or records in an answer. */
+const textsIn = (answer: Answers[string] | undefined): readonly string[] =>
+  Array.isArray(answer) ? (answer as readonly string[]) : []
+const saidOf = ({ question, field }: Asked): string => {
+  const label = question.label || field.name
+  return question.required ? `${label}, needed` : label
+}
 function QuestionInput({
-  asked: { question, field },
+  asked: one,
   answers,
   answer,
   wrong,
+  children,
 }: {
   readonly asked: Asked
   readonly answers: Answers
   readonly answer: (value: Answers[string]) => void
   readonly wrong: string | undefined
+  /** For what is not typed or ticked. */
+  readonly children: ReactNode
 }): ReactNode {
-  const label = question.label || field.name,
-    said = question.required ? `${label}, needed` : label,
+  const { question, field } = one,
+    label = question.label || field.name,
+    said = saidOf(one),
     value = answers[field.id] ?? undefined
   return (
     <div className="at-question" data-wrong={wrong !== undefined}>
@@ -192,7 +308,9 @@ function QuestionInput({
         {question.required ? <span aria-hidden="true"> *</span> : null}
       </span>
       {question.help === undefined || question.help === '' ? null : <span className="ao-quiet">{question.help}</span>}
-      {question.look === 'buttons' && hasOptions(field) ? (
+      {children !== null ? (
+        children
+      ) : question.look === 'buttons' && hasOptions(field) ? (
         <OptionButtons
           name={field.id}
           label={said}

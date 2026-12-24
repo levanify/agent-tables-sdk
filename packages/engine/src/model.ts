@@ -15,6 +15,7 @@ export const optionId = id('o')
 export const fileId = id('x')
 export const stepId = id('s')
 export const templateId = id('e')
+export const baselineId = id('b')
 export const name = z.string().trim().min(1).max(200)
 const order = z.number()
 
@@ -40,22 +41,31 @@ const about = { id: fieldId, name, order, description: z.string().max(2_000).opt
 const start = { default: z.lazy(() => value).optional() }
 /** No two records may have the same. */
 const sole = { unique: z.boolean().optional() }
+/**
+ * A language model writes the value from the fields that the prompt names as {f_...}: when somebody asks for
+ * it, or also by itself when one of them changes.
+ */
+export const aiWhens = ['hand', 'changed'] as const
+const aiSetting = z.object({ prompt: z.string().max(20_000), when: z.enum(aiWhens) }).readonly()
+export type AiSetting = z.output<typeof aiSetting>
+const helped = { ai: aiSetting.optional() }
 /** Which linked records count. Without it, all of them. */
 const counting = { filter: z.lazy(() => filter).optional() }
 /** The fields whose changes count. Without it, all of them. */
 const watching = { fields: z.array(fieldId).max(200).readonly().optional() }
+export const mostPairs = 3
 const simple = <const Kind extends string, Parts extends z.ZodRawShape = Record<never, never>>(
   kind: Kind,
   parts: Parts = {} as Parts,
 ) => z.object({ ...about, ...parts, kind: z.literal(kind) }).readonly()
 export const field = z.discriminatedUnion('kind', [
-  simple('text', { ...start, ...sole }),
+  simple('text', { ...start, ...sole, ...helped }),
   /** Rich text is kept as Markdown. */
-  simple('long', { ...start, rich: z.boolean().optional() }),
+  simple('long', { ...start, ...helped, rich: z.boolean().optional() }),
   simple('email', { ...start, ...sole }),
   simple('url', { ...start, ...sole }),
   simple('phone', { ...start, ...sole }),
-  simple('checkbox', start),
+  simple('checkbox', { ...start, ...helped }),
   /** Out of 5 stars, unless it says otherwise. */
   simple('rating', { ...start, most: z.int().min(1).max(10).optional(), icon: z.enum(ratingIcons).optional() }),
   z
@@ -73,6 +83,7 @@ export const field = z.discriminatedUnion('kind', [
       highest: z.number().optional(),
       ...start,
       ...sole,
+      ...helped,
     })
     .readonly(),
   z
@@ -85,10 +96,15 @@ export const field = z.discriminatedUnion('kind', [
       /** Hours up to 12 with am and pm. */
       half: z.boolean().optional(),
       ...start,
+      ...helped,
     })
     .readonly(),
-  z.object({ ...about, kind: z.literal('choice'), options: z.array(option).max(500).readonly(), ...start }).readonly(),
-  z.object({ ...about, kind: z.literal('choices'), options: z.array(option).max(500).readonly(), ...start }).readonly(),
+  z
+    .object({ ...about, kind: z.literal('choice'), options: z.array(option).max(500).readonly(), ...start, ...helped })
+    .readonly(),
+  z
+    .object({ ...about, kind: z.literal('choices'), options: z.array(option).max(500).readonly(), ...start, ...helped })
+    .readonly(),
   // A link shows in both tables. Only one of the two fields holds it, and the other is worked out from that.
   z
     .object({
@@ -123,6 +139,23 @@ export const field = z.discriminatedUnion('kind', [
   simple('barcode', { code: z.enum(barcodes) }),
   // The address is a formula. A record gets a button only where it comes out as http or https.
   simple('button', { label: z.string().max(100), address: z.string().max(2_000) }),
+  /** One text: an address, a point, or both as in "Office (1.3521, 103.8198)". places.ts reads it. */
+  simple('location', start),
+  /** A name that was typed, or lines that were drawn, as signatures.ts writes them. */
+  simple('signature'),
+  // Shows what records of another table have, found by equal values and not by a link.
+  simple('match', {
+    table: tableId,
+    pairs: z
+      .array(z.object({ here: fieldId, there: fieldId }).readonly())
+      .min(1)
+      .max(mostPairs)
+      .readonly(),
+    field: fieldId,
+    /** How the values are taken together. Without it each shows by itself, as in a lookup. */
+    how: rollupHow.optional(),
+    ...counting,
+  }),
 ])
 export type Field = z.output<typeof field>
 export type Kind = Field['kind']
@@ -132,6 +165,7 @@ export const kinds = field.options.map((one) => one.unwrap().shape.kind.value) a
 export const isWorkedOut = (field: Field): boolean =>
   field.kind === 'rollup' ||
   field.kind === 'lookup' ||
+  field.kind === 'match' ||
   field.kind === 'formula' ||
   field.kind === 'button' ||
   field.kind === 'counter' ||
@@ -139,12 +173,18 @@ export const isWorkedOut = (field: Field): boolean =>
   field.kind === 'madeBy' ||
   field.kind === 'changedAt' ||
   field.kind === 'changedBy'
-/**
- * Whether a form can ask for it. People outside do not see the records and people that could be picked, and
- * nobody without an account can put files on this server.
- */
-export const canAsk = (field: Field): boolean =>
-  !isWorkedOut(field) && field.kind !== 'link' && field.kind !== 'person' && field.kind !== 'files'
+/** A field that shows what other records have. */
+export type Taking = FieldOf<'rollup' | 'lookup' | 'match'>
+export const takesFrom = (field: Field): field is Taking =>
+  field.kind === 'rollup' || field.kind === 'lookup' || field.kind === 'match'
+/** How it takes the values together. Undefined if it shows each by itself, or takes nothing from elsewhere. */
+export const howOf = (field: Field): RollupHow | undefined =>
+  field.kind === 'rollup' || field.kind === 'match' ? field.how : undefined
+/** Whether it shows each value of other records by itself. */
+export const showsEach = (field: Field): field is FieldOf<'lookup' | 'match'> =>
+  field.kind === 'lookup' || (field.kind === 'match' && field.how === undefined)
+/** Whether a form can ask for it. People outside do not see the people that could be picked. */
+export const canAsk = (field: Field): boolean => !isWorkedOut(field) && field.kind !== 'person'
 
 export const value = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()).readonly()])
 export type Value = z.output<typeof value>
@@ -163,6 +203,8 @@ export const record = z
     /** The last change of any value, and of each field that a "last changed" field watches. */
     changed: stamp.optional(),
     stamps: z.record(fieldId, stamp).readonly().optional(),
+    /** A print of each value that AI wrote. Once the value is another one, somebody else wrote it. */
+    ai: z.record(fieldId, z.string()).readonly().optional(),
   })
   .readonly()
 export type Row = z.output<typeof record>
@@ -184,13 +226,16 @@ export const tests = [
   'startsWith',
   'endsWith',
   'between',
+  'hasPoint',
+  'noPoint',
+  'near',
 ] as const
 export const rule = z
   .object({
     field: fieldId,
     test: z.enum(tests),
     value: value.optional(),
-    /** The other end of "between". */
+    /** The other end of "between", and the kilometres of "near". */
     to: value.optional(),
   })
   .readonly()
@@ -245,9 +290,12 @@ export const colorBy = z.union([
     .readonly(),
 ])
 export type ColorBy = z.output<typeof colorBy>
-export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery', 'gantt', 'list'] as const
+export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery', 'gantt', 'list', 'map'] as const
 export const scales = ['day', 'week', 'month', 'quarter', 'year', 'list'] as const
 export type Scale = (typeof scales)[number]
+/** What happens to the records that wait for one that moves: nothing, only what is needed, or the gap stays. */
+export const pushes = ['never', 'overlap', 'keep'] as const
+export type Push = (typeof pushes)[number]
 export const view = z
   .object({
     id: viewId,
@@ -289,12 +337,20 @@ export const view = z
     progress: fieldId.optional(),
     /** Gantt: moving a record skips Saturdays and Sundays. */
     workdays: z.boolean().optional(),
+    /** Gantt: what happens to the records that wait for one that moves. Nothing without it. */
+    push: z.enum(pushes).optional(),
+    /** Gantt: whether it opens with the critical path. */
+    critical: z.boolean().optional(),
+    /** Gantt: the saved plan that shows under the bars. */
+    baseline: baselineId.optional(),
     /** List: the link of the table to itself with the record that this one stands under. */
     parent: fieldId.optional(),
     /** List: the links to the records under each one. The second starts in the table the first leads to. */
     below: z.array(fieldId).max(2).readonly().optional(),
     /** Gallery: how large the cards are. */
     cards: z.enum(['small', 'medium', 'large']).optional(),
+    /** Map: the location that places a record. */
+    place: fieldId.optional(),
   })
   .readonly()
 export type View = z.output<typeof view>
@@ -342,6 +398,20 @@ export const access = z
   })
   .readonly()
 export type Access = z.output<typeof access>
+const planned = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+/** A plan as it was once: the first and last day of each record, from the two fields it was read from. */
+export const baseline = z
+  .object({
+    id: baselineId,
+    name,
+    order,
+    at: z.string(),
+    start: fieldId,
+    end: fieldId.optional(),
+    days: z.record(recordId, z.tuple([planned, planned]).readonly()).readonly(),
+  })
+  .readonly()
+export type Baseline = z.output<typeof baseline>
 export const table = z
   .object({
     id: tableId,
@@ -352,10 +422,14 @@ export const table = z
     views: z.record(viewId, view).readonly(),
     templates: z.record(templateId, template).readonly().optional(),
     access: access.optional(),
+    baselines: z.record(baselineId, baseline).readonly().optional(),
   })
   .readonly()
 export type Table = z.output<typeof table>
 
+export const fileKinds = ['any', 'pictures', 'pdf'] as const
+/** How many files one question can take. */
+export const mostAsked = 20
 export const question = z
   .object({
     field: fieldId,
@@ -370,6 +444,12 @@ export const question = z
     options: z.array(optionId).max(500).readonly().optional(),
     /** How a choice is shown. */
     look: z.enum(['list', 'buttons']).optional(),
+    /** The kinds of file people outside can send. A files field is asked only with this. */
+    takes: z.enum(fileKinds).optional(),
+    /** The most files in one answer. */
+    most: z.int().min(1).max(mostAsked).optional(),
+    /** Lets people outside search the names of the records a link offers. A link is asked only with this. */
+    names: z.boolean().optional(),
   })
   .readonly()
 export type Question = z.output<typeof question>
@@ -380,6 +460,8 @@ export const section = z
     text: z.string().max(5_000),
     /** Starts a new page. */
     page: z.boolean(),
+    /** Shown only when the answers so far pass this, with its questions, and with its whole page if it starts one. */
+    when: z.union([rule, filter]).optional(),
   })
   .readonly()
 export type Section = z.output<typeof section>
@@ -408,6 +490,8 @@ export const form = z
     limit: z.int().min(1).max(1_000_000).optional(),
     /** The moment from which it takes no more answers. */
     closes: z.iso.datetime().optional(),
+    /** Offers people to keep unfinished answers in their own browser. */
+    keeps: z.boolean().optional(),
   })
   .readonly()
 export type Form = z.output<typeof form>
@@ -435,7 +519,15 @@ export const chartKinds = [
 ] as const
 export const sortedBy = z.enum(['given', 'largest', 'smallest'])
 const everyWidget = { id: widgetId, title: z.string().max(200), wide: z.boolean(), place: place.optional() }
-export const textWidget = z.object({ ...everyWidget, kind: z.literal('text'), text: z.string().max(20_000) }).readonly()
+export const textWidget = z
+  .object({
+    ...everyWidget,
+    kind: z.literal('text'),
+    text: z.string().max(20_000),
+    /** The extension of the page that draws this. Where it is missing, the text shows. */
+    extension: z.string().min(1).max(100).optional(),
+  })
+  .readonly()
 export type TextWidget = z.output<typeof textWidget>
 export const chartWidget = z
   .object({
@@ -489,7 +581,7 @@ const of = stepId.optional()
 /**
  * What a workflow writes: a value, a copy of a field, a link to a record, or text with places to fill in.
  * Those are kept as {f_...}, {s_...} for the number of records of a step, {s_....f_...}, {record},
- * {hook.a.b} and {comment.text}.
+ * {hook.a.b}, {comment.text} and {s_....output.a.b} for what a script gave.
  */
 export const written = z.union([
   z.object({ value }).readonly(),
@@ -499,6 +591,9 @@ export const written = z.union([
 ])
 export type Written = z.output<typeof written>
 const writes = z.record(fieldId, written).readonly()
+/** The services a connection can be for. `apps.ts` says how each one is spoken to. */
+export const appNames = ['slack', 'teams', 'discord', 'googleChat', 'jira', 'github', 'linear', 'notion'] as const
+export type AppName = (typeof appNames)[number]
 export const methods = ['POST', 'PUT', 'PATCH', 'GET', 'DELETE'] as const
 const plainSteps = [
   z.object({ id: of, kind: z.literal('set'), values: writes }).readonly(),
@@ -529,29 +624,79 @@ const plainSteps = [
   z.object({ id: of, kind: z.literal('change'), of, link: fieldId.optional(), values: writes }).readonly(),
   z.object({ id: of, kind: z.literal('delete'), of }).readonly(),
   z.object({ id: of, kind: z.literal('comment'), of, text: z.string().min(1).max(10_000) }).readonly(),
-] as const
-export const plainStep = z.discriminatedUnion('kind', plainSteps)
-export type PlainStep = z.output<typeof plainStep>
-const branch = z.array(plainStep).max(20).readonly()
-export const step = z.discriminatedUnion('kind', [
-  ...plainSteps,
   z
     .object({
       id: of,
-      kind: z.literal('if'),
-      of,
-      filter: filter.optional(),
-      /** Compares a text with places to fill in, such as {hook.type}. */
-      text: z.string().max(2_000).optional(),
-      is: z.string().max(2_000).optional(),
-      yes: branch,
-      no: branch,
+      kind: z.literal('email'),
+      /** Addresses with commas in between. A person field in it stands for the address of that person. */
+      to: z.string().max(2_000),
+      subject: z.string().max(300),
+      text: z.string().max(20_000),
     })
     .readonly(),
-  /** Runs its steps for one record of an earlier step after another. */
-  z.object({ id: of, kind: z.literal('repeat'), of: stepId, steps: branch }).readonly(),
-])
-export type Step = z.output<typeof step>
+  /** Uses a connection to another service. The server keeps it under this name, with its key. */
+  z
+    .object({
+      id: of,
+      kind: z.literal('app'),
+      app: z.enum(appNames),
+      connection: z.string().max(100),
+      fields: z.record(z.string().max(60), z.string().max(20_000)).readonly(),
+    })
+    .readonly(),
+  /** JavaScript that gets values as `input` and leaves something for later steps in `output`. */
+  z
+    .object({
+      id: stepId,
+      kind: z.literal('script'),
+      input: z.record(z.string().max(60), z.string().max(10_000)).readonly(),
+      code: z.string().max(20_000),
+    })
+    .readonly(),
+] as const
+export const plainStep = z.discriminatedUnion('kind', plainSteps)
+export type PlainStep = z.output<typeof plainStep>
+interface Branching {
+  readonly id?: string | undefined
+  readonly kind: 'if'
+  readonly of?: string | undefined
+  readonly filter?: Filter | undefined
+  /** Compares a text with places to fill in, such as {hook.type}. */
+  readonly text?: string | undefined
+  readonly is?: string | undefined
+  readonly yes: readonly Step[]
+  readonly no: readonly Step[]
+}
+/** Runs its steps for one record of an earlier step after another. */
+interface Repeating {
+  readonly id?: string | undefined
+  readonly kind: 'repeat'
+  readonly of: string
+  readonly steps: readonly Step[]
+}
+export type Step = PlainStep | Branching | Repeating
+const stepWith = (inside: z.ZodType<Step>): z.ZodType<Step> => {
+  const branch = z.array(inside).max(20).readonly()
+  return z.discriminatedUnion('kind', [
+    ...plainSteps,
+    z
+      .object({
+        id: of,
+        kind: z.literal('if'),
+        of,
+        filter: filter.optional(),
+        text: z.string().max(2_000).optional(),
+        is: z.string().max(2_000).optional(),
+        yes: branch,
+        no: branch,
+      })
+      .readonly(),
+    z.object({ id: of, kind: z.literal('repeat'), of: stepId, steps: branch }).readonly(),
+  ])
+}
+/** "if" and "repeat" go into each other this deep. */
+export const stepLevels = 3
+export const step = stepWith(stepWith(stepWith(plainStep)))
 
 const clock = { at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), zone: z.string().min(1).max(60) }
 export const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
@@ -597,6 +742,8 @@ export const workflow = z
   .readonly()
 export type Workflow = z.output<typeof workflow>
 
+/** A comment holds at most this many files. */
+export const mostInComment = 10
 export const reactions = ['yes', 'love', 'party', 'laugh', 'looking', 'done'] as const
 export const reaction = z.object({ with: z.enum(reactions), by: z.string(), byName: z.string() }).readonly()
 export type Reaction = z.output<typeof reaction>
@@ -609,7 +756,9 @@ export const comment = z
     byName: z.string(),
     at: z.string(),
     /** A person who is mentioned is written as <@u_...>, so the name shown is the one they have now. */
-    text: z.string().trim().min(1).max(10_000),
+    text: z.string().trim().max(10_000),
+    /** Kept as in a files field. A comment that has some can go without text. */
+    files: z.array(z.string()).max(mostInComment).readonly().optional(),
     done: z.boolean(),
     /** The comment that started the thread. */
     replyTo: commentId.optional(),

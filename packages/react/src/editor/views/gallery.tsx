@@ -7,8 +7,8 @@ import { Card } from './card.tsx'
 import type { ViewProps } from './grid.tsx'
 
 const atOnce = 100
-export function Gallery({ act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
-  const [count, setCount] = useState(atOnce),
+export function Gallery({ act, base, table, view, rows, mayEdit, open, paper }: ViewProps): ReactNode {
+  const [count, setCount] = useState(paper === undefined ? atOnce : rows.length),
     mayWrite = useMayWrite()
   return (
     <div className="at-scroll">

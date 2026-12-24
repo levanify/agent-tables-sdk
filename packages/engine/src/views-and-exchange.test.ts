@@ -11,7 +11,7 @@ import { type Base, base as baseShape, emptyBase, fieldsOf, recordsOf, view } fr
 import { type Outlined, outlineOf } from './outline.ts'
 import { planOf, wouldLoop } from './plan.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
-import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
+import { attempt, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { readZip, writeZip } from './zip.ts'
 
 function good<Value>(value: Value | Refusal): Value {
@@ -152,10 +152,10 @@ test('a long chain and a long loop are worked out quickly', () => {
       values: { 'Waits for': [`r_n${at}`] },
     })),
   })
-  const start = performance.now()
+  const start = worked()
   expect(plan(chained).ties.some((tie) => tie.isLoop)).toBe(false)
   expect(plan(made(chained, waits('r_n0', `r_n${count - 1}`))).ties.filter((tie) => tie.isLoop)).toHaveLength(count)
-  expect(performance.now() - start).toBeLessThan(3_000)
+  expect(worked() - start).toBeLessThan(3_000)
 })
 
 const names = (branches: readonly Outlined[]): unknown[] =>

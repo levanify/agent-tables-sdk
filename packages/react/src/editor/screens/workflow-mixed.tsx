@@ -91,6 +91,15 @@ export function MixedText({
             <option value={step}>How many</option>
           </optgroup>
         ))}
+        {scope.scripts.size === 0 ? null : (
+          <optgroup label="What scripts gave">
+            {[...scope.scripts].map((step) => (
+              <option key={step} value={`${step}.output`}>
+                {capital(names.get(step) ?? 'the output of a script')}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
       {isRefusal(read) ? <p className="ao-wrong">{read.message}</p> : null}
     </div>

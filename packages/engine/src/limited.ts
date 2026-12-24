@@ -226,6 +226,17 @@ export function limitedRequest(
   return { seen: done, whole: { base: wholeNow, puts: wholePuts } }
 }
 
+/** What is said when records were pushed along. It is the same whether there are such records or not. */
+export const unseenStay = 'Records that you do not see did not move, also where they wait for one that did'
+/** Whether some of these edits push records that wait for others along with them. */
+export const pushesOthers = (base: Base, edits: readonly RawEdit[]): boolean =>
+  edits.some(({ edit, table: tableName, view: viewName, push }) => {
+    if (edit !== 'moveInTime') return false
+    const table = find('table', base.tables, String(tableName)),
+      view = isRefusal(table) ? table : find('view', table.views, String(viewName))
+    return !isRefusal(view) && (push ?? view.push ?? 'never') !== 'never'
+  })
+
 /** Takes back a change that somebody with a limited view made, if it is all about what they still see and may change. */
 export function limitedUndo(
   { whole, seen }: Both,

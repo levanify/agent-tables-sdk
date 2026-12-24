@@ -3,7 +3,7 @@ import { isList } from '../cells.ts'
 import { addsUp } from '../charts.ts'
 import { readWhen } from '../days.ts'
 import { asFilter, keepRules, rulesIn } from '../filters.ts'
-import { hasOptions, isSection } from '../forms.ts'
+import { hasOptions, isAsked, isSection } from '../forms.ts'
 import {
   type Base,
   type ChartWidget,
@@ -16,10 +16,12 @@ import {
   type Filter,
   type Form,
   fieldsOf,
+  fileKinds,
   formId,
   how,
   inOrder,
   isWorkedOut,
+  mostAsked,
   name,
   period,
   type Question,
@@ -38,6 +40,7 @@ import {
   type Workflow,
   widgetId,
 } from '../model.ts'
+import { placeIn, pointOf } from '../places.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { summariesFor, summaryIn } from '../summaries.ts'
 import { type Json, same } from '../tree.ts'
@@ -64,14 +67,14 @@ const ruleInput = z.strictObject({
   test: z
     .enum(tests)
     .describe(
-      'anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is "this week", between "last month" and "today"',
+      'anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is "this week", between "last month" and "today". hasPoint, noPoint and near are for locations. near takes a point as value, such as "1.3521, 103.8198", and kilometres as to',
     ),
   value: value
     .optional()
     .describe(
       'Dates can be 2026-01-31, "today", "tomorrow", "yesterday", "today+7", "today-30", "this week", "last month", "next year", "past 7 days" or "next 7 days". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today',
     ),
-  to: value.optional().describe('between: the other end'),
+  to: value.optional().describe('between: the other end. near: how many kilometres'),
 })
 type RuleInput = z.output<typeof ruleInput>
 interface FilterInput {
@@ -123,7 +126,13 @@ function ruleIn(base: Base, table: Table, { field: key, test, value, to }: RuleI
   if (isRefusal(found)) return found
   const field = ruleField(base, table, found)
   const about = { field: field.id, test }
-  if (test === 'empty' || test === 'filled' || value === undefined) return about
+  if (test === 'empty' || test === 'filled') return about
+  if (test === 'hasPoint' || test === 'noPoint' || test === 'near') {
+    // A field can have become another kind since the rule was made.
+    if (field.kind !== 'location' && !held.has(field.id)) return refuse('invalid', `${field.name} is not a location`)
+    return test === 'near' ? nearIn(about, value, to) : about
+  }
+  if (value === undefined) return about
   if (test === 'contains' || test === 'containsNot' || test === 'startsWith' || test === 'endsWith')
     return { ...about, value: String(value) }
   const from = endIn(base, field, test, value, held),
@@ -131,6 +140,17 @@ function ruleIn(base: Base, table: Table, { field: key, test, value, to }: RuleI
   if (isRefusal(from)) return from
   if (isRefusal(till)) return till
   return { ...about, ...(from === null ? {} : { value: from }), ...(till === null ? {} : { to: till }) }
+}
+function nearIn(about: Pick<Rule, 'field' | 'test'>, value: Value | undefined, to: Value | undefined): Rule | Refusal {
+  const middle = value === undefined || value === '' ? undefined : (placeIn(value as string) ?? ''),
+    far = to === undefined || to === '' ? undefined : Number(to)
+  if (middle !== undefined && pointOf(middle) === undefined)
+    return refuse(
+      'invalid',
+      `near needs a point such as "1.3521, 103.8198", not ${JSON.stringify(value).slice(0, 100)}`,
+    )
+  if (far !== undefined && !(far > 0)) return refuse('invalid', 'near needs a number of kilometres above 0 as "to"')
+  return { ...about, ...(middle === undefined ? {} : { value: middle }), ...(far === undefined ? {} : { to: far }) }
 }
 export function filterIn(
   base: Base,
@@ -384,30 +404,40 @@ const either = <One extends z.ZodType, Other extends z.ZodType>(one: One, other:
         ?.map(({ path, message }) => (path.length === 0 ? message : `${message} at ${path.join('.')}`))
         .join('. '),
   })
+const whenInput = either(
+  ruleInput,
+  filterInput.refine((filter) => rulesIn(filter).length > 0, { error: 'Needs a rule', abort: true }),
+  'rules',
+  'groups',
+).optional()
 const questionInput = z.strictObject({
   field: fieldKey,
   label: z.string().max(300).optional(),
   help: z.string().max(1_000).optional(),
   required: z.boolean().default(false),
-  when: either(
-    ruleInput,
-    filterInput.refine((filter) => rulesIn(filter).length > 0, { error: 'Needs a rule', abort: true }),
-    'rules',
-    'groups',
-  )
-    .optional()
-    .describe('Ask only when earlier answers pass this: one rule, or {"match": "all", "rules": [...]}'),
+  when: whenInput.describe('Ask only when earlier answers pass this: one rule, or {"match": "all", "rules": [...]}'),
   hidden: z
     .boolean()
     .optional()
     .describe('Never shown. Filled only from the address: ?prefill_Source=ad, by the name or ID of the field'),
   options: z.array(key).max(500).optional().describe('choice and choices: the only options to offer. All without it'),
   look: z.enum(['list', 'buttons']).optional().describe('choice and choices: how the options are shown'),
+  takes: z.enum(fileKinds).optional().describe('files: what people outside can send. Any kind without it'),
+  most: z.int().min(1).max(mostAsked).optional().describe(`files: how many in one answer. ${mostAsked} without it`),
+  names: z
+    .boolean()
+    .optional()
+    .describe(
+      'link: true lets anyone with the link to the form search the names of the records that the field offers. A link is asked only with it',
+    ),
 })
 const sectionInput = z.strictObject({
   heading: z.string().max(300),
   text: z.string().max(5_000).default(''),
   page: z.boolean().default(false).describe('Starts a new page'),
+  when: whenInput.describe(
+    'Show it and its questions only when earlier answers pass this. With "page", the whole page',
+  ),
 })
 const formParts = {
   name: name.optional(),
@@ -418,7 +448,9 @@ const formParts = {
     .array(either(questionInput, sectionInput, 'heading'))
     .max(200)
     .optional()
-    .describe('Questions and the headings between them, in order. Without it, every field is asked'),
+    .describe(
+      'Questions and the headings between them, in order. Without it, every field is asked but links and files',
+    ),
   cover: color.nullable().optional().describe('The colour of the top of the form'),
   next: z
     .url({ protocol: /^https$/, error: 'Give an address that starts with https://' })
@@ -433,6 +465,7 @@ const formParts = {
     .nullable()
     .optional()
     .describe('When it stops taking answers, such as 2026-01-31T18:00:00Z'),
+  keeps: z.boolean().optional().describe('Offers people to keep unfinished answers in their own browser'),
 }
 type FormParts = { readonly [Part in keyof typeof formParts]?: z.output<(typeof formParts)[Part]> }
 function formIn(
@@ -446,21 +479,47 @@ function formIn(
   const asked =
     input.questions ??
     fieldsOf(table)
-      .filter(canAsk)
+      // What strangers can send or see beyond text is only asked by name.
+      .filter((field) => canAsk(field) && field.kind !== 'files' && field.kind !== 'link')
       .map(({ id }, at) => ({ field: id, required: at === 0 }))
-  const seen: string[] = []
+  const seen: string[] = [],
+    links: string[] = []
+  /** Conditions see only what was asked before them. */
+  const conditionIn = (what: string, when: z.input<typeof whenInput>): Pick<Question, 'when'> | Refusal => {
+    const rules = when === undefined ? undefined : filterIn(base, table, asFilter(when as Rule | Filter), held)
+    if (isRefusal(rules)) return rules
+    const all = rulesIn(rules)
+    if (all.some((rule) => links.includes(rule.field)))
+      return refuse('invalid', `${what} cannot depend on a link, only on other questions`)
+    return all.some((rule) => !seen.includes(rule.field))
+      ? refuse('invalid', `${what} can only depend on a question before it`)
+      : whenOf(rules)
+  }
   const questions = each<z.input<typeof questionInput> | z.input<typeof sectionInput>, Item>(asked, (item) => {
-    if ('heading' in item) return { heading: item.heading, text: item.text ?? '', page: item.page ?? false }
-    const { field: key, when, options, ...rest } = item,
+    if ('heading' in item) {
+      const condition = conditionIn(item.heading || 'The section', item.when)
+      return isRefusal(condition)
+        ? condition
+        : { heading: item.heading, text: item.text ?? '', page: item.page ?? false, ...condition }
+    }
+    const { field: key, when, options, takes, most, names, ...rest } = item,
       field = find('field', table.fields, key)
     if (isRefusal(field)) return field
     if (!canAsk(field)) return refuse('invalid', `A form cannot ask for ${field.name}`)
     if (seen.includes(field.id)) return refuse('invalid', `The form asks for ${field.name} twice`)
-    const rules = when === undefined ? undefined : filterIn(base, table, asFilter(when as Rule | Filter), held)
-    if (isRefusal(rules)) return rules
-    const all = rulesIn(rules)
-    if (all.some((rule) => !seen.includes(rule.field)))
-      return refuse('invalid', `${field.name} can only depend on a question before it`)
+    const condition = conditionIn(field.name, when)
+    if (isRefusal(condition)) return condition
+    const isFiles = field.kind === 'files',
+      isLink = field.kind === 'link'
+    if (!isFiles && (takes ?? most) !== undefined) return refuse('invalid', `${field.name} does not hold files`)
+    if (!isLink && names !== undefined) return refuse('invalid', `${field.name} is not a link`)
+    if (isLink && names !== true)
+      return refuse(
+        'invalid',
+        `${field.name} is a link to ${base.tables[field.table]?.name}. Set "names" to true if anyone with the link to the form may search the names of its records`,
+      )
+    if ((isFiles || isLink) && rest.hidden === true)
+      return refuse('invalid', `${field.name} cannot be hidden, because an address cannot fill it in`)
     if (!hasOptions(field) && (options ?? rest.look) !== undefined)
       return refuse('invalid', `${field.name} has no options to choose from`)
     const offered =
@@ -472,12 +531,15 @@ function formIn(
           })
     if (isRefusal(offered)) return offered
     seen.push(field.id)
+    if (isLink) links.push(field.id)
     return {
       ...(rest as Pick<Question, 'label' | 'help' | 'hidden' | 'look'>),
       required: rest.required ?? false,
       field: field.id,
-      ...whenOf(rules),
+      ...condition,
       ...(offered === undefined ? {} : { options: offered }),
+      ...(isFiles ? { takes: takes ?? 'any', ...(most === undefined ? {} : { most }) } : {}),
+      ...(isLink ? { names: true } : {}),
     }
   })
   if (isRefusal(questions)) return questions
@@ -493,6 +555,7 @@ function formIn(
     ...(input.again === undefined ? {} : { again: input.again }),
     ...(input.limit ? { limit: input.limit } : {}),
     ...(input.closes ? { closes: new Date(input.closes).toISOString() } : {}),
+    ...(input.keeps === undefined ? {} : { keeps: input.keeps }),
   }
 }
 type Item = Form['questions'][number]
@@ -510,17 +573,24 @@ export function mended(base: Base, tableId: string, items: readonly Item[]): rea
   const table = base.tables[tableId],
     seen: string[] = []
   if (table === undefined) return items
+  const left = (when: Question['when']) =>
+    whenOf(when === undefined ? undefined : keepRules(asFilter(when), (rule) => seen.includes(rule.field)))
   return items.flatMap((item): readonly Item[] => {
-    const field = isSection(item) ? undefined : table.fields[item.field]
-    if (isSection(item)) return [item]
-    if (field === undefined || !canAsk(field)) return []
-    const { when, options, look, ...rest } = item
-    const left = when === undefined ? undefined : keepRules(asFilter(when), (rule) => seen.includes(rule.field))
-    seen.push(field.id)
+    if (isSection(item)) {
+      const { when, ...rest } = item
+      return [when === undefined ? item : { ...rest, ...left(when) }]
+    }
+    const field = table.fields[item.field]
+    if (field === undefined || !isAsked(field, item)) return []
+    const { when, options, look, takes, most, ...rest } = item,
+      condition = left(when)
+    // Nothing can depend on a link, whose records are not known where the form is filled in.
+    if (field.kind !== 'link') seen.push(field.id)
     return [
       {
         ...rest,
-        ...whenOf(left),
+        ...condition,
+        ...(field.kind !== 'files' || takes === undefined ? {} : { takes, ...(most === undefined ? {} : { most }) }),
         ...(options === undefined || !hasOptions(field)
           ? {}
           : { options: options.filter((id) => field.options.some((option) => option.id === id)) }),
@@ -567,6 +637,12 @@ const widgetInput = z.strictObject({
     .optional()
     .describe('number: counts only the current period of this date field, and shows the change from the one before'),
   text: z.string().max(20_000).optional().describe('text: Markdown'),
+  extension: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe('text: the ID of an extension of the page that draws this instead. The text shows where it is missing'),
   wide: z.boolean().default(false),
   place: placeInput
     .nullable()
@@ -591,7 +667,7 @@ export const widgetParts: Readonly<Record<Widget['kind'], readonly WidgetPart[]>
   scatter: ['x', 'y', 'split'],
   pivot: ['by', 'split', 'every', 'sort', 'top'],
   list: ['fields', 'sorts', 'top'],
-  text: ['text'],
+  text: ['text', 'extension'],
 }
 const optionalParts = [...new Set(Object.values(widgetParts).flat())].filter((part) => part !== 'by')
 function widgetIn(base: Base, input: WidgetInput, context: Context, held: Held): Widget | Refusal {
@@ -601,7 +677,13 @@ function widgetIn(base: Base, input: WidgetInput, context: Context, held: Held):
   for (const part of optionalParts)
     if (input[part] !== undefined && input[part] !== null && !widgetParts[kind].includes(part))
       return refuse('invalid', `${said} is a ${kind}, which has no "${part}"`)
-  if (kind === 'text') return { ...about, kind, text: input.text ?? '' }
+  if (kind === 'text')
+    return {
+      ...about,
+      kind,
+      text: input.text ?? '',
+      ...(input.extension === undefined ? {} : { extension: input.extension }),
+    }
   if (input.table === undefined) return refuse('invalid', `${said} needs a table`)
   const table = tableIn(base, input.table)
   if (isRefusal(table)) return table
@@ -714,7 +796,7 @@ export const screenEdits = [
   edit(
     {
       name: 'addView',
-      says: 'Add a way to look at a table: a grid, kanban, calendar, timeline, gallery, gantt or list',
+      says: 'Add a way to look at a table: a grid, kanban, calendar, timeline, gallery, gantt, list or map',
       example: { table: 'People', name: 'Pipeline', kind: 'kanban', group: 'Stage' },
     },
     { id: ownId, table: tableKey, name, kind: z.enum(viewKinds).default('grid'), ...viewParts },

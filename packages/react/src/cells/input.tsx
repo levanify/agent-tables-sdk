@@ -16,8 +16,11 @@ import { Popup } from '../controls/popup.tsx'
 import type { BaseHost } from '../host.ts'
 import { newId } from '../host.ts'
 import { BaseNow, mayBuildIn } from './base-now.ts'
+import { LocationInput } from './location.tsx'
 import { Picker } from './picker.tsx'
+import { ScanPress } from './scan.tsx'
 import { CellShow, ratingSigns } from './show.tsx'
+import { SignatureField, SignaturePad } from './signature.tsx'
 
 export const typeOf = (field: Field): string =>
   field.kind === 'date'
@@ -140,6 +143,14 @@ export function ValueInput({
     }
     case 'files':
       return <span className="ao-quiet">Files are added in the record itself</span>
+    case 'location':
+      return <LocationInput field={field} value={value} save={save} label={label} isLive={isLive} />
+    case 'signature':
+      return isLive ? (
+        <SignaturePad value={value} label={label} save={save} />
+      ) : (
+        <SignatureField field={field} value={value} save={save} />
+      )
     default: {
       const shared = {
         className: 'ao-input',
@@ -159,10 +170,17 @@ export function ValueInput({
             }),
       }
       const { key, ...rest } = shared as typeof shared & { key?: string }
-      return field.kind === 'long' ? (
-        <textarea key={key} rows={4} {...rest} />
-      ) : (
+      if (field.kind === 'long') return <textarea key={key} rows={4} {...rest} />
+      const input = (
         <input key={key} type={typeOf(field)} inputMode={field.kind === 'number' ? 'decimal' : undefined} {...rest} />
+      )
+      return field.kind === 'barcode' ? (
+        <span className="at-beside">
+          {input}
+          <ScanPress field={field} found={save} />
+        </span>
+      ) : (
+        input
       )
     }
   }

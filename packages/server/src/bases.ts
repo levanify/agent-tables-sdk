@@ -104,7 +104,7 @@ export class Bases {
   readonly #sights = new Map<string, Sight>()
   readonly #hidden = new Map<string, { readonly upTo: number; readonly until: number }>()
   readonly #listeners = new Set<Listener>()
-  #watcher: Watcher | undefined
+  readonly #watchers = new Set<Watcher>()
   constructor(store: Store, files: Files) {
     this.#store = store
     this.#files = files
@@ -114,7 +114,7 @@ export class Bases {
     this.#listeners.add(listener)
   }
   readonly watch = (watcher: Watcher): void => {
-    this.#watcher = watcher
+    this.#watchers.add(watcher)
   }
   #tell(base: string, event: LiveEvent | ForEach, only?: string): void {
     for (const listener of this.#listeners) listener(base, event, only)
@@ -127,6 +127,13 @@ export class Bases {
       person,
     )
     return row === undefined ? undefined : role.parse(row['role'])
+  }
+  /** The base as somebody sees it now, without them asking: for what they are told. */
+  seen(base: string, person: string): OpenBase | undefined {
+    const role = this.roleOf(base, person)
+    if (role === undefined) return undefined
+    const { base: whole, revision } = this.whole(base)
+    return { base: this.#sight(base, person, role).of(whole), revision, role, limited: isLimited(whole, role) }
   }
   /** What the actor may do here, or why they may not. */
   access(actor: Actor, base: string, needs: Role = 'viewer'): Role | Refusal {
@@ -141,13 +148,7 @@ export class Bases {
   open(actor: Actor, base: string, needs: Role = 'viewer'): OpenBase | Refusal {
     const role = this.access(actor, base, needs)
     if (isRefusal(role)) return role
-    const { base: whole, revision } = this.whole(base)
-    return {
-      base: this.#sight(base, actor.person.id, role).of(whole),
-      revision,
-      role,
-      limited: isLimited(whole, role),
-    }
+    return this.seen(base, actor.person.id) ?? notThere()
   }
   /** The base for something that needs all of it: how it is built, its history or a copy. */
   #openAll(actor: Actor, base: string, needs: Role, what: string): OpenBase | Refusal {
@@ -337,9 +338,9 @@ export class Bases {
     return { kind: 'base', title: this.title(base), role, limited: isLimited(this.whole(base).base, role) }
   }
 
-  /** Keeps a file for this base. A change can then put it in a record. */
+  /** Keeps a file for this base. A change can then put it in a comment or, if an editor makes it, in a record. */
   addFile(actor: Actor, base: string, name: string, content: Uint8Array) {
-    const may = this.access(actor, base, 'editor')
+    const may = this.access(actor, base, 'commenter')
     return isRefusal(may) ? may : this.#files.add(base, actor.person.id, name, content)
   }
   /** A file belongs to one base, and only people who can open that base, and see where the file is in it, get it. */
@@ -727,7 +728,7 @@ export class Bases {
         told.set(person, event)
         return event
       })
-      this.#watcher?.(base, done.change, done.before, done.after)
+      for (const watcher of this.#watchers) watcher(base, done.change, done.before, done.after)
     }
     return done
   }

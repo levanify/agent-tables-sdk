@@ -1,10 +1,11 @@
 import { atLeast, fieldsOf, inOrder, query, type Table, type View, viewKinds, wordsIn } from '@agent-tables/engine'
-import { type ComponentType, type ReactNode, useDeferredValue, useRef, useState } from 'react'
+import { type ComponentType, type ReactNode, useContext, useDeferredValue, useRef, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Confirm } from '../../controls/dialog.tsx'
 import type { IconName } from '../../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
+import { ExtensionsHere, ExtensionView } from '../../extensions/extension.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
 import { ExchangeMenu } from '../dialogs/exchange-menu.tsx'
 import { NameDialog } from '../dialogs/name-dialog.tsx'
@@ -16,6 +17,8 @@ import { Gantt } from './gantt.tsx'
 import { Grid, type ViewProps } from './grid.tsx'
 import { Kanban } from './kanban.tsx'
 import { List } from './list.tsx'
+import type { Look } from './look.ts'
+import { MapView } from './map.tsx'
 import { RecordTools } from './record-tools.tsx'
 import { Timeline } from './timeline.tsx'
 import { Toolbar } from './toolbar.tsx'
@@ -30,6 +33,15 @@ const screens: Readonly<
   gallery: { icon: 'gallery', name: 'Gallery', Show: Gallery },
   gantt: { icon: 'gantt', name: 'Gantt', Show: Gantt },
   list: { icon: 'bullets', name: 'List', Show: List },
+  map: { icon: 'map', name: 'Map', Show: MapView },
+}
+/** The views of a table that a person sees. The ones of others stay out. */
+export const viewsOf = (table: Table, me: string): readonly View[] =>
+  inOrder(table.views).filter(({ owner }) => owner === undefined || owner === me)
+/** The one that shows: the one that was picked, or the first. */
+export const viewIn = (table: Table, me: string, picked: string | undefined): View | undefined => {
+  const views = viewsOf(table, me)
+  return views.find(({ id }) => id === picked) ?? views[0]
 }
 export function TableView({
   host,
@@ -51,11 +63,14 @@ export function TableView({
 }): ReactNode {
   const [search, setSearch] = useState(''),
     [hides, setHides] = useState(true),
-    [dialog, setDialog] = useState<'rename' | 'delete'>()
+    [dialog, setDialog] = useState<'rename' | 'delete'>(),
+    /** An extension that shows the records instead of the view. */
+    [extended, extend] = useState<string>(),
+    [looks, setLooks] = useState<Readonly<Record<string, Look>>>({})
   const words = useDeferredValue(search),
     step = useRef<(way: 1 | -1) => void>(null)
-  const views = inOrder(table.views).filter(({ owner }) => owner === undefined || owner === me.id),
-    view = views.find(({ id }) => id === viewId) ?? views[0]
+  const views = viewsOf(table, me.id),
+    view = viewIn(table, me.id, viewId)
   const isGrid = view?.kind === 'grid'
   const rows =
     view === undefined
@@ -64,9 +79,12 @@ export function TableView({
   const sought = wordsIn(words),
     // Found here, so that scrolling the grid does not look for them again.
     found = foundIn(base, table, rows, isGrid ? fieldsOf(table) : [], sought)
+  const extensions = useContext(ExtensionsHere)?.list.filter((one) => one.view !== undefined) ?? [],
+    extension = extensions.find(({ id }) => id === extended)
   if (view === undefined) return null
   const isOnlyShared = view.owner === undefined && views.filter(({ owner }) => owner === undefined).length === 1
-  const mayEdit = atLeast(role, 'editor'),
+  const look = looks[view.id] ?? {},
+    mayEdit = atLeast(role, 'editor'),
     // Who does not see everything has personal views, and leaves the shared ones as they are.
     mayArrange = mayEdit && (!limited || view.owner === me.id),
     { Show } = screens[view.kind]
@@ -96,9 +114,15 @@ export function TableView({
             key={one.id}
             icon={screens[one.kind].icon}
             says={one.owner === undefined ? one.name : `${one.name} (only you)`}
-            on={one === view}
-            onPress={() => pickView(one.id)}
+            on={one === view && extension === undefined}
+            onPress={() => {
+              extend(undefined)
+              pickView(one.id)
+            }}
           />
+        ))}
+        {extensions.map(({ id, name, icon }) => (
+          <Press key={id} icon={icon ?? 'extension'} says={name} on={extension?.id === id} onPress={() => extend(id)} />
         ))}
         {!mayEdit ? null : (
           <>
@@ -202,25 +226,32 @@ export function TableView({
             table={table}
             view={view}
             rows={rows}
+            look={look}
             mayEdit={mayEdit}
           />
         }
         mayEdit={mayArrange}
         more={mayEdit ? <RecordTools act={act} base={base} table={table} view={view} rows={rows} open={open} /> : null}
       />
-      <Show
-        key={view.id}
-        host={host}
-        act={act}
-        base={base}
-        table={table}
-        view={view}
-        rows={rows}
-        mayEdit={mayEdit}
-        mayArrange={mayArrange}
-        open={open}
-        find={{ words: sought, found, hides, setHides, step }}
-      />
+      {extension !== undefined ? (
+        <ExtensionView extension={extension} table={table} view={view} />
+      ) : (
+        <Show
+          key={view.id}
+          host={host}
+          act={act}
+          base={base}
+          table={table}
+          view={view}
+          rows={rows}
+          mayEdit={mayEdit}
+          mayArrange={mayArrange}
+          open={open}
+          look={look}
+          setLook={(next) => setLooks({ ...looks, [view.id]: next })}
+          find={{ words: sought, found, hides, setHides, step }}
+        />
+      )}
       {dialog === 'rename' ? (
         <NameDialog
           title="Rename view"

@@ -3,19 +3,23 @@ import {
   type Base,
   inOrder,
   nameField,
-  type PlainStep,
   type Scope,
   type Step,
   sourceOf,
+  stepLevels,
   type Table,
 } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress } from '../../controls/press.tsx'
-import { type BaseHost, newId } from '../../host.ts'
+import { type BaseHost, newId, type Secrets } from '../../host.ts'
+import type { Resource } from '../../resource.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { Text } from './form.tsx'
+import { AppEditor } from './workflow-app.tsx'
+import { EmailEditor } from './workflow-email.tsx'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
+import { ScriptEditor } from './workflow-script.tsx'
 import { SendEditor } from './workflow-send.tsx'
 import { WritesEditor } from './workflow-writes.tsx'
 
@@ -27,18 +31,22 @@ const titles: Readonly<Record<Step['kind'], string>> = {
   delete: 'Delete records',
   comment: 'Comment on records',
   send: 'Send to an address',
+  email: 'Send an email',
+  app: 'Use Slack, Jira or another service',
+  script: 'Run a script',
   if: 'If',
   repeat: 'Repeat for each record',
 }
-const plainKinds = ['set', 'add', 'find', 'change', 'delete', 'comment', 'send'] as const
+const plainKinds = ['set', 'add', 'find', 'change', 'delete', 'comment', 'send', 'email', 'app', 'script'] as const
 /** What people call the records of each step: "found in step 2". */
-export function namesOf(base: Base, steps: readonly (Step | PlainStep)[], within = ''): StepNames {
+export function namesOf(base: Base, steps: readonly Step[], within = ''): StepNames {
   return new Map(
     steps.flatMap((step, at): readonly (readonly [string, string])[] => {
       const number = `${within}${at + 1}`
       if (step.kind === 'if')
         return [...namesOf(base, step.yes, `${number}.`), ...namesOf(base, step.no, `${number}.no `)]
       if (step.kind === 'repeat') return [...namesOf(base, step.steps, `${number}.`)]
+      if (step.kind === 'script') return [[step.id, `the output of step ${number}`]]
       if (step.id === undefined || (step.kind !== 'find' && step.kind !== 'add')) return []
       const table = base.tables[step.table]?.name ?? 'a deleted table'
       return [[step.id, `${table} ${step.kind === 'find' ? 'found' : 'added'} in step ${number}`]]
@@ -76,6 +84,12 @@ function newStep(kind: Step['kind'], base: Base, scope: Scope): Step | undefined
     }
     case 'send':
       return { id, kind, url: 'https://' }
+    case 'email':
+      return { id, kind, to: '', subject: '', text: '' }
+    case 'app':
+      return { id, kind, app: 'slack', connection: '', fields: {} }
+    case 'script':
+      return { id, kind, input: {}, code: 'output = input.value\n' }
     case 'if':
       return { id, kind, ...about, yes: [], no: [] }
     case 'repeat':
@@ -87,23 +101,26 @@ interface About {
   readonly host: BaseHost
   readonly base: Base
   readonly names: StepNames
+  /** What the server keeps for this base. Undefined without a server. */
+  readonly kept: Resource<Secrets> | undefined
 }
-/** Steps in order, each with what the ones before it found. Inside another step there are only plain ones. */
-export function Steps<One extends Step | PlainStep>({
+/** Steps in order, each with what the ones before it found. */
+export function Steps({
   about,
   scope: start,
   steps,
   change,
   says,
-  isInside = false,
+  level = 0,
 }: {
   readonly about: About
   readonly scope: Scope
-  readonly steps: readonly One[]
-  readonly change: (steps: readonly One[]) => void
+  readonly steps: readonly Step[]
+  readonly change: (steps: readonly Step[]) => void
   /** What these steps are, for the button that adds one. */
   readonly says: string
-  readonly isInside?: boolean
+  /** How many steps these are inside of. */
+  readonly level?: number
 }): ReactNode {
   const { base } = about
   let scope = start
@@ -113,7 +130,7 @@ export function Steps<One extends Step | PlainStep>({
     return { step, before }
   })
   const end = scope
-  const kinds = (isInside ? plainKinds : ([...plainKinds, 'if', 'repeat'] as const)).filter(
+  const kinds = (level < stepLevels ? ([...plainKinds, 'if', 'repeat'] as const) : plainKinds).filter(
     (kind) =>
       (kind !== 'set' || start.table !== undefined) &&
       (kind !== 'repeat' || end.steps.size > 0) &&
@@ -155,7 +172,8 @@ export function Steps<One extends Step | PlainStep>({
             about={about}
             scope={before}
             step={step}
-            change={(next) => change(steps.map((one, index) => (index === at ? (next as One) : one)))}
+            level={level}
+            change={(next) => change(steps.map((one, index) => (index === at ? next : one)))}
           />
         </section>
       ))}
@@ -170,7 +188,7 @@ export function Steps<One extends Step | PlainStep>({
                   onPress={() => {
                     close()
                     const step = newStep(kind, base, end)
-                    if (step !== undefined) change([...steps, step as One])
+                    if (step !== undefined) change([...steps, step])
                   }}
                 />
               ))}
@@ -253,14 +271,16 @@ function StepEditor({
   about,
   scope,
   step,
+  level,
   change,
 }: {
   readonly about: About
   readonly scope: Scope
-  readonly step: Step | PlainStep
+  readonly step: Step
+  readonly level: number
   readonly change: (step: Step) => void
 }): ReactNode {
-  const { host, base, names } = about,
+  const { host, base, names, kept } = about,
     shared = { scope, names }
   switch (step.kind) {
     case 'set':
@@ -392,8 +412,18 @@ function StepEditor({
       )
     case 'send':
       return <SendEditor host={host} {...shared} step={step} change={change} />
+    case 'email':
+      return <EmailEditor canMail={host.canMail === true} {...shared} step={step} change={change} />
+    case 'app':
+      return kept === undefined ? (
+        <p className="ao-wrong">This needs a server that keeps connections.</p>
+      ) : (
+        <AppEditor host={host} kept={kept} {...shared} step={step} change={change} />
+      )
+    case 'script':
+      return <ScriptEditor {...shared} step={step} change={change} />
     case 'if':
-      return <IfEditor about={about} scope={scope} step={step} change={change} />
+      return <IfEditor about={about} scope={scope} step={step} level={level} change={change} />
     case 'repeat':
       return (
         <>
@@ -412,14 +442,14 @@ function StepEditor({
               steps={step.steps}
               change={(steps) => change({ ...step, steps })}
               says="Add a step to repeat"
-              isInside
+              level={level + 1}
             />
           </div>
         </>
       )
   }
 }
-function withOf<One extends PlainStep & { readonly of?: string | undefined }>(step: One, of: string | undefined): One {
+function withOf<One extends Step & { readonly of?: string | undefined }>(step: One, of: string | undefined): One {
   const { of: _of, ...rest } = step
   return (of === undefined ? rest : { ...rest, of }) as One
 }
@@ -473,11 +503,13 @@ function IfEditor({
   about,
   scope,
   step,
+  level,
   change,
 }: {
   readonly about: About
   readonly scope: Scope
   readonly step: Step & { readonly kind: 'if' }
+  readonly level: number
   readonly change: (step: Step) => void
 }): ReactNode {
   const { base, names } = about,
@@ -531,7 +563,7 @@ function IfEditor({
             steps={step[way]}
             change={(steps) => change({ ...step, [way]: steps })}
             says={way === 'yes' ? 'Add a step for yes' : 'Add a step for no'}
-            isInside
+            level={level + 1}
           />
         </div>
       ))}

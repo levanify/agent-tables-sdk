@@ -6,7 +6,7 @@ import { isRefusal } from './refusal.ts'
 import { nextAfter } from './schedule.ts'
 import { ann, attempt, crm, fieldNamed, made } from './testing.ts'
 import type { Json } from './tree.ts'
-import { carryOut, type Due, due, type Way } from './workflows.ts'
+import { carryOut, type Due, due, type Message, type Way } from './workflows.ts'
 
 const shop: Base = made(
   crm,
@@ -259,7 +259,9 @@ describe('steps', () => {
 
 describe('what is sent', () => {
   const sent = (step: object, record = 'r_ada', base = shop) =>
-    run(workflow({ steps: [{ kind: 'send', url: 'https://x.example/', ...step }] }, base), [record]).sends[0]
+    run(workflow({ steps: [{ kind: 'send', url: 'https://x.example/', ...step }] }, base), [record]).sends[0] as
+      | Message
+      | undefined
   const odd = made(shop, setPerson('r_ada', { Name: '"}, {"a": "\n&é/../ü✓' }))
   test('values cannot break out of JSON, an address, a form or a header', () => {
     const body = '{"name": "{Name}", "deal": "{Deal}", "all": ["Hi {Name}"], "none": "{Tags}"}'

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
+import { worked } from '../../engine/src/testing.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -207,8 +208,10 @@ test('a database of the first version opens, and knows what was deleted before',
   first.close()
   const db = new DatabaseSync(file)
   // Everything the first version did not have.
-  for (const table of ['touches', 'gone', 'trails', 'left_people', 'files', 'contents']) db.exec(`DROP TABLE ${table}`)
-  for (const table of ['sends', 'schedules', 'webhooks', 'secret_headers']) db.exec(`DROP TABLE ${table}`)
+  const had = ['people', 'sessions', 'keys', 'bases', 'members', 'invites', 'runs', 'changes']
+  db.exec('PRAGMA foreign_keys = OFF')
+  for (const { name } of db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all())
+    if (!had.includes(String(name))) db.exec(`DROP TABLE ${name}`)
   db.exec('DROP INDEX runs_id')
   for (const column of ['id', 'took', 'steps']) db.exec(`ALTER TABLE runs DROP COLUMN ${column}`)
   db.exec('PRAGMA user_version = 1')
@@ -285,9 +288,9 @@ test('the history of one record stays quick among many changes and large ones', 
   await ann.edit(base, 1, { edit: 'addRecords', table: 'People', records: many })
   for (let at = 0; at < 200; at++) await ann.edit(base, at + 2, set(`r_${at}`, { Name: `Q${at}` }))
   await history('r_7')
-  const started = performance.now(),
+  const started = worked(),
     { changes } = (await history('r_7')).body,
-    took = performance.now() - started
+    took = worked() - started
   expect(changes.map(({ what }: { what: string }) => what)).toEqual(['changed', 'added'])
   console.log(`one record among 200 changes and 2,000 added: ${Math.round(took)} ms`)
   expect(took).toBeLessThan(1_000)

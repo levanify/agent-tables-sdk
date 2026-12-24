@@ -9,7 +9,7 @@ import { LocalCopy } from './local-copy.ts'
 import { type Base, base as baseShape, emptyBase, fieldsOf, recordsOf } from './model.ts'
 import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
-import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed } from './testing.ts'
+import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { meet } from './tree.ts'
 import { carryOut, due } from './workflows.ts'
 
@@ -467,11 +467,11 @@ test('large tables stay quick', () => {
   }))
   let base = crm
   for (let round = 0; round < 8; round++) base = made(base, { edit: 'addRecords', table: 'People', records })
-  const started = performance.now()
+  const started = worked()
   base = made(base, { edit: 'setValues', table: 'People', records: [{ id: 'r_ada', values: { Deal: 1 } }] })
-  const edited = performance.now() - started
+  const edited = worked() - started
   expect(names(base, 'People', { search: 'person 4999', sorts: [{ field: 'Deal', down: true }] })).toHaveLength(8)
-  const all = performance.now() - started
+  const all = worked() - started
   console.log(`40,000 records: one edit ${Math.round(edited)} ms, search and sort ${Math.round(all - edited)} ms`)
   expect(all).toBeLessThan(5_000)
 })

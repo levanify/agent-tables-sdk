@@ -25,6 +25,12 @@ export const liveEvent = z.discriminatedUnion('kind', [
   }),
   /** What this person sees has become something else, or it is not known what they missed. The page loads it again. */
   z.object({ kind: z.literal('anew'), revision: z.int() }),
+  /** The records of this base that the person watches, as t_.../r_.... All of them, each time. */
+  z.object({ kind: z.literal('watching'), records: z.array(z.string()) }),
+  /** The person was told something, or has read it, in whichever base. */
+  z.object({ kind: z.literal('inbox') }),
+  /** Something else waits for AI now. Who shows that asks for it anew. */
+  z.object({ kind: z.literal('ai') }),
   z.object({ kind: z.literal('closed'), why: z.enum(['deleted', 'no_access', 'signed_out']) }),
 ])
 export type LiveEvent =

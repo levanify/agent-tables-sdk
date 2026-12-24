@@ -1,4 +1,4 @@
-import { type Base, type Cell, cell, type Field, type Json, type Row, type Table } from '@agent-tables/engine'
+import { aiOf, type Base, type Cell, cell, type Field, type Json, type Row, type Table } from '@agent-tables/engine'
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -6,13 +6,18 @@ import {
   type PointerEvent,
   type ReactNode,
   useRef,
+  useState,
 } from 'react'
 import { FilesCell } from '../../cells/files-input.tsx'
 import { type Act, pickFor, Stars, typed, typeOf } from '../../cells/input.tsx'
 import { Picker } from '../../cells/picker.tsx'
+import { Scanner } from '../../cells/scan.tsx'
 import { CellShow, isRight } from '../../cells/show.tsx'
+import { SignDialog } from '../../cells/signature.tsx'
+import { Icon } from '../../controls/icon.tsx'
 import { Popup } from '../../controls/popup.tsx'
 import type { BaseHost } from '../../host.ts'
+import { AiPress } from '../ai-press.tsx'
 
 /** Where to go when the writing is done. "leave" is for somebody who clicked elsewhere. */
 export type After = 'stay' | 'down' | 'right' | 'left' | 'leave'
@@ -30,6 +35,7 @@ export function GridCell({
   table,
   row,
   field,
+  mayEdit,
   writing,
 }: {
   readonly host: BaseHost
@@ -38,6 +44,7 @@ export function GridCell({
   readonly table: Table
   readonly row: Row
   readonly field: Field
+  readonly mayEdit: boolean
   readonly writing: Writing | undefined
 }): ReactNode {
   const value = cell(base, table, row, field)
@@ -64,14 +71,38 @@ export function GridCell({
       )
     if (field.kind === 'rating')
       return <Stars field={field} value={value} label={field.name} pick={(stars) => writing.save(stars, 'stay')} />
+    if (field.kind === 'signature')
+      return (
+        <Apart>
+          <SignDialog field={field} value={value} save={(next) => writing.save(next, 'stay')} close={writing.close} />
+        </Apart>
+      )
     return <TextWriting field={field} value={value} writing={writing} />
   }
   return (
-    <span className="at-cell-shown" data-right={isRight(field, value)}>
-      <CellShow base={base} table={table} field={field} value={value} />
-    </span>
+    <>
+      <span className="at-cell-shown" data-right={isRight(field, value)}>
+        <CellShow base={base} table={table} field={field} value={value} />
+      </span>
+      {aiOf(field) === undefined || host.ai === undefined ? null : (
+        <AiPress host={host} ai={host.ai} table={table} row={row} field={field} mayEdit={mayEdit} />
+      )}
+    </>
   )
 }
+/** What happens in a dialog is not meant for the cell underneath. */
+const Apart = ({ children }: { readonly children: ReactNode }): ReactNode => (
+  <span
+    role="presentation"
+    onPointerDown={(event) => event.stopPropagation()}
+    onDoubleClick={(event) => event.stopPropagation()}
+    onKeyDown={(event) => event.stopPropagation()}
+    onCopy={(event) => event.stopPropagation()}
+    onPaste={(event) => event.stopPropagation()}
+  >
+    {children}
+  </span>
+)
 const startWriting = (box: HTMLInputElement | HTMLTextAreaElement | null): void => {
   if (box === null || document.activeElement === box) return
   box.focus()
@@ -88,7 +119,12 @@ function TextWriting({
   readonly writing: Writing
 }): ReactNode {
   const before = typed(field, value),
-    ending = useRef<After | 'cancel'>('leave')
+    ending = useRef<After | 'cancel' | 'scan'>('leave'),
+    [isScanning, setScanning] = useState(false)
+  const scan = () => {
+    ending.current = 'scan'
+    setScanning(true)
+  }
   const shared = {
     ref: startWriting,
     className: 'at-writing',
@@ -96,12 +132,17 @@ function TextWriting({
     defaultValue: start ?? before,
     // Every way out goes through here, so nothing is saved twice.
     onBlur: ({ currentTarget: { value: text } }: { currentTarget: { value: string } }) => {
+      if (ending.current === 'scan') return
       if (ending.current === 'cancel') close()
       else save(text === before ? undefined : text, ending.current)
     },
     onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       event.stopPropagation()
       if (event.nativeEvent.isComposing) return
+      if (field.kind === 'barcode' && event.altKey && event.key === 'ArrowDown') {
+        event.preventDefault()
+        return scan()
+      }
       const after =
         event.key === 'Tab'
           ? event.shiftKey
@@ -121,6 +162,28 @@ function TextWriting({
     onCut: (event: ClipboardEvent) => event.stopPropagation(),
     onPaste: (event: ClipboardEvent) => event.stopPropagation(),
   }
+  if (field.kind === 'barcode')
+    return (
+      <>
+        <input {...shared} type="text" aria-description="Alt with the arrow down scans it" />
+        <button
+          type="button"
+          className="ao-press at-scan"
+          title="Scan (Alt with the arrow down)"
+          aria-label={`Scan ${field.name}`}
+          tabIndex={-1}
+          // The box keeps the focus, because leaving it saves.
+          onPointerDown={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+          }}
+          onClick={scan}
+        >
+          <Icon name="camera" />
+        </button>
+        {isScanning ? <Scanner field={field} found={(text) => save(text, 'stay')} close={close} /> : null}
+      </>
+    )
   return field.kind === 'long' ? (
     <textarea {...shared} rows={5} />
   ) : (
