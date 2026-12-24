@@ -1,12 +1,4 @@
-import {
-  type Field,
-  fieldsOf,
-  isWorkedOut,
-  type Scope,
-  type Table,
-  type Value,
-  type Written,
-} from '@agent-tables/engine'
+import { canType, type Field, fieldsOf, type Scope, type Table, type Value, type Written } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { ValueInput } from '../../cells/input.tsx'
 import { IconPress } from '../../controls/press.tsx'
@@ -69,7 +61,7 @@ export function WritesEditor({
   readonly addSays?: string
 }): ReactNode {
   if (target === undefined) return <p className="ao-wrong">This table is gone.</p>
-  const free = fieldsOf(target).filter((field) => !isWorkedOut(field) && values[field.id] === undefined)
+  const free = fieldsOf(target).filter((field) => canType(field) && values[field.id] === undefined)
   const startOf = (field: Field): Written =>
     field.kind === 'link'
       ? (waysFor(field, scope, names).find(({ written }) => 'record' in written)?.written ?? { text: '' })

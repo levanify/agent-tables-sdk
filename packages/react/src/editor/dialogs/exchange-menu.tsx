@@ -83,7 +83,9 @@ export function ExchangeMenu({
           )
         }}
       </PopupPress>
-      {!mayEdit ? null : <Press icon="upload" says="Import" onPress={() => setImporting(true)} />}
+      {!mayEdit || table.source !== undefined ? null : (
+        <Press icon="upload" says="Import" onPress={() => setImporting(true)} />
+      )}
       {isImporting ? <ImportDialog act={act} base={base} table={table} close={() => setImporting(false)} /> : null}
     </>
   )

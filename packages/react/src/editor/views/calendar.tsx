@@ -72,7 +72,7 @@ export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewPr
     colorOf,
     nameOf: (row) => nameOf(base, table, row.id),
     open,
-    add: mayEdit && field.kind === 'date' ? add : undefined,
+    add: mayEdit && table.source === undefined && field.kind === 'date' ? add : undefined,
   }
   const months = { month: 'long', year: 'numeric' } as const
   const step = (way: 1 | -1) =>

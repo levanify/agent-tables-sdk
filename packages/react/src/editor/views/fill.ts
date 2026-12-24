@@ -1,9 +1,9 @@
 import {
   type Base,
   type Cell,
+  canType,
   cell,
   type Field,
-  isWorkedOut,
   type Json,
   type RawEdit,
   type Row,
@@ -96,7 +96,7 @@ export function fillEdits(
 ): readonly RawEdit[] {
   const filled = new Map<string, Record<string, Json>>()
   const put = (row: Row | undefined, field: Field | undefined, value: Json) => {
-    if (row === undefined || field === undefined || isWorkedOut(field)) return
+    if (row === undefined || field === undefined || !canType(field)) return
     const values = filled.get(row.id) ?? {}
     values[field.id] = value
     filled.set(row.id, values)

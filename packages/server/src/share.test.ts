@@ -534,7 +534,11 @@ describe('a synced table', () => {
     server.clock.pass(10 * second)
     expect((await status(server, base)).problem).toMatch(/view this is filled from is deleted/)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|'])
-    await server.ok('POST', `/api/bases/${server.sales}/undo`, { changeId: 'undo-change-1', session: 'session-1', undoes: gone })
+    await server.ok('POST', `/api/bases/${server.sales}/undo`, {
+      changeId: 'undo-change-1',
+      session: 'session-1',
+      undoes: gone,
+    })
     server.clock.pass(10 * second)
     expect((await status(server, base)).problem).toBeNull()
     await server.ok('DELETE', `/api/bases/${server.sales}`)
@@ -603,7 +607,11 @@ describe('a synced table', () => {
     const { revision } = await server.read(base)
     await server.edit(server.sales, deal('r_ada', 7))
     server.clock.pass(10 * second)
-    await server.ok('POST', `/api/bases/${base}/undo`, { changeId: 'undo-change-1', session: 'session-1', undoes: mine })
+    await server.ok('POST', `/api/bases/${base}/undo`, {
+      changeId: 'undo-change-1',
+      session: 'session-1',
+      undoes: mine,
+    })
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|7|'])
     // An earlier version is brought up to date again by itself.
     await server.ok('POST', `/api/bases/${base}/restore`, { changeId: 'back-change-1', session: 'session-1', revision })
@@ -613,10 +621,21 @@ describe('a synced table', () => {
     const gone = await server.edit(base, { edit: 'deleteTable', table: 'Deals' })
     await server.edit(server.sales, deal('r_ada', 8))
     server.clock.pass(hour)
-    await server.ok('POST', `/api/bases/${base}/undo`, { changeId: 'undo-change-2', session: 'session-1', undoes: gone })
+    await server.ok('POST', `/api/bases/${base}/undo`, {
+      changeId: 'undo-change-2',
+      session: 'session-1',
+      undoes: gone,
+    })
     server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|8||'])
     // Cut off, it stays as it is and can be edited.
+    const stopped = await server.edit(base, { edit: 'stopSync', table: 'Deals' })
+    await server.ok('POST', `/api/bases/${base}/undo`, {
+      changeId: 'undo-change-3',
+      session: 'session-1',
+      undoes: stopped,
+    })
+    expect(await status(server, base)).toMatchObject({ tableName: 'Deals' })
     await server.edit(base, { edit: 'stopSync', table: 'Deals' })
     await server.edit(server.sales, deal('r_ada', 9))
     server.clock.pass(2 * hour)

@@ -1,5 +1,6 @@
 import {
   atLeast,
+  canType,
   type Field,
   filesIn,
   type HeldFile,
@@ -193,7 +194,7 @@ export function FilesCell({
 }): ReactNode {
   const [viewed, view] = useState<string>(),
     files = filesIn(value),
-    mayEdit = atLeast(place.host.view().role, 'editor')
+    mayEdit = atLeast(place.host.view().role, 'editor') && canType(place.field)
   return (
     <span
       className="at-cell-shown at-files-cell"

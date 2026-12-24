@@ -12,6 +12,7 @@ import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
 import { type BaseHost, newId, useBase } from '../host.ts'
 import { NameDialog } from './dialogs/name-dialog.tsx'
+import { SyncDialog } from './dialogs/sync.tsx'
 import { Trash } from './dialogs/trash.tsx'
 import { isOnControl } from './fields.ts'
 import { readTableFile, tableFiles } from './read-file.ts'
@@ -58,7 +59,8 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
     [views, setViews] = useState<Readonly<Record<string, string>>>({}),
     [opened, open] = useState<Opened | undefined>(start),
     [dialog, setDialog] = useState<Place & { readonly does: 'rename' | 'delete' }>(),
-    [isTrashOpen, showTrash] = useState(false)
+    [isTrashOpen, showTrash] = useState(false),
+    [isSyncing, setSyncing] = useState(false)
   const { base, role } = now,
     mayEdit = atLeast(role, 'editor'),
     tables = inOrder(base.tables),
@@ -170,6 +172,16 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
                           if (file !== undefined) void importFile(file)
                         }}
                       />
+                      {host.syncs === undefined ? null : (
+                        <MenuItem
+                          icon="link"
+                          says="Add a table from elsewhere"
+                          onPress={() => {
+                            close()
+                            setSyncing(true)
+                          }}
+                        />
+                      )}
                     </div>
                   )}
                 </PopupPress>
@@ -309,6 +321,14 @@ function Editor({ host, start }: { readonly host: BaseHost; readonly start: Open
       )}
       {!isTrashOpen || host.trash === undefined || host.bringBack === undefined ? null : (
         <Trash load={host.trash} bringBack={host.bringBack} close={() => showTrash(false)} />
+      )}
+      {!isSyncing || host.syncs === undefined ? null : (
+        <SyncDialog
+          syncs={host.syncs}
+          sendTo={host.sendTo ?? []}
+          close={() => setSyncing(false)}
+          added={(id) => go({ kind: 'table', id })}
+        />
       )}
       {renaming === undefined || dialog === undefined ? null : (
         <NameDialog

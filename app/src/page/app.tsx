@@ -1,5 +1,5 @@
 import type { OpenForm } from '@agent-tables/engine'
-import { FormPage, LiveBase, type Opened } from '@agent-tables/react'
+import { FormPage, LiveBase, type Opened, VisitedView } from '@agent-tables/react'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { BasePage } from './base-page.tsx'
@@ -7,15 +7,19 @@ import { Home } from './home.tsx'
 import { messageOf, Resource, useResource } from './resource.ts'
 import { ask, type Me, me, nothing, openForm } from './server.ts'
 import { SignIn } from './sign-in.tsx'
+import { ViewPage } from './view-page.tsx'
 
 type Shown =
   | { readonly at: 'door'; readonly isNew: boolean; readonly invite: string | null }
   | { readonly at: 'home'; readonly person: NonNullable<Me['person']> }
   | { readonly at: 'base'; readonly base: LiveBase; readonly start: Opened | undefined }
   | { readonly at: 'form'; readonly address: string; readonly given: string; readonly form: OpenForm }
+  | { readonly at: 'view'; readonly visited: VisitedView }
   | { readonly at: 'nowhere'; readonly why: string }
 
-let open: LiveBase | undefined
+let open: LiveBase | undefined, visited: VisitedView | undefined
+/** Other sites can show the pages under /embed. So nothing is there that needs an account. */
+const isEmbedded = /^\/embed(\/|$)/.test(location.pathname)
 
 /** Works out what to show from who is signed in and the address. */
 async function look(): Promise<Shown> {
@@ -25,6 +29,8 @@ async function look(): Promise<Shown> {
     return { at: 'base', base: open, start: startIn(open, table, record) }
   open?.close()
   open = undefined
+  visited?.close()
+  visited = undefined
   // Answers to start with can stand at the end of the address, or where other sites put them.
   const form = /^#form\/([^/]+)\/([^/?]+)(?:\?(.*))?$/.exec(location.hash)
   if (form !== null) {
@@ -36,6 +42,15 @@ async function look(): Promise<Shown> {
       return { at: 'nowhere', why: messageOf(error) }
     }
   }
+  const token = /^#view\/([\w-]+)$/.exec(location.hash)?.[1]
+  if (token !== undefined)
+    try {
+      visited = await VisitedView.open(token)
+      return { at: 'view', visited }
+    } catch (error) {
+      return { at: 'nowhere', why: messageOf(error) }
+    }
+  if (isEmbedded) return { at: 'nowhere', why: 'There is nothing to show at this address' }
   const { person, isNew } = await ask('GET', '/api/me', me)
   const invite = new URLSearchParams(location.search).get('invite')
   if (person === null) return { at: 'door', isNew, invite }
@@ -104,12 +119,14 @@ export function App(): ReactNode {
           />
         </main>
       )
+    case 'view':
+      return <ViewPage visited={value.visited} />
     case 'nowhere':
       return (
         <main className="ao aw-door">
           <h1>Agent Tables</h1>
           <p role="alert">{value.why}</p>
-          <a href="#">All bases</a>
+          {isEmbedded ? null : <a href="#">All bases</a>}
         </main>
       )
   }

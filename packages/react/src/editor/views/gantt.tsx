@@ -1,4 +1,14 @@
-import { cell, colorsIn, type FieldOf, nameOf, planOf, type Row, type Tie, wouldLoop } from '@agent-tables/engine'
+import {
+  canType,
+  cell,
+  colorsIn,
+  type FieldOf,
+  nameOf,
+  planOf,
+  type Row,
+  type Tie,
+  wouldLoop,
+} from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
@@ -75,7 +85,7 @@ export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: Vie
                     <button type="button" className="ao-press at-cut" onClick={() => open(row.id)}>
                       {name}
                     </button>
-                    {!mayEdit || after?.kind !== 'link' ? null : (
+                    {!mayEdit || after?.kind !== 'link' || !canType(after) ? null : (
                       <PopupPress icon="link" says={`What ${name} waits for`} shown={false}>
                         {(close) => (
                           <>

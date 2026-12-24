@@ -1,0 +1,169 @@
+import type { RawEdit } from '@agent-tables/engine'
+import { SharedView, VisitedView } from '@agent-tables/react'
+import { createTables } from '@agent-tables/server'
+import { createElement, type ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, expect, test, vi } from 'vitest'
+import { z } from 'zod'
+import { LinksDialog } from '../../../packages/react/src/editor/dialogs/links-dialog.tsx'
+import { SyncBar, SyncDialog } from '../../../packages/react/src/editor/dialogs/sync.tsx'
+import { MemoryBase } from '../../../packages/react/src/memory-base.ts'
+import { ViewPage } from './view-page.tsx'
+
+const origin = 'http://localhost:4500',
+  show = (element: ReactNode) => renderToStaticMarkup(element)
+const closing: (() => void)[] = []
+afterEach(() => {
+  for (const close of closing.splice(0).reverse()) close()
+  vi.unstubAllGlobals()
+})
+const views: readonly (readonly [kind: string, settings: object])[] = [
+  ['grid', { groups: [{ field: 'Stage', down: false }] }],
+  ['kanban', { group: 'Stage' }],
+  ['kanban', { group: 'Boss' }],
+  ['calendar', { start: 'Day' }],
+  ['timeline', { start: 'Day', end: 'Last day', group: 'Stage' }],
+  ['gallery', {}],
+  ['gantt', { start: 'Day', end: 'Last day' }],
+  ['list', {}],
+]
+/** A server with one person, whose page asks it as a browser would. */
+async function setUp() {
+  const { app, close } = createTables({ database: ':memory:', origin, secret: 'a secret for tests' })
+  closing.push(close)
+  vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) =>
+    app.request(path, { ...init, headers: { Origin: origin, ...(init.headers as Record<string, string>) } }),
+  )
+  let cookie = ''
+  const send = async (path: string, body?: object) => {
+    const response = await app.request(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
+    const answer = z.looseObject({}).parse(await response.json())
+    if (!response.ok) throw new Error(JSON.stringify(answer))
+    return answer
+  }
+  await send('/api/sign-up', { name: 'Ann', email: 'ann@example.com', password: 'long enough 1' })
+  const { id } = await send('/api/bases', { title: 'Private title' }),
+    path = `/api/bases/${id}`
+  let revision = 0
+  const edit = async (...edits: readonly RawEdit[]) => {
+    const sent = { changeId: `change-${revision}`, baseRevision: revision, session: 'session-1', says: 'Test', edits }
+    await send(`${path}/changes`, sent)
+    revision++
+  }
+  const { revision: first } = await send(path)
+  revision = Number(first)
+  await edit(
+    {
+      edit: 'addTable',
+      name: 'Tasks',
+      fields: [
+        { name: 'Name', kind: 'text' },
+        { name: 'Stage', kind: 'choice', options: ['Open', 'Done'] },
+        { name: 'Day', kind: 'date' },
+        { name: 'Last day', kind: 'date' },
+        { name: 'Cost', kind: 'number' },
+      ],
+    },
+    { edit: 'addField', table: 'Tasks', field: { name: 'Boss', kind: 'link', table: 'Tasks' } },
+    {
+      edit: 'addRecords',
+      table: 'Tasks',
+      records: [
+        {
+          id: 'r_plan',
+          values: { Name: 'Plan it', Stage: 'Open', Day: '2026-01-05', 'Last day': '2026-01-07', Cost: 77 },
+        },
+        { id: 'r_do', values: { Name: 'Do it', Stage: 'Done', Day: '2026-01-06', 'Last day': '2026-01-09' } },
+      ],
+    },
+    { edit: 'setValues', table: 'Tasks', records: [{ id: 'r_do', values: { Boss: ['r_plan'] } }] },
+    { edit: 'addComment', table: 'Tasks', record: 'r_plan', text: 'Between us' },
+  )
+  const share = async (view: string, settings: object = {}) => {
+    const { address } = await send(`${path}/links`, { table: 'Tasks', view, ...settings })
+    const visited = await VisitedView.open(String(address).split('#view/')[1] ?? '')
+    closing.push(visited.close)
+    return visited
+  }
+  return { edit, share }
+}
+
+test('a shared view of each kind shows its records, and nothing to change them with', async () => {
+  const { edit, share } = await setUp()
+  for (const [at, [kind, settings]] of views.entries()) {
+    await edit({ edit: 'addView', table: 'Tasks', name: `View ${at}`, kind, hidden: ['Cost'], ...settings })
+    const visited = await share(`View ${at}`),
+      page = show(createElement(ViewPage, { visited }))
+    // A calendar opens on this month, and a grid draws its lines once it knows its size.
+    if (kind === 'kanban' || kind === 'gallery' || kind === 'list') expect(page, kind).toMatch(/Plan it/)
+    expect(page, kind).toMatch(new RegExp(`View ${at}`))
+    expect(page, kind).not.toMatch(/needs a (field|date)/)
+    expect(page, kind).not.toMatch(/Cost|77|Between us|Private title|Ann/)
+    expect(page, kind).not.toMatch(/>(Add|Export|Import|Filter|Sort|Delete|Rename)[^<]*</)
+  }
+})
+test('lanes of people and links are there for visitors too', async () => {
+  const { edit, share } = await setUp()
+  await edit({ edit: 'addView', table: 'Tasks', name: 'By boss', kind: 'kanban', group: 'Boss' })
+  const page = show(createElement(SharedView, { host: await share('By boss') }))
+  expect(page).toMatch(/aria-label="Plan it"/)
+})
+test('a shared view asks for its password, and offers CSV only if that was chosen', async () => {
+  const { edit, share } = await setUp()
+  await edit({ edit: 'addView', table: 'Tasks', name: 'List', kind: 'list' })
+  const visited = await share('List', { password: 'open sesame', csv: true }),
+    page = () => show(createElement(ViewPage, { visited }))
+  expect(page()).toMatch(/needs a password/)
+  expect(page()).not.toMatch(/Plan it|List/)
+  await expect(visited.unlock('wrong one')).rejects.toThrow('The password is wrong')
+  await visited.unlock('open sesame')
+  expect(page()).toMatch(/Plan it/)
+  expect(page()).toMatch(/href="\/api\/views\/[^"]+\/csv\?pass=[^"]+"/)
+  expect(show(createElement(ViewPage, { visited: await share('List') }))).not.toMatch(/Download CSV/)
+  await expect(VisitedView.open('not-a-link')).rejects.toThrow(/does not work/)
+})
+test('a shared view follows what changes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  closing.push(() => void vi.useRealTimers())
+  vi.stubGlobal('document', { hidden: false })
+  const { edit, share } = await setUp()
+  await edit({ edit: 'addView', table: 'Tasks', name: 'List', kind: 'list' })
+  const visited = await share('List')
+  const { base } = visited.view()
+  await vi.advanceTimersByTimeAsync(20_000)
+  // Nothing changed, so the page has nothing to draw anew.
+  expect(visited.view().base).toBe(base)
+  await edit({ edit: 'addRecords', table: 'Tasks', records: [{ values: { Name: 'Check it' } }] })
+  await vi.advanceTimersByTimeAsync(20_000)
+  await vi.waitFor(() => expect(show(createElement(ViewPage, { visited }))).toMatch(/Check it/))
+})
+test('the dialogs for links and synced tables have a name for every control', () => {
+  const host = new MemoryBase()
+  host.edit([{ edit: 'addTable', id: 't_a', name: 'Stock', fields: [{ name: 'Name', kind: 'text' }] }])
+  const table = host.view().base.tables['t_a'],
+    view = Object.values(table?.views ?? {})[0]
+  if (table === undefined || view === undefined) throw new Error('No table')
+  const never = () => new Promise<never>(() => undefined),
+    syncs = { list: never, bases: never, tables: never, add: never, change: never, update: never }
+  const links = show(
+    createElement(LinksDialog, {
+      links: { list: never, add: never, change: never, remove: never },
+      table,
+      view,
+      close: () => undefined,
+    }),
+  )
+  expect(links).toMatch(/Password, if you want one/)
+  expect(links).toMatch(/Make a link/)
+  const dialog = show(createElement(SyncDialog, { syncs, sendTo: [], close: () => undefined, added: () => undefined }))
+  expect(dialog).toMatch(/Add a table from elsewhere/)
+  const synced = { ...table, source: { kind: 'csv' as const, name: 'files.example.com' } }
+  const bar = (mayEdit: boolean) => show(createElement(SyncBar, { act: () => true, syncs, table: synced, mayEdit }))
+  expect(bar(true)).toMatch(/Filled from files\.example\.com.*Update now.*Stop/s)
+  expect(bar(false)).not.toMatch(/Update now|Stop/)
+})

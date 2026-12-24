@@ -36,10 +36,14 @@ export function RecordTools({
           return (
             <div className="at-menu">
               <MenuItem icon="search" says="Find and replace" onPress={show('replace')} />
-              <MenuItem icon="duplicate" says="Find duplicates" onPress={show('duplicates')} />
-              <MenuItem icon="settings" says="Templates" onPress={show('templates')} />
-              {templatesOf(table).length === 0 ? null : <span className="ao-quiet">Add from a template</span>}
-              <TemplateItems act={act} base={base} table={table} view={view} open={open} close={close} />
+              {table.source !== undefined ? null : (
+                <>
+                  <MenuItem icon="duplicate" says="Find duplicates" onPress={show('duplicates')} />
+                  <MenuItem icon="settings" says="Templates" onPress={show('templates')} />
+                  {templatesOf(table).length === 0 ? null : <span className="ao-quiet">Add from a template</span>}
+                  <TemplateItems act={act} base={base} table={table} view={view} open={open} close={close} />
+                </>
+              )}
             </div>
           )
         }}

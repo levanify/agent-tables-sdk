@@ -1,4 +1,4 @@
-import { canBeLane, isNumeric, measured, measuredText, type RawEdit } from '@agent-tables/engine'
+import { canBeLane, canType, isNumeric, measured, measuredText, type RawEdit } from '@agent-tables/engine'
 import { type DragEvent, type KeyboardEvent, type ReactNode, useState } from 'react'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
@@ -23,7 +23,8 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
     [over, setOver] = useState<Over>(),
     [naming, setNaming] = useState<Lane | 'new'>()
   const by = table.fields[view.group ?? '']
-  if (by === undefined || !canBeLane(by))
+  // Shown to somebody without an account, people and links are options, and there can be several.
+  if (by === undefined || !(canBeLane(by) || (!mayEdit && by.kind === 'choices')))
     return (
       <p className="ao-empty">
         A kanban needs a field with one choice, people or a link for its lanes. Add one, and pick it above.
@@ -31,8 +32,9 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
     )
   const lanes = lanesOf(base, table, rows, by),
     total = table.fields[view.total ?? ''],
-    // With an order of its own, the view decides where a card goes in its lane.
-    isFree = view.sorts.length === 0
+    // With an order of its own, the view decides where a card goes in its lane, and so does a source.
+    isFree = view.sorts.length === 0 && table.source === undefined,
+    mayMove = mayEdit && canType(by)
   const put = (record: string, from: string, lane: string, before: string | null | undefined): boolean => {
     const edits = moveCard(base, table, by, { record, lane: from }, lane, isFree ? before : undefined)
     return edits.length > 0 && act(edits, 'Move a card')
@@ -84,9 +86,9 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
     const beside = next.rows[at]?.id
     if (put(record, lane.key, next.key, beside ?? null)) focusSoon(box, record)
   }
-  const mayName = addLane(base, table, by, 'x') !== undefined,
+  const mayName = canType(by) && addLane(base, table, by, 'x') !== undefined,
     // People come in the order of their names.
-    mayShift = by.kind !== 'person'
+    mayShift = by.kind !== 'person' && canType(by)
   return (
     <div className="at-lanes" data-screen>
       {lanes.map((lane, index) => {
@@ -122,7 +124,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
             data-shut={isShut || undefined}
             data-over={(over?.lane === key && over.card === undefined) || undefined}
             onDragOver={(event) => {
-              if (!mayEdit) return
+              if (!mayMove) return
               allowDrop(event, 'lane')
               if (!allowDrop(event, 'record')) return
               const next = overIn(event, key)
@@ -207,10 +209,10 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                     view={view}
                     row={row}
                     lane={key}
-                    mayDrag={mayEdit}
+                    mayDrag={mayMove}
                     open={open}
                     drop={over?.lane === key && over.card === row.id ? over.side : undefined}
-                    {...(mayEdit ? { onKeyDown: (event) => press(event, row.id, lane, at) } : {})}
+                    {...(mayMove ? { onKeyDown: (event) => press(event, row.id, lane, at) } : {})}
                   />
                 ))}
                 {cards.length <= count ? null : (
@@ -219,7 +221,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                     onPress={() => setMore({ ...more, [key]: count + atOnce })}
                   />
                 )}
-                {!mayEdit ? null : (
+                {!mayEdit || table.source !== undefined ? null : (
                   <Press
                     icon="plus"
                     says="Add"

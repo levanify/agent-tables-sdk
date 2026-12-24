@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 
 interface Answer<T> {
   readonly value?: T
@@ -33,8 +33,41 @@ export class Resource<T> {
     for (const listener of this.#listeners) listener()
   }
 }
-export const useResource = <T>(resource: Resource<T>) => useSyncExternalStore(resource.subscribe, resource.read)
+export const useResource = <T>(resource: Resource<T>) =>
+  useSyncExternalStore(resource.subscribe, resource.read, resource.read)
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong')
+/** Reads again and again while somebody shows it. */
+export function polled<T>(load: () => Promise<T>, every: number): Resource<T> {
+  const resource = new Resource(load),
+    { subscribe } = resource
+  let shown = 0,
+    timer: ReturnType<typeof setInterval> | undefined
+  return Object.assign(resource, {
+    subscribe: (listener: () => void) => {
+      const stop = subscribe(listener)
+      if (shown++ === 0) timer = setInterval(() => void resource.refresh(), every)
+      return () => {
+        stop()
+        if (--shown === 0) clearInterval(timer)
+      }
+    },
+  })
+}
+/** Runs one action at a time and keeps what went wrong. */
+export function useAction() {
+  const [state, setState] = useState<{ readonly busy: boolean; readonly error?: string }>({ busy: false })
+  const run = async (work: () => Promise<unknown>): Promise<void> => {
+    if (state.busy) return
+    setState({ busy: true })
+    try {
+      await work()
+      setState({ busy: false })
+    } catch (error) {
+      setState({ busy: false, error: messageOf(error) })
+    }
+  }
+  return { ...state, run }
+}
 /** A long list that is read a part at a time. Reading it again reads as many parts as are shown. */
 export function paged<Item>(
   load: (after: number | undefined) => Promise<{ readonly items: readonly Item[]; readonly next?: number | undefined }>,

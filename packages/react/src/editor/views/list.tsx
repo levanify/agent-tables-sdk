@@ -55,10 +55,14 @@ export function List({ act, base, table, view, rows, mayEdit, open }: ViewProps)
   const childOf = ({ table: from, row, level }: Outlined) => {
     if (!mayEdit) return undefined
     if (parent?.kind === 'link')
-      return level === mostLevels ? undefined : { to: table, values: { [parent.id]: [row.id] } }
+      return level === mostLevels || table.source !== undefined
+        ? undefined
+        : { to: table, values: { [parent.id]: [row.id] } }
     const link = from.fields[view.below?.[level - 1] ?? ''],
       to = link?.kind === 'link' ? base.tables[link.table] : undefined
-    return link?.kind !== 'link' || to === undefined ? undefined : { to, values: { [link.mirror]: [row.id] } }
+    return link?.kind !== 'link' || to === undefined || to.source !== undefined
+      ? undefined
+      : { to, values: { [link.mirror]: [row.id] } }
   }
   const shownIn = (from: Table, level: number) => {
     const [, ...rest] = from === table ? fieldsIn(table, view) : fieldsOf(from)
@@ -141,7 +145,7 @@ export function List({ act, base, table, view, rows, mayEdit, open }: ViewProps)
         {lines.length <= count ? null : (
           <Press look="plain" says={`Show more (${lines.length - count})`} onPress={() => setCount(count + atOnce)} />
         )}
-        {!mayEdit ? null : (
+        {!mayEdit || table.source !== undefined ? null : (
           <Press
             icon="plus"
             says="Add a record"

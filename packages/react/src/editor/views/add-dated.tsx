@@ -23,7 +23,7 @@ export function AddDated({
   readonly open: (record: string) => void
 }): ReactNode {
   const dates = [table.fields[view.start ?? ''], table.fields[view.end ?? '']].filter((field) => field?.kind === 'date')
-  if (!mayEdit || dates[0]?.id !== view.start) return null
+  if (!mayEdit || table.source !== undefined || dates[0]?.id !== view.start) return null
   return (
     <Press
       icon="plus"

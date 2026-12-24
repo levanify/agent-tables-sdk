@@ -1,6 +1,7 @@
 import {
   type Base,
   type Column,
+  canType,
   columnMade,
   columnsFor,
   fieldsOf,
@@ -8,7 +9,6 @@ import {
   type Input,
   importInto,
   isRefusal,
-  isWorkedOut,
   readCsv,
   type Table,
 } from '@agent-tables/engine'
@@ -103,7 +103,7 @@ function Mapping({
       const own = chosen[at]
       return own === undefined ? guessed[at] : (own ?? undefined)
     })
-  const fields = fieldsOf(table).filter((field) => !isWorkedOut(field)),
+  const fields = fieldsOf(table).filter((field) => canType(field)),
     used = columns.flatMap((column) => (column !== undefined && 'field' in column ? [column.field] : [])),
     by = used.includes(match) ? match : undefined,
     plan = importInto(base, table.id, rows, columns, by)

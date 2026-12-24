@@ -1,5 +1,6 @@
 import type { Base, Row, Table } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { canDraft } from '../../cells/draft.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
 import { Merge } from '../dialogs/merge.tsx'
@@ -24,8 +25,10 @@ export function RowActions({
     close = () => setDialog(undefined)
   return (
     <>
-      <Press icon="settings" says="Set a field" onPress={() => setDialog({ does: 'set', records })} />
-      {records.length > 1_000 ? null : (
+      {canDraft(table).length === 0 ? null : (
+        <Press icon="settings" says="Set a field" onPress={() => setDialog({ does: 'set', records })} />
+      )}
+      {records.length > 1_000 || table.source !== undefined ? null : (
         <Press
           icon="duplicate"
           says="Duplicate"
@@ -37,7 +40,7 @@ export function RowActions({
           }
         />
       )}
-      {records.length < 2 || records.length > 100 ? null : (
+      {records.length < 2 || records.length > 100 || table.source !== undefined ? null : (
         <Press icon="group" says="Merge" onPress={() => setDialog({ does: 'merge', records })} />
       )}
       {dialog?.does === 'set' ? (

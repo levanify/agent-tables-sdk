@@ -463,6 +463,12 @@ textarea.ao-input {
   background: var(--accent-soft);
   color: var(--accent);
 }
+.at-synced {
+  flex-wrap: wrap;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--desk);
+}
 .at-search {
   width: 180px;
 }
