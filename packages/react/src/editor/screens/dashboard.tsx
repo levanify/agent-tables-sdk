@@ -429,7 +429,13 @@ export function PrintedPage({
   readonly asNumbers: readonly string[]
 }): ReactNode {
   const { base } = onPage.now,
-    widgets = onPage.page.widgets.filter(isOnPaper),
+    widgets = onPage.page.widgets.filter(isOnPaper).map((widget) => {
+      // As high as its list, which is lower than a record with its fields.
+      const high = 2 + Math.ceil((seen.get(widget.id)?.rows.length ?? 0) / 2)
+      return widget.kind !== 'review' || widget.place === undefined
+        ? widget
+        : { ...widget, place: { ...widget.place, h: Math.min(widget.place.h, high) } }
+    }),
     known = new Map(widgets.map((widget) => [widget.id, widget]))
   return (
     <div className="at-dashboard">

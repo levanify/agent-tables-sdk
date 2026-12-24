@@ -163,3 +163,33 @@ test('it asks how to print first, and the page gets a title and its shape', () =
   expect(part).toContain('size: landscape')
   expect(part).toContain('<h1>People</h1><span>3 records</span>')
 })
+test('a table that is too wide goes on more pages, each with the names again', () => {
+  const more = Array.from(
+      { length: 20 },
+      (_, at): RawEdit => ({
+        edit: 'addField',
+        table: 't_1',
+        field: { name: `More ${at}.`, kind: 'text' },
+      }),
+    ),
+    base = made(people, ...more),
+    table = base.tables.t_1,
+    view = Object.values(table?.views ?? {}).find(({ name }) => name === 'grid')
+  if (table === undefined || view === undefined) throw new Error('No table')
+  const html = show(
+    createElement(PrintedView, {
+      base,
+      table,
+      view,
+      rows: recordsOf(table).slice(0, 2),
+      host,
+      look: {} as Look,
+      paper: papers.landscape,
+      fields: new Set(Object.keys(table.fields)),
+    }),
+  )
+  const parts = count(html, '<table')
+  expect(parts).toBeGreaterThan(1)
+  expect(count(html, '>Name</th>')).toBe(parts)
+  for (const { name } of Object.values(table.fields)) if (name !== 'Name') expect(count(html, `>${name}</th>`)).toBe(1)
+})

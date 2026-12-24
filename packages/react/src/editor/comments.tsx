@@ -133,16 +133,21 @@ export function Comments({
                   </p>
                 )}
                 <CommentFiles files={filesIn(comment.files)} />
-                <Reactions comment={comment} me={me.id} mayReact={mayComment} react={(word) => react(comment, word)} />
-                {!mayComment || (comment.by !== me.id && role !== 'owner') ? null : (
-                  <div className="ao-row at-comment-tools">
-                    {comment.by !== me.id ? null : <Press says="Edit" onPress={() => write(comment.id)} />}
+                <div className="at-comment-tools">
+                  <Reactions
+                    comment={comment}
+                    me={me.id}
+                    mayReact={mayComment}
+                    react={(word) => react(comment, word)}
+                  />
+                  {!mayComment || comment.by !== me.id ? null : <Press says="Edit" onPress={() => write(comment.id)} />}
+                  {!mayComment || (comment.by !== me.id && role !== 'owner') ? null : (
                     <Press
                       says="Delete"
                       onPress={() => act([{ edit: 'deleteComment', comment: comment.id }], 'Delete a comment')}
                     />
-                  </div>
-                )}
+                  )}
+                </div>
               </article>
             ),
           )}

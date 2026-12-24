@@ -86,8 +86,8 @@ export function PrintedView({
   const { table, view } = shown,
     Show = asShown[view.kind],
     seen = { ...shown, view: hasFields(view) ? withOnly(table, view, fields) : view }
-  if (view.kind === 'kanban') return <PrintedLanes {...seen} />
-  if (Show === undefined) return <PrintedGrid {...seen} />
+  if (view.kind === 'kanban') return <PrintedLanes {...seen} paper={paper} />
+  if (Show === undefined) return <PrintedGrid {...seen} paper={paper} />
   return (
     <Show
       {...seen}
@@ -102,10 +102,11 @@ export function PrintedView({
   )
 }
 /** The lanes of a kanban one below the other, because beside each other they would not fit. */
-function PrintedLanes({ base, table, view, rows }: Viewed): ReactNode {
+function PrintedLanes({ base, table, view, rows, paper }: Viewed & { readonly paper: Paper }): ReactNode {
   const by = table.fields[view.group ?? ''],
     total = table.fields[view.total ?? '']
-  if (by === undefined || !canBeLane(by)) return <PrintedGrid base={base} table={table} view={view} rows={rows} />
+  if (by === undefined || !canBeLane(by))
+    return <PrintedGrid base={base} table={table} view={view} rows={rows} paper={paper} />
   return lanesOf(base, table, rows, by).map(({ key, name, color, rows: cards }) =>
     cards.length === 0 ? null : (
       <section key={key} className="at-print-lane">

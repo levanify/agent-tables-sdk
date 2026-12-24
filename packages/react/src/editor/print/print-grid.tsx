@@ -1,25 +1,34 @@
-import { type Base, cell, colorsIn, type Row, summaryIn, type Table, type View } from '@agent-tables/engine'
+import { type Base, cell, colorsIn, type Field, type Row, summaryIn, type Table, type View } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import { CellShow, isRight } from '../../cells/show.tsx'
 import { widthOf } from '../views/grid.tsx'
 import { GroupName } from '../views/grid-group.tsx'
 import { GroupSum } from '../views/grid-sums.tsx'
-import { fieldsShown, paperLines } from './paper.ts'
+import { fieldsShown, inPages, type Paper, paperLines } from './paper.ts'
 
-/** A grid as a real table, so that its headings come again on every page and no record is cut in two. */
-export function PrintedGrid({
-  base,
-  table,
-  view,
-  rows,
-}: {
+interface Printed {
   readonly base: Base
   readonly table: Table
   readonly view: View
   readonly rows: readonly Row[]
-}): ReactNode {
-  const fields = fieldsShown(table, view),
-    [first, ...others] = fields,
+}
+/** Letters on paper are smaller than on the screen, and so can fields be. */
+const smaller = 0.7
+/** What is too wide for one page goes on more of them, each with the names of the records again. */
+export function PrintedGrid({ paper, ...grid }: Printed & { readonly paper: Paper }): ReactNode {
+  const { table, view } = grid,
+    [first, ...others] = fieldsShown(table, view)
+  if (first === undefined) return null
+  const wide = (field: Field) => widthOf(view, field) * smaller,
+    parts = inPages(others, wide, paper.width - numberWidth - wide(first))
+  return (parts.length === 0 ? [[]] : parts).map((part) => (
+    <PrintedPart key={part[0]?.id ?? ''} {...grid} fields={[first, ...part]} />
+  ))
+}
+const numberWidth = 34
+/** A real table, so that its headings come again on every page and no record is cut in two. */
+function PrintedPart({ base, table, view, rows, fields }: Printed & { readonly fields: readonly Field[] }): ReactNode {
+  const [first, ...others] = fields,
     whole = fields.reduce((sum, field) => sum + widthOf(view, field), 0),
     colorOf = colorsIn(base, table, view)
   if (first === undefined) return null
@@ -29,7 +38,7 @@ export function PrintedGrid({
   return (
     <table className="at-print-grid">
       <colgroup>
-        <col style={{ width: 34 }} />
+        <col style={{ width: numberWidth }} />
         {fields.map((field) => (
           <col key={field.id} style={{ width: `${(widthOf(view, field) / whole) * 100}%` }} />
         ))}
