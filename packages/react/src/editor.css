@@ -986,42 +986,6 @@ textarea.ao-input {
 .at-cell-shown .at-chip {
   flex: none;
 }
-/* Only what waits or went wrong shows by itself. The rest comes with the pointer or the chosen cell. */
-.at-ai {
-  flex: none;
-  margin-inline: 4px -4px;
-}
-.at-ai .ao-press {
-  height: 22px;
-  min-width: 22px;
-  color: var(--ink-3);
-}
-.at-ai[data-is="problem"] > .at-anchor > .ao-press {
-  color: var(--bad);
-}
-.at-ai[data-is="idle"] {
-  visibility: hidden;
-}
-.at-cell:is(:hover, :focus-within, [data-at="true"]) > .at-ai,
-.at-ai .at-popup {
-  visibility: visible;
-}
-.at-ai-line {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  max-width: 320px;
-}
-.at-ai-line p {
-  margin: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.at-ai-line .ao-press {
-  height: 28px;
-  color: var(--ink);
-}
 .at-writing {
   position: absolute;
   inset: 0;
@@ -2718,4 +2682,37 @@ i.at-part[data-at="true"] {
 }
 .at-rich pre code {
   padding: 0;
+}
+
+/* Only what waits or went wrong shows by itself. The rest comes with the pointer or the chosen cell. */
+.at-ai {
+  flex: none;
+  margin-inline: 4px -4px;
+}
+.at-ai > .at-anchor > .ao-press {
+  height: 22px;
+  min-width: 22px;
+  color: var(--ink-3);
+}
+.at-ai[data-is="problem"] > .at-anchor > .ao-press {
+  color: var(--bad);
+}
+.at-ai[data-is="idle"] {
+  visibility: hidden;
+}
+.at-cell:is(:hover, :focus-within, [data-at="true"]) > .at-ai,
+.at-ai .at-popup {
+  visibility: visible;
+}
+.at-ai-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 320px;
+}
+.at-ai-line p {
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

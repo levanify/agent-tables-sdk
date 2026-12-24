@@ -24,8 +24,8 @@ function start(when: 'hand' | 'changed' = 'changed') {
     },
     { edit: 'addRecords', table: 't_main', records: [{ id: 'r_1', values: { Name: 'Ada' } }] },
   )
-  const table = () => host.view().base.tables['t_main'] as Table
-  return { host, edit, table, row: () => table().records['r_1'] as Row, sum: () => table().fields['f_sum'] ?? never() }
+  const table = () => host.view().base.tables.t_main as Table
+  return { host, edit, table, row: () => table().records.r_1 as Row, sum: () => table().fields.f_sum ?? never() }
 }
 const never = (): never => {
   throw new Error('Not there')
@@ -56,7 +56,7 @@ test('the ready starts fit the kind, read the long text, and are taken as they a
   ])
   expect(aiStarts(table(), 'email', undefined)).toEqual([])
   // A field does not read itself.
-  expect(aiStarts(table(), 'long', table().fields['f_notes'])[0]?.prompt).toContain('{Name}')
+  expect(aiStarts(table(), 'long', table().fields.f_notes)[0]?.prompt).toContain('{Name}')
   for (const kind of ['text', 'long', 'choice', 'choices', 'number', 'date', 'checkbox'] as const)
     for (const { says, prompt } of aiStarts(table(), kind, undefined)) {
       expect(prompt).toContain('{Notes}')

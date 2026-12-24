@@ -107,7 +107,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
       fields: [
         { id: 'f_name', name: 'Name', kind: 'text' },
         { id: 'f_text', name: 'Text', kind: 'long' },
-        { id: 'f_sum', name: 'Summary', kind: 'long', ai: { prompt: 'Sum up {Text} for {Name}', when: 'changed' } },
+        { id: 'f_sum', name: 'Summary', kind: 'long' },
       ],
     },
     {
@@ -116,6 +116,9 @@ async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
       records: ['r_1', 'r_2', 'r_3'].map((id, at) => ({ id, values: { Name: `Person ${at + 1}` } })),
     },
   )
+  // The records were there first, so none of them waits yet.
+  const ai = { prompt: 'Sum up {Text} for {Name}', when: 'changed' }
+  await edit({ edit: 'changeField', table: 'Requests', field: 'Summary', ai })
   const key = String((await send('POST', '/api/keys', { name: 'Claude', edits: true })).body.key)
   return {
     id,
