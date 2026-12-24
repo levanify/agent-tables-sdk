@@ -96,10 +96,16 @@ export function Scanner({
 }): ReactNode {
   const canRead = kindOfDetector() !== undefined
   const [problem, setProblem] = useState(canRead ? undefined : noReader),
+    [isBlind, setBlind] = useState(false),
     // Made once, so that a change by somebody else does not start the camera again.
     [camera] = useState(
       (): RefCallback<HTMLVideoElement> => (video) =>
-        video === null ? undefined : watch(video, field.code, found, setProblem),
+        video === null
+          ? undefined
+          : watch(video, field.code, found, (says) => {
+              setBlind(true)
+              setProblem(says)
+            }),
     )
   const readPicture = async (file: File | undefined) => {
     if (file === undefined) return
@@ -118,9 +124,11 @@ export function Scanner({
       <div className="at-scanner">
         {canRead ? (
           <>
-            <video ref={camera} className="at-camera" muted playsInline aria-label="What the camera sees" />
+            {isBlind ? null : (
+              <video ref={camera} className="at-camera" muted playsInline aria-label="What the camera sees" />
+            )}
             <label className="ao-field">
-              Or read it from a picture
+              {isBlind ? 'Read it from a picture' : 'Or read it from a picture'}
               <input
                 data-start=""
                 className="ao-input"

@@ -6,6 +6,7 @@ import {
   dayText,
   type Field,
   fieldsOf,
+  measuredText,
   type Row,
   type Table,
   textOf,
@@ -103,7 +104,9 @@ function aboutField(base: Base, table: Table, rows: readonly Row[], field: Field
   if (numbers.length > 0 && field.kind !== 'counter') {
     const average = numbers.reduce((sum, value) => sum + value, 0) / numbers.length
     facts.push(`From ${said(numbers[0] ?? 0)} to ${said(numbers.at(-1) ?? 0)}`)
-    facts.push(`The middle one is ${said(at(numbers, 0.5))}, the average ${count(average)}`)
+    facts.push(
+      `The middle one is ${said(at(numbers, 0.5))}, the average ${measuredText(table, { how: 'average', field: field.id }, average)}`,
+    )
   } else if (isDay && days.length > 0) facts.push(`From ${dayText(days[0] ?? 0)} to ${dayText(days.at(-1) ?? 0)}`)
   else {
     const most = [...uses].filter(([, times]) => times > 1).sort((a, b) => b[1] - a[1])
