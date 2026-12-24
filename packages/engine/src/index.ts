@@ -37,12 +37,15 @@ export {
   dotsOf,
   type Figure,
   figureOf,
+  isSameUnit,
+  lineOf,
   type Mark,
   mostSeries,
   otherKey,
   type Point,
   rowsOf,
   type Series,
+  stepsOf,
 } from './charts.ts'
 export { commentParts, commentWords, mentionsIn, type Thread, threadsOf, withMentions } from './comments.ts'
 export { fieldFor, guessKind, headingsOf, type Input, readCsv, tableFromCsv, writeCsv } from './csv.ts'
@@ -50,6 +53,7 @@ export { daysOf, readWhen, wallTime } from './days.ts'
 export { type Ask, describeBase, describeRecords, findRecords, summary } from './describe.ts'
 export { durationText, exactDuration, secondsIn } from './durations.ts'
 export { edits } from './edits/all.ts'
+export { partsOfChart } from './edits/chart-parts.ts'
 export { fieldTakes } from './edits/field-options.ts'
 export { mostRecords } from './edits/records.ts'
 export { filterInput, mended, sortInput, widgetParts } from './edits/screens.ts'
@@ -111,6 +115,27 @@ export { canPair } from './matching.ts'
 export { afterStep, allSteps, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
 export * from './model.ts'
 export { mostLevels, type Outlined, outlineOf } from './outline.ts'
+export {
+  type Choice,
+  canFill,
+  groupedPages,
+  linkBetween,
+  lostIn,
+  lostInChart,
+  needsRecord,
+  type Only,
+  onlyFor,
+  opensAsApp,
+  type PageGroup,
+  pagesFor,
+  problemsOf,
+  type Reviewed,
+  reviewed,
+  reviewedName,
+  reviewFor,
+  tableOf,
+  writable,
+} from './pages.ts'
 export { authorName, hasStranger, peopleHere, personName } from './people.ts'
 export {
   distance,

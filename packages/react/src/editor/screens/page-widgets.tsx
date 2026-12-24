@@ -1,0 +1,273 @@
+import {
+  atLeast,
+  type Base,
+  type ButtonWidget,
+  type Dashboard,
+  type FormWidget,
+  filesIn,
+  type HeaderWidget,
+  type HeldFile,
+  isPicture,
+  type Json,
+  mostAsked,
+  type Only,
+  packFile,
+  pagesFor,
+  safeAddress,
+  type Value,
+  writable,
+} from '@agent-tables/engine'
+import { type ReactNode, useState } from 'react'
+import { type Draft, DraftValue } from '../../cells/draft.tsx'
+import { keepFiles } from '../../cells/files-input.tsx'
+import type { Act } from '../../cells/input.tsx'
+import { Icon } from '../../controls/icon.tsx'
+import { type BaseHost, type BaseView, newId } from '../../host.ts'
+import { FilesAnswer } from '../form-answers.tsx'
+import type { OpenRecord } from './record-list.tsx'
+
+/** What the parts of a page have in common. */
+export interface OnPage {
+  readonly host: BaseHost
+  readonly act: Act
+  readonly now: BaseView
+  readonly page: Dashboard
+  readonly openRecord: OpenRecord
+  readonly goTo: (page: string) => void
+}
+export const onlyEditors = 'Only people who may edit this base can do this.'
+
+export const HeaderShow = ({ title, text, color }: HeaderWidget): ReactNode => (
+  <div className="at-page-head" data-color={color}>
+    <h2>{title}</h2>
+    {text === undefined ? null : <p>{text}</p>}
+  </div>
+)
+
+/** The record that a widget works on, as a link in what it adds. */
+const linkTo = (only: Only | undefined): Readonly<Record<string, Json>> =>
+  only?.link === undefined || only.record === undefined ? {} : { [only.link]: [only.record] }
+
+export function ButtonShow({
+  host,
+  act,
+  now: { base, role, me },
+  goTo,
+  widget: { title, text, does, follows },
+  only,
+}: OnPage & { readonly widget: ButtonWidget; readonly only: Only | undefined }): ReactNode {
+  const [state, setState] = useState<'ready' | 'busy' | 'done'>('ready'),
+    [problem, setProblem] = useState<string>()
+  const off = whyOff(base, role, does, host.press !== undefined, follows !== undefined && only?.record === undefined)
+  const press = () => {
+    setProblem(undefined)
+    if (does.kind === 'page') return goTo(does.page)
+    if (does.kind === 'add') {
+      const table = base.tables[does.table]
+      if (table === undefined) return
+      const values = { ...writable(base, table, does.values, me.id), ...linkTo(only) }
+      if (act([{ edit: 'addRecords', table: table.id, records: [{ values }] }], title)) setState('done')
+      return
+    }
+    if (does.kind !== 'run' || host.press === undefined) return
+    setState('busy')
+    host.press(does.workflow, only?.record === undefined ? [] : [only.record]).then(
+      () => setState('done'),
+      (error: unknown) => {
+        setState('ready')
+        setProblem(error instanceof Error ? error.message : String(error))
+      },
+    )
+  }
+  const address = does.kind === 'open' ? safeAddress(does.address) : undefined
+  return (
+    <div className="at-page-button">
+      {address !== undefined ? (
+        <a className="ao-press" data-look="main" href={address} target="_blank" rel="noreferrer noopener">
+          {title}
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="ao-press"
+          data-look="main"
+          disabled={off !== undefined || state === 'busy'}
+          onClick={press}
+        >
+          {title}
+        </button>
+      )}
+      {text === undefined ? null : <p className="ao-quiet">{text}</p>}
+      <p className={problem === undefined ? 'ao-quiet' : 'ao-wrong'} role="status">
+        {problem ??
+          off ??
+          (state === 'busy' ? 'Running' : state !== 'done' ? null : does.kind === 'add' ? 'Added.' : 'Started.')}
+      </p>
+    </div>
+  )
+}
+/** Why a button cannot be pressed now. The server checks the same. */
+function whyOff(
+  base: Base,
+  role: BaseView['role'],
+  does: ButtonWidget['does'],
+  canRun: boolean,
+  isWaiting: boolean,
+): string | undefined {
+  if (does.kind === 'open') return undefined
+  if (does.kind === 'page') {
+    const page = base.dashboards[does.page]
+    return page?.role === undefined || pagesFor(base, role).includes(page)
+      ? undefined
+      : `That page is for people with the role ${page.role}.`
+  }
+  if (!atLeast(role, 'editor')) return onlyEditors
+  if (does.kind === 'run' && !canRun) return 'Workflows run on the server, and there is none here.'
+  return isWaiting ? 'Choose a record first.' : undefined
+}
+
+const isBlank = (value: Json | undefined): boolean =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  value === false ||
+  (Array.isArray(value) && value.length === 0)
+const previewsOf = ({ files: home }: BaseHost, files: readonly HeldFile[]): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    files.flatMap((file) => {
+      const address = isPicture(file) ? home?.address(file) : undefined
+      return address === undefined ? [] : [[file.id, address]]
+    }),
+  )
+/** Adds a record without leaving the page. */
+export function FormShow({
+  host,
+  act,
+  now: { base, role, me },
+  widget,
+  only,
+}: OnPage & { readonly widget: FormWidget; readonly only: Only | undefined }): ReactNode {
+  const [answers, setAnswers] = useState<Draft>({}),
+    [isChecked, check] = useState(false),
+    [added, setAdded] = useState(0),
+    [adding, setAdding] = useState<string>()
+  const table = base.tables[widget.table]
+  if (table === undefined) return null
+  const asked = widget.fields.flatMap(({ field: id, label, required }) => {
+      const field = table.fields[id]
+      return field === undefined
+        ? []
+        : [{ field: label === undefined ? field : { ...field, name: label }, required, isBlank: isBlank(answers[id]) }]
+    }),
+    mayEdit = atLeast(role, 'editor'),
+    isWaiting = widget.follows !== undefined && only?.record === undefined
+  const filesOf = (id: string) => filesIn(answers[id] as Value | undefined)
+  const addFiles = async (id: string, chosen: readonly File[]) => {
+    const room = chosen.slice(0, mostAsked - filesOf(id).length)
+    if (room.length < chosen.length) host.say(`At most ${mostAsked} files can be added here`)
+    setAdding(id)
+    const more = (await keepFiles(host, room)).map(packFile)
+    setAdding(undefined)
+    // Other answers may have changed since.
+    setAnswers((now) => ({ ...now, [id]: [...((now[id] ?? []) as readonly string[]), ...more] }))
+  }
+  const send = (form: HTMLFormElement) => {
+    if (asked.some((one) => one.required && one.isBlank)) {
+      check(true)
+      requestAnimationFrame(() =>
+        form.querySelector<HTMLElement>('[data-wrong="true"] :is(input, select, textarea, button)')?.focus(),
+      )
+      return
+    }
+    const given = Object.fromEntries(
+        asked.flatMap(({ field, isBlank }) => (isBlank ? [] : [[field.id, answers[field.id] as Json]])),
+      ),
+      values = {
+        ...writable(base, table, widget.values ?? ({} as Record<string, Value>), me.id),
+        ...given,
+        ...linkTo(only),
+      }
+    if (
+      !act([{ edit: 'addRecords', table: table.id, records: [{ id: `r_${newId()}`, values }] }], `Add to ${table.name}`)
+    )
+      return
+    setAnswers({})
+    check(false)
+    setAdded(added + 1)
+  }
+  return (
+    <form
+      className="at-page-form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        send(event.currentTarget)
+      }}
+    >
+      <fieldset key={added} disabled={!mayEdit}>
+        {asked.map(({ field, required, isBlank }) => (
+          <div key={field.id} className="ao-field" data-wrong={isChecked && required && isBlank}>
+            <span>
+              {field.name}
+              {required ? <span aria-hidden="true"> *</span> : null}
+            </span>
+            {field.kind === 'files' ? (
+              <FilesAnswer
+                question={{ field: field.id, required }}
+                label={required ? `${field.name}, needed` : field.name}
+                files={filesOf(field.id)}
+                previews={previewsOf(host, filesOf(field.id))}
+                isAdding={adding === field.id}
+                isBusy={adding !== undefined}
+                problem={undefined}
+                add={host.files === undefined ? undefined : (chosen) => void addFiles(field.id, chosen)}
+                remove={({ id }) =>
+                  setAnswers({
+                    ...answers,
+                    [field.id]: filesOf(field.id)
+                      .filter((file) => file.id !== id)
+                      .map(packFile),
+                  })
+                }
+              />
+            ) : (
+              <DraftValue
+                base={base}
+                table={table}
+                field={required ? { ...field, name: `${field.name}, needed` } : field}
+                value={answers[field.id]}
+                save={(value) => setAnswers({ ...answers, [field.id]: value })}
+              />
+            )}
+            {isChecked && required && isBlank ? (
+              <span className="ao-wrong" role="alert">
+                This one is needed
+              </span>
+            ) : null}
+          </div>
+        ))}
+      </fieldset>
+      <div className="ao-row">
+        <button
+          type="submit"
+          className="ao-press"
+          data-look="main"
+          disabled={!mayEdit || isWaiting || adding !== undefined}
+        >
+          {widget.button ?? 'Add'}
+        </button>
+        <span className="ao-quiet" role="status">
+          {!mayEdit ? (
+            onlyEditors
+          ) : isWaiting ? (
+            'Choose a record first.'
+          ) : added === 0 ? null : (
+            <>
+              <Icon name="check" /> {added === 1 ? 'Added.' : `${added} records added.`}
+            </>
+          )}
+        </span>
+      </div>
+    </form>
+  )
+}

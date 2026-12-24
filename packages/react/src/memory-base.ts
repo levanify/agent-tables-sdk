@@ -8,6 +8,7 @@ import {
   isRefusal,
   type KnownPerson,
   type Me,
+  needsRecord,
   type Put,
   passesAll,
   type RawEdit,
@@ -131,6 +132,7 @@ export class MemoryBase implements BaseHost {
       const row = table.records[record]
       return row !== undefined && passesAll(this.#base, table, row, workflow.filter)
     }
+    if (records.length === 0 && needsRecord(workflow)) throw new Error('Choose at least one record')
     if (!records.every(isRight)) throw new Error(`Not every record passes the rules of ${workflow.name}`)
     const { base, puts, problem } = carryOut(this.#base, { workflow, records }, this.#context(workflow.name))
     if (problem !== undefined) throw new Error(problem)

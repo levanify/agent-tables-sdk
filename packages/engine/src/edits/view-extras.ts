@@ -4,6 +4,7 @@ import { type Base, type Field, pushes, scales, type Table, type View } from '..
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { find } from '../values.ts'
 import { canBeProgress, canPlace, isNumeric, isOwnLink, scalesOf } from '../view-fields.ts'
+import { viewChartIn, viewChartInput } from './chart-parts.ts'
 import { fieldKey, key } from './edit.ts'
 
 /** The settings that only some kinds of view have. */
@@ -45,6 +46,7 @@ export const extrasParts = {
     .optional()
     .describe('list, instead of parent: the link to the records under each one, and then a link of that table'),
   cards: z.enum(['small', 'medium', 'large']).optional().describe('gallery: how large the cards are'),
+  chart: viewChartInput.nullable().optional().describe('chart: what is drawn from the records of the view'),
   place: fieldKey.nullable().optional().describe('map: the location field that says where each record is'),
 }
 type Parts = { readonly [Part in keyof typeof extrasParts]?: z.output<(typeof extrasParts)[Part]> }
@@ -54,7 +56,7 @@ export function extrasIn(
   base: Base,
   table: Table,
   kind: View['kind'],
-  { scale, total, after, progress, workdays, push, critical, baseline, parent, below, cards, place }: Parts,
+  { scale, total, after, progress, workdays, push, critical, baseline, parent, below, cards, chart, place }: Parts,
 ): Extras | Refusal {
   const only = (part: string, of: View['kind']) => refuse('invalid', `Only a ${of} has "${part}"`)
   let extras: Extras = {}
@@ -67,6 +69,12 @@ export function extrasIn(
   if (cards !== undefined) {
     if (kind !== 'gallery') return only('cards', 'gallery')
     extras = { ...extras, cards }
+  }
+  if (chart !== undefined && chart !== null) {
+    if (kind !== 'chart') return only('chart', 'chart')
+    const drawn = viewChartIn(table, chart)
+    if (isRefusal(drawn)) return drawn
+    extras = { ...extras, chart: drawn }
   }
   if (workdays !== undefined) {
     if (kind !== 'gantt') return only('workdays', 'gantt')

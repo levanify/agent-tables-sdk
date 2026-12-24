@@ -12,11 +12,11 @@ import { isDay } from '../fields.ts'
 import { useSeen } from '../views/use-size.ts'
 import { inWords, Legend, type OpenRows, type Readable, Reader, readable, shapeOf } from './reader.tsx'
 
-const left = 52
-const right = 12
-const head = 8
-const foot = 24
-const letter = 6.4
+export const left = 52
+export const right = 12
+export const head = 8
+export const foot = 24
+export const letter = 6.4
 const mostColumns = 60
 const mostDays = 400
 const mostDots = 2_000
@@ -28,7 +28,7 @@ interface Box {
   readonly h: number
 }
 /** Round steps for the axis: 1, 2 or 5 times a power of ten. */
-function ticksOf(low: number, high: number, about = 4): readonly number[] {
+export function ticksOf(low: number, high: number, about = 4): readonly number[] {
   const rough = (high - low || 1) / about,
     power = 10 ** Math.floor(Math.log10(rough)),
     step = ([1, 2, 5, 10].find((one) => one * power >= rough) ?? 10) * power
@@ -43,7 +43,7 @@ const tickText = (tick: number, most: number, field: Field | undefined): string 
     : most >= 10_000
       ? compact.format(tick)
       : tick.toLocaleString('en-US')
-const cut = (text: string, most: number): string =>
+export const cut = (text: string, most: number): string =>
   text.length > most ? `${text.slice(0, Math.max(1, most - 1))}…` : text
 
 /** The names that fit below an axis, from left to right, without touching each other or the edges. */
@@ -63,35 +63,35 @@ export function labelsThatFit(
 }
 
 /** The drawing fills its box, one unit for one pixel, so text keeps its size. */
-function Drawing({
+export function Drawing({
   children,
   find,
   pointTo,
   press,
 }: {
   readonly children: (width: number, height: number) => ReactNode
-  /** Which mark is nearest to a place in a drawing of this size. */
-  readonly find: (x: number, y: number, width: number, height: number) => number | undefined
-  readonly pointTo: (at: number | undefined) => void
-  readonly press: (at: number) => void
+  /** Which mark is nearest to a place in a drawing of this size. Without it, the marks look out for themselves. */
+  readonly find?: (x: number, y: number, width: number, height: number) => number | undefined
+  readonly pointTo?: (at: number | undefined) => void
+  readonly press?: (at: number) => void
 }): ReactNode {
   const [{ width, height }, box] = useSeen(),
     w = Math.max(width, 120),
     h = Math.max(height, 80)
   const at = (event: MouseEvent<SVGSVGElement>) => {
     const from = event.currentTarget.getBoundingClientRect()
-    return find(((event.clientX - from.left) / from.width) * w, ((event.clientY - from.top) / from.height) * h, w, h)
+    return find?.(((event.clientX - from.left) / from.width) * w, ((event.clientY - from.top) / from.height) * h, w, h)
   }
   return (
     <div className="at-drawing" ref={box}>
       <svg
         viewBox={`0 0 ${w} ${h}`}
         aria-hidden="true"
-        onPointerMove={(event) => pointTo(at(event))}
+        onPointerMove={(event) => pointTo?.(at(event))}
         // A finger points at nothing any more by the time it clicks, so this looks again.
         onClick={(event) => {
           const mark = at(event)
-          if (mark !== undefined) press(mark)
+          if (mark !== undefined) press?.(mark)
         }}
       >
         {children(w, h)}
@@ -99,7 +99,7 @@ function Drawing({
     </div>
   )
 }
-function Rows({
+export function Rows({
   ticks,
   y,
   width,

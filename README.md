@@ -11,12 +11,15 @@ same records change as it happens, and the history says who did what.
 
 - **Records.** 28 kinds of field, among them choices, dates, people, files, places, signatures, formulas,
   links between tables and rollups over those links.
-- **Views.** Grid, kanban, calendar, timeline, gantt, gallery, list and map, each with its own filters,
-  sorting, groups, colors and hidden fields. Keep a view to yourself, or lock it.
+- **Views.** Grid, kanban, calendar, timeline, gantt, gallery, list, chart and map, each with its own
+  filters, sorting, groups, colors and hidden fields. Keep a view to yourself, or lock it.
 - **Forms.** Share a link or show the form on another site, and every answer becomes a record. Questions,
   sections and pages can depend on earlier answers. Ask for files, or set a password.
-- **Dashboards.** Numbers, charts, pivot tables and lists that follow the records. Press a bar to see
-  what is in it.
+- **Pages.** Numbers, 15 kinds of chart, pivot tables and lists that follow the records. Press a bar to
+  see what is in it. Go through records one by one and approve them, press buttons, fill in forms.
+- **Apps.** The pages of a base on their own, at `/app/` and the ID of the base, without its tables. A page
+  can say which role it is for. That keeps lists short and is no permission: whoever has the base can read
+  all of it.
 - **Workflows.** When a record changes, a form comes in, a schedule is due, another program calls or you
   press a button: find, change, add, delete and comment on records, send an email, post to Slack, Microsoft
   Teams, Discord or Google Chat, make an issue in Jira, GitHub or Linear or a page in Notion, or send

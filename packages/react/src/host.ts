@@ -115,6 +115,8 @@ export interface BaseHost {
   readonly forget: (notice: string) => void
   /** The address where people fill in a form. Without it, forms cannot be shared from here. */
   readonly formAddress?: (form: string) => string
+  /** The address of the pages as an app of their own. */
+  readonly appAddress?: () => string
   /** The address of a form that other sites can show in a frame. */
   readonly embedAddress?: (form: string) => string
   /** The forms that ask for a password first. Nobody can read a password again. */

@@ -94,6 +94,8 @@ test.each(kinds)('a %s is drawn, with words for those who cannot see it', (kind,
   const screen = (role: BaseView['role'], next = base) =>
     show(
       createElement(DashboardScreen, {
+        host: {} as never,
+        goTo: nothing,
         act: () => true,
         now: view(next, role),
         dashboard: next.dashboards.d_1 as Dashboard,
@@ -104,7 +106,7 @@ test.each(kinds)('a %s is drawn, with words for those who cannot see it', (kind,
   for (const words of said) expect(html).toContain(words)
   expect(html).not.toMatch(/NaN|undefined|Infinity/)
   expect(html).toContain('Resize W with the arrow keys')
-  expect(screen('viewer')).not.toMatch(/arrow keys"|Add a number/)
+  expect(screen('viewer')).not.toMatch(/arrow keys"|Add a chart/)
   // Nothing may break when what it shows is gone.
   const fields = ['Stage', 'Size', 'Day', 'Team'].map((field) => ({ edit: 'deleteField', table: 'Deals', field }))
   screen('owner', made(base, ...fields))

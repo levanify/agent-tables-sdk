@@ -259,6 +259,7 @@ export class LiveBase implements BaseHost {
     return new URL(this.#server === '' ? '/' : this.#server, location.href).origin
   }
   readonly formAddress = (form: string): string => `${this.#origin}/#form/${this.#id}/${form}`
+  readonly appAddress = (): string => `${this.#origin}/app/${this.#id}`
   readonly embedAddress = (form: string): string => `${this.#origin}/form/${this.#id}/${form}`
   readonly formPasswords = async (): Promise<readonly string[]> =>
     (await get(`${this.#address}/form-passwords`, passwords)).forms.map(({ form }) => form)

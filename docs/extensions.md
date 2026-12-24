@@ -92,7 +92,7 @@ export const tickAll: Extension = {
 | `panel` | In a panel beside the page, opened with the button above the tables |
 | `recordPanel` | Below the fields of a record that is open |
 | `view` | As one more tab beside the views of a table. It shows the records of the view that was open, with its filter and order |
-| `widget` | On a dashboard, once somebody adds it there |
+| `widget` | On a page, once somebody adds it there. `BaseApp` takes `extensions` too, and draws it in the app |
 | `cellAction` | As a button below the grid while one cell is chosen |
 
 Each part is optional.
@@ -103,7 +103,7 @@ Each part is optional.
 | --- | --- |
 | `base` | The base as this person sees it. Read it with the functions of `@agent-tables/engine`, such as `cell`, `fieldsOf` and `nameOf`. Never change it in place |
 | `role`, `me` | What this person may do, and who they are |
-| `table`, `view` | What is on the screen. Undefined on a dashboard, a form or a workflow |
+| `table`, `view` | What is on the screen. Undefined on a page, a form or a workflow |
 | `rows` | The records of that view that pass its filter, in its order |
 | `chosen` | The records chosen in the grid, or the one that is open |
 | `edit(edits, says)` | Makes edits, all or none, as one step that can be undone. `says` is what the history shows. It gives false if they were refused, and has then told the person why |

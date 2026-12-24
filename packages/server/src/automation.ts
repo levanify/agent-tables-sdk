@@ -12,6 +12,7 @@ import {
   idsFrom,
   isRefusal,
   type Json,
+  needsRecord,
   openForm,
   passesAll,
   type RawEdit,
@@ -319,7 +320,7 @@ export class Automation {
     const { base: now } = this.#bases.read(base),
       table = now.tables[workflow.table],
       chosen = [...new Set(records)]
-    if (chosen.length === 0) return refuse('invalid', 'Choose at least one record')
+    if (chosen.length === 0 && needsRecord(workflow)) return refuse('invalid', 'Choose at least one record')
     if (chosen.length > mostPressed) return refuse('too_large', `Choose at most ${mostPressed} records`)
     for (const id of chosen) {
       const row = recordId.safeParse(id).success ? table?.records[id] : undefined

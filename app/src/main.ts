@@ -49,6 +49,13 @@ const mail = smtp === '' ? undefined : smtpMail(smtp, from)
 mkdirSync(dirname(database), { recursive: true })
 const { app, close } = createTables({ database, origin, sendTo, mail, fileLimits, proxies, ai, aiPerDay, maps })
 
+/** An address without a # for the pages of a base, to hand around. */
+app.get('/app/:base/:page?', (c) =>
+  c.redirect(
+    `/#app/${['base', 'page'].flatMap((part) => encodeURIComponent(c.req.param(part) ?? '') || []).join('/')}`,
+  ),
+)
+
 async function listener() {
   if (!isDev) {
     app.use('*', async (c, next) => {
@@ -79,7 +86,7 @@ async function listener() {
     server: { middlewareMode: true, hmr: { port: port + 1 } },
   })
   return (request: IncomingMessage, response: ServerResponse) => {
-    const isApi = /^\/(?:api|v1|mcp|healthz)(?:[/?]|$)/.test(request.url ?? '')
+    const isApi = /^\/(?:api|app|v1|mcp|healthz)(?:[/?]|$)/.test(request.url ?? '')
     if (isApi) void api(request, response)
     else vite.middlewares(request, response)
   }

@@ -1,5 +1,13 @@
-import { atLeast, inOrder, isRefusal, type RawEdit, tablesFromSheets } from '@agent-tables/engine'
-import { type ReactNode, useState } from 'react'
+import {
+  atLeast,
+  type Dashboard,
+  groupedPages,
+  inOrder,
+  isRefusal,
+  type RawEdit,
+  tablesFromSheets,
+} from '@agent-tables/engine'
+import { Fragment, type ReactNode, useState } from 'react'
 import { BaseNow } from '../cells/base-now.ts'
 import { FilesFrom } from '../cells/files.tsx'
 import { keepPage } from '../cells/files-input.tsx'
@@ -14,8 +22,9 @@ import { type Extension, ExtensionsHere, PickedRecords } from '../extensions/ext
 import { ExtensionList } from '../extensions/extension-list.tsx'
 import { type BaseHost, newId, useBase } from '../host.ts'
 import { NameDialog } from './dialogs/name-dialog.tsx'
+import { AppDialog, PageDialog } from './dialogs/page-dialog.tsx'
 import { Trash } from './dialogs/trash.tsx'
-import { isOnControl } from './fields.ts'
+import { isOnControl, undoKeys } from './fields.ts'
 import { readTableFile, tableFiles } from './read-file.ts'
 import { type Opened, RecordPanel } from './record-panel.tsx'
 import { DashboardScreen } from './screens/dashboard.tsx'
@@ -31,12 +40,12 @@ interface Place {
 }
 const kinds: Readonly<Record<Kind, { readonly icon: IconName; readonly name: string }>> = {
   table: { icon: 'table', name: 'Tables' },
-  dashboard: { icon: 'chart', name: 'Dashboards' },
+  dashboard: { icon: 'chart', name: 'Pages' },
   form: { icon: 'form', name: 'Forms' },
   workflow: { icon: 'play', name: 'Workflows' },
 }
 
-/** The whole editor of a base: tables with their views, dashboards, forms and workflows. */
+/** The whole editor of a base: tables with their views, pages, forms and workflows. */
 export const BaseEditor = ({
   host,
   start,
@@ -71,6 +80,7 @@ function Editor({
     [views, setViews] = useState<Readonly<Record<string, string>>>({}),
     [opened, open] = useState<Opened | undefined>(start),
     [dialog, setDialog] = useState<Place & { readonly does: 'rename' | 'delete' }>(),
+    [settingUp, setUp] = useState<string>(),
     [isTrashOpen, showTrash] = useState(false),
     [isListOpen, showList] = useState(false),
     [picked] = useState(() => new PickedRecords())
@@ -80,7 +90,7 @@ function Editor({
     [first] = tables
   const lists = {
     table: tables,
-    dashboard: inOrder(base.dashboards),
+    dashboard: groupedPages(inOrder(base.dashboards)).flatMap(({ pages }) => pages),
     form: inOrder(base.forms),
     workflow: inOrder(base.workflows),
   }
@@ -103,11 +113,11 @@ function Editor({
       about = of === undefined ? '' : (base.tables[of]?.name ?? '')
     const edits: Readonly<Record<Kind, RawEdit>> = {
       table: { edit: 'addTable', id, name: freeName('table', 'New table') },
-      dashboard: { edit: 'addDashboard', id, name: freeName('dashboard', 'Dashboard') },
+      dashboard: { edit: 'addDashboard', id, name: freeName('dashboard', 'Page') },
       form: { edit: 'addForm', id, table: of, name: freeName('form', `${about} form`) },
       workflow: { edit: 'addWorkflow', id, table: of, name: freeName('workflow', `${about} workflow`), on: false },
     }
-    if (act([edits[kind]], `Add a ${kind}`)) go({ kind, id })
+    if (act([edits[kind]], `Add a ${kind === 'dashboard' ? 'page' : kind}`)) go({ kind, id })
   }
   /** One table for a text file, and one for each sheet of a spreadsheet. */
   const importFile = async (file: File) => {
@@ -136,17 +146,7 @@ function Editor({
     opened,
   }
   const editor = (
-    <div
-      className="ao at-editor"
-      onDragOver={keepPage}
-      onKeyDown={(event) => {
-        if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
-        // A box that is being typed in has its own undo.
-        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
-        event.preventDefault()
-        void (event.shiftKey ? host.redo() : host.undo())
-      }}
-    >
+    <div className="ao at-editor" onDragOver={keepPage} onKeyDown={undoKeys(host)}>
       <nav className="at-side" aria-label="Parts of the base">
         <div className="ao-row">
           <span />
@@ -154,13 +154,21 @@ function Editor({
           <IconPress icon="redo" says="Redo" off={!now.canRedo} onPress={() => void host.redo()} />
           {!mayEdit ? null : (
             <PopupPress icon="settings" says="Settings of this base" shown={false}>
-              {() => (
+              {(close) => (
                 <div className="at-menu">
                   <ZoneChoice
                     value={base.zone ?? 'UTC'}
                     change={(zone) => act([{ edit: 'setTimeZone', zone }], 'Change the time zone')}
                   />
                   <span className="ao-quiet">For "today" in filters and formulas, and when records were made.</span>
+                  <MenuItem
+                    icon="play"
+                    says="The app of this base"
+                    onPress={() => {
+                      close()
+                      setUp('app')
+                    }}
+                  />
                 </div>
               )}
             </PopupPress>
@@ -208,7 +216,7 @@ function Editor({
                   )}
                 </PopupPress>
               ) : kind === 'dashboard' ? (
-                <IconPress icon="plus" says="Add a dashboard" onPress={() => add('dashboard')} />
+                <IconPress icon="plus" says="Add a page" onPress={() => add('dashboard')} />
               ) : tables.length === 0 ? null : (
                 <PopupPress icon="plus" says={`Add a ${kind}`} shown={false}>
                   {(close) => (
@@ -230,66 +238,81 @@ function Editor({
                 </PopupPress>
               )}
             </header>
-            {lists[kind].map(({ id, name }) => (
-              <div
-                key={id}
-                className="at-side-item"
-                data-on={place?.kind === kind && place.id === id}
-                onDoubleClick={(event) => {
-                  if (mayEdit && !isOnControl(event.target)) setDialog({ kind, id, does: 'rename' })
-                }}
-              >
-                <button
-                  type="button"
-                  className="ao-press at-menu-item"
-                  aria-current={place?.kind === kind && place.id === id ? 'page' : undefined}
-                  onClick={() => move({ kind, id })}
+            {lists[kind].map(({ id, name }, at) => (
+              <Fragment key={id}>
+                {kind === 'dashboard' ? <GroupName pages={lists.dashboard} at={at} /> : null}
+                <div
+                  className="at-side-item"
+                  data-on={place?.kind === kind && place.id === id}
+                  onDoubleClick={(event) => {
+                    if (mayEdit && !isOnControl(event.target)) setDialog({ kind, id, does: 'rename' })
+                  }}
                 >
-                  <Icon name={kinds[kind].icon} />
-                  <span className="at-cut">{name}</span>
-                </button>
-                {!mayEdit ? null : (
-                  <PopupPress icon="more" says={`Menu of ${name}`} shown={false}>
-                    {(close) => (
-                      <div className="at-menu">
-                        <MenuItem
-                          icon="settings"
-                          says="Rename"
-                          onPress={() => {
-                            close()
-                            setDialog({ kind, id, does: 'rename' })
-                          }}
-                        />
-                        {kind !== 'table'
-                          ? null
-                          : [true, false].map((records) => (
-                              <MenuItem
-                                key={String(records)}
-                                icon="duplicate"
-                                says={records ? 'Duplicate' : 'Duplicate without records'}
-                                onPress={() => {
-                                  close()
-                                  const copy = `t_${newId()}`
-                                  if (
-                                    act([{ edit: 'duplicateTable', table: id, id: copy, records }], `Duplicate ${name}`)
-                                  )
-                                    move({ kind, id: copy })
-                                }}
-                              />
-                            ))}
-                        <MenuItem
-                          icon="bin"
-                          says="Delete"
-                          onPress={() => {
-                            close()
-                            setDialog({ kind, id, does: 'delete' })
-                          }}
-                        />
-                      </div>
-                    )}
-                  </PopupPress>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    className="ao-press at-menu-item"
+                    aria-current={place?.kind === kind && place.id === id ? 'page' : undefined}
+                    onClick={() => move({ kind, id })}
+                  >
+                    <Icon name={(kind === 'dashboard' ? base.dashboards[id]?.icon : undefined) ?? kinds[kind].icon} />
+                    <span className="at-cut">{name}</span>
+                  </button>
+                  {!mayEdit ? null : (
+                    <PopupPress icon="more" says={`Menu of ${name}`} shown={false}>
+                      {(close) => (
+                        <div className="at-menu">
+                          <MenuItem
+                            icon="settings"
+                            says="Rename"
+                            onPress={() => {
+                              close()
+                              setDialog({ kind, id, does: 'rename' })
+                            }}
+                          />
+                          {kind !== 'dashboard' ? null : (
+                            <MenuItem
+                              icon="star"
+                              says="Icon, group and who it is for"
+                              onPress={() => {
+                                close()
+                                setUp(id)
+                              }}
+                            />
+                          )}
+                          {kind !== 'table'
+                            ? null
+                            : [true, false].map((records) => (
+                                <MenuItem
+                                  key={String(records)}
+                                  icon="duplicate"
+                                  says={records ? 'Duplicate' : 'Duplicate without records'}
+                                  onPress={() => {
+                                    close()
+                                    const copy = `t_${newId()}`
+                                    if (
+                                      act(
+                                        [{ edit: 'duplicateTable', table: id, id: copy, records }],
+                                        `Duplicate ${name}`,
+                                      )
+                                    )
+                                      move({ kind, id: copy })
+                                  }}
+                                />
+                              ))}
+                          <MenuItem
+                            icon="bin"
+                            says="Delete"
+                            onPress={() => {
+                              close()
+                              setDialog({ kind, id, does: 'delete' })
+                            }}
+                          />
+                        </div>
+                      )}
+                    </PopupPress>
+                  )}
+                </div>
+              </Fragment>
             ))}
           </section>
         ))}
@@ -324,10 +347,12 @@ function Editor({
             {(item) => (
               <DashboardScreen
                 key={item.id}
+                host={host}
                 act={act}
                 now={now}
                 dashboard={item}
                 open={(table, record) => open({ table, record })}
+                goTo={(id) => move({ kind: 'dashboard', id })}
               />
             )}
           </Known>
@@ -348,13 +373,29 @@ function Editor({
       {!isTrashOpen || host.trash === undefined || host.bringBack === undefined ? null : (
         <Trash load={host.trash} bringBack={host.bringBack} close={() => showTrash(false)} />
       )}
+      {settingUp === 'app' ? (
+        <AppDialog
+          act={act}
+          base={base}
+          title={now.title}
+          address={host.appAddress?.()}
+          close={() => setUp(undefined)}
+        />
+      ) : (
+        <Known item={base.dashboards[settingUp ?? '']}>
+          {(page) => <PageDialog act={act} base={base} page={page} close={() => setUp(undefined)} />}
+        </Known>
+      )}
       {renaming === undefined || dialog === undefined ? null : (
         <NameDialog
           title={`Rename ${renaming.name}`}
           name={renaming.name}
           close={() => setDialog(undefined)}
           save={(name) =>
-            act([{ edit: `change${capital(dialog.kind)}`, [dialog.kind]: dialog.id, name }], `Rename a ${dialog.kind}`)
+            act(
+              [{ edit: `change${capital(dialog.kind)}`, [dialog.kind]: dialog.id, name }],
+              dialog.kind === 'dashboard' ? 'Rename a page' : `Rename a ${dialog.kind}`,
+            )
           }
         />
       )}
@@ -376,6 +417,11 @@ function Editor({
     </div>
   )
   return <ExtensionsHere value={extensions.length === 0 ? undefined : here}>{editor}</ExtensionsHere>
+}
+/** The name of a group, above the first of its pages. */
+function GroupName({ pages, at }: { readonly pages: readonly Dashboard[]; readonly at: number }): ReactNode {
+  const group = pages[at]?.group
+  return group === undefined || group === pages[at - 1]?.group ? null : <h3 className="at-side-group">{group}</h3>
 }
 function Known<Item>({
   item,

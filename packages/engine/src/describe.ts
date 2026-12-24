@@ -1,5 +1,6 @@
 import { promptShown } from './ai.ts'
 import { baselineIn, baselinesOf, slippedIn } from './baselines.ts'
+import { optionsIn } from './cells.ts'
 import { threadsOf } from './comments.ts'
 import { given } from './edits/field-options.ts'
 import { filterIn, sortsIn } from './edits/screens.ts'
@@ -11,6 +12,8 @@ import { afterStep, isMixed, mixedShown, type Scope, scopeOf, sourceOf } from '.
 import {
   type Base,
   type ChartWidget,
+  type Dashboard,
+  type Deed,
   type Field,
   type Filter,
   fieldsOf,
@@ -23,8 +26,11 @@ import {
   type Table,
   type Template,
   type Value,
+  type ViewChart,
+  type Widget,
   type Written,
 } from './model.ts'
+import { problemsOf, reviewFor, tableOf } from './pages.ts'
 import { authorName, peopleHere, personName } from './people.ts'
 import { groups, measured, query } from './query.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
@@ -218,21 +224,95 @@ function describeQuestion(base: Base, table: Table | undefined, { field: id, whe
     ...describeWhen(base, table, when),
   }
 }
-function describeWidget(base: Base, widget: ChartWidget) {
-  const { table: tableId, filter, by, split, x, y, fields, sorts, compare, measure, ...rest } = widget,
-    table = base.tables[tableId],
+function describeChart<Chart extends ViewChart | ChartWidget>(table: Table | undefined, chart: Chart) {
+  const { by, split, x, y, compare, measure, line, ...rest } = chart,
     named = Object.entries({ by, split, x, y }).flatMap(([part, id]) =>
       id === undefined ? [] : [[part, nameIn(table, id)] as const],
     )
+  const measured = ({ how, field }: Measure) => ({
+    how,
+    ...(field === undefined ? {} : { field: nameIn(table, field) }),
+  })
   return {
     ...rest,
-    table: table?.name,
-    ...describeFilter(base, table, filter),
     ...Object.fromEntries(named),
-    ...(fields === undefined ? {} : { fields: fields.flatMap((one) => nameIn(table, one) ?? []) }),
-    ...(sorts === undefined ? {} : { sorts: sorts.map(({ field, down }) => ({ field: nameIn(table, field), down })) }),
     ...(compare === undefined ? {} : { compare: { field: nameIn(table, compare.field), every: compare.every } }),
-    measure: { how: measure.how, ...(measure.field === undefined ? {} : { field: nameIn(table, measure.field) }) },
+    measure: measured(measure),
+    ...(line === undefined ? {} : { line: measured(line) }),
+  }
+}
+function describeWidget(base: Base, page: Dashboard, widget: Widget): object {
+  if (widget.kind === 'text' || widget.kind === 'header') return widget
+  const review = reviewFor(page, widget),
+    link = nameIn(base.tables[tableOf(widget)], widget.follows?.link),
+    { follows: _follows, ...own } = widget,
+    follows =
+      widget.follows === undefined
+        ? {}
+        : { follows: { widget: review?.id ?? widget.follows.widget, ...(link === undefined ? {} : { link }) } }
+  if (own.kind === 'button') return { ...own, does: describeDeed(base, own.does), ...follows }
+  const table = base.tables[own.table],
+    about = { table: table?.name, ...follows }
+  if (own.kind === 'form')
+    return {
+      ...own,
+      ...about,
+      fields: describeFields(table, own.fields),
+      ...(own.values === undefined ? {} : { values: describeWritable(base, table, own.values) }),
+    }
+  const shown = {
+    ...about,
+    ...describeFilter(base, table, own.filter),
+    ...(own.sorts === undefined
+      ? {}
+      : { sorts: own.sorts.map(({ field, down }) => ({ field: nameIn(table, field), down })) }),
+  }
+  if (own.kind === 'review')
+    return {
+      ...own,
+      ...shown,
+      fields: describeFields(table, own.fields),
+      ...(own.buttons === undefined
+        ? {}
+        : { buttons: own.buttons.map((one) => ({ ...one, values: describeWritable(base, table, one.values) })) }),
+    }
+  return {
+    ...describeChart(table, own),
+    ...shown,
+    ...(own.fields === undefined ? {} : { fields: own.fields.flatMap((one) => nameIn(table, one) ?? []) }),
+  }
+}
+/** Fields with their settings. One that is gone is left out. */
+const describeFields = (table: Table | undefined, fields: readonly { readonly field: string }[]) =>
+  fields.flatMap((one) => {
+    const name = nameIn(table, one.field)
+    return name === undefined ? [] : [{ ...one, field: name }]
+  })
+/** Values of a page as they can be written back. What was deleted is left out, and a blank is null. */
+const describeWritable = (base: Base, table: Table | undefined, values: Readonly<Record<string, Value>>) =>
+  Object.fromEntries(
+    Object.entries(values).flatMap(([id, value]) => {
+      const field = table?.fields[id]
+      if (
+        field === undefined ||
+        ((field.kind === 'choice' || field.kind === 'choices') && value !== '' && optionsIn(field, value).length === 0)
+      )
+        return []
+      return [[field.name, value === '' ? null : describeRule(base, table, { field: id, test: 'is', value }).value]]
+    }),
+  )
+const describeDeed = (base: Base, does: Deed): object => {
+  switch (does.kind) {
+    case 'run':
+      return { ...does, workflow: base.workflows[does.workflow]?.name ?? does.workflow }
+    case 'page':
+      return { ...does, page: base.dashboards[does.page]?.name ?? does.page }
+    case 'add': {
+      const table = base.tables[does.table]
+      return { ...does, table: table?.name ?? does.table, values: describeWritable(base, table, does.values) }
+    }
+    case 'open':
+      return does
   }
 }
 const describeWritten = (
@@ -369,6 +449,26 @@ const describeBaselines = (table: Table) => {
   return plans.length === 0 ? {} : { baselines: plans }
 }
 
+function describePage(base: Base, page: Dashboard) {
+  const { id, name, widgets, filters, order: _order, ...settings } = page,
+    problems = problemsOf(base, page)
+  return {
+    id,
+    name,
+    ...settings,
+    ...(filters === undefined
+      ? {}
+      : {
+          filters: filters.map(({ table, filter }) => ({
+            table: base.tables[table]?.name ?? table,
+            ...describeFilter(base, base.tables[table], filter),
+          })),
+        }),
+    widgets: widgets.map((widget) => describeWidget(base, page, widget)),
+    /** What was deleted and is missed on the page. */
+    ...(problems.length === 0 ? {} : { problems }),
+  }
+}
 /** Everything about a base but its records, in names an agent can write back. */
 export function describeBase(base: Base) {
   return {
@@ -396,6 +496,7 @@ export function describeBase(base: Base) {
           ...(cover === undefined ? {} : { cover: nameIn(table, cover) }),
           ...describeSettings(base, table, { ...settings, kind, group }),
           ...describeExtras(base, table, { ...settings, start, end }),
+          ...(settings.chart === undefined ? {} : { chart: describeChart(table, settings.chart) }),
           ...(owner === undefined ? {} : { personalViewOf: authorName(base, owner) }),
         }),
       ),
@@ -413,19 +514,9 @@ export function describeBase(base: Base) {
           : describeQuestion(base, base.tables[table], item),
       ),
     })),
-    dashboards: inOrder(base.dashboards).map(({ id, name, widgets, filters }) => ({
-      id,
-      name,
-      ...(filters === undefined
-        ? {}
-        : {
-            filters: filters.map(({ table, filter }) => ({
-              table: base.tables[table]?.name ?? table,
-              ...describeFilter(base, base.tables[table], filter),
-            })),
-          }),
-      widgets: widgets.map((widget) => (widget.kind === 'text' ? widget : describeWidget(base, widget))),
-    })),
+    ...(base.app === undefined ? {} : { app: base.app }),
+    /** The pages: dashboards, and app pages with reviews, buttons and forms. */
+    dashboards: inOrder(base.dashboards).map((page) => describePage(base, page)),
     workflows: inOrder(base.workflows).map((workflow) => {
       const { id, name, on, when, filter, fields, schedule, steps } = workflow,
         table = base.tables[workflow.table]

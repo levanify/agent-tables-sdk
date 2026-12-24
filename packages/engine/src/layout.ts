@@ -26,8 +26,10 @@ export function settled(items: readonly Placed[], first?: string): readonly Plac
       return { id, place: { ...place, y } }
     })
 }
+const heights: Readonly<Partial<Record<Widget['kind'], number>>> = { number: 3, text: 3, button: 2, review: 9, form: 6 }
 export function sizeOf({ kind, wide }: Pick<Widget, 'kind' | 'wide'>): Pick<Place, 'w' | 'h'> {
-  return { w: wide ? 8 : 4, h: kind === 'number' || kind === 'text' ? 3 : 5 }
+  if (kind === 'header') return { w: columns, h: 2 }
+  return { w: wide ? 8 : 4, h: heights[kind] ?? 5 }
 }
 /** Where the widgets stand, from the top. Those that were never placed follow the others in rows. */
 export function placesOf(widgets: readonly Widget[]): readonly Placed[] {

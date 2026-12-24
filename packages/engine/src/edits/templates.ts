@@ -15,8 +15,8 @@ import {
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import type { Json } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
-import { before, chain, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey } from './edit.ts'
-import { read, recordStep, values } from './records.ts'
+import { before, chain, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey, values } from './edit.ts'
+import { read, recordStep } from './records.ts'
 
 const templateKey = key.describe('The ID or name of a template')
 const linkedInput = z

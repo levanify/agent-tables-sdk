@@ -11,6 +11,7 @@ import { ExchangeMenu } from '../dialogs/exchange-menu.tsx'
 import { NameDialog } from '../dialogs/name-dialog.tsx'
 import { changeView } from '../fields.ts'
 import { Calendar } from './calendar.tsx'
+import { ChartView } from './chart-view.tsx'
 import { foundIn } from './find.ts'
 import { Gallery } from './gallery.tsx'
 import { Gantt } from './gantt.tsx'
@@ -33,6 +34,7 @@ const screens: Readonly<
   gallery: { icon: 'gallery', name: 'Gallery', Show: Gallery },
   gantt: { icon: 'gantt', name: 'Gantt', Show: Gantt },
   list: { icon: 'bullets', name: 'List', Show: List },
+  chart: { icon: 'chart', name: 'Chart', Show: ChartView },
   map: { icon: 'map', name: 'Map', Show: MapView },
 }
 /** The views of a table that a person sees. The ones of others stay out. */

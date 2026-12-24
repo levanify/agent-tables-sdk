@@ -1,5 +1,5 @@
-import { atLeast } from '@agent-tables/engine'
-import { BaseEditor, IconPress, type LiveBase, type Opened, Press } from '@agent-tables/react'
+import { atLeast, pagesFor } from '@agent-tables/engine'
+import { BaseEditor, type BaseView, IconPress, type LiveBase, type Opened, Press } from '@agent-tables/react'
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
 import { cleanText } from '../extensions/clean-text.tsx'
 import { describeTable } from '../extensions/describe-table.tsx'
@@ -9,25 +9,40 @@ import { useAction, Wrong } from './parts.tsx'
 import { ask, nothing } from './server.ts'
 import { Sharing } from './sharing.tsx'
 
-const extensions = [describeTable, cleanText]
-const ended = {
+export const extensions = [describeTable, cleanText]
+export const ended = {
   deleted: 'This base was deleted.',
   no_access: 'You no longer have access to this base.',
   signed_out: 'You are signed out. Sign in again to go on.',
 } as const
+/** Whether what somebody did has reached the server. */
+export const stateOf = ({ closed, connected, waiting }: BaseView): string =>
+  closed !== undefined
+    ? 'Closed'
+    : !connected
+      ? `Offline${waiting === 0 ? '' : ` · ${waiting} not saved`}`
+      : waiting > 0
+        ? 'Saving'
+        : 'Saved'
+export const Notices = ({
+  base,
+  notices,
+}: {
+  readonly base: LiveBase
+  readonly notices: BaseView['notices']
+}): ReactNode =>
+  notices.map((notice) => (
+    <p key={notice.id} className="aw-row aw-notice" role="status">
+      {notice.message}
+      <span className="ao-spread" />
+      <IconPress icon="close" says="Dismiss" onPress={() => base.forget(notice.id)} />
+    </p>
+  ))
 export function BasePage({ base, start }: { readonly base: LiveBase; readonly start: Opened | undefined }): ReactNode {
   const view = useSyncExternalStore(base.subscribe, base.view)
   const [shows, show] = useState<'sharing' | 'history'>()
   const action = useAction()
-  const { id, title, role, waiting, connected, closed, people, me } = view
-  const state =
-    closed !== undefined
-      ? 'Closed'
-      : !connected
-        ? `Offline${waiting === 0 ? '' : ` · ${waiting} not saved`}`
-        : waiting > 0
-          ? 'Saving'
-          : 'Saved'
+  const { id, title, role, connected, closed, people, me } = view
   return (
     <div className="ao aw-base">
       <header className="aw-row aw-bar">
@@ -51,7 +66,7 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
           }}
         />
         <span className="ao-said" data-kind={connected && closed === undefined ? undefined : 'warn'} role="status">
-          {state}
+          {stateOf(view)}
         </span>
         <span className="ao-spread" />
         {people
@@ -61,18 +76,17 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
               {person.name.slice(0, 1).toUpperCase()}
             </span>
           ))}
+        {pagesFor(view.base, role).length === 0 ? null : (
+          <a className="ao-press" href={`#app/${id}`}>
+            Open as app
+          </a>
+        )}
         <Bell me={me.id} />
         <Press icon="history" says="History" onPress={() => show('history')} />
         <Press icon="share" says="Share" look="plain" onPress={() => show('sharing')} />
       </header>
       <Wrong error={action.error ?? (closed === undefined ? undefined : ended[closed])} />
-      {view.notices.map((notice) => (
-        <p key={notice.id} className="aw-row aw-notice" role="status">
-          {notice.message}
-          <span className="ao-spread" />
-          <IconPress icon="close" says="Dismiss" onPress={() => base.forget(notice.id)} />
-        </p>
-      ))}
+      <Notices base={base} notices={view.notices} />
       <BaseEditor host={base} start={start} extensions={extensions} />
       {shows === 'sharing' ? (
         <Sharing base={id} me={me.id} isOwner={role === 'owner'} close={() => show(undefined)} />

@@ -16,6 +16,8 @@ import {
   type Value,
   type View,
 } from '@agent-tables/engine'
+import type { KeyboardEvent } from 'react'
+import type { BaseHost } from '../host.ts'
 
 export const kindNames: Readonly<Record<Kind, string>> = {
   text: 'Text',
@@ -244,3 +246,13 @@ export function orderWith(table: Table, view: View, field: string, before: strin
 /** A click on a link or button inside a card is not a click on the card. */
 export const isOnControl = (target: EventTarget): boolean =>
   target instanceof Element && target.closest('a, button, input, select, textarea, [popover]') !== null
+/** Undo and redo from the keyboard, anywhere in a base. */
+export const undoKeys =
+  (host: BaseHost) =>
+  (event: KeyboardEvent): void => {
+    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
+    // A box that is being typed in has its own undo.
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+    event.preventDefault()
+    void (event.shiftKey ? host.redo() : host.undo())
+  }

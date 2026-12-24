@@ -156,7 +156,7 @@ function Watch({
     />
   )
 }
-function FieldOfRecord({
+export function FieldOfRecord({
   host,
   act,
   view: { base },
