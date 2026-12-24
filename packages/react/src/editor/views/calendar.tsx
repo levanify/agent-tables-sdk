@@ -38,7 +38,7 @@ interface Shown {
   readonly add: ((day: number, minute?: number) => void) | undefined
 }
 
-export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
+export function Calendar({ host, act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
   const [day, setDay] = useState(today),
     [picked, setMode] = useState<Mode>()
   const mode = picked ?? (isMode(view.scale) ? view.scale : 'month')
@@ -46,6 +46,8 @@ export function Calendar({ act, base, table, view, rows, mayEdit, open }: ViewPr
     next = mode === 'month' || mode === 'list' ? addMonths(day, 1) : first + (mode === 'week' ? 7 : 1)
   const drag = useTimeDrag({
     act,
+    say: host.say,
+    base,
     table,
     view,
     rows,

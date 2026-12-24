@@ -2,6 +2,7 @@ import type { Color, Row, Scale, View } from '@agent-tables/engine'
 import { type ReactNode, useRef, useState } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { addMonths, monthStart, said, today, weekday } from './days.ts'
+import { slipText } from './saved-plans.tsx'
 import { dragKeys, type TimeDrag } from './use-time-drag.ts'
 
 /** The names of the rows stand left of the time. */
@@ -149,6 +150,7 @@ export function TimeBar({
   isMilestone = false,
   isCritical = false,
   done,
+  planned,
 }: {
   readonly axis: Axis
   readonly drag: TimeDrag
@@ -163,37 +165,67 @@ export function TimeBar({
   readonly isMilestone?: boolean
   readonly isCritical?: boolean
   readonly done?: number | undefined
+  /** Where it was in a saved plan. It shows as a thin bar below. */
+  readonly planned?: { readonly first: number; readonly last: number } | undefined
 }): ReactNode {
-  if (last < from || first >= to) return null
+  const isPlanSeen = planned !== undefined && planned.last >= from && planned.first < to,
+    slip = planned === undefined ? undefined : slipText(last - planned.last)
+  const under =
+    planned === undefined || slip === undefined ? null : (
+      <>
+        {!isPlanSeen ? null : (
+          <i
+            className="at-planned"
+            style={{
+              left: at(Math.max(planned.first, from)),
+              width: Math.max(4, at(Math.min(planned.last + 1, to)) - at(Math.max(planned.first, from)) - 2),
+            }}
+          />
+        )}
+        {last === planned.last || last < from || last >= to ? null : (
+          <span
+            className="at-slip"
+            data-late={last > planned.last}
+            style={{ left: at(Math.max(last, planned.last) + 1) + 4 }}
+          >
+            {slip}
+          </span>
+        )}
+      </>
+    )
+  if (last < from || first >= to) return under
   const left = at(Math.max(first, from)),
     width = isMilestone ? 18 : Math.max(6, at(Math.min(last + 1, to)) - left - 2),
     mayPull = drag.mayStretch && !isMilestone,
     medium = { dateStyle: 'medium' } as const,
     when = first === last ? said(first, medium) : `${said(first, medium)} to ${said(last, medium)}`,
-    share = done === undefined ? '' : `, ${Math.round(done * 100)}% done`
+    share = `${done === undefined ? '' : `, ${Math.round(done * 100)}% done`}${slip === undefined ? '' : `, ${slip}`}`
   return (
-    <button
-      type="button"
-      className="at-bar"
-      data-color={color}
-      data-record={row.id}
-      data-milestone={isMilestone || undefined}
-      data-critical={isCritical || undefined}
-      style={{ left: isMilestone ? at(first + 0.5) - 9 : left, width, ...(top === undefined ? {} : { top }) }}
-      title={`${name}\n${when}${share}`}
-      aria-label={`${name}, ${isMilestone ? 'milestone, ' : ''}${when}${share}${isCritical ? ', on the critical path' : ''}`}
-      aria-description={drag.mayMove ? dragKeys : undefined}
-      {...drag.hold(
-        row,
-        (event) => (event.clientX / wide) * 1_440,
-        { side: 1_440, grain: 1_440 },
-        () => open(row.id),
-      )}
-    >
-      {done === undefined || isMilestone ? null : <i className="at-bar-done" style={{ width: `${done * 100}%` }} />}
-      {mayPull && first >= from && width > 24 ? <i data-part="start" /> : null}
-      {width > 60 ? <span className="at-bar-name">{name}</span> : null}
-      {mayPull && last < to && width > 12 ? <i data-part="end" /> : null}
-    </button>
+    <>
+      {under}
+      <button
+        type="button"
+        className="at-bar"
+        data-color={color}
+        data-record={row.id}
+        data-milestone={isMilestone || undefined}
+        data-critical={isCritical || undefined}
+        style={{ left: isMilestone ? at(first + 0.5) - 9 : left, width, ...(top === undefined ? {} : { top }) }}
+        title={`${name}\n${when}${share}`}
+        aria-label={`${name}, ${isMilestone ? 'milestone, ' : ''}${when}${share}${isCritical ? ', on the critical path' : ''}`}
+        aria-description={drag.mayMove ? dragKeys : undefined}
+        {...drag.hold(
+          row,
+          (event) => (event.clientX / wide) * 1_440,
+          { side: 1_440, grain: 1_440 },
+          () => open(row.id),
+        )}
+      >
+        {done === undefined || isMilestone ? null : <i className="at-bar-done" style={{ width: `${done * 100}%` }} />}
+        {mayPull && first >= from && width > 24 ? <i data-part="start" /> : null}
+        {width > 60 ? <span className="at-bar-name">{name}</span> : null}
+        {mayPull && last < to && width > 12 ? <i data-part="end" /> : null}
+      </button>
+    </>
   )
 }

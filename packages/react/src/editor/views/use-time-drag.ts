@@ -1,4 +1,4 @@
-import type { RawEdit, Row, Table, View } from '@agent-tables/engine'
+import { type Base, isRefusal, pushed, type RawEdit, type Row, type Table, type View } from '@agent-tables/engine'
 import { type KeyboardEvent, useRef, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { type Dates, type Part, reshaped } from './days.ts'
@@ -26,6 +26,8 @@ export interface TimeDrag {
   readonly mayStretch: boolean
   /** The records as they would be if the pointer let go now. */
   readonly rows: readonly Row[]
+  /** What else moves along if the pointer lets go now, in words. */
+  readonly note: string | undefined
   /** What makes a bar move. A child with `data-part` moves only that end. */
   readonly hold: (row: Row, spot: Spot, steps: Steps, open: () => void) => HoldProps
 }
@@ -38,9 +40,28 @@ const arrows: Readonly<Record<string, readonly [side: number, up: number]>> = {
   ArrowDown: [0, 1],
 }
 
+/** How many records move along with one, and how many of them the view does not show. */
+export function alongText(moved: Iterable<string>, record: string, shown: ReadonlySet<string>): string | undefined {
+  let along = 0,
+    unseen = 0
+  for (const id of moved) {
+    if (id === record) continue
+    along++
+    if (!shown.has(id)) unseen++
+  }
+  const all = along === 1 ? '1 other record moves too' : `${along} other records move too`
+  if (along === 0) return undefined
+  if (unseen === 0) return all
+  return along === 1
+    ? `${all}, and this view does not show it`
+    : `${all}, and this view does not show ${unseen} of them`
+}
+
 /** Moving records in time and pulling their ends, with the pointer and with keys. */
 export function useTimeDrag({
   act,
+  say,
+  base,
   table,
   view,
   rows,
@@ -48,6 +69,9 @@ export function useTimeDrag({
   moved,
 }: {
   readonly act: Act
+  /** Told what moved along. */
+  readonly say: (message: string) => void
+  readonly base: Base
   readonly table: Table
   readonly view: View
   readonly rows: readonly Row[]
@@ -73,27 +97,44 @@ export function useTimeDrag({
     ...(start === undefined || dates.start === undefined ? {} : { [start.id]: dates.start }),
     ...(end === undefined || dates.end === undefined ? {} : { [end.id]: dates.end }),
   })
+  const push = view.kind === 'gantt' ? (view.push ?? 'never') : 'never',
+    inView = new Set(rows.map(({ id }) => id))
+  /** The new dates of a record and of what moves along with it. */
+  const allAfter = (row: string, dates: Dates) => pushed(base, table, view, new Map([[row, dates]]), push)
   const save = (row: Row, part: Part, by: number): Dates | undefined => {
     const dates = after(row, part, by),
+      along = allAfter(row.id, dates),
       edits: readonly RawEdit[] = [
-        { edit: 'setValues', table: table.id, records: [{ id: row.id, values: valuesOf(dates) }] },
+        push === 'never'
+          ? { edit: 'setValues', table: table.id, records: [{ id: row.id, values: valuesOf(dates) }] }
+          : { edit: 'moveInTime', table: table.id, view: view.id, records: [{ id: row.id, ...dates }] },
       ]
-    return act(edits, part === 'all' ? 'Move in time' : part === 'end' ? 'Change the end' : 'Change the start')
-      ? dates
-      : undefined
+    if (!act(edits, part === 'all' ? 'Move in time' : part === 'end' ? 'Change the end' : 'Change the start'))
+      return undefined
+    const note = isRefusal(along) ? undefined : alongText(along.keys(), row.id, inView)
+    if (note !== undefined) say(note)
+    return dates
   }
+  const dragged = drag === undefined || drag.by === 0 ? undefined : rows.find(({ id }) => id === drag.row),
+    changed =
+      drag === undefined || dragged === undefined ? undefined : allAfter(dragged.id, after(dragged, drag.part, drag.by))
   const shown =
-    drag === undefined || drag.by === 0
+    changed === undefined || isRefusal(changed)
       ? rows
-      : rows.map((row) =>
-          row.id === drag.row
-            ? { ...row, values: { ...row.values, ...valuesOf(after(row, drag.part, drag.by)) } }
-            : row,
-        )
+      : rows.map((row) => {
+          const dates = changed.get(row.id)
+          return dates === undefined ? row : { ...row, values: { ...row.values, ...valuesOf(dates) } }
+        })
   return {
     mayMove,
     mayStretch,
     rows: shown,
+    note:
+      changed === undefined || dragged === undefined
+        ? undefined
+        : isRefusal(changed)
+          ? changed.message
+          : alongText(changed.keys(), dragged.id, inView),
     hold: (row, spot, { side, up = 0, grain }, open) => ({
       onPointerDown: (event) => {
         wasDragged.current = false

@@ -1,4 +1,14 @@
-import { cell, colorsIn, type FieldOf, nameOf, planOf, type Row, type Tie, wouldLoop } from '@agent-tables/engine'
+import {
+  baselineIn,
+  cell,
+  colorsIn,
+  type FieldOf,
+  nameOf,
+  planOf,
+  type Row,
+  type Tie,
+  wouldLoop,
+} from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
@@ -6,6 +16,7 @@ import { Press } from '../../controls/press.tsx'
 import { AddDated } from './add-dated.tsx'
 import { dayNumber } from './days.ts'
 import type { ViewProps } from './grid.tsx'
+import { SavedPlans } from './saved-plans.tsx'
 import { type Axis, AxisDays, AxisHead, TimeBar, useAxis } from './time-axis.tsx'
 import { useTimeDrag } from './use-time-drag.ts'
 
@@ -15,10 +26,13 @@ const atOnce = 200,
 export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
   const axis = useAxis(view),
     [count, setCount] = useState(atOnce),
-    [showsPath, showPath] = useState(false)
+    [isPathPicked, showPath] = useState<boolean>(),
+    showsPath = isPathPicked ?? view.critical === true
   const { from, to, setFrom } = axis
   const drag = useTimeDrag({
     act,
+    say: host.say,
+    base,
     table,
     view,
     rows,
@@ -33,6 +47,7 @@ export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: Vie
   const { tasks, ties } = planOf(base, table, view, drag.rows),
     shown = tasks.slice(0, count),
     after = table.fields[view.after ?? ''],
+    plan = baselineIn(table, view),
     colorOf = colorsIn(base, table, view),
     loops = new Set(ties.flatMap(({ from, to, isLoop }) => (isLoop ? [from, to] : []))).size,
     early = ties.filter(({ isLate, isLoop }) => isLate && !isLoop).length
@@ -61,6 +76,8 @@ export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: Vie
           <span className="ao-said" data-kind="warn">{`${early} start${early === 1 ? 's' : ''} too early`}</span>
         )}
         {ties.length === 0 ? null : <Press says="Critical path" on={showsPath} onPress={() => showPath(!showsPath)} />}
+        {mayEdit ? <SavedPlans act={act} table={table} view={view} /> : null}
+        <output className="ao-quiet">{drag.note}</output>
       </AxisHead>
       <div className="at-scroll">
         <div className="at-time" style={{ width: axis.width }}>
@@ -68,7 +85,10 @@ export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: Vie
           <div className="at-time-rows">
             <Arrows axis={axis} ties={ties} tasks={shown} showsPath={showsPath} />
             {shown.map(({ row, first, last, isMilestone, isCritical, done }) => {
-              const name = nameOf(base, table, row.id)
+              const name = nameOf(base, table, row.id),
+                was = plan?.days[row.id]?.map(dayNumber)
+              const planned =
+                was?.[0] === undefined || was[1] === undefined ? undefined : { first: was[0], last: was[1] }
               return (
                 <div key={row.id} className="at-time-row">
                   <span className="at-time-name">
@@ -103,6 +123,7 @@ export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: Vie
                     isMilestone={isMilestone}
                     isCritical={showsPath && isCritical}
                     done={done}
+                    planned={planned}
                     open={open}
                   />
                 </div>

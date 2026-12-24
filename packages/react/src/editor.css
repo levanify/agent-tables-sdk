@@ -1708,6 +1708,25 @@ span.at-time-name {
   background: #17409f;
   transform: rotate(45deg) scale(0.8);
 }
+.at-planned {
+  position: absolute;
+  bottom: 1px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink-3);
+  opacity: 0.55;
+}
+.at-slip {
+  position: absolute;
+  top: 8px;
+  color: var(--ink-3);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.at-slip[data-late="true"] {
+  color: var(--warn);
+}
 .at-outline ul {
   margin: 0;
   padding: 0;

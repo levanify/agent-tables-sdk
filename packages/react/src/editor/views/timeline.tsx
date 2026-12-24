@@ -9,12 +9,14 @@ import { useTimeDrag } from './use-time-drag.ts'
 
 const atOnce = 200,
   lineHeight = 28
-export function Timeline({ act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
+export function Timeline({ host, act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
   const axis = useAxis(view),
     [count, setCount] = useState(atOnce)
   const { from, to, setFrom } = axis
   const drag = useTimeDrag({
     act,
+    say: host.say,
+    base,
     table,
     view,
     rows,

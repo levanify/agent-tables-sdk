@@ -5,6 +5,7 @@ import {
   fieldsOf,
   isNumeric,
   isOwnLink,
+  type Push,
   type Scale,
   scalesOf,
   type Table,
@@ -20,6 +21,11 @@ const scaleNames: Readonly<Record<Scale, string>> = {
   quarter: 'Quarters',
   year: 'Years',
   list: 'A list',
+}
+const pushNames: Readonly<Record<Push, string>> = {
+  never: 'Stays where it is',
+  overlap: 'Moves only as far as needed',
+  keep: 'Moves along and keeps the gap',
 }
 interface Choice {
   readonly id: string
@@ -83,6 +89,30 @@ export function ViewSetup({
           onChange={(event) => change({ workdays: event.currentTarget.checked }, 'Change the working days')}
         />
         Skip weekends when a bar moves
+      </label>,
+    )
+    parts.push(
+      <label key="push" className="ao-field">
+        When a bar moves, what waits for it
+        <select
+          className="ao-input"
+          value={view.push ?? 'never'}
+          onChange={(event) => change({ push: event.currentTarget.value }, 'Change what moves along')}
+        >
+          {(Object.keys(pushNames) as Push[]).map((push) => (
+            <option key={push} value={push}>
+              {pushNames[push]}
+            </option>
+          ))}
+        </select>
+      </label>,
+      <label key="critical" className="at-tick">
+        <input
+          type="checkbox"
+          checked={view.critical === true}
+          onChange={(event) => change({ critical: event.currentTarget.checked }, 'Change the critical path')}
+        />
+        Open with the critical path
       </label>,
     )
   }
