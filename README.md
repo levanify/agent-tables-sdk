@@ -14,6 +14,10 @@ same records change as it happens, and the history says who did what.
 - **Views.** Grid, kanban, calendar, timeline, gantt, gallery and list, each with its own filters,
   sorting, groups, colors and hidden fields. Keep a view to yourself, or lock it.
 - **Forms.** Share a link and every answer becomes a record. Questions can depend on earlier answers.
+- **Shared views.** A link shows one view to people without an account, with a password or a last day if you
+  like, also inside your own site. They get what the view shows and nothing else of the base.
+- **Tables from elsewhere.** Fill a table from a view of another base, or from a CSV address. It follows
+  its source, and your own fields beside it stay.
 - **Dashboards.** Numbers, charts, pivot tables and lists that follow the records. Press a bar to see
   what is in it.
 - **Workflows.** When a record changes, a form comes in, a schedule is due, another program calls or you
@@ -87,6 +91,8 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | `POST /v1/bases/:base/import`, `GET /v1/bases/:base/csv` | CSV in and out |
 | `POST /v1/bases/:base/import-excel`, `GET /v1/bases/:base/excel` | Excel in and out |
 | `POST /v1/bases/:base/import-records` | Rows into a table that is there, with a preview |
+| `GET /v1/bases/:base/links`, `POST /v1/bases/:base/links` | Public links to views |
+| `GET /v1/bases/:base/syncs`, `POST /v1/bases/:base/syncs` | Tables that are filled from elsewhere |
 | `POST /v1/bases/import`, `GET /v1/bases/:base/file` | A whole base as JSON |
 
 `GET /v1/openapi.json` describes all of it for code generators.
@@ -113,7 +119,8 @@ The packages are not on npm yet. Use them from a checkout of this repository.
 docker compose up --detach
 ```
 
-Everything is in one SQLite file, in the `data` volume. Make the first account before you let anyone
+Everything is in one SQLite file, in the `data` volume. The file with `.key` at its end beside it is what
+addresses of shared views are made with. Without it links go on working, but cannot be copied again. Make the first account before you let anyone
 else reach the server: the first one needs no invitation, and all later ones do.
 
 | Setting | |
@@ -121,7 +128,7 @@ else reach the server: the first one needs no invitation, and all later ones do.
 | `ORIGIN` | The address people open, such as `https://tables.example.com`. Put a proxy that ends TLS in front |
 | `PORT`, `HOST` | Where it listens. 4500 and 127.0.0.1, or 0.0.0.0 in Docker |
 | `DATABASE` | The SQLite file |
-| `SEND_TO` | Hosts that workflows may send records to, such as `hooks.example.com,localhost:9000`. None by default |
+| `SEND_TO` | Hosts that workflows may send records to and tables may be filled from, such as `hooks.example.com,localhost:9000`. None by default |
 | `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
 | `MAX_BASE_FILES_MB` | How much the files of one base may take, with those its history keeps. 1000 by default |
 
