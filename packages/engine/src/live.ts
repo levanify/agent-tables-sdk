@@ -20,5 +20,4 @@ export const liveEvent = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('closed'), why: z.enum(['deleted', 'no_access', 'signed_out']) }),
 ])
 export type LiveEvent =
-  | { readonly kind: 'changed'; readonly change: Change }
-  | Exclude<z.output<typeof liveEvent>, { kind: 'changed' }>
+  { readonly kind: 'changed'; readonly change: Change } | Exclude<z.output<typeof liveEvent>, { kind: 'changed' }>

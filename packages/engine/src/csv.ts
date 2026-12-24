@@ -63,7 +63,8 @@ export function tableFromCsv(name: string, id: string, text: string): readonly R
   for (const [at, heading] of headings.entries()) {
     const wanted = heading.trim().slice(0, 180) || `Column ${at + 1}`
     let name = wanted
-    for (let count = 2; names.some((one) => one.toLowerCase() === name.toLowerCase()); count++) name = `${wanted} ${count}`
+    for (let count = 2; names.some((one) => one.toLowerCase() === name.toLowerCase()); count++)
+      name = `${wanted} ${count}`
     names.push(name)
   }
   const fields = names.map((name, at) => {
@@ -77,7 +78,9 @@ export function tableFromCsv(name: string, id: string, text: string): readonly R
     return kind === 'date' ? { name, kind, time: values.some((value) => value.trim().length > 10) } : { name, kind }
   })
   const records = rows.map((row) => ({
-    values: Object.fromEntries(names.flatMap((name, at) => (row[at] === undefined || row[at] === '' ? [] : [[name, row[at]]]))),
+    values: Object.fromEntries(
+      names.flatMap((name, at) => (row[at] === undefined || row[at] === '' ? [] : [[name, row[at]]])),
+    ),
   }))
   const edits: RawEdit[] = [{ edit: 'addTable', id, name, fields }]
   for (let at = 0; at < records.length; at += batch)
@@ -85,13 +88,30 @@ export function tableFromCsv(name: string, id: string, text: string): readonly R
   return edits
 }
 
-const texts: readonly Kind[] = ['text', 'long', 'email', 'phone', 'choice', 'choices', 'link', 'formula', 'rollup', 'madeBy']
+const texts: readonly Kind[] = [
+  'text',
+  'long',
+  'email',
+  'phone',
+  'choice',
+  'choices',
+  'link',
+  'formula',
+  'rollup',
+  'madeBy',
+]
 function quoted(field: Field, text: string): string {
   // A spreadsheet would run text that starts like this as a formula.
-  const safe = texts.includes(field.kind) && /^[=+\-@\t\r]/.test(text) && !/^[+-][\d\s().-]+$/.test(text) ? `'${text}` : text
+  const safe =
+    texts.includes(field.kind) && /^[=+\-@\t\r]/.test(text) && !/^[+-][\d\s().-]+$/.test(text) ? `'${text}` : text
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
-export function writeCsv(base: Base, table: Table, rows: readonly Row[], fields: readonly Field[] = fieldsOf(table)): string {
+export function writeCsv(
+  base: Base,
+  table: Table,
+  rows: readonly Row[],
+  fields: readonly Field[] = fieldsOf(table),
+): string {
   const heading = fields.map((field) => quoted({ ...field, kind: 'text' } as Field, field.name)).join(',')
   const lines = rows.map((row) =>
     fields

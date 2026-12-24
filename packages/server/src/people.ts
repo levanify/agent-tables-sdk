@@ -77,7 +77,8 @@ export class People {
   accept(person: Person, token: string): string | Refusal {
     return this.#store.together(() => {
       const invitation = this.#invitation(token)
-      if (invitation === undefined) return refuse('not_there', 'This invitation is used or has ended. Ask for a new one')
+      if (invitation === undefined)
+        return refuse('not_there', 'This invitation is used or has ended. Ask for a new one')
       if (invitation['email'] !== person.email)
         return refuse('not_allowed', 'This invitation is for another email address')
       this.#join(person.id, token)

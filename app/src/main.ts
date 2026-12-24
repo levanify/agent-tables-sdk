@@ -1,23 +1,27 @@
 import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { createWhiteboard } from '@agent-whiteboard/server'
+import { createTables } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
 const isDev = process.argv.includes('--dev'),
   root = resolve(import.meta.dirname, '..')
-const port = Number(process.env['PORT'] ?? 4400),
+const port = Number(process.env['PORT'] ?? 4500),
   host = process.env['HOST'] ?? '127.0.0.1',
   origin = process.env['ORIGIN'] ?? `http://localhost:${port}`,
-  database = resolve(process.env['DATABASE'] ?? resolve(root, '../.local/whiteboard.db'))
+  database = resolve(process.env['DATABASE'] ?? resolve(root, '../.local/tables.db'))
+/** Hosts that workflows may send records to, such as SEND_TO=hooks.example.com,localhost:9000 */
+const sendTo = (process.env['SEND_TO'] ?? '')
+  .split(',')
+  .map((one) => one.trim())
+  .filter((one) => one !== '')
 
 mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createWhiteboard({ database, origin })
+const { app, close } = createTables({ database, origin, sendTo })
 
-/** Fonts are shaped with WebAssembly, and pictures on a board are data addresses. */
 const policy =
-  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 async function listener() {
   if (!isDev) {
@@ -42,14 +46,14 @@ async function listener() {
     server: { middlewareMode: true, hmr: { port: port + 1 } },
   })
   return (request: IncomingMessage, response: ServerResponse) => {
-    const isApi = /^\/(?:api|v1|mcp|fonts|healthz)(?:[/?]|$)/.test(request.url ?? '')
+    const isApi = /^\/(?:api|v1|mcp|healthz)(?:[/?]|$)/.test(request.url ?? '')
     if (isApi) void api(request, response)
     else vite.middlewares(request, response)
   }
 }
 const server = createServer(await listener())
 server.listen(port, host, () => {
-  console.log(`Agent Whiteboard is at ${origin}`)
+  console.log(`Agent Tables is at ${origin}`)
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {

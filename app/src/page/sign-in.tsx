@@ -16,13 +16,13 @@ export function SignIn({
   const { busy, error, run } = useAction()
   return (
     <main className="ao aw-door">
-      <h1>Agent Whiteboard</h1>
+      <h1>Agent Tables</h1>
       <p>
         {isNew
           ? 'Create the first account. It is yours, on this server.'
           : creates
             ? 'You are invited. Create your account.'
-            : 'Sign in to your boards.'}
+            : 'Sign in to your bases.'}
       </p>
       <Form
         onSend={(fields) =>

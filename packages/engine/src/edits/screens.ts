@@ -16,8 +16,8 @@ import {
   type Step,
   type Table,
   tests,
-  value,
   type View,
+  value,
   viewId,
   viewKinds,
   type Widget,
@@ -29,7 +29,19 @@ import {
 import { dayOf } from '../query.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { find, valueIn } from '../values.ts'
-import { before, type Context, edit, fieldKey, idFor, key, last, ownId, placeBefore, tableIn, tableKey } from './edit.ts'
+import {
+  before,
+  type Context,
+  edit,
+  fieldKey,
+  idFor,
+  key,
+  last,
+  ownId,
+  placeBefore,
+  tableIn,
+  tableKey,
+} from './edit.ts'
 
 const ruleInput = z.strictObject({
   field: fieldKey,
@@ -160,7 +172,11 @@ function formIn(base: Base, about: Pick<Form, 'id' | 'order' | 'table' | 'name'>
   if (table === undefined) return refuse('not_there', 'The table of this form is not there')
   // People outside cannot see the records a link would offer, so links are not asked.
   const canAsk = (field: Field) => !isWorkedOut(field) && field.kind !== 'link'
-  const asked = input.questions ?? fieldsOf(table).filter(canAsk).map(({ id }, at) => ({ field: id, required: at === 0 }))
+  const asked =
+    input.questions ??
+    fieldsOf(table)
+      .filter(canAsk)
+      .map(({ id }, at) => ({ field: id, required: at === 0 }))
   const seen: string[] = []
   const questions = each(asked, ({ field: key, when, ...rest }: z.input<typeof questionInput>) => {
     const field = find('field', table.fields, key)
@@ -192,7 +208,9 @@ const widgetInput = z.strictObject({
   table: tableKey,
   filter: filterInput.nullable().optional(),
   by: fieldKey.nullable().optional().describe('The field whose values make the bars, points or slices'),
-  measure: z.strictObject({ how: how.exclude(['list']), field: fieldKey.nullable().optional() }).default({ how: 'count' }),
+  measure: z
+    .strictObject({ how: how.exclude(['list']), field: fieldKey.nullable().optional() })
+    .default({ how: 'count' }),
   wide: z.boolean().default(false),
 })
 function widgetIn(base: Base, input: z.output<typeof widgetInput>, context: Context): Widget | Refusal {
@@ -205,7 +223,8 @@ function widgetIn(base: Base, input: z.output<typeof widgetInput>, context: Cont
   if (isRefusal(filter)) return filter
   if (isRefusal(by)) return by
   if (isRefusal(of)) return of
-  if (input.kind !== 'number' && by === undefined) return refuse('invalid', `"${input.title}" needs a field to split by`)
+  if (input.kind !== 'number' && by === undefined)
+    return refuse('invalid', `"${input.title}" needs a field to split by`)
   if (input.measure.how !== 'count' && of === undefined)
     return refuse('invalid', `"${input.title}" needs a field to take the ${input.measure.how} of`)
   return {
@@ -227,7 +246,9 @@ const writtenInput = z
     z.strictObject({ record: z.literal(true) }),
     value,
   ])
-  .describe('A value, {"from": field} to copy a field of the record that set this off, or {"record": true} to link to it')
+  .describe(
+    'A value, {"from": field} to copy a field of the record that set this off, or {"record": true} to link to it',
+  )
 const writesInput = z.record(z.string(), writtenInput)
 const stepInput = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('set'), values: writesInput }),
@@ -278,7 +299,11 @@ function writesIn(
   }
   return writes
 }
-function workflowIn(base: Base, about: Pick<Workflow, 'id' | 'order' | 'table' | 'name'>, input: WorkflowParts): Workflow | Refusal {
+function workflowIn(
+  base: Base,
+  about: Pick<Workflow, 'id' | 'order' | 'table' | 'name'>,
+  input: WorkflowParts,
+): Workflow | Refusal {
   const table = base.tables[about.table]
   if (table === undefined) return refuse('not_there', 'The table of this workflow is not there')
   const filter = input.filter === undefined || input.filter === null ? undefined : filterIn(base, table, input.filter)
@@ -307,10 +332,18 @@ function workflowIn(base: Base, about: Pick<Workflow, 'id' | 'order' | 'table' |
 
 const deleting = (thing: 'form' | 'dashboard' | 'workflow') =>
   edit(
-    { name: `delete${thing[0]?.toUpperCase()}${thing.slice(1)}`, says: `Delete a ${thing}`, example: { [thing]: `The ${thing}` } },
+    {
+      name: `delete${thing[0]?.toUpperCase()}${thing.slice(1)}`,
+      says: `Delete a ${thing}`,
+      example: { [thing]: `The ${thing}` },
+    },
     { [thing]: key } as Record<string, typeof key>,
     (puts, input) => {
-      const found = find(thing, puts.base[`${thing}s`] as Readonly<Record<string, Form | Dashboard | Workflow>>, String(input[thing]))
+      const found = find(
+        thing,
+        puts.base[`${thing}s`] as Readonly<Record<string, Form | Dashboard | Workflow>>,
+        String(input[thing]),
+      )
       if (isRefusal(found)) return found
       puts.set(`${thing}s/${found.id}`, null)
       return undefined
@@ -363,7 +396,9 @@ export const screenEdits = [
         has = (field: string) => table.fields[field] !== undefined
       const rules = filter?.rules.filter((rule) => has(rule.field)) ?? []
       const kept = {
-        ...(rules.length === 0 ? {} : { filter: { match: filter?.match ?? ('all' as const), rules: rules as RuleInput[] } }),
+        ...(rules.length === 0
+          ? {}
+          : { filter: { match: filter?.match ?? ('all' as const), rules: rules as RuleInput[] } }),
         sorts: sorts.filter((sort) => has(sort.field)),
         hidden: old.hidden.filter(has),
         widths: old.widths,
@@ -407,14 +442,22 @@ export const screenEdits = [
       if (isRefusal(table)) return table
       const id = idFor(given, formId, 'm_', puts.base.forms, context)
       if (isRefusal(id)) return id
-      const form = formIn(puts.base, { id, table: table.id, name: input.name, order: last(inOrder(puts.base.forms)) }, input)
+      const form = formIn(
+        puts.base,
+        { id, table: table.id, name: input.name, order: last(inOrder(puts.base.forms)) },
+        input,
+      )
       if (isRefusal(form)) return form
       puts.set(`forms/${id}`, form)
       return undefined
     },
   ),
   edit(
-    { name: 'changeForm', says: 'Change a form. What is not named stays as it is', example: { form: 'Get in touch', open: false } },
+    {
+      name: 'changeForm',
+      says: 'Change a form. What is not named stays as it is',
+      example: { form: 'Get in touch', open: false },
+    },
     { form: key, ...formParts },
     (puts, { form: formName, ...input }) => {
       const old = find('form', puts.base.forms, formName)
@@ -463,7 +506,8 @@ export const screenEdits = [
       if (isRefusal(old)) return old
       const widgets = input === undefined ? old.widgets : each(input, (one) => widgetIn(puts.base, one, context))
       if (isRefusal(widgets)) return widgets
-      if (new Set(widgets.map(({ id }) => id)).size !== widgets.length) return refuse('invalid', 'Two widgets have the same ID')
+      if (new Set(widgets.map(({ id }) => id)).size !== widgets.length)
+        return refuse('invalid', 'Two widgets have the same ID')
       puts.set(`dashboards/${old.id}`, { ...old, name: name ?? old.name, widgets })
       return undefined
     },

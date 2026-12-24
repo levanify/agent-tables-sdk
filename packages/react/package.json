@@ -1,7 +1,7 @@
 {
   "name": "@agent-tables/react",
   "version": "0.1.0",
-  "description": "The board editor for React, and the live connection to a server.",
+  "description": "The base editor for React, and the live connection to a server.",
   "type": "module",
   "private": true,
   "license": "Apache-2.0",

@@ -1,7 +1,7 @@
 {
   "name": "@agent-tables/app",
   "version": "0.1.0",
-  "description": "A whiteboard that runs by itself: the page, and the server that serves it.",
+  "description": "Tables that run by itself: the page, and the server that serves it.",
   "type": "module",
   "private": true,
   "license": "Apache-2.0",

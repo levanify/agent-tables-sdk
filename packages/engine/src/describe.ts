@@ -45,7 +45,9 @@ function describeRule(table: Table | undefined, { field: id, test, value }: Rule
   const field = table?.fields[id],
     shown =
       field?.kind === 'choice' || field?.kind === 'choices'
-        ? (Array.isArray(value) ? value : [value]).map((one) => field.options.find((option) => option.id === one)?.name ?? one)
+        ? (Array.isArray(value) ? value : [value]).map(
+            (one) => field.options.find((option) => option.id === one)?.name ?? one,
+          )
         : undefined
   const said = shown === undefined || test === 'contains' ? value : Array.isArray(value) ? shown : shown[0]
   return { field: field === undefined ? id : field.name, test, ...(said === undefined ? {} : { value: said }) }
@@ -54,7 +56,11 @@ const describeFilter = (table: Table | undefined, filter: Filter | undefined) =>
   filter === undefined
     ? {}
     : { filter: { match: filter.match, rules: filter.rules.map((rule) => describeRule(table, rule)) } }
-const describeWritten = (table: Table | undefined, values: Readonly<Record<string, Written>>, target: Table | undefined) =>
+const describeWritten = (
+  table: Table | undefined,
+  values: Readonly<Record<string, Written>>,
+  target: Table | undefined,
+) =>
   Object.fromEntries(
     Object.entries(values).map(([id, written]) => [
       nameIn(target, id) ?? id,
@@ -79,7 +85,9 @@ export function describeBase(base: Base) {
         name,
         kind,
         ...describeFilter(table, filter),
-        ...(sorts.length === 0 ? {} : { sorts: sorts.map(({ field, down }) => ({ field: nameIn(table, field), down })) }),
+        ...(sorts.length === 0
+          ? {}
+          : { sorts: sorts.map(({ field, down }) => ({ field: nameIn(table, field), down })) }),
         ...(hidden.length === 0 ? {} : { hidden: hidden.flatMap((one) => nameIn(table, one) ?? []) }),
         ...(group === undefined ? {} : { group: nameIn(table, group) }),
         ...(start === undefined ? {} : { start: nameIn(table, start) }),
@@ -108,7 +116,10 @@ export function describeBase(base: Base) {
           table: table?.name,
           ...describeFilter(table, filter),
           ...(by === undefined ? {} : { by: nameIn(table, by) }),
-          measure: { how: measure.how, ...(measure.field === undefined ? {} : { field: nameIn(table, measure.field) }) },
+          measure: {
+            how: measure.how,
+            ...(measure.field === undefined ? {} : { field: nameIn(table, measure.field) }),
+          },
         }
       }),
     })),
@@ -154,7 +165,8 @@ export function findRecords(base: Base, { table: tableName, view: viewName, filt
   if (isRefusal(rules)) return rules
   if (isRefusal(order)) return order
   const wanted = ids === undefined ? undefined : new Set(ids),
-    inView = view?.filter === undefined ? undefined : new Set(query(base, table, { filter: view.filter }).map(({ id }) => id))
+    inView =
+      view?.filter === undefined ? undefined : new Set(query(base, table, { filter: view.filter }).map(({ id }) => id))
   const rows = query(base, table, { filter: rules, sorts: order, search }).filter(
     ({ id }) => wanted?.has(id) !== false && inView?.has(id) !== false,
   )

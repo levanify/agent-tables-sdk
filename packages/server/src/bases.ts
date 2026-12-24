@@ -180,7 +180,11 @@ export class Bases {
       if (next === undefined) this.#store.run('DELETE FROM members WHERE base = ? AND person = ?', base, person)
       else this.#store.run('INSERT OR REPLACE INTO members VALUES (?, ?, ?)', base, person, next)
       const title = this.title(base)
-      this.#tell(base, next === undefined ? { kind: 'closed', why: 'no_access' } : { kind: 'base', title, role: next }, person)
+      this.#tell(
+        base,
+        next === undefined ? { kind: 'closed', why: 'no_access' } : { kind: 'base', title, role: next },
+        person,
+      )
       return undefined
     })
   }
@@ -227,7 +231,12 @@ export class Bases {
   }
   history(base: string, before = Number.MAX_SAFE_INTEGER, limit = 50) {
     return this.#store
-      .all('SELECT content FROM changes WHERE base = ? AND revision < ? ORDER BY revision DESC LIMIT ?', base, before, limit)
+      .all(
+        'SELECT content FROM changes WHERE base = ? AND revision < ? ORDER BY revision DESC LIMIT ?',
+        base,
+        before,
+        limit,
+      )
       .map((row) => {
         const { puts: _puts, session: _session, changeId: _changeId, ...said } = changeIn(row)
         return said
@@ -253,7 +262,9 @@ export class Bases {
       const met = this.changesAfter(base, sent.baseRevision).find(
         (change) => change.session !== sent.session && meet(done.puts, change.puts),
       )
-      return met === undefined ? done : refuse('changed_since', `${met.byName} changed this in the meantime. Look at it again first`)
+      return met === undefined
+        ? done
+        : refuse('changed_since', `${met.byName} changed this in the meantime. Look at it again first`)
     })
   }
   undo(actor: Actor, base: string, sent: { changeId: string; session: string; undoes: string }): Change | Refusal {
@@ -329,10 +340,23 @@ export class Bases {
         puts: made.puts,
       }
       const { id, revision, at } = change
-      this.#store.run('INSERT INTO changes VALUES (?, ?, ?, ?, ?, ?)', base, revision, id, changeId, author.by, JSON.stringify(change))
+      this.#store.run(
+        'INSERT INTO changes VALUES (?, ?, ?, ?, ?, ?)',
+        base,
+        revision,
+        id,
+        changeId,
+        author.by,
+        JSON.stringify(change),
+      )
       this.#store.run('UPDATE bases SET revision = ?, updated = ? WHERE id = ?', revision, at, base)
       if (revision % snapshotEvery === 0)
-        this.#store.run('UPDATE bases SET snapshot = ?, snapshot_at = ? WHERE id = ?', bytesOf(made.base), revision, base)
+        this.#store.run(
+          'UPDATE bases SET snapshot = ?, snapshot_at = ? WHERE id = ?',
+          bytesOf(made.base),
+          revision,
+          base,
+        )
       return { change, before: held.base, after: made.base }
     })
     if (isRefusal(done)) return done

@@ -15,7 +15,19 @@ import {
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import type { Json } from '../tree.ts'
 import { find, type NewOption, valueIn } from '../values.ts'
-import { before, type Context, edit, idFor, key, last, ownId, type Puts, placeBefore, tableIn, tableKey } from './edit.ts'
+import {
+  before,
+  type Context,
+  edit,
+  idFor,
+  key,
+  last,
+  ownId,
+  type Puts,
+  placeBefore,
+  tableIn,
+  tableKey,
+} from './edit.ts'
 
 export const mostRecords = 50_000
 const values = z.record(z.string(), z.json()).describe('Field names or IDs, each with its value. Null makes it blank')
@@ -30,7 +42,11 @@ function optionMaker(puts: Puts, table: Table, context: Context): NewOption {
       known = now.options.find((option) => option.name.toLowerCase() === name.toLowerCase())
     if (known !== undefined) return known.id
     if (now.options.length >= 500 || name === '' || name.length > 200) return undefined
-    const made: Option = { id: context.id('o_'), name, color: colors[(now.options.length + 1) % colors.length] ?? 'gray' }
+    const made: Option = {
+      id: context.id('o_'),
+      name,
+      color: colors[(now.options.length + 1) % colors.length] ?? 'gray',
+    }
     puts.set(at, { ...now, options: [...now.options, made] })
     return made.id
   }
@@ -52,7 +68,13 @@ function read(
   return read
 }
 /** The end of a link that holds nothing is written by changing the records at the other end. */
-function linkBack(puts: Puts, field: FieldOf<'link'>, row: string, wanted: readonly string[], had: readonly string[]): void {
+function linkBack(
+  puts: Puts,
+  field: FieldOf<'link'>,
+  row: string,
+  wanted: readonly string[],
+  had: readonly string[],
+): void {
   const at = (id: string) => `tables/${field.table}/records/${id}/values/${field.mirror}`
   for (const id of new Set([...wanted, ...had])) {
     const now = puts.now(at(id)),
@@ -86,7 +108,10 @@ export const recordEdits = [
     },
     {
       table: tableKey,
-      records: z.array(z.strictObject({ id: ownId, values })).min(1).max(5_000),
+      records: z
+        .array(z.strictObject({ id: ownId, values }))
+        .min(1)
+        .max(5_000),
       newOptions,
       before,
     },
@@ -107,7 +132,10 @@ export const recordEdits = [
         taken[id] = true
         ids.push(id)
       }
-      const orders = input.before === undefined || input.before === null ? undefined : placeBefore([...rows, ...ids.map((id) => ({ id, order: 0 }))], ids, input.before)
+      const orders =
+        input.before === undefined || input.before === null
+          ? undefined
+          : placeBefore([...rows, ...ids.map((id) => ({ id, order: 0 }))], ids, input.before)
       if (isRefusal(orders)) return orders
       const end = last(rows)
       for (const [index, { values }] of input.records.entries()) {
@@ -140,7 +168,14 @@ export const recordEdits = [
       says: 'Change values of records. Fields that are not named stay as they are',
       example: { table: 'People', records: [{ id: 'r_1', values: { Stage: 'Customer' } }] },
     },
-    { table: tableKey, records: z.array(z.strictObject({ id: recordKey, values })).min(1).max(5_000), newOptions },
+    {
+      table: tableKey,
+      records: z
+        .array(z.strictObject({ id: recordKey, values }))
+        .min(1)
+        .max(5_000),
+      newOptions,
+    },
     (puts, input, context) => {
       const table = tableIn(puts.base, input.table)
       if (isRefusal(table)) return table
@@ -200,15 +235,30 @@ export const recordEdits = [
     (puts, input, context) => {
       const table = tableIn(puts.base, input.table)
       if (isRefusal(table)) return table
-      if (table.records[input.record] === undefined) return refuse('not_there', `There is no record ${input.record} in ${table.name}`)
+      if (table.records[input.record] === undefined)
+        return refuse('not_there', `There is no record ${input.record} in ${table.name}`)
       const id = context.id('c_')
       const { by, byName, now } = context
-      puts.set(`comments/${id}`, { id, table: table.id, record: input.record, by, byName, at: now, text: input.text, done: false })
+      puts.set(`comments/${id}`, {
+        id,
+        table: table.id,
+        record: input.record,
+        by,
+        byName,
+        at: now,
+        text: input.text,
+        done: false,
+      })
       return undefined
     },
   ),
   edit(
-    { name: 'setCommentDone', says: 'Mark a comment as done, or open it again', role: 'commenter', example: { comment: 'c_1', done: true } },
+    {
+      name: 'setCommentDone',
+      says: 'Mark a comment as done, or open it again',
+      role: 'commenter',
+      example: { comment: 'c_1', done: true },
+    },
     { comment: key, done: z.boolean() },
     (puts, { comment, done }) => {
       if (puts.base.comments[comment] === undefined) return refuse('not_there', 'There is no such comment')
@@ -217,12 +267,18 @@ export const recordEdits = [
     },
   ),
   edit(
-    { name: 'deleteComment', says: 'Delete your own comment. Owners can delete any', role: 'commenter', example: { comment: 'c_1' } },
+    {
+      name: 'deleteComment',
+      says: 'Delete your own comment. Owners can delete any',
+      role: 'commenter',
+      example: { comment: 'c_1' },
+    },
     { comment: key },
     (puts, { comment }, context) => {
       const found = puts.base.comments[comment]
       if (found === undefined) return refuse('not_there', 'There is no such comment')
-      if (found.by !== context.by && !context.isOwner) return refuse('not_allowed', `${found.byName} wrote this comment`)
+      if (found.by !== context.by && !context.isOwner)
+        return refuse('not_allowed', `${found.byName} wrote this comment`)
       puts.set(`comments/${comment}`, null)
       return undefined
     },

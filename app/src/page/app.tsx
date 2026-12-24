@@ -1,44 +1,52 @@
-import type { FontBook } from '@agent-whiteboard/engine'
-import { LiveBoard, loadBoardFonts } from '@agent-whiteboard/react'
+import type { OpenForm } from '@agent-tables/engine'
+import { FormPage, LiveBase } from '@agent-tables/react'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
-import { BoardPage } from './board-page.tsx'
+import { BasePage } from './base-page.tsx'
 import { Home } from './home.tsx'
 import { messageOf, Resource, useResource } from './resource.ts'
-import { ask, type Me, me, nothing } from './server.ts'
+import { ask, type Me, me, nothing, openForm } from './server.ts'
 import { SignIn } from './sign-in.tsx'
 
 type Shown =
   | { readonly at: 'door'; readonly isNew: boolean; readonly invite: string | null }
   | { readonly at: 'home'; readonly person: NonNullable<Me['person']> }
-  | { readonly at: 'board'; readonly board: LiveBoard; readonly fonts: FontBook }
+  | { readonly at: 'base'; readonly base: LiveBase }
+  | { readonly at: 'form'; readonly address: string; readonly form: OpenForm }
   | { readonly at: 'nowhere'; readonly why: string }
 
-let open: LiveBoard | undefined
-let fonts: Promise<FontBook> | undefined
+let open: LiveBase | undefined
 
 /** Works out what to show from who is signed in and the address. */
 async function look(): Promise<Shown> {
   open?.close()
   open = undefined
+  const form = /^#form\/([^/]+)\/([^/]+)$/.exec(location.hash)
+  if (form !== null) {
+    const address = `/api/forms/${form[1]}/${form[2]}`
+    try {
+      return { at: 'form', address, form: (await ask('GET', address, openForm)) as OpenForm }
+    } catch (error) {
+      return { at: 'nowhere', why: messageOf(error) }
+    }
+  }
   const { person, isNew } = await ask('GET', '/api/me', me)
   const invite = new URLSearchParams(location.search).get('invite')
   if (person === null) return { at: 'door', isNew, invite }
   if (invite !== null) {
     history.replaceState(null, '', `/${location.hash}`)
     // Somebody who has just signed up with this invitation has used it already.
-    const joined = await ask('POST', '/api/invites/accept', z.object({ board: z.string() }), { invite }).catch(
+    const joined = await ask('POST', '/api/invites/accept', z.object({ base: z.string() }), { invite }).catch(
       () => undefined,
     )
-    if (joined !== undefined) history.replaceState(null, '', `/#${joined.board}`)
+    if (joined !== undefined) history.replaceState(null, '', `/#${joined.base}`)
   }
   const id = location.hash.slice(1)
   if (id === '') return { at: 'home', person }
   try {
-    fonts ??= loadBoardFonts()
-    const [board, ready] = await Promise.all([LiveBoard.open(id), fonts])
-    open = board
-    return { at: 'board', board, fonts: ready }
+    const base = await LiveBase.open(id)
+    open = base
+    return { at: 'base', base }
   } catch (error) {
     return { at: 'nowhere', why: messageOf(error) }
   }
@@ -55,7 +63,7 @@ export function App(): ReactNode {
   if (error !== undefined)
     return (
       <main className="ao aw-door">
-        <h1>Agent Whiteboard</h1>
+        <h1>Agent Tables</h1>
         <p role="alert">{error}</p>
         <button type="button" className="ao-press" data-look="main" onClick={again}>
           Try again
@@ -70,14 +78,24 @@ export function App(): ReactNode {
       return (
         <Home me={value.person} signOut={() => void ask('POST', '/api/sign-out', nothing, {}).then(again, again)} />
       )
-    case 'board':
-      return <BoardPage key={value.board.view().id} board={value.board} fonts={value.fonts} />
+    case 'base':
+      return <BasePage key={value.base.view().id} base={value.base} />
+    case 'form':
+      return (
+        <main>
+          <FormPage
+            key={value.address}
+            open={value.form}
+            send={(answers) => ask('POST', value.address, nothing, { answers }).then(() => undefined, messageOf)}
+          />
+        </main>
+      )
     case 'nowhere':
       return (
         <main className="ao aw-door">
-          <h1>Agent Whiteboard</h1>
+          <h1>Agent Tables</h1>
           <p role="alert">{value.why}</p>
-          <a href="#">All boards</a>
+          <a href="#">All bases</a>
         </main>
       )
   }

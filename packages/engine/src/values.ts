@@ -1,15 +1,7 @@
-import type { Json } from './tree.ts'
 import { cell, nameOf } from './cells.ts'
-import {
-  type Base,
-  type Field,
-  type FieldOf,
-  isWorkedOut,
-  nameField,
-  type Table,
-  type Value,
-} from './model.ts'
+import { type Base, type Field, type FieldOf, isWorkedOut, nameField, type Table, type Value } from './model.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
+import type { Json } from './tree.ts'
 
 const longest = 100_000
 const named = (text: string): string => text.trim().toLowerCase()
@@ -28,7 +20,10 @@ export function find<Item extends { readonly id: string; readonly name: string }
   if (only !== undefined && other === undefined) return only
   if (other !== undefined) return refuse('invalid', `More than one ${what} is called "${key}". Use the ID`)
   const names = all.slice(0, 30).map(({ name }) => `"${name}"`)
-  return refuse('not_there', `There is no ${what} "${key}"${names.length === 0 ? '' : `. There are ${names.join(', ')}`}`)
+  return refuse(
+    'not_there',
+    `There is no ${what} "${key}"${names.length === 0 ? '' : `. There are ${names.join(', ')}`}`,
+  )
 }
 
 export function dateIn(text: string, withTime: boolean): string | undefined {
@@ -66,12 +61,17 @@ function optionIn(field: FieldOf<'choice' | 'choices'>, text: string, make: NewO
     field.options.find(({ id }) => id === text) ?? field.options.find(({ name }) => named(name) === named(text))
   if (found !== undefined) return found.id
   const names = field.options.map(({ name }) => `"${name}"`).join(', ')
-  return make?.(field, text.trim()) ?? refuse('invalid', `"${text}" is not an option of ${field.name}. There are ${names}`)
+  return (
+    make?.(field, text.trim()) ?? refuse('invalid', `"${text}" is not an option of ${field.name}. There are ${names}`)
+  )
 }
 function recordIn(base: Base, target: Table, text: string): string | Refusal {
   if (target.records[text] !== undefined) return text
   const first = nameField(target)
-  const found = first === undefined ? [] : Object.keys(target.records).filter((id) => named(nameOf(base, target, id)) === named(text))
+  const found =
+    first === undefined
+      ? []
+      : Object.keys(target.records).filter((id) => named(nameOf(base, target, id)) === named(text))
   const [only, other] = found
   if (only !== undefined && other === undefined) return only
   return refuse(
@@ -86,22 +86,31 @@ function recordIn(base: Base, target: Table, text: string): string | Refusal {
 export function valueIn(base: Base, field: Field, input: Json, make?: NewOption): Value | null | Refusal {
   if (isWorkedOut(field)) return refuse('invalid', `${field.name} is worked out by itself and cannot be written`)
   if (input === null || input === '' || (Array.isArray(input) && input.length === 0)) return null
-  const no = (needs: string) => refuse('invalid', `${field.name} needs ${needs}, not ${JSON.stringify(input).slice(0, 100)}`)
+  const no = (needs: string) =>
+    refuse('invalid', `${field.name} needs ${needs}, not ${JSON.stringify(input).slice(0, 100)}`)
   switch (field.kind) {
     case 'number':
       return numberIn(input, field) ?? no('a number')
     case 'rating': {
       const stars = Number(input)
-      return stars === 0 ? null : Number.isInteger(stars) && stars >= 1 && stars <= 5 ? stars : no('a number from 1 to 5')
+      return stars === 0
+        ? null
+        : Number.isInteger(stars) && stars >= 1 && stars <= 5
+          ? stars
+          : no('a number from 1 to 5')
     }
     case 'checkbox': {
       const text = named(String(input))
       if (input === true || input === 1 || ['true', 'yes', 'y', '1', 'x', '✓', 'checked'].includes(text)) return true
-      return input === false || input === 0 || ['false', 'no', 'n', '0', 'unchecked'].includes(text) ? null : no('true or false')
+      return input === false || input === 0 || ['false', 'no', 'n', '0', 'unchecked'].includes(text)
+        ? null
+        : no('true or false')
     }
     case 'date':
-      return (typeof input === 'string' ? dateIn(input, field.time) : undefined) ??
+      return (
+        (typeof input === 'string' ? dateIn(input, field.time) : undefined) ??
         no(field.time ? 'a date and time such as 2026-01-31T09:30' : 'a date such as 2026-01-31')
+      )
     case 'choice':
       return typeof input === 'string' ? optionIn(field, input, make) : no('one option')
     case 'choices': {
@@ -132,11 +141,16 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
     }
     default: {
       const text =
-        typeof input === 'string' ? input : typeof input === 'number' || typeof input === 'boolean' ? String(input) : undefined
+        typeof input === 'string'
+          ? input
+          : typeof input === 'number' || typeof input === 'boolean'
+            ? String(input)
+            : undefined
       if (text === undefined) return no('text')
       if (text.length > longest) return refuse('too_large', `${field.name} holds at most ${longest} characters`)
       // Only addresses that a browser may open safely.
-      if (field.kind === 'url' && !/^https?:\/\/\S+$/i.test(text.trim())) return no('an address that starts with https://')
+      if (field.kind === 'url' && !/^https?:\/\/\S+$/i.test(text.trim()))
+        return no('an address that starts with https://')
       return field.kind === 'long' || field.kind === 'text' ? text : text.trim()
     }
   }

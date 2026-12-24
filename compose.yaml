@@ -1,0 +1,24 @@
+# docker compose up
+#   One server, with its SQLite file in a volume, at http://localhost:4500.
+#
+# For other people to reach it, put ORIGIN=https://tables.example.com in `.env` and a proxy that ends
+# TLS in front.
+#
+# SEND_TO=hooks.example.com lets workflows send records to that host. They can send nowhere without it.
+services:
+  server:
+    build: .
+    image: agent-tables
+    ports: ["127.0.0.1:${PORT:-4500}:4500"]
+    environment:
+      ORIGIN: ${ORIGIN:-http://localhost:${PORT:-4500}}
+      SEND_TO: ${SEND_TO:-}
+    volumes: ["data:/data"]
+    stop_grace_period: 30s
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:

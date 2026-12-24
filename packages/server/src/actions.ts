@@ -1,7 +1,7 @@
 import {
+  edits as allEdits,
   describeBase,
   describeRecords,
-  edits as allEdits,
   filterInput,
   hows,
   isRefusal,
@@ -12,7 +12,8 @@ import {
   tableFromCsv,
 } from '@agent-tables/engine'
 import { z } from 'zod'
-import { csvOf, type Parts } from './http.ts'
+import { csvOf } from './csv.ts'
+import type { Parts } from './http.ts'
 import type { Actor } from './people.ts'
 import { newId } from './tokens.ts'
 
@@ -58,7 +59,13 @@ const sessionOf = (actor: Actor) => `agent ${actor.person.id} ${actor.shownAs}`
 
 export const actions: readonly Action[] = [
   action(
-    { name: 'list_bases', says: 'The bases this person can open, newest change first.', reads: true, method: 'GET', path: '/bases' },
+    {
+      name: 'list_bases',
+      says: 'The bases this person can open, newest change first.',
+      reads: true,
+      method: 'GET',
+      path: '/bases',
+    },
     {},
     ({ bases, origin }, actor) => ({
       bases: bases.list(actor).map((one) => ({ ...one, address: `${origin}/#${one.id}` })),
@@ -155,7 +162,9 @@ export const actions: readonly Action[] = [
           edit: edit.name,
           says: edit.says,
           example: { edit: edit.name, ...edit.example },
-          ...(names === undefined ? {} : { input: z.toJSONSchema(edit.input, { io: 'input', unrepresentable: 'any' }) }),
+          ...(names === undefined
+            ? {}
+            : { input: z.toJSONSchema(edit.input, { io: 'input', unrepresentable: 'any' }) }),
         })),
     }),
   ),
@@ -170,11 +179,15 @@ export const actions: readonly Action[] = [
     {
       base,
       revision: revision.describe('From read_base, read_records, create_base or your last edit_base'),
-      edits: z.array(z.looseObject({ edit: z.string().max(60) })).min(1).max(1_000),
+      edits: z
+        .array(z.looseObject({ edit: z.string().max(60) }))
+        .min(1)
+        .max(1_000),
       says: z.string().trim().min(1).max(300).describe('What you did, in a few words. People see it in the history'),
       changeId,
     },
-    ({ bases }, actor, { base, revision, edits, says, changeId }) => save(bases, actor, base, revision, edits, says, changeId),
+    ({ bases }, actor, { base, revision, edits, says, changeId }) =>
+      save(bases, actor, base, revision, edits, says, changeId),
   ),
   action(
     {
@@ -189,7 +202,9 @@ export const actions: readonly Action[] = [
       const may = bases.access(actor, base, 'editor')
       if (isRefusal(may)) return may
       const edits = tableFromCsv(name, newId('t_'), csv)
-      return isRefusal(edits) ? edits : save(bases, actor, base, bases.read(base).revision, edits, `Import ${name}`, changeId)
+      return isRefusal(edits)
+        ? edits
+        : save(bases, actor, base, bases.read(base).revision, edits, `Import ${name}`, changeId)
     },
   ),
   action(
@@ -218,12 +233,22 @@ export const actions: readonly Action[] = [
     },
     { base, change: z.string().describe('The ID of a change, h_...'), changeId },
     ({ bases }, actor, { base, change, changeId }) => {
-      const undone = bases.undo(actor, base, { undoes: change, session: sessionOf(actor), changeId: changeId ?? newId('') })
+      const undone = bases.undo(actor, base, {
+        undoes: change,
+        session: sessionOf(actor),
+        changeId: changeId ?? newId(''),
+      })
       return isRefusal(undone) ? undone : { revision: undone.revision, change: undone.id }
     },
   ),
   action(
-    { name: 'base_history', says: 'Who changed what, newest first.', reads: true, method: 'GET', path: '/bases/:base/history' },
+    {
+      name: 'base_history',
+      says: 'Who changed what, newest first.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/history',
+    },
     { base, before: revision.optional().describe('Only changes before this revision') },
     ({ bases }, actor, { base, before }) => {
       const role = bases.access(actor, base)
@@ -246,7 +271,9 @@ function save(
   // The ID is the last part of the place of everything that is new.
   const made = change.puts.flatMap(({ at, before, after }) => {
     const id = at.split('/').at(-1) ?? ''
-    return before === null && after !== null && typeof after === 'object' && !Array.isArray(after) && 'id' in after ? [id] : []
+    return before === null && after !== null && typeof after === 'object' && !Array.isArray(after) && 'id' in after
+      ? [id]
+      : []
   })
   return { revision: change.revision, change: change.id, made }
 }

@@ -40,7 +40,8 @@ function valueNow(base: Base, table: Table, record: string, written: Written): J
   const field = table.fields[written.from]
   if (field === undefined) return null
   const row = table.records[record]
-  if (field.kind === 'link') return row === undefined ? null : ((cell(base, table, row, field) as Json | undefined) ?? null)
+  if (field.kind === 'link')
+    return row === undefined ? null : ((cell(base, table, row, field) as Json | undefined) ?? null)
   return readable(base, table, record, field)
 }
 /** The edits a workflow makes, one for each step. */
@@ -54,8 +55,22 @@ export function editsOf(base: Base, { workflow, records }: Due): readonly RawEdi
         Object.entries(step.values).map(([field, written]) => [field, valueNow(base, table, record, written)]),
       )
     return step.kind === 'set'
-      ? [{ edit: 'setValues', table: table.id, records: records.map((id) => ({ id, values: valuesFor(id) })), newOptions: true }]
-      : [{ edit: 'addRecords', table: step.table, records: records.map((id) => ({ values: valuesFor(id) })), newOptions: true }]
+      ? [
+          {
+            edit: 'setValues',
+            table: table.id,
+            records: records.map((id) => ({ id, values: valuesFor(id) })),
+            newOptions: true,
+          },
+        ]
+      : [
+          {
+            edit: 'addRecords',
+            table: step.table,
+            records: records.map((id) => ({ values: valuesFor(id) })),
+            newOptions: true,
+          },
+        ]
   })
 }
 /** What a "send" step posts. */
@@ -73,7 +88,9 @@ export function messagesOf(base: Base, { workflow, records }: Due) {
             record: {
               id,
               name: nameOf(base, table, id),
-              values: Object.fromEntries(fieldsOf(table).map((field) => [field.name, readable(base, table, id, field)])),
+              values: Object.fromEntries(
+                fieldsOf(table).map((field) => [field.name, readable(base, table, id, field)]),
+              ),
             },
           },
         })),

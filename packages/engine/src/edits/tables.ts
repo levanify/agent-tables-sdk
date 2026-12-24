@@ -24,7 +24,20 @@ import {
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import type { Put } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
-import { before, type Context, chain, edit, fieldKey, idFor, last, ownId, Puts, placeBefore, tableIn, tableKey } from './edit.ts'
+import {
+  before,
+  type Context,
+  chain,
+  edit,
+  fieldKey,
+  idFor,
+  last,
+  ownId,
+  Puts,
+  placeBefore,
+  tableIn,
+  tableKey,
+} from './edit.ts'
 
 const mostFields = 200
 const optionInput = z.union([name, z.strictObject({ id: optionId.optional(), name, color: color.optional() })])
@@ -60,10 +73,13 @@ function optionsFrom(
     made.push({
       id: ('id' in one ? one.id : undefined) ?? was?.id ?? context.id('o_'),
       name: one.name,
-      color: ('color' in one ? one.color : undefined) ?? was?.color ?? colors[(made.length + 1) % colors.length] ?? 'gray',
+      color:
+        ('color' in one ? one.color : undefined) ?? was?.color ?? colors[(made.length + 1) % colors.length] ?? 'gray',
     })
   }
-  return new Set(made.map(({ id }) => id)).size === made.length ? made : refuse('invalid', 'Two options have the same ID')
+  return new Set(made.map(({ id }) => id)).size === made.length
+    ? made
+    : refuse('invalid', 'Two options have the same ID')
 }
 /** The kept form of a field, with names turned into IDs. A link needs its other half, so it is made elsewhere. */
 function fieldFrom(
@@ -110,7 +126,10 @@ function fieldFrom(
       const target = base.tables[link.table]
       if (target === undefined) return refuse('not_there', 'The linked table is not there')
       const how = input.how ?? 'list',
-        from = input.field === undefined && how === 'count' ? fieldsOf(target)[0] : find('field', target.fields, input.field ?? '')
+        from =
+          input.field === undefined && how === 'count'
+            ? fieldsOf(target)[0]
+            : find('field', target.fields, input.field ?? '')
       if (from === undefined) return refuse('invalid', 'Choose a field of the linked table')
       return isRefusal(from) ? from : { ...shared, kind: 'rollup', link: link.id, field: from.id, how }
     }
@@ -169,7 +188,10 @@ function convert(puts: Puts, table: Table, old: Field, next: Field, context: Con
     const known = options.find((option) => option.name.toLowerCase() === name.toLowerCase())
     if (known !== undefined) return known.id
     const id = context.id('o_')
-    options = [...options, { id, name: name.slice(0, 200), color: colors[(options.length + 1) % colors.length] ?? 'gray' }]
+    options = [
+      ...options,
+      { id, name: name.slice(0, 200), color: colors[(options.length + 1) % colors.length] ?? 'gray' },
+    ]
     return id
   }
   for (const row of recordsOf(table)) {
@@ -254,10 +276,13 @@ export const tableEdits = [
       puts.set(`tables/${table.id}`, null)
       for (const other of Object.values(base.tables))
         for (const field of Object.values(other.fields))
-          if (other.id !== table.id && field.kind === 'link' && field.table === table.id) puts.set(at(other.id, field.id), null)
+          if (other.id !== table.id && field.kind === 'link' && field.table === table.id)
+            puts.set(at(other.id, field.id), null)
       for (const { id, table: of } of Object.values(base.forms)) if (of === table.id) puts.set(`forms/${id}`, null)
-      for (const { id, table: of } of Object.values(base.workflows)) if (of === table.id) puts.set(`workflows/${id}`, null)
-      for (const { id, table: of } of Object.values(base.comments)) if (of === table.id) puts.set(`comments/${id}`, null)
+      for (const { id, table: of } of Object.values(base.workflows))
+        if (of === table.id) puts.set(`workflows/${id}`, null)
+      for (const { id, table: of } of Object.values(base.comments))
+        if (of === table.id) puts.set(`comments/${id}`, null)
       return undefined
     },
   ),
@@ -276,19 +301,35 @@ export const tableEdits = [
       says: 'Rename, move or set up a field. A new kind reads every value again, and blanks what does not fit',
       example: { table: 'People', field: 'Stage', options: ['Lead', 'Customer', 'Former customer'] },
     },
-    { ...parts, table: tableKey, field: fieldKey, from: parts.field, name: name.optional(), kind: kind.optional(), before },
+    {
+      ...parts,
+      table: tableKey,
+      field: fieldKey,
+      from: parts.field,
+      name: name.optional(),
+      kind: kind.optional(),
+      before,
+    },
     (puts, { table: tableName, field: fieldName, from, before: target, ...input }, context) => {
       const { base } = puts,
         table = tableIn(base, tableName)
       if (isRefusal(table)) return table
       const old = find('field', table.fields, fieldName)
       if (isRefusal(old)) return old
-      if (input.name !== undefined && fieldsOf(table).some((one) => one.id !== old.id && one.name.toLowerCase() === input.name?.toLowerCase()))
+      if (
+        input.name !== undefined &&
+        fieldsOf(table).some((one) => one.id !== old.id && one.name.toLowerCase() === input.name?.toLowerCase())
+      )
         return refuse('invalid', `${table.name} has a field called "${input.name}" already`)
       const wanted = input.kind ?? old.kind
       if (wanted !== old.kind && (old.kind === 'link' || wanted === 'link'))
         return refuse('invalid', 'A link cannot become another kind of field, or the other way round. Add a new field')
-      if (wanted !== old.kind && isWorkedOut({ ...old, kind: wanted } as Field) && fieldsOf(table)[0]?.id === old.id && wanted !== 'formula')
+      if (
+        wanted !== old.kind &&
+        isWorkedOut({ ...old, kind: wanted } as Field) &&
+        fieldsOf(table)[0]?.id === old.id &&
+        wanted !== 'formula'
+      )
         return refuse('invalid', 'The first field names the records, so it has to hold text, a number or a formula')
       const orders = target === undefined ? undefined : placeBefore(fieldsOf(table), [old.id], target)
       if (isRefusal(orders)) return orders
@@ -301,14 +342,21 @@ export const tableEdits = [
           : fieldFrom(
               base,
               table,
-              { ...(kept as FieldInput), ...(from === undefined ? {} : { field: from }), ...input, name: input.name ?? old.name, kind: wanted } as FieldInput,
+              {
+                ...(kept as FieldInput),
+                ...(from === undefined ? {} : { field: from }),
+                ...input,
+                name: input.name ?? old.name,
+                kind: wanted,
+              } as FieldInput,
               about,
               old,
               context,
             )
       if (isRefusal(next)) return next
       const isNew = wanted !== old.kind && !isWorkedOut(next)
-      if (isNew || (next.kind === 'date' && old.kind === 'date' && next.time !== old.time)) convert(puts, table, old, next, context)
+      if (isNew || (next.kind === 'date' && old.kind === 'date' && next.time !== old.time))
+        convert(puts, table, old, next, context)
       else puts.set(at(table.id, old.id), next)
       return undefined
     },

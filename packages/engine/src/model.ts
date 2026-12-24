@@ -93,9 +93,7 @@ export const tests = [
   'empty',
   'filled',
 ] as const
-export const rule = z
-  .object({ field: fieldId, test: z.enum(tests), value: value.optional() })
-  .readonly()
+export const rule = z.object({ field: fieldId, test: z.enum(tests), value: value.optional() }).readonly()
 export type Rule = z.output<typeof rule>
 export const filter = z.object({ match: z.enum(['all', 'any']), rules: z.array(rule).max(50).readonly() }).readonly()
 export type Filter = z.output<typeof filter>

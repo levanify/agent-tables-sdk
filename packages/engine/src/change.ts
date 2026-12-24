@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { Context } from './edits/edit.ts'
 import { editNamed } from './edits/all.ts'
+import type { Context } from './edits/edit.ts'
 import type { Base } from './model.ts'
 import { atLeast, isRefusal, type Refusal, type Role, refuse } from './refusal.ts'
 import { apply, inverse, type Put, put } from './tree.ts'
@@ -58,7 +58,8 @@ export function request(base: Base, edits: readonly RawEdit[], context: Context,
     const which = edits.length === 1 ? '' : `Edit ${index + 1} of ${edits.length}: `,
       edit = editNamed.get(name)
     if (edit === undefined) return refuse('invalid', `${which}There is no edit called ${name}`)
-    if (!atLeast(role, edit.role)) return refuse('not_allowed', `${which}You are ${role} here, and ${name} needs ${edit.role}`)
+    if (!atLeast(role, edit.role))
+      return refuse('not_allowed', `${which}You are ${role} here, and ${name} needs ${edit.role}`)
     const made = edit.run(now, input, context)
     if (isRefusal(made)) return refuse(made.refused, which + made.message)
     const next = apply(now, made)
@@ -66,7 +67,7 @@ export function request(base: Base, edits: readonly RawEdit[], context: Context,
     puts.push(...made)
     now = next
   }
-  return puts.length === 0 ? refuse('invalid', 'That changes nothing') : { base: now, puts }
+  return puts.length === 0 ? refuse('no_change', 'That changes nothing') : { base: now, puts }
 }
 export function undoOf(base: Base, { puts }: Pick<Change, 'puts'>): Done | Refusal {
   const back = inverse(puts),

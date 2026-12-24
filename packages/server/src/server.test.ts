@@ -49,7 +49,11 @@ class Browser {
     return this.send('POST', `/api/bases/${base}/changes`, sent)
   }
   undo(base: string, undoes: string): Promise<Reply> {
-    return this.send('POST', `/api/bases/${base}/undo`, { changeId: `undoing-${++turn}`, session: this.#session, undoes })
+    return this.send('POST', `/api/bases/${base}/undo`, {
+      changeId: `undoing-${++turn}`,
+      session: this.#session,
+      undoes,
+    })
   }
   async live(base: string, after = 0) {
     const stop = new AbortController()
@@ -90,7 +94,11 @@ const people: RawEdit = {
     { id: 'f_deal', name: 'Deal', kind: 'number' },
   ],
 }
-const add = (id: string, values: object): RawEdit => ({ edit: 'addRecords', table: 'People', records: [{ id, values }] })
+const add = (id: string, values: object): RawEdit => ({
+  edit: 'addRecords',
+  table: 'People',
+  records: [{ id, values }],
+})
 const set = (id: string, values: object): RawEdit => ({ edit: 'setValues', table: 'People', records: [{ id, values }] })
 
 /** Ann owns a base with one record, and has given Ben a role in it. */
@@ -109,7 +117,11 @@ async function shared(role = 'editor', sendTo: readonly string[] = []) {
 test('the first person needs no invitation, and the next one does', async () => {
   const { app } = start()
   await new Browser(app).signUp('ann')
-  const reply = await new Browser(app).send('POST', '/api/sign-up', { name: 'Eve', email: 'eve@example.com', password: 'long enough 1' })
+  const reply = await new Browser(app).send('POST', '/api/sign-up', {
+    name: 'Eve',
+    email: 'eve@example.com',
+    password: 'long enough 1',
+  })
   expect(reply.status).toBe(403)
 })
 test('two people change one base, and each sees the other', async () => {
@@ -120,13 +132,18 @@ test('two people change one base, and each sees the other', async () => {
   expect((await next('changed')).change).toMatchObject({ revision: 2, byName: 'ann', says: 'Test' })
   expect((await ben.edit(base, 1, set('r_ada', { Stage: 'Customer' }))).status).toBe(200)
   const clash = await ben.edit(base, 1, set('r_ada', { Deal: 9 }))
-  expect(clash).toMatchObject({ status: 409, body: { message: 'ann changed this in the meantime. Look at it again first' } })
+  expect(clash).toMatchObject({
+    status: 409,
+    body: { message: 'ann changed this in the meantime. Look at it again first' },
+  })
   expect((await records()).r_ada.values.f_deal).toBe(5)
 })
 test('roles are held to by the server, and removal closes the page', async () => {
   const { app, ann, ben, base } = await shared('commenter')
   expect((await ben.edit(base, 1, set('r_ada', { Deal: 1 }))).status).toBe(403)
-  expect((await ben.edit(base, 1, { edit: 'addComment', table: 'People', record: 'r_ada', text: 'Hi' })).status).toBe(200)
+  expect((await ben.edit(base, 1, { edit: 'addComment', table: 'People', record: 'r_ada', text: 'Hi' })).status).toBe(
+    200,
+  )
   expect((await ben.send('DELETE', `/api/bases/${base}`)).status).toBe(403)
   const next = await ben.live(base)
   const { members } = (await ann.send('GET', `/api/bases/${base}/members`)).body
@@ -149,7 +166,9 @@ test('people undo their own changes, and an older version comes back in one step
   expect((await records()).r_ada.values).toEqual({ f_name: 'Ada', f_stage: expect.any(String) })
   expect((await ann.undo(base, undone.id)).status).toBe(200)
   expect((await records()).r_ada.values.f_deal).toBe(5)
-  expect((await ann.send('POST', `/api/bases/${base}/restore`, { revision: 1, changeId: 'restore-1' })).status).toBe(200)
+  expect((await ann.send('POST', `/api/bases/${base}/restore`, { revision: 1, changeId: 'restore-1' })).status).toBe(
+    200,
+  )
   expect((await records()).r_ada.values.f_deal).toBeUndefined()
 })
 test('everything is there after a restart, also past a snapshot', async () => {
@@ -174,8 +193,22 @@ test('anyone with the link sends an open form, and a workflow answers', async ()
   await ann.edit(
     base,
     1,
-    { edit: 'addForm', id: 'm_ask', table: 'People', name: 'Ask us', open: true, questions: [{ field: 'Name', required: true }] },
-    { edit: 'addWorkflow', id: 'w_1', table: 'People', name: 'New lead', when: 'submitted', steps: [{ kind: 'set', values: { Stage: 'Lead' } }] },
+    {
+      edit: 'addForm',
+      id: 'm_ask',
+      table: 'People',
+      name: 'Ask us',
+      open: true,
+      questions: [{ field: 'Name', required: true }],
+    },
+    {
+      edit: 'addWorkflow',
+      id: 'w_1',
+      table: 'People',
+      name: 'New lead',
+      when: 'submitted',
+      steps: [{ kind: 'set', values: { Stage: 'Lead' } }],
+    },
   )
   const stranger = new Browser(app),
     form = `/api/forms/${base}/m_ask`
@@ -187,7 +220,9 @@ test('anyone with the link sends an open form, and a workflow answers', async ()
   const zoe: any = Object.values(await records()).find((row: any) => row.values.f_name === 'Zoe')
   expect(zoe).toMatchObject({ by: 'Ask us', values: { f_name: 'Zoe', f_stage: expect.any(String) } })
   expect(zoe.values.f_deal).toBeUndefined()
-  expect((await ann.send('GET', `/api/bases/${base}/runs`)).body.runs).toMatchObject([{ workflow: 'w_1', records: 1, problem: null }])
+  expect((await ann.send('GET', `/api/bases/${base}/runs`)).body.runs).toMatchObject([
+    { workflow: 'w_1', records: 1, problem: null },
+  ])
   const history = (await ann.send('GET', `/api/bases/${base}/history`)).body.changes
   expect(history.slice(0, 2).map((one: any) => one.says)).toEqual(['Workflow: New lead', 'Form: Ask us'])
   await ann.edit(base, 4, { edit: 'changeForm', form: 'Ask us', open: false })
@@ -211,7 +246,12 @@ test('workflows post only to hosts the server allows', async () => {
     [[], expect.stringContaining('does not send to')],
   ] as const) {
     const { ann, base } = await shared('editor', sendTo)
-    await ann.edit(base, 1, { edit: 'addWorkflow', table: 'People', name: 'Tell', steps: [{ kind: 'send', url: `http://${host}/x` }] })
+    await ann.edit(base, 1, {
+      edit: 'addWorkflow',
+      table: 'People',
+      name: 'Tell',
+      steps: [{ kind: 'send', url: `http://${host}/x` }],
+    })
     await ann.edit(base, 2, add('r_new', { Name: 'New', Stage: 'Lead' }))
     await expect
       .poll(async () => (await ann.send('GET', `/api/bases/${base}/runs`)).body.runs)
@@ -241,21 +281,42 @@ test('an agent works through MCP, is named, and is held to the same rules', asyn
   const call = await connect(key)
   expect((await call('list_bases')).bases).toMatchObject([{ id: base, title: 'Sales', role: 'owner' }])
   const read = await call('read_base', { base })
-  expect(read.tables).toMatchObject([{ name: 'People', records: 1, fields: [{ name: 'Name' }, { options: ['Lead', 'Customer'] }, {}] }])
+  expect(read.tables).toMatchObject([
+    { name: 'People', records: 1, fields: [{ name: 'Name' }, { options: ['Lead', 'Customer'] }, {}] },
+  ])
   expect((await call('list_edits', { names: ['addField'] })).edits[0].input.properties).toHaveProperty('field')
-  const done = await call('edit_base', { base, revision: 1, says: 'Add Bob', edits: [add('r_bob', { Name: 'Bob', Stage: 'Customer', Deal: 7 })] })
+  const done = await call('edit_base', {
+    base,
+    revision: 1,
+    says: 'Add Bob',
+    edits: [add('r_bob', { Name: 'Bob', Stage: 'Customer', Deal: 7 })],
+  })
   expect(done).toMatchObject({ revision: 2, made: ['r_bob'] })
   const lead = { rules: [{ field: 'Stage', test: 'is', value: 'Customer' }] }
-  expect((await call('read_records', { base, table: 'People', filter: lead })).records).toEqual([{ id: 'r_bob', values: { Name: 'Bob', Stage: 'Customer', Deal: 7 } }])
-  expect(await call('summarize_records', { base, table: 'People', by: 'Stage', measure: { how: 'sum', field: 'Deal' } })).toMatchObject({ records: 2, value: 7 })
-  expect((await call('base_history', { base })).changes[0]).toMatchObject({ byName: 'Claude for ann', via: 'agent', says: 'Add Bob' })
-  expect(await call('edit_base', { base, revision: 2, says: 'x', edits: [set('r_bob', { Stage: 'Won' })] })).toContain('"Lead", "Customer"')
+  expect((await call('read_records', { base, table: 'People', filter: lead })).records).toEqual([
+    { id: 'r_bob', values: { Name: 'Bob', Stage: 'Customer', Deal: 7 } },
+  ])
+  expect(
+    await call('summarize_records', { base, table: 'People', by: 'Stage', measure: { how: 'sum', field: 'Deal' } }),
+  ).toMatchObject({ records: 2, value: 7 })
+  expect((await call('base_history', { base })).changes[0]).toMatchObject({
+    byName: 'Claude for ann',
+    via: 'agent',
+    says: 'Add Bob',
+  })
+  expect(await call('edit_base', { base, revision: 2, says: 'x', edits: [set('r_bob', { Stage: 'Won' })] })).toContain(
+    '"Lead", "Customer"',
+  )
   await ann.edit(base, 2, set('r_bob', { Deal: 8 }))
-  expect(await call('edit_base', { base, revision: 2, says: 'x', edits: [set('r_bob', { Deal: 9 })] })).toContain('Refused (changed_since)')
+  expect(await call('edit_base', { base, revision: 2, says: 'x', edits: [set('r_bob', { Deal: 9 })] })).toContain(
+    'Refused (changed_since)',
+  )
   expect(await call('undo_change', { base, change: done.change })).toContain('no longer be undone')
   expect((await records()).r_bob.values.f_deal).toBe(8)
   const looking = await connect((await ann.send('POST', '/api/keys', { name: 'Reader', edits: false })).body.key)
-  expect(await looking('edit_base', { base, revision: 3, says: 'x', edits: [set('r_bob', { Deal: 1 })] })).toContain('reading only')
+  expect(await looking('edit_base', { base, revision: 3, says: 'x', edits: [set('r_bob', { Deal: 1 })] })).toContain(
+    'reading only',
+  )
 })
 test('a program does the same over plain HTTP', async () => {
   const { app, ann, base } = await shared()
@@ -271,11 +332,18 @@ test('a program does the same over plain HTTP', async () => {
   const csv = 'Task,Hours,Due\nCall,1.5,2026-02-01\n"Write, send",2,2026-02-02\n'
   const made = await send('POST', `/bases/${base}/import`, { name: 'Tasks', csv, changeId: 'import-tasks' })
   expect(made.status).toBe(200)
-  expect((await send('POST', `/bases/${base}/import`, { name: 'Tasks', csv, changeId: 'import-tasks' })).body.change).toBe(made.body.change)
+  expect(
+    (await send('POST', `/bases/${base}/import`, { name: 'Tasks', csv, changeId: 'import-tasks' })).body.change,
+  ).toBe(made.body.change)
   const filter = encodeURIComponent(JSON.stringify({ rules: [{ field: 'Hours', test: 'more', value: 1.5 }] }))
-  const found = await send('GET', `/bases/${base}/records?table=Tasks&filter=${filter}&fields=${encodeURIComponent('["Task"]')}`)
+  const found = await send(
+    'GET',
+    `/bases/${base}/records?table=Tasks&filter=${filter}&fields=${encodeURIComponent('["Task"]')}`,
+  )
   expect(found.body).toMatchObject({ count: 1, records: [{ values: { Task: 'Write, send' } }] })
-  expect((await send('GET', `/bases/${base}/csv?table=Tasks`)).body.csv).toBe(csv.replaceAll('\n', '\r\n').replace('2,2026', '2,2026'))
+  expect((await send('GET', `/bases/${base}/csv?table=Tasks`)).body.csv).toBe(
+    csv.replaceAll('\n', '\r\n').replace('2,2026', '2,2026'),
+  )
   expect((await send('GET', `/bases/${base}/records?table=Nope`)).status).toBe(404)
   expect((await ann.send('GET', '/v1/bases')).status).toBe(401)
   expect(Object.keys((await send('GET', '/openapi.json')).body.paths)).toContain('/bases/{base}/records')

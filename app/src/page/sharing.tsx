@@ -1,5 +1,5 @@
-import { roles } from '@agent-whiteboard/engine'
-import { Press } from '@agent-whiteboard/react'
+import { roles } from '@agent-tables/engine'
+import { Press } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { CopyField, Dialog, Form, useAction, Wrong } from './parts.tsx'
 import { Resource, useResource } from './resource.ts'
@@ -7,17 +7,17 @@ import { ask, invited, members, nothing } from './server.ts'
 
 const may = { viewer: 'can look', commenter: 'can comment', editor: 'can edit', owner: 'owns it' } as const
 export function Sharing({
-  board,
+  base,
   me,
   isOwner,
   close,
 }: {
-  readonly board: string
+  readonly base: string
   readonly me: string
   readonly isOwner: boolean
   readonly close: () => void
 }): ReactNode {
-  const path = `/api/boards/${board}/members`
+  const path = `/api/bases/${base}/members`
   const [people] = useState(() => new Resource(() => ask('GET', path, members)))
   const { value, error } = useResource(people)
   const [invite, setInvite] = useState<string>()
@@ -61,7 +61,7 @@ export function Sharing({
         <CopyField label="They have no account yet. Send them this link, which works for 14 days" value={invite} />
       )}
       <Wrong error={action.error ?? error} />
-      <ul className="aw-boards">
+      <ul className="aw-bases">
         {value?.members.map(({ id, name, email, role }) => (
           <li key={id}>
             <span>

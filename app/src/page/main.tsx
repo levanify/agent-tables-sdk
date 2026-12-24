@@ -1,4 +1,4 @@
-import '@agent-whiteboard/react/editor.css'
+import '@agent-tables/react/editor.css'
 import './page.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './app.tsx'

@@ -1,4 +1,4 @@
-import { Press } from '@agent-whiteboard/react'
+import { Press } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { z } from 'zod'
 import { CopyField, Dialog, Form, useAction, Wrong, when } from './parts.tsx'
@@ -13,7 +13,7 @@ export function AgentKeys({ close }: { readonly close: () => void }): ReactNode 
   const address = `${location.origin}/mcp`
   return (
     <Dialog title="Agents" close={close}>
-      <p>An agent with a key can open the same boards as you. It cannot share or delete them.</p>
+      <p>An agent with a key can open the same bases as you. It cannot share or delete them.</p>
       {key === undefined ? (
         <Form
           onSend={(fields) =>
@@ -30,7 +30,7 @@ export function AgentKeys({ close }: { readonly close: () => void }): ReactNode 
           </label>
           <label className="ao-tick">
             <input name="edits" type="checkbox" defaultChecked />
-            May change boards
+            May change bases
           </label>
           <button type="submit" className="ao-press" data-look="main" disabled={action.busy}>
             Create key
@@ -44,20 +44,20 @@ export function AgentKeys({ close }: { readonly close: () => void }): ReactNode 
           <CopyField label="Key" value={key} />
           <CopyField
             label="Claude Code"
-            value={`claude mcp add --transport http agent-whiteboard ${address} --header "Authorization: Bearer ${key}"`}
+            value={`claude mcp add --transport http agent-tables ${address} --header "Authorization: Bearer ${key}"`}
           />
           <CopyField label="Address for other agents" value={address} />
           <Press says="Done" look="plain" onPress={() => setKey(undefined)} />
         </div>
       )}
       <Wrong error={action.error ?? error} />
-      <ul className="aw-boards">
+      <ul className="aw-bases">
         {value?.keys.map(({ id, name, edits, used }) => (
           <li key={id}>
             <span>
               <b>{name}</b>
               <span>
-                {edits ? 'May change boards' : 'Reads only'} · {used === null ? 'Never used' : `Used ${when(used)}`}
+                {edits ? 'May change bases' : 'Reads only'} · {used === null ? 'Never used' : `Used ${when(used)}`}
               </span>
             </span>
             <Press

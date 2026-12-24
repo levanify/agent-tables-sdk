@@ -1,27 +1,27 @@
-import { Press } from '@agent-whiteboard/react'
+import { Press } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { AgentKeys } from './agent-keys.tsx'
 import { Form, useAction, Wrong, when } from './parts.tsx'
 import { Resource, useResource } from './resource.ts'
-import { ask, type Boards, list, made, nothing, type Person } from './server.ts'
+import { ask, type Bases, list, made, nothing, type Person } from './server.ts'
 
-const boards = new Resource<Boards>(() => ask('GET', '/api/boards', list))
-export const openBoard = (id: string): void => {
+const bases = new Resource<Bases>(() => ask('GET', '/api/bases', list))
+export const openBase = (id: string): void => {
   location.hash = id
 }
 export function Home({ me, signOut }: { readonly me: Person; readonly signOut: () => void }): ReactNode {
-  const { value, error } = useResource(boards)
+  const { value, error } = useResource(bases)
   const [shows, show] = useState<'keys' | 'deleted'>()
   const action = useAction()
   const change = (method: string, path: string, body?: unknown) =>
     action.run(async () => {
       await ask(method, path, nothing, body)
-      await boards.refresh()
+      await bases.refresh()
     })
   return (
     <main className="ao aw-home">
       <header className="aw-row">
-        <h1>Agent Whiteboard</h1>
+        <h1>Agent Tables</h1>
         <span className="ao-spread" />
         <Press icon="robot" says="Agents" onPress={() => show('keys')} />
         <span className="ao-quiet">{me.name}</span>
@@ -30,7 +30,7 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
       <Form
         onSend={(fields) =>
           void action.run(async () =>
-            openBoard((await ask('POST', '/api/boards', made, { title: fields.get('title') })).id),
+            openBase((await ask('POST', '/api/bases', made, { title: fields.get('title') })).id),
           )
         }
       >
@@ -40,20 +40,20 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
             className="ao-input aw-title"
             required
             maxLength={200}
-            aria-label="Name of the new board"
-            placeholder="Name of a new board"
+            aria-label="Name of the new base"
+            placeholder="Name of a new base"
           />
           <button type="submit" className="ao-press" data-look="main" disabled={action.busy}>
-            Create board
+            Create base
           </button>
         </span>
       </Form>
       <Wrong error={action.error ?? error} />
-      {value === undefined ? null : value.boards.length === 0 ? (
-        <p className="ao-empty">Your boards and the ones shared with you appear here.</p>
+      {value === undefined ? null : value.bases.length === 0 ? (
+        <p className="ao-empty">Your bases and the ones shared with you appear here.</p>
       ) : (
-        <ul className="aw-boards">
-          {value.boards.map(({ id, title, updated, role }) => (
+        <ul className="aw-bases">
+          {value.bases.map(({ id, title, updated, role }) => (
             <li key={id}>
               <a href={`#${id}`}>
                 <b>{title}</b>
@@ -65,11 +65,11 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
               <Press
                 says="Copy"
                 onPress={() =>
-                  void change('POST', `/api/boards/${id}/duplicate`, { title: `${title} (copy)`.slice(-200) })
+                  void change('POST', `/api/bases/${id}/duplicate`, { title: `${title} (copy)`.slice(-200) })
                 }
               />
               {role === 'owner' ? (
-                <Press says="Delete" onPress={() => void change('DELETE', `/api/boards/${id}`)} />
+                <Press says="Delete" onPress={() => void change('DELETE', `/api/bases/${id}`)} />
               ) : null}
             </li>
           ))}
@@ -78,18 +78,18 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
       {value === undefined || value.deleted.length === 0 ? null : (
         <section>
           <Press
-            says={shows === 'deleted' ? 'Hide deleted boards' : `Deleted boards (${value.deleted.length})`}
+            says={shows === 'deleted' ? 'Hide deleted bases' : `Deleted bases (${value.deleted.length})`}
             onPress={() => show(shows === 'deleted' ? undefined : 'deleted')}
           />
           {shows !== 'deleted' ? null : (
-            <ul className="aw-boards">
+            <ul className="aw-bases">
               {value.deleted.map(({ id, title, deleted }) => (
                 <li key={id}>
                   <span>
                     <b>{title}</b>
                     <span>Deleted {when(deleted)}</span>
                   </span>
-                  <Press says="Bring back" onPress={() => void change('POST', `/api/boards/${id}/bring-back`)} />
+                  <Press says="Bring back" onPress={() => void change('POST', `/api/bases/${id}/bring-back`)} />
                 </li>
               ))}
             </ul>

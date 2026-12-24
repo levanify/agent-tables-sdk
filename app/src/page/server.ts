@@ -1,4 +1,4 @@
-import { roles } from '@agent-whiteboard/engine'
+import { form, roles, table } from '@agent-tables/engine'
 import { z } from 'zod'
 
 /** What the server said when it did not do something. */
@@ -27,6 +27,7 @@ export async function ask<T extends z.ZodType>(
     throw new ServerError(response.status, said.safeParse(answer).data?.message ?? 'Something went wrong')
   return shape.parse(answer)
 }
+export const openForm = z.object({ form, table })
 export const nothing = z.object({})
 export const role = z.enum(roles)
 export const person = z.object({ id: z.string(), name: z.string(), email: z.string() })
@@ -34,10 +35,10 @@ export type Person = z.output<typeof person>
 export const me = z.object({ person: person.nullable(), isNew: z.boolean() })
 export type Me = z.output<typeof me>
 export const list = z.object({
-  boards: z.array(z.object({ id: z.string(), title: z.string(), updated: z.string(), role })),
+  bases: z.array(z.object({ id: z.string(), title: z.string(), updated: z.string(), role })),
   deleted: z.array(z.object({ id: z.string(), title: z.string(), deleted: z.string() })),
 })
-export type Boards = z.output<typeof list>
+export type Bases = z.output<typeof list>
 export const made = z.object({ id: z.string() })
 export const members = z.object({ members: z.array(person.extend({ role })) })
 export const invited = z.object({ invite: z.string().optional() })

@@ -1,0 +1,41 @@
+import { type ReactNode, useState } from 'react'
+import { Press } from '../../controls/press.tsx'
+import { newId } from '../../host.ts'
+import { startValues } from '../fields.ts'
+import { Card } from './card.tsx'
+import type { ViewProps } from './grid.tsx'
+
+const atOnce = 100
+export function Gallery({ act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
+  const [count, setCount] = useState(atOnce)
+  return (
+    <div className="at-scroll">
+      <div className="at-gallery">
+        {rows.slice(0, count).map((row) => (
+          <Card key={row.id} base={base} table={table} view={view} row={row} mayDrag={false} open={open} />
+        ))}
+      </div>
+      <div className="at-after">
+        {rows.length <= count ? null : (
+          <Press look="plain" says={`Show more (${rows.length - count})`} onPress={() => setCount(count + atOnce)} />
+        )}
+        {!mayEdit ? null : (
+          <Press
+            icon="plus"
+            says="Add a record"
+            onPress={() => {
+              const id = `r_${newId()}`
+              if (
+                act(
+                  [{ edit: 'addRecords', table: table.id, records: [{ id, values: startValues(table, view) }] }],
+                  'Add a record',
+                )
+              )
+                open(id)
+            }}
+          />
+        )}
+      </div>
+    </div>
+  )
+}

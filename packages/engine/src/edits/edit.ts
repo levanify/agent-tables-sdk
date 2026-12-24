@@ -92,10 +92,7 @@ export const ownId = z
   .max(62)
   .optional()
   .describe('Your own ID for it, so a later edit in the same batch can use it')
-export const before = key
-  .nullable()
-  .optional()
-  .describe('Put it before this one. Null puts it last')
+export const before = key.nullable().optional().describe('Put it before this one. Null puts it last')
 
 export function idFor(
   given: string | undefined,
@@ -131,7 +128,8 @@ export function placeBefore(
     named = rest.findIndex(({ name }) => name !== undefined && name.toLowerCase() === target?.toLowerCase()),
     exact = rest.findIndex(({ id }) => id === target),
     at = target === null ? rest.length : exact < 0 ? named : exact
-  if (at < 0) return moved.includes(target ?? '') ? new Map() : refuse('not_there', `There is no ${target} to put it before`)
+  if (at < 0)
+    return moved.includes(target ?? '') ? new Map() : refuse('not_there', `There is no ${target} to put it before`)
   const low = rest[at - 1]?.order ?? (rest[at]?.order ?? 1) - moved.length - 1,
     high = rest[at]?.order ?? low + moved.length + 1,
     step = (high - low) / (moved.length + 1)

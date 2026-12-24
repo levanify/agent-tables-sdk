@@ -45,9 +45,12 @@ export class Automation {
       try {
         const now = this.#bases.read(base).base,
           edits = editsOf(now, one)
-        const done = edits.length === 0 ? undefined : this.#write(base, `workflow ${id}`, name, 'workflow', `Workflow: ${name}`, edits)
+        const done =
+          edits.length === 0
+            ? undefined
+            : this.#write(base, `workflow ${id}`, name, 'workflow', `Workflow: ${name}`, edits)
         // Writing what is there already is fine.
-        if (isRefusal(done) && done.message !== 'That changes nothing') problem = done.message
+        if (isRefusal(done) && done.refused !== 'no_change') problem = done.message
         const messages = problem === undefined ? messagesOf(this.#bases.read(base).base, one) : []
         if (messages.length > 0) {
           void this.#send(messages).then((wrong) => this.#log(base, id, one.records.length, wrong))
@@ -63,7 +66,12 @@ export class Automation {
   #write(base: string, by: string, byName: string, via: 'form' | 'workflow', says: string, edits: readonly RawEdit[]) {
     const changeId = newId('')
     return this.#bases.write({ by, byName, via, session: via }, base, { changeId, says }, ({ base: now }) =>
-      request(now, edits, { id: idsFrom(changeId), by, byName, isOwner: false, now: new Date().toISOString() }, 'editor'),
+      request(
+        now,
+        edits,
+        { id: idsFrom(changeId), by, byName, isOwner: false, now: new Date().toISOString() },
+        'editor',
+      ),
     )
   }
   async #send(messages: readonly Message[]): Promise<string | undefined> {
@@ -89,7 +97,14 @@ export class Automation {
   }
   #log(base: string, workflow: string, records: number, problem: string | undefined): void {
     try {
-      this.#store.run('INSERT INTO runs VALUES (?, ?, ?, ?, ?)', base, new Date().toISOString(), workflow, records, problem ?? null)
+      this.#store.run(
+        'INSERT INTO runs VALUES (?, ?, ?, ?, ?)',
+        base,
+        new Date().toISOString(),
+        workflow,
+        records,
+        problem ?? null,
+      )
       this.#store.run(
         'DELETE FROM runs WHERE base = ? AND rowid NOT IN (SELECT rowid FROM runs WHERE base = ? ORDER BY rowid DESC LIMIT ?)',
         base,
@@ -113,7 +128,9 @@ export class Automation {
 
   form(base: string, id: string) {
     const held = this.#bases.readOpen(base)
-    return held === undefined ? refuse('not_there', 'This form is closed, or the link is wrong') : openForm(held.base, id)
+    return held === undefined
+      ? refuse('not_there', 'This form is closed, or the link is wrong')
+      : openForm(held.base, id)
   }
   /** Anyone with the link can send a form, so each form takes only so many a minute. */
   submit(base: string, id: string, answers: Answers): Refusal | undefined {
@@ -121,7 +138,8 @@ export class Automation {
     if (isRefusal(open)) return open
     const edit = submission(open, answers)
     if (isRefusal(edit)) return edit
-    if (this.#tooOften(`${base}/${id}`)) return refuse('too_many', 'Many people are sending this form. Try again in a minute')
+    if (this.#tooOften(`${base}/${id}`))
+      return refuse('too_many', 'Many people are sending this form. Try again in a minute')
     const { name } = open.form
     const done = this.#write(base, `form ${id}`, name, 'form', `Form: ${name}`, [edit])
     return isRefusal(done) ? done : undefined

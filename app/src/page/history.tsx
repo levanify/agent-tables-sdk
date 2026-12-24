@@ -1,19 +1,19 @@
-import { Press } from '@agent-whiteboard/react'
+import { Press } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { Dialog, useAction, Wrong, when } from './parts.tsx'
 import { Resource, useResource } from './resource.ts'
 import { ask, history, nothing } from './server.ts'
 
 export function History({
-  board,
+  base,
   isEditor,
   close,
 }: {
-  readonly board: string
+  readonly base: string
   readonly isEditor: boolean
   readonly close: () => void
 }): ReactNode {
-  const path = `/api/boards/${board}`
+  const path = `/api/bases/${base}`
   const [changes] = useState(() => new Resource(() => ask('GET', `${path}/history`, history)))
   const { value, error } = useResource(changes)
   const [older, setOlder] = useState<NonNullable<typeof value>['changes']>([])
@@ -24,7 +24,7 @@ export function History({
     <Dialog title="History" close={close}>
       <Wrong error={action.error ?? error} />
       {value?.changes.length === 0 ? <p className="ao-empty">Nothing has changed yet</p> : null}
-      <ul className="aw-boards aw-long">
+      <ul className="aw-bases aw-long">
         {all.map(({ id, revision, byName, at, says }, place) => (
           <li key={id}>
             <span>

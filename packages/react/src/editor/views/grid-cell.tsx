@@ -1,0 +1,125 @@
+import { type Base, type Cell, cell, type Field, type Json, type Row, type Table } from '@agent-tables/engine'
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useRef,
+} from 'react'
+import { type Act, pickFor, Stars, typed, typeOf } from '../../cells/input.tsx'
+import { Picker } from '../../cells/picker.tsx'
+import { CellShow, isRight } from '../../cells/show.tsx'
+import { Popup } from '../../controls/popup.tsx'
+import type { BaseHost } from '../../host.ts'
+
+/** Where to go when the writing is done. "leave" is for somebody who clicked elsewhere. */
+export type After = 'stay' | 'down' | 'right' | 'left' | 'leave'
+export interface Writing {
+  /** Undefined keeps the value that is there. */
+  readonly save: (value: Json | undefined, after: After) => void
+  readonly close: () => void
+  /** What the person typed to start with, which replaces the value. */
+  readonly start: string | undefined
+}
+export function GridCell({
+  host,
+  act,
+  base,
+  table,
+  row,
+  field,
+  writing,
+}: {
+  readonly host: BaseHost
+  readonly act: Act
+  readonly base: Base
+  readonly table: Table
+  readonly row: Row
+  readonly field: Field
+  readonly writing: Writing | undefined
+}): ReactNode {
+  const value = cell(base, table, row, field)
+  if (writing !== undefined) {
+    if (field.kind === 'choice' || field.kind === 'choices' || field.kind === 'link')
+      return (
+        <>
+          <CellShow base={base} table={table} field={field} value={value} />
+          <Popup says={field.name} close={writing.close}>
+            <Picker
+              base={base}
+              field={field}
+              value={value}
+              {...pickFor(host, act, table, row.id, field, value)}
+              done={writing.close}
+              start={writing.start ?? ''}
+            />
+          </Popup>
+        </>
+      )
+    if (field.kind === 'rating')
+      return <Stars value={value} label={field.name} pick={(stars) => writing.save(stars, 'stay')} />
+    return <TextWriting field={field} value={value} writing={writing} />
+  }
+  return (
+    <span className="at-cell-shown" data-right={isRight(field, value)}>
+      <CellShow base={base} table={table} field={field} value={value} />
+    </span>
+  )
+}
+const startWriting = (box: HTMLInputElement | HTMLTextAreaElement | null): void => {
+  if (box === null || document.activeElement === box) return
+  box.focus()
+  if (box.type === 'text' || box instanceof HTMLTextAreaElement)
+    box.setSelectionRange(box.value.length, box.value.length)
+}
+function TextWriting({
+  field,
+  value,
+  writing: { save, close, start },
+}: {
+  readonly field: Field
+  readonly value: Cell
+  readonly writing: Writing
+}): ReactNode {
+  const before = typed(field, value),
+    ending = useRef<After | 'cancel'>('leave')
+  const shared = {
+    ref: startWriting,
+    className: 'at-writing',
+    'aria-label': field.name,
+    defaultValue: start ?? before,
+    // Every way out goes through here, so nothing is saved twice.
+    onBlur: ({ currentTarget: { value: text } }: { currentTarget: { value: string } }) => {
+      if (ending.current === 'cancel') close()
+      else save(text === before ? undefined : text, ending.current)
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      event.stopPropagation()
+      if (event.nativeEvent.isComposing) return
+      const after =
+        event.key === 'Tab'
+          ? event.shiftKey
+            ? 'left'
+            : 'right'
+          : event.key === 'Enter' && !(field.kind === 'long' && event.shiftKey)
+            ? 'down'
+            : undefined
+      if (event.key !== 'Escape' && after === undefined) return
+      event.preventDefault()
+      ending.current = after ?? 'cancel'
+      event.currentTarget.blur()
+    },
+    onPointerDown: (event: PointerEvent) => event.stopPropagation(),
+    onDoubleClick: (event: MouseEvent) => event.stopPropagation(),
+    onCopy: (event: ClipboardEvent) => event.stopPropagation(),
+    onCut: (event: ClipboardEvent) => event.stopPropagation(),
+    onPaste: (event: ClipboardEvent) => event.stopPropagation(),
+  }
+  return field.kind === 'long' ? (
+    <textarea {...shared} rows={5} />
+  ) : (
+    // Addresses are checked when saved, so a plain box is enough and can place the cursor.
+    <input {...shared} type={field.kind === 'date' ? typeOf(field) : 'text'} />
+  )
+}

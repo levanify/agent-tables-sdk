@@ -72,7 +72,10 @@ export const crm: Base = made(
     table: 'People',
     records: [
       { id: 'r_ada', values: { Name: 'Ada', Stage: 'Lead', Deal: 100.1, 'Next call': '2026-02-01', Company: 'Acme' } },
-      { id: 'r_bob', values: { Name: 'Bob', Stage: 'customer', Deal: '$1,200.20', Tags: 'VIP, Press', Company: ['r_acme'] } },
+      {
+        id: 'r_bob',
+        values: { Name: 'Bob', Stage: 'customer', Deal: '$1,200.20', Tags: 'VIP, Press', Company: ['r_acme'] },
+      },
       { id: 'r_cy', values: { Name: 'Cy', Active: true, 'Next call': '2025-12-31' } },
     ],
   },

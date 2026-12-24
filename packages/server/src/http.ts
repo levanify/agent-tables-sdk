@@ -1,14 +1,4 @@
-import {
-  type Base,
-  findRecords,
-  isRefusal,
-  type LiveEvent,
-  type Refusal,
-  roles,
-  sentChange,
-  sentUndo,
-  writeCsv,
-} from '@agent-tables/engine'
+import { isRefusal, type LiveEvent, type Refusal, roles, sentChange, sentUndo } from '@agent-tables/engine'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -18,6 +8,7 @@ import { z } from 'zod'
 import { apiFor } from './api.ts'
 import type { Automation } from './automation.ts'
 import type { Bases } from './bases.ts'
+import { csvOf } from './csv.ts'
 import type { Rooms } from './live.ts'
 import { handleMcp } from './mcp.ts'
 import type { Actor, People } from './people.ts'
@@ -95,7 +86,11 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.get('/api/me', (c) => {
     const actor = people.bySession(getCookie(c, cookie) ?? '')
-    return c.json({ person: actor?.person ?? null, isNew: people.isEmpty, sendTo: actor === undefined ? [] : automation.sendTo })
+    return c.json({
+      person: actor?.person ?? null,
+      isNew: people.isEmpty,
+      sendTo: actor === undefined ? [] : automation.sendTo,
+    })
   })
   app.post('/api/sign-up', async (c) => {
     const asked = await body(c, z.object({ name, email, password, invite: z.string().optional() }))
@@ -133,9 +128,7 @@ export function createApp(parts: Parts): Hono<Env> {
     return c.json({})
   })
 
-  app.get('/api/bases', (c) =>
-    c.json({ bases: bases.list(c.get('actor')), deleted: bases.deleted(c.get('actor')) }),
-  )
+  app.get('/api/bases', (c) => c.json({ bases: bases.list(c.get('actor')), deleted: bases.deleted(c.get('actor')) }))
   app.post('/api/bases', async (c) => {
     const made = bases.create(c.get('actor'), (await body(c, z.object({ title }))).title)
     return answer(c, isRefusal(made) ? made : { id: made })
@@ -253,9 +246,4 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.all('/api/*', (c) => c.json({ refused: 'not_there', message: 'There is nothing at this address' }, 404))
   return app
-}
-
-export function csvOf(base: Base, table: string, view: string | undefined): string | Refusal {
-  const found = findRecords(base, { table, view })
-  return isRefusal(found) ? found : writeCsv(base, found.table, found.rows)
 }

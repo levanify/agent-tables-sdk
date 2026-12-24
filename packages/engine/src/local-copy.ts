@@ -42,7 +42,13 @@ export class LocalCopy {
     return this.#waiting
   }
   #try(base: Base, { changeId, edits, at }: Waiting) {
-    const context = { id: idsFrom(changeId), by: this.#me.id, byName: this.#me.name, isOwner: this.role === 'owner', now: at }
+    const context = {
+      id: idsFrom(changeId),
+      by: this.#me.id,
+      byName: this.#me.name,
+      isOwner: this.role === 'owner',
+      now: at,
+    }
     return request(base, edits, context, this.role)
   }
   edit(changeId: string, says: string, edits: readonly RawEdit[]): Waiting | Refusal {

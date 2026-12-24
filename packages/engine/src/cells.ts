@@ -62,7 +62,9 @@ export const optionsIn = (field: FieldOf<'choice' | 'choices'>, value: Cell): re
 
 /** Takes many values together. Text and blanks are left out of sums. */
 export function gather(values: readonly Cell[], how: Exclude<How, 'list' | 'count'>): number | string | undefined {
-  const filled = values.filter((value): value is string | number => typeof value === 'number' || typeof value === 'string'),
+  const filled = values.filter(
+      (value): value is string | number => typeof value === 'number' || typeof value === 'string',
+    ),
     numbers = filled.filter((value) => typeof value === 'number')
   if (how === 'min' || how === 'max') {
     // Dates are text that sorts by itself.
@@ -110,7 +112,8 @@ export function cell(base: Base, table: Table, row: Row, field: Field): Cell {
       if (done.has(key)) return done.get(key)
       // A field that needs itself finds this blank, so a loop ends.
       done.set(key, undefined)
-      const value = field.kind === 'formula' ? formulaCell(base, table, row, field) : rollupCell(base, table, row, field)
+      const value =
+        field.kind === 'formula' ? formulaCell(base, table, row, field) : rollupCell(base, table, row, field)
       done.set(key, value)
       return value
     }
@@ -188,9 +191,7 @@ export function textOf(base: Base, shown: Field, value: Cell, table?: Table): st
         .join(', ')
     case 'link': {
       const target = base.tables[field.table]
-      return target === undefined || !Array.isArray(value)
-        ? ''
-        : value.map((id) => nameOf(base, target, id)).join(', ')
+      return target === undefined || !Array.isArray(value) ? '' : value.map((id) => nameOf(base, target, id)).join(', ')
     }
     case 'date':
       return field.time ? String(value).replace('T', ' ').slice(0, 16) : String(value).slice(0, 10)
@@ -209,6 +210,7 @@ export function nameOf(base: Base, table: Table, id: string): string {
     field = nameField(table)
   if (row === undefined) return ''
   // A first field that shows a link could lead back here for ever.
-  const text = field === undefined || field.kind === 'link' ? '' : textOf(base, field, cell(base, table, row, field), table)
+  const text =
+    field === undefined || field.kind === 'link' ? '' : textOf(base, field, cell(base, table, row, field), table)
   return text === '' ? 'Unnamed' : text
 }

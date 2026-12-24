@@ -93,7 +93,11 @@ export function query(base: Base, table: Table, { filter, sorts = [], search = '
     (row) =>
       passesAll(base, table, row, filter) &&
       (words === '' ||
-        fields.some((field) => textOf(base, field, cell(base, table, row, field), table).toLowerCase().includes(words))),
+        fields.some((field) =>
+          textOf(base, field, cell(base, table, row, field), table)
+            .toLowerCase()
+            .includes(words),
+        )),
   )
   const by = sorts.flatMap(({ field: id, down }) => {
     const field = table.fields[id]
