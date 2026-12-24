@@ -51,21 +51,21 @@ export function aiDue(before: Base, after: Base, puts: readonly Put[]): readonly
     const was = before.tables[table.id],
       ai = aiOf(field)
     // Undo and old files can bring back a circle that an edit is refused for.
-    if (was === undefined || ai?.when !== 'changed' || circleOf(after, table, field) !== undefined) return []
+    if (ai?.when !== 'changed' || circleOf(after, table, field) !== undefined) return []
     const inputs = inputsOf(ai).flatMap((id) => table.fields[id] ?? []),
       records = new Set(inputs.flatMap(({ id }) => [...reached(table, id)]))
     return [...records].flatMap((record) => {
       const row = table.records[record],
-        old = was.records[record],
+        old = was?.records[record],
         isBlank = row?.values[field.id] === undefined
       if (row === undefined || !(isBlank || isByAi(row, field.id))) return []
       // Written in the same change, as when an earlier version is brought back.
       if (old !== undefined && !isBlank && !same(old.values[field.id], row.values[field.id])) return []
       const isDue = inputs.some((input) => {
         const text = cellText(after, table, row, input),
-          then = was.fields[input.id]
+          then = was?.fields[input.id]
         // A record that is new, or back from the trash.
-        if (old === undefined) return isBlank && text !== ''
+        if (was === undefined || old === undefined) return isBlank && text !== ''
         // A field that was set up anew is not a change.
         return then?.kind === input.kind && cellText(before, was, old, then) !== text
       })

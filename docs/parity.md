@@ -16,7 +16,7 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 1. **Permission for single records and fields.** Six and five of the others have them. See [Access](#access).
 2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
 3. **Custom app pages** with buttons and record review.
-4. **Public links to a view, synced tables, AI fields and scripts.**
+4. **Public links to a view, synced tables and scripts.**
 5. Notifications, file questions in forms, printing, maps, more chart kinds and other languages.
 
 ## Fields
@@ -40,7 +40,7 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Unique values | not found | ? | ? | yes | |
 | Location | no | no | 4 | no | later |
 | Signature | no | no | 2 | no | later |
-| AI field | paid | not found | 5 | no | decide |
+| AI field | paid | not found | 5 | yes | done |
 
 ## Links and formulas
 

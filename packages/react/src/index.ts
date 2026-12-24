@@ -1,3 +1,4 @@
+export type { AiCellNow, AiHome, AiNow, AiQueue } from './ai-host.ts'
 export { ChooseFiles } from './controls/choose-files.tsx'
 export { IconPress, Press } from './controls/press.tsx'
 export { BaseEditor } from './editor/base-editor.tsx'

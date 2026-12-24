@@ -35,7 +35,7 @@ const atOnce = 16,
   mostWaiting = 20_000
 /** So that AI starts when somebody is done typing, and once for several changes in a row. */
 const quietFor = 3_000
-const tellEvery = 500
+const tellEvery = 1_000
 /** Looks at the clock at least this often, for a new day or a clock that was set. */
 const lookEvery = 60_000
 export const usualADay = 1_000
@@ -427,9 +427,9 @@ export class AiFields {
     if (this.#stop.signal.aborted) return
     this.#going.delete(turn)
     if ('json' in answer) {
-      const { base: now } = this.#bases.read(base),
-        field = now.tables[waiting.table]?.fields[waiting.field],
-        value = field === undefined ? null : readAnswer(now, field, answer.json)
+      const now = this.#bases.readOpen(base)?.base,
+        field = now?.tables[waiting.table]?.fields[waiting.field],
+        value = now === undefined || field === undefined ? null : readAnswer(now, field, answer.json)
       if (isRefusal(value)) this.#fail(waiting, value.message)
       else this.#settle(waiting, value)
     } else {

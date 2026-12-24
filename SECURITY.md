@@ -29,6 +29,11 @@ Only the newest release, and `main`.
 - **An agent may be misled by text in a record.** That includes answers strangers send through a form.
   Give agents that read such records a read-only key.
 - **An open form takes answers from anyone with its link**, up to 60 a minute. Close it when you are done.
+- **Text in a record may also mislead an AI field.** The model gets that text marked as material and has
+  no tools, and its answer goes into that one field, checked like any other value. The worst it can do
+  there is a wrong value. A workflow that acts on such a field acts on what the model wrote.
+- **AI fields send what their prompts name to the AI service**, and nothing else of the record. An open
+  form can set them off, so `AI_PER_DAY` limits how often a base asks.
 - **A deleted file stays on the server**, because undo and history can bring it back.
 - **Files are not checked for viruses.** Only pictures are shown. All other files are downloads.
 - **Whoever runs the server can read everything in it.** Passwords, keys and the secrets of webhooks are

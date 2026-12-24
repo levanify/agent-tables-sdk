@@ -115,6 +115,18 @@ describe('what is due', () => {
     ).toEqual(['r_dee Summary'])
     expect(due(helped, { edit: 'addRecords', table: 'People', records: [{ id: 'r_dee', values: {} }] })).toEqual([])
   })
+  test('records that come in the same change as their table', () => {
+    const fields = [
+      { name: 'Text', kind: 'long' },
+      { name: 'Short', kind: 'text', ai: { prompt: 'Shorten {Text}', when: 'changed' } },
+    ]
+    const table: RawEdit = { edit: 'addTable', name: 'Notes', fields }
+    const records = [
+      { id: 'r_one', values: { Text: 'Long' } },
+      { id: 'r_two', values: {} },
+    ]
+    expect(due(crm, table, { edit: 'addRecords', table: 'Notes', records })).toEqual(['r_one Short'])
+  })
   test('what AI wrote is written again, and what a person wrote stays', () => {
     expect(isAis(written, 'r_ada')).toBe(true)
     expect(due(written, set('r_ada', { Stage: 'Customer' }))).toEqual(['r_ada Summary'])

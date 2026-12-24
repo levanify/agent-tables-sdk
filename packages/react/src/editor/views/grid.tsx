@@ -419,6 +419,7 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
           table={table}
           row={line.row}
           field={field}
+          mayEdit={mayEdit}
           writing={
             !isWriting
               ? undefined
@@ -506,10 +507,12 @@ export function Grid({ host, act, base, table, view, rows, mayEdit, open, find }
       >
         <div style={{ height: Math.max(headHeight + whole + sumsHeight + 40, seen.height), width: wide }}>
           <GridHead
+            host={host}
             act={act}
             base={base}
             table={table}
             view={view}
+            rows={rows}
             fields={fields}
             widths={widths}
             columns={columns}

@@ -123,5 +123,5 @@ export function readAnswer(base: Base, field: Field, json: unknown): Value | nul
   if (typeof value === 'string')
     value = field.kind === 'text' ? value.trim().replaceAll(/\s*\n\s*/g, ' ') : value.trim()
   const fits = valueIn(base, field, value)
-  return isRefusal(fits) ? refuse('invalid', `AI gave a value that does not fit. ${fits.message}`) : fits
+  return isRefusal(fits) ? refuse('invalid', `AI gave a value that does not fit. ${fits.message}`.slice(0, 500)) : fits
 }

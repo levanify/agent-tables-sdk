@@ -1,4 +1,6 @@
 import {
+  type AiSetting,
+  aiOf,
   type Base,
   type barcodes,
   type Cell,
@@ -14,6 +16,7 @@ import {
   type Kind,
   keepRules,
   type Option,
+  promptShown,
   ratingIcons,
   rulesIn,
   type Table,
@@ -48,6 +51,8 @@ export interface Draft {
   readonly address: string
   readonly single: boolean
   readonly filter: Filter | undefined
+  /** With names in its prompt, and not IDs. */
+  readonly ai: AiSetting | undefined
 }
 export function draftOf(base: Base, table: Table, field: Field | undefined): Draft {
   const is = <K extends Kind>(kind: K) => (field?.kind === kind ? (field as FieldOf<K>) : undefined),
@@ -56,6 +61,7 @@ export function draftOf(base: Base, table: Table, field: Field | undefined): Dra
     counting = is('rollup') ?? is('lookup') ?? is('link'),
     over = counting?.kind === 'link' ? counting : table.fields[counting?.link ?? ''],
     target = over?.kind === 'link' ? base.tables[over.table] : undefined
+  const ai = aiOf(field)
   const isMe = field?.kind === 'person' && Array.isArray(start) && start.includes('me')
   return {
     description: field?.description ?? '',
@@ -86,6 +92,7 @@ export function draftOf(base: Base, table: Table, field: Field | undefined): Dra
     address: field?.kind === 'button' ? formulaShown(table, { formula: field.address }) : '',
     single: is('link')?.single === true,
     filter: counting?.filter && keepRules(counting.filter, (rule) => target?.fields[rule.field] !== undefined),
+    ai: ai && { ...ai, prompt: promptShown(table, ai) },
   }
 }
 interface OptionDraft extends Pick<Option, 'name' | 'color'> {
@@ -135,6 +142,7 @@ export function partsOf(
     description,
     ...(fieldTakes(kind, 'default') ? { default: startIn(kind, draft, options) } : {}),
     ...(fieldTakes(kind, 'unique') ? { unique } : {}),
+    ...(fieldTakes(kind, 'ai') ? { ai: draft.ai ?? null } : {}),
     ...own[kind],
   }
 }

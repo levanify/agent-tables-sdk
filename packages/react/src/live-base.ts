@@ -21,7 +21,9 @@ import {
   sizeText,
 } from '@agent-tables/engine'
 import { z } from 'zod'
+import { type AiHome, aiNow } from './ai-host.ts'
 import { type BaseHost, type BaseView, type FileHome, newId, type Run, type Secrets, type TrashItem } from './host.ts'
+import { Resource } from './resource.ts'
 
 const opened = z.object({ title: z.string(), role: z.enum(roles), revision: z.number(), base: baseShape })
 const signedIn = z.object({
@@ -69,7 +71,7 @@ const recordHistory = z.object({
       at: z.string(),
       by: z.string(),
       byName: z.string(),
-      via: z.enum(['web', 'agent', 'form', 'workflow']),
+      via: z.enum(['web', 'agent', 'form', 'workflow', 'ai']),
       says: z.string(),
       what: z.enum(['added', 'changed', 'deleted']),
       fields: z.array(z.object({ field: z.string(), before: z.string(), after: z.string() })),
@@ -238,6 +240,21 @@ export class LiveBase implements BaseHost {
     })
     if (problem !== null) throw new Error(problem)
   }
+  readonly ai: AiHome = {
+    now: new Resource(() => get(`${this.#address}/ai`, aiNow)),
+    run: async (table, field, records) => {
+      await get(`${this.#address}/ai`, z.object({}), { table, field, records })
+      await this.ai.now.refresh()
+    },
+    stop: async (table, field, records) => {
+      await get(`${this.#address}/ai/cancel`, z.object({}), { table, field, records })
+      await this.ai.now.refresh()
+    },
+  }
+  /** Reads again what waits for AI, if anything has shown it. */
+  #lookAtAi(): void {
+    if (this.ai.now.read().value !== undefined) void this.ai.now.refresh()
+  }
   readonly secrets = (): Promise<Secrets> => get(`${this.#address}/secrets`, secrets)
   readonly makeWebhook = async (workflow: string): Promise<string> =>
     (await get(`${this.#address}/webhooks`, z.object({ address: z.string() }), { workflow })).address
@@ -357,6 +374,7 @@ export class LiveBase implements BaseHost {
     this.#line = line
     line.onopen = () => {
       this.#connected = true
+      this.#lookAtAi()
       this.#tell()
     }
     line.onmessage = ({ data }) => {
@@ -389,6 +407,7 @@ export class LiveBase implements BaseHost {
       this.#title = event.title
       this.#copy.role = event.role
     }
+    if (event.kind === 'ai') this.#lookAtAi()
     if (event.kind === 'closed') this.#end(event.why)
   }
   #end(why: NonNullable<BaseView['closed']>): void {

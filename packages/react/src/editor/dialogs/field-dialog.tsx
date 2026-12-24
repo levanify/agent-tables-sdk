@@ -17,8 +17,9 @@ import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
-import { newId } from '../../host.ts'
+import { type BaseHost, newId } from '../../host.ts'
 import { kindNames } from '../fields.ts'
+import { AiParts } from './ai-parts.tsx'
 import { draftOf, FieldParts, partsOf } from './field-parts.tsx'
 import { FormulaBox } from './formula-box.tsx'
 
@@ -41,12 +42,14 @@ const howNames: Readonly<Record<RollupHow, string>> = {
 const symbols = ['$', '€', '£', '¥', '₹', 'S$']
 
 export function FieldDialog({
+  host,
   act,
   base,
   table,
   field,
   close,
 }: {
+  readonly host: BaseHost
   readonly act: Act
   readonly base: Base
   readonly table: Table
@@ -331,6 +334,14 @@ export function FieldDialog({
         </>
       )}
       {kind !== 'formula' ? null : <FormulaBox table={table} formula={formula} change={setFormula} />}
+      <AiParts
+        home={host.ai}
+        table={table}
+        kind={kind}
+        field={field}
+        ai={draft.ai}
+        change={(ai) => setDraft((now) => ({ ...now, ai }))}
+      />
       <FieldParts
         base={base}
         table={table}
