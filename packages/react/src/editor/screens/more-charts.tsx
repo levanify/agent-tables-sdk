@@ -23,7 +23,7 @@ export interface ChartProps {
   readonly table: Table
   readonly widget: ChartWidget
   readonly data: ChartData
-  readonly open: OpenRows
+  readonly open: OpenRows | undefined
 }
 const share = (part: number): string => `${Math.round(part * 100)}%`
 const nothing = <p className="ao-empty">There is nothing to show yet.</p>
@@ -82,7 +82,7 @@ export function Radar({ widget, data, open, of }: ChartProps & { readonly of: Fi
             pointTo={pointTo}
             press={(index) => {
               const mark = marks[index]
-              if (mark !== undefined) open(mark.name, mark.rows)
+              if (mark !== undefined) open?.(mark.name, mark.rows)
             }}
           >
             {(width, height) => {
@@ -194,7 +194,7 @@ export function Funnel({ data, open }: ChartProps): ReactNode {
                       left: `${50 - (Math.max(0, stage.value) / most) * 50}%`,
                       width: `${(Math.max(0, stage.value) / most) * 100}%`,
                     }}
-                    onClick={() => open(stage.name, stage.rows)}
+                    onClick={() => open?.(stage.name, stage.rows)}
                   />
                 </span>
                 <span>{stage.text}</span>
@@ -236,7 +236,7 @@ export function Treemap({ data: { points }, open }: ChartProps): ReactNode {
                 mark = marks[index],
                 room = Math.floor((w - 14) / letter)
               return part === undefined || mark === undefined ? null : (
-                <g key={part.key} onPointerEnter={() => pointTo(index)} onClick={() => open(mark.name, mark.rows)}>
+                <g key={part.key} onPointerEnter={() => pointTo(index)} onClick={() => open?.(mark.name, mark.rows)}>
                   <rect
                     className="at-part"
                     data-slot={part.slot}
@@ -341,7 +341,7 @@ export function Sankey({ data: { points, series }, open }: ChartProps): ReactNod
                       data-dim={strong !== undefined && part.key !== strong}
                       d={ribbons[index]}
                       onPointerEnter={() => pointTo(index)}
-                      onClick={() => open(marks[index]?.name ?? '', part.rows)}
+                      onClick={() => open?.(marks[index]?.name ?? '', part.rows)}
                     />
                   ))}
                   {points.map((point, from) => {
@@ -350,7 +350,7 @@ export function Sankey({ data: { points, series }, open }: ChartProps): ReactNod
                       <g
                         key={point.key}
                         onClick={() =>
-                          open(
+                          open?.(
                             point.name,
                             rowsOfLinks((link) => link.from === from),
                           )
@@ -376,7 +376,7 @@ export function Sankey({ data: { points, series }, open }: ChartProps): ReactNod
                       <g
                         key={one.key}
                         onClick={() =>
-                          open(
+                          open?.(
                             one.name,
                             rowsOfLinks((link) => link.to === to),
                           )
@@ -415,7 +415,7 @@ export function Gauge({
 }: {
   readonly title: string
   readonly figure: Figure
-  readonly open: OpenRows
+  readonly open: OpenRows | undefined
 }): ReactNode {
   const part = Math.max(0, Math.min(1, target?.share ?? 0)),
     said = target === undefined ? text : `${text}, ${share(target.share)} of ${target.text}`
@@ -433,9 +433,13 @@ export function Gauge({
         <path className="at-gauge-track" d={ring(-0.25, 0.25, 38)} />
         {part === 0 ? null : <path data-slot={1} d={ring(-0.25, -0.25 + part / 2, 38)} />}
       </svg>
-      <button type="button" className="at-figure" title="Show the records" onClick={() => open(title, rows)}>
-        {text}
-      </button>
+      {open === undefined ? (
+        <span className="at-figure">{text}</span>
+      ) : (
+        <button type="button" className="at-figure" title="Show the records" onClick={() => open(title, rows)}>
+          {text}
+        </button>
+      )}
       <p className="ao-quiet">
         {target === undefined ? 'Nothing to measure yet' : `${share(target.share)} of ${target.text}`}
       </p>
@@ -494,7 +498,7 @@ export function Heatmap({ data, open }: ChartProps): ReactNode {
                     data-at={index === at}
                     style={isThere ? ({ '--shade': `${shade(part.value)}%` } as object) : undefined}
                     onPointerEnter={() => pointTo(index)}
-                    onClick={() => isThere && open(readable(point, part).name, part.rows)}
+                    onClick={() => isThere && open?.(readable(point, part).name, part.rows)}
                   >
                     {isThere ? part.text : ''}
                   </button>
@@ -560,7 +564,7 @@ export function Waterfall({ data, open, of }: ChartProps & { readonly of: Field 
             pointTo={pointTo}
             press={(index) => {
               const mark = marks[index]
-              if (mark !== undefined) open(mark.name, mark.rows)
+              if (mark !== undefined) open?.(mark.name, mark.rows)
             }}
           >
             {(width, height) => {
@@ -703,7 +707,7 @@ export function Combined({
             pointTo={pointTo}
             press={(index) => {
               const mark = marks[index]
-              if (mark !== undefined) open(mark.name, mark.rows)
+              if (mark !== undefined) open?.(mark.name, mark.rows)
             }}
           >
             {(width, height) => {

@@ -410,6 +410,41 @@ describe('a link to a view', () => {
     expect(csv.text.replace('\uFEFF', '').trim().split('\r\n')).toEqual(['Name,Deal,Photo', 'Ada,5,'])
     expect(csv.headers.get('Content-Disposition')).toMatch(/^attachment/)
   })
+  test('of a chart has the fields it is drawn from, also hidden ones, and nothing else of the base', async () => {
+    const server = await setUp(),
+      path = `/api/bases/${server.sales}/links`
+    await server.edit(
+      server.sales,
+      {
+        edit: 'addView',
+        table: 'People',
+        name: 'Total',
+        kind: 'chart',
+        hidden: ['Deal', 'Secret'],
+        chart: { kind: 'bars', by: 'Deal', measure: { how: 'count' } },
+      },
+      {
+        edit: 'addDashboard',
+        name: 'Board of the boss',
+        widgets: [{ title: 'Quiet total', kind: 'number', table: 'People', measure: { how: 'count' } }],
+      },
+      { edit: 'setApp', name: 'Sales desk', color: 'teal', opens: true },
+    )
+    const asked = { table: 'People', view: 'Total' },
+      made = await server.ok('POST', path, asked),
+      { text } = await visit(server, tokenIn(made)),
+      { base } = JSON.parse(text) as { base: Base }
+    expect(Object.values(base.tables).flatMap((table) => fieldsOf(table).map(({ name }) => name))).toEqual(['Deal'])
+    expect(base.dashboards).toEqual({})
+    expect(text).not.toMatch(/Ada|Bob|Secret|hush|Photo|Board of the boss|Quiet total|Sales desk|teal/)
+    // There are no records to download.
+    expect((await visit(server, tokenIn(made), {}, '/csv')).status).toBe(403)
+    expect((await server.send('POST', path, { ...asked, csv: true })).body.message).toMatch(/cannot be downloaded/)
+    expect((await server.send('PATCH', `${path}/${made.id}`, { csv: true })).body.message).toMatch(
+      /cannot be downloaded/,
+    )
+    expect((await server.send('PATCH', `${path}/${made.id}`, { csv: false })).status).toBe(200)
+  })
   test('is for editors to make, see and remove', async () => {
     const server = await setUp()
     await server.invite('vic', 'commenter')
@@ -498,6 +533,21 @@ describe('a synced table', () => {
     })
     // What a sync takes away is not in the trash, because it could not come back from there.
     expect((await server.ok('GET', `/api/bases/${base}/trash`)).count).toBe(0)
+  })
+  test('gets the records and shown fields of a chart view, as from a grid', async () => {
+    const server = await setUp()
+    await server.edit(server.sales, {
+      edit: 'addView',
+      table: 'People',
+      name: 'Total',
+      kind: 'chart',
+      filter: { rules: [{ field: 'Deal', test: 'more', value: 2 }] },
+      hidden: ['Secret', 'Scan'],
+      chart: { kind: 'bars', by: 'Secret', measure: { how: 'count' } },
+    })
+    const { base } = await report(server, { view: { base: server.sales, table: 'People', view: 'Total' } })
+    expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|'])
+    expect(JSON.stringify((await server.read(base)).base)).not.toMatch(/hush|quiet|Bob|Secret|"chart"/)
   })
   test('makes one update of many changes, and no change when nothing differs', async () => {
     const server = await setUp()

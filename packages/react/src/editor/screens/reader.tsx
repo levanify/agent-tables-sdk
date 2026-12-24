@@ -19,7 +19,8 @@ export function Reader({
   /** The whole chart in words. */
   readonly says: string
   readonly marks: readonly Readable[]
-  readonly open: OpenRows
+  /** Without it, the marks can only be read. */
+  readonly open: OpenRows | undefined
   readonly children: (at: number | undefined, pointTo: (at: number | undefined) => void) => ReactNode
 }): ReactNode {
   const [at, pointTo] = useState<number>()
@@ -37,7 +38,7 @@ export function Reader({
       next = steps[event.key]
     if (next !== undefined) pointTo(next)
     else if (event.key === 'Enter' || event.key === ' ') {
-      if (chosen !== undefined) open(chosen.name, chosen.rows)
+      if (chosen !== undefined) open?.(chosen.name, chosen.rows)
     } else if (event.key === 'Escape') pointTo(undefined)
     else return
     event.preventDefault()
@@ -47,7 +48,11 @@ export function Reader({
       <div
         className="at-reader"
         role="group"
-        aria-label={`${says} Arrow keys read it, and Enter shows the records.`}
+        aria-label={
+          open === undefined
+            ? `${says} Arrow keys read it.`
+            : `${says} Arrow keys read it, and Enter shows the records.`
+        }
         tabIndex={0}
         onKeyDown={onKeyDown}
         onBlur={() => pointTo(undefined)}

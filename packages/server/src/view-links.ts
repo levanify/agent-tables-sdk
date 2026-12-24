@@ -31,7 +31,10 @@ const tries = { visitor: 10, link: 200 }
 export const linkSettings = {
   password: z.string().min(6).max(200).nullable().optional().describe('Visitors need it. Null takes it away'),
   ends: z.iso.datetime().nullable().optional().describe('When it stops working, such as 2027-01-31T17:00:00Z'),
-  csv: z.boolean().optional().describe('Whether visitors may download what they see as CSV. They may not if left out'),
+  csv: z
+    .boolean()
+    .optional()
+    .describe('Whether visitors may download what they see as CSV. They may not if left out. A chart has none'),
 }
 type Settings = z.output<z.ZodObject<typeof linkSettings>>
 const row = z.object({
@@ -61,6 +64,8 @@ interface Shown {
 /** The same words for a wrong, a removed and an ended link, so nobody learns which it was. */
 const notThere = () =>
   refuse('not_there', 'This link does not work, or no longer. Ask whoever gave it to you for a new one')
+
+const noCsv = () => refuse('invalid', 'A chart cannot be downloaded as CSV. Share a grid of the same records for that')
 
 /**
  * Links that show one view to whoever has them, without an account.
@@ -141,6 +146,7 @@ export class ViewLinks {
       found = viewToPassOn(this.#bases, actor, { base, ...asked }, 'editor')
     if (isRefusal(found)) return found
     const { table, view } = found
+    if (asked.csv === true && view.kind === 'chart') return noCsv()
     const count = Number(this.#store.one('SELECT count(*) AS count FROM view_links WHERE base = ?', base)?.['count'])
     if (count >= mostLinks) return refuse('too_many', `A base has at most ${mostLinks} links. Remove one first`)
     const ends = this.#endsAt(asked.ends)
@@ -173,8 +179,9 @@ export class ViewLinks {
     if (isRefusal(may)) return may
     const found = this.#store.one('SELECT * FROM view_links WHERE base = ? AND id = ?', base, id)
     if (found === undefined) return refuse('not_there', 'There is no such link')
-    const old = row.parse(found),
-      ends = asked.ends === undefined ? old.ends : this.#endsAt(asked.ends),
+    const old = row.parse(found)
+    if (asked.csv === true && this.#isChart(old)) return noCsv()
+    const ends = asked.ends === undefined ? old.ends : this.#endsAt(asked.ends),
       turn = asked.newAddress === true ? old.turn + 1 : old.turn
     if (isRefusal(ends)) return ends
     this.#store.run(
@@ -194,6 +201,9 @@ export class ViewLinks {
     return this.#store.run('DELETE FROM view_links WHERE base = ? AND id = ?', base, id) === 0
       ? refuse('not_there', 'There is no such link')
       : undefined
+  }
+  #isChart({ base, in_table, view }: Row): boolean {
+    return this.#bases.readOpen(base)?.base.tables[in_table]?.views[view]?.kind === 'chart'
   }
   #endsAt(ends: string | null | undefined): number | null | Refusal {
     if (ends == null) return null

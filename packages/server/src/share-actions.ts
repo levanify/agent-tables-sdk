@@ -24,7 +24,7 @@ export const shareActions: readonly Action[] = [
   action(
     {
       name: 'share_view',
-      says: 'Make a link that shows one view to anybody who has it, without an account. They see its records and visible fields and can change nothing. Ask the person first, because this lets data out of the base. The reply has the address, and one for showing the view inside another site.',
+      says: 'Make a link that shows one view to anybody who has it, without an account. They see its records and visible fields and can change nothing. A link to a chart view shows only the chart, but the values it is drawn from can be read too, without the names of the records. Ask the person first, because this lets data out of the base. The reply has the address, and one for showing the view inside another site.',
       reads: false,
       method: 'POST',
       path: '/bases/:base/links',

@@ -3,9 +3,23 @@ import { baseFromFile, fileOfBase } from './base-file.ts'
 import { baselineIn } from './baselines.ts'
 import { cell, textOf } from './cells.ts'
 import { type RawEdit, request, takenBack, undoOf } from './change.ts'
+import { chartOf, dotsOf, figureOf, lineOf, type Mark } from './charts.ts'
 import { describeBase } from './describe.ts'
+import { partsOfChart } from './edits/chart-parts.ts'
+import { chartWith } from './flat-chart.ts'
 import { flatView } from './flat-view.ts'
-import { type Base, base as baseShape, fieldsOf, inOrder, recordsOf, type Table, type View } from './model.ts'
+import {
+  type Base,
+  base as baseShape,
+  emptyBase,
+  fieldsOf,
+  inOrder,
+  recordsOf,
+  type Table,
+  type View,
+  type ViewChart,
+} from './model.ts'
+import { lostInChart } from './pages.ts'
 import { planOf } from './plan.ts'
 import { query } from './query.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
@@ -346,6 +360,154 @@ const shownIn = (base: Base) => {
       .join('|'),
   )
 }
+
+/** What a chart draws, in words. */
+function drawn(base: Base, table: Table, view: View) {
+  const { chart } = view
+  if (chart === undefined) throw new Error('No chart')
+  const rows = query(base, table, view),
+    { points, series, total } = chartOf(base, table, chart, rows),
+    says = ({ name, text, value }: Mark) => `${name}: ${text} (${value})`,
+    { dots, series: groups } = dotsOf(base, table, chart, rows)
+  return {
+    points: points.map((point) => [says(point), ...point.parts.map(says)]),
+    total: total === undefined ? undefined : says(total),
+    series: [...series, ...groups].map(({ name, slot }) => `${slot} ${name}`),
+    line: chart.line === undefined ? [] : lineOf(base, table, chart.line, points).map(says),
+    dots: dots.map(({ x, y, texts, slot }) => [x, y, ...texts, slot]),
+    figure: { ...figureOf(base, table, chart, rows, '2026-02-10'), rows: undefined },
+  }
+}
+describe('what a visitor gets of a chart', () => {
+  const count = { how: 'count' }
+  const deal = (how: string) => ({ how, field: 'Deal' })
+  const charts: readonly (readonly [says: string, chart: object, brings: readonly string[]])[] = [
+    ['a number', { kind: 'number', measure: count }, []],
+    [
+      'a number with a target and the month before',
+      { kind: 'number', measure: deal('sum'), target: 900, compare: { field: 'Next call', every: 'month' } },
+      ['Deal', 'Next call'],
+    ],
+    ['the latest day', { kind: 'number', measure: { how: 'max', field: 'Next call' } }, ['Next call']],
+    ['bars by options', { kind: 'bars', by: 'Stage', split: 'Tags', measure: deal('sum') }, ['Deal', 'Stage', 'Tags']],
+    ['columns by people', { kind: 'columns', by: 'Owner', measure: deal('average') }, ['Deal', 'Owner']],
+    ['bars by links', { kind: 'bars', by: 'Company', split: 'Active', measure: count }, ['Active', 'Company']],
+    [
+      'bars by a formula',
+      { kind: 'bars', by: 'Double', measure: { how: 'sum', field: 'Double' } },
+      ['Double', 'Double'],
+    ],
+    [
+      'an average of a formula',
+      { kind: 'bars', by: 'Stage', measure: { how: 'average', field: 'Double' } },
+      ['Double', 'Stage'],
+    ],
+    ['a pie by names', { kind: 'pie', by: 'Name', measure: count }, ['Name']],
+    [
+      'a line of months',
+      { kind: 'line', by: 'Next call', every: 'month', measure: deal('sum') },
+      ['Deal', 'Next call'],
+    ],
+    ['an area by when they were made', { kind: 'area', by: 'Made', every: 'week', measure: count }, ['Made']],
+    ['a scatter', { kind: 'scatter', x: 'Next call', y: 'Deal', split: 'Owner' }, ['Deal', 'Next call', 'Owner']],
+    ['a scatter of formulas', { kind: 'scatter', x: 'Deal', y: 'Double' }, ['Deal', 'Double']],
+    ['a pivot', { kind: 'pivot', by: 'Company', split: 'Stage', measure: deal('max') }, ['Company', 'Deal', 'Stage']],
+    ['a sankey', { kind: 'sankey', by: 'Stage', split: 'Company', measure: count }, ['Company', 'Stage']],
+    ['a gauge', { kind: 'gauge', measure: deal('sum'), target: 5000 }, ['Deal']],
+    ['a heatmap', { kind: 'heatmap', by: 'Stage', split: 'Owner', measure: count }, ['Owner', 'Stage']],
+    [
+      'columns with a line',
+      { kind: 'combined', by: 'Company', measure: count, line: deal('average') },
+      ['Company', 'Deal'],
+    ],
+  ]
+  test.each(charts)('%s draws the same, from the fields it uses and no others', (_says, chart, brings) => {
+    // All of them are hidden, but the one that comes first.
+    const hidden = fieldsOf(tableNamed(withOwner, 'People')).flatMap(({ name }) => (name === 'Name' ? [] : [name])),
+      base = made(withOwner, view('chart', { chart, hidden, colorBy: { field: 'Stage' } })),
+      { flat, table, view: shown, text } = shared(base, 'People', 'Shared')
+    expect(drawn(flat, table, shown)).toEqual(drawn(base, tableNamed(base, 'People'), viewOf(base, 'People', 'Shared')))
+    expect(
+      fieldsOf(table)
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(brings)
+    if (!brings.includes('Name')) expect(text).not.toMatch(/Ada|Bob|"Cy"/)
+    expect(text).not.toMatch(/Secret|hush|Between us|u_ann|u_ben|r_acme|t_companies/)
+    expect(baseShape.parse(JSON.parse(text))).toEqual(JSON.parse(text))
+  })
+  test('has a use for every field that a chart can be set up with', () => {
+    // The parts come from the list of the engine, so a new kind of chart or a new part shows up here.
+    const table = tableNamed(withOwner, 'People'),
+      ids = fieldsOf(table).map(({ id }) => id),
+      some = (at: number) => ids[at] ?? ''
+    for (const kind of Object.keys(partsOfChart) as (keyof typeof partsOfChart)[]) {
+      const all: Record<string, unknown> = {
+        by: some(1),
+        split: some(4),
+        x: some(3),
+        y: some(2),
+        line: { how: 'sum', field: some(2) },
+        compare: { field: some(3), every: 'month' },
+      }
+      const used = Object.fromEntries(partsOfChart[kind].flatMap((part) => (part in all ? [[part, all[part]]] : []))),
+        asked: string[] = []
+      chartWith(table, { ...all, kind, measure: { how: 'count' } } as ViewChart, ({ id }) => {
+        asked.push(id)
+        return id
+      })
+      expect(asked.sort(), kind).toEqual((JSON.stringify(used).match(/f_\w+/g) ?? []).sort())
+    }
+  })
+  test('places records by their counted number, without its letters', () => {
+    const base = made(withOwner, view('chart', { chart: { kind: 'scatter', x: 'No', y: 'Deal' } })),
+      { flat, table, view: shown } = shared(base, 'People', 'Shared')
+    expect(drawn(flat, table, shown).dots).toEqual([
+      [1, 100.1, '1', '$100.10', 1],
+      [2, 1200.2, '2', '$1,200.20', 1],
+    ])
+  })
+  test('has no text where only numbers count, and no files', () => {
+    const files = made(
+      withOwner,
+      { edit: 'addField', table: 'People', field: { name: 'Scan', kind: 'files' } },
+      view('chart', { chart: { kind: 'bars', by: 'Stage', measure: { how: 'sum', field: 'Secret' } } }),
+      {
+        ...view('chart', { chart: { kind: 'number', measure: { how: 'max', field: 'Owner' } } }),
+        name: 'People in it',
+      },
+    )
+    expect(shared(files, 'People', 'Shared').text).not.toMatch(/hush/)
+    expect(shared(files, 'People', 'People in it').text).not.toMatch(/Ben|u_ben/)
+  })
+  test('does not have dashboards, pages, what the app is called or the records that its filter leaves out', () => {
+    const base = made(
+      withOwner,
+      {
+        edit: 'addDashboard',
+        name: 'Board of the boss',
+        widgets: [{ title: 'Quiet total', kind: 'number', table: 'People', measure: deal('sum') }],
+      },
+      { edit: 'setApp', name: 'Sales desk', color: 'teal', opens: true },
+      view('chart', {
+        chart: { kind: 'pie', by: 'Name', measure: count },
+        filter: { rules: [{ field: 'Secret', test: 'contains', value: 'one' }] },
+      }),
+    )
+    const { flat, text } = shared(base, 'People', 'Shared')
+    expect(text).toMatch(/Ada/)
+    expect(text).not.toMatch(/Bob|Board of the boss|Quiet total|Sales desk|teal|hush|filter/)
+    expect(Object.keys(flat).sort()).toEqual([...Object.keys(emptyBase), ...(base.zone ? ['zone'] : [])].sort())
+    expect(flat).toMatchObject({ ...emptyBase, tables: flat.tables })
+  })
+  test('says what is missing after a field of it was deleted', () => {
+    const chart = { kind: 'bars', by: 'Stage', measure: count },
+      base = made(withOwner, view('chart', { chart }), { edit: 'deleteField', table: 'People', field: 'Stage' }),
+      { table, view: shown } = shared(base, 'People', 'Shared')
+    expect(fieldsOf(table)).toEqual([])
+    expect(shown.chart === undefined ? '' : lostInChart(table, shown.chart)).toBeTruthy()
+  })
+})
 
 describe('a table that is filled from elsewhere', () => {
   test('follows its source and keeps what was written beside it', () => {

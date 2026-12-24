@@ -33,8 +33,8 @@ interface Shown {
   readonly table: Table
   readonly widget: ChartWidget
   readonly rows: readonly Row[]
-  readonly open: OpenRows
-  readonly openRecord: OpenRecord
+  readonly open: OpenRows | undefined
+  readonly openRecord: OpenRecord | undefined
   /** Shows the numbers behind the chart. */
   readonly asNumbers: boolean
 }
@@ -87,8 +87,11 @@ export function ChartOf({ asNumbers, ...shown }: Shown): ReactNode {
         x={x}
         y={y}
         {...dotsOf(base, table, widget, rows)}
-        nameOf={({ row }) => nameOf(base, table, row.id)}
-        open={(_title, [row]) => row !== undefined && openRecord(table.id, row.id)}
+        // Where records cannot be opened, their names are not there either.
+        nameOf={({ row }) => (openRecord === undefined ? `Record ${row.number}` : nameOf(base, table, row.id))}
+        open={
+          openRecord === undefined ? undefined : (_title, [row]) => row !== undefined && openRecord(table.id, row.id)
+        }
       />
     )
   }
@@ -140,18 +143,17 @@ const share = (part: number): string => `${Math.round(part * 100)}%`
 function Figure({ base, table, widget, rows: all, open }: Omit<Shown, 'asNumbers'>): ReactNode {
   const { text, rows, target, before } = figureOf(base, table, widget, all, daysOf('today', base.zone)?.from ?? '')
   const { change } = before ?? {}
+  // A long number gets smaller letters, so that all of it shows in a narrow box.
+  const large = { className: 'at-figure', style: { fontSize: `min(40px, ${Math.round(160 / text.length)}cqi)` } }
   return (
     <div className="at-number">
-      <button
-        type="button"
-        className="at-figure"
-        // A long number gets smaller letters, so that all of it shows in a narrow box.
-        style={{ fontSize: `min(40px, ${Math.round(160 / text.length)}cqi)` }}
-        title="Show the records"
-        onClick={() => open(widget.title, rows)}
-      >
-        {text}
-      </button>
+      {open === undefined ? (
+        <span {...large}>{text}</span>
+      ) : (
+        <button type="button" {...large} title="Show the records" onClick={() => open(widget.title, rows)}>
+          {text}
+        </button>
+      )}
       {before === undefined ? null : (
         <p>
           <b>
@@ -191,7 +193,7 @@ export function Numbers({
   readonly hasTotal?: boolean
   /** Whether the series of a point add up to it. */
   readonly hasSums?: boolean
-  readonly open: OpenRows
+  readonly open: OpenRows | undefined
 }): ReactNode {
   if (points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
   const line = (point: ChartData['points'][number]) => (
@@ -203,6 +205,8 @@ export function Numbers({
           <td key={mark.key}>
             {rows.length === 0 ? (
               <span className="ao-quiet">–</span>
+            ) : open === undefined ? (
+              text
             ) : (
               <button
                 type="button"
@@ -250,7 +254,7 @@ function Bars({
 }: {
   readonly widget: ChartWidget
   readonly data: ChartData
-  readonly open: OpenRows
+  readonly open: OpenRows | undefined
 }): ReactNode {
   const [strong, stress] = useState<string>()
   const points = widget.top === undefined ? data.points.slice(0, mostBars) : data.points,
@@ -315,7 +319,7 @@ function Bars({
                               width: `${(Math.abs(part.to - part.from) / span) * 100}%`,
                             }}
                             onPointerEnter={() => mark !== undefined && pointTo(index)}
-                            onClick={() => mark !== undefined && open(mark.name, mark.rows)}
+                            onClick={() => mark !== undefined && open?.(mark.name, mark.rows)}
                           />
                         )
                       })}
@@ -340,7 +344,7 @@ function Pie({
 }: {
   readonly widget: ChartWidget
   readonly data: ChartData
-  readonly open: OpenRows
+  readonly open: OpenRows | undefined
 }): ReactNode {
   const parts = points.filter(({ value }) => value > 0),
     total = parts.reduce((sum, { value }) => sum + value, 0)
@@ -371,7 +375,7 @@ function Pie({
                 data-dim={at !== undefined && index !== at}
                 d={ring(from, Math.min(to, from + 0.99999), widget.kind === 'pie' ? 0 : 30)}
                 onPointerEnter={() => pointTo(index)}
-                onClick={() => open(name, rows)}
+                onClick={() => open?.(name, rows)}
               />
             ))}
           </svg>

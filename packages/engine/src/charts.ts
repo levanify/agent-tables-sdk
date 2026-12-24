@@ -154,6 +154,12 @@ const wholes: Readonly<Partial<Record<Drawn['kind'], number>>> = {
   sankey: mostNodes,
   waterfall: mostTiles,
 }
+/** Options and dates keep their order. Anything else goes from large to small. */
+export function sortOf(table: Table, { by: id, kind, sort }: Drawn): NonNullable<Drawn['sort']> {
+  const by = fieldIn(table, id),
+    hasOrder = by?.kind === 'choice' || by?.kind === 'choices' || (by !== undefined && isDate(by)) || kind === 'pivot'
+  return sort ?? (hasOrder ? 'given' : 'largest')
+}
 /** The kinds that do not run along the time, so a month without records is nothing to see. */
 const timeless: readonly Drawn['kind'][] = ['pie', 'donut', 'treemap', 'sankey', 'funnel', 'radar']
 /** What a chart or pivot table shows. */
@@ -177,9 +183,7 @@ export function chartOf(base: Base, table: Table, widget: Drawn, rows: readonly 
   const total = point({ key: ' total', name: 'Total', rows })
   // A blank has no place on a line.
   if (isTrend) return { points: all.filter(({ key }) => key !== '').map(point), series, more: 0, total }
-  // Options and dates keep their order. Anything else goes from large to small.
-  const hasOrder = by.kind === 'choice' || by.kind === 'choices' || isDate(by) || kind === 'pivot',
-    sort = widget.sort ?? (hasOrder ? 'given' : 'largest')
+  const sort = sortOf(table, widget)
   // Nobody is at a stage that has no name.
   const points = (kind === 'funnel' ? all.filter(({ key }) => key !== '') : all).map(point),
     sorted =

@@ -21,7 +21,7 @@ export function RecordList({
   /** The first few fields without it. */
   readonly fields?: readonly string[] | undefined
   readonly most?: number | undefined
-  readonly open: OpenRecord
+  readonly open: OpenRecord | undefined
 }): ReactNode {
   const [name, ...others] = fieldsOf(table)
   const shown: readonly Field[] =
@@ -46,9 +46,13 @@ export function RecordList({
           {rows.slice(0, most).map((row) => (
             <tr key={row.id}>
               <th scope="row">
-                <button type="button" className="ao-link-words" onClick={() => open(table.id, row.id)}>
-                  {nameOf(base, table, row.id)}
-                </button>
+                {open === undefined ? (
+                  nameOf(base, table, row.id)
+                ) : (
+                  <button type="button" className="ao-link-words" onClick={() => open(table.id, row.id)}>
+                    {nameOf(base, table, row.id)}
+                  </button>
+                )}
               </th>
               {shown.map((field) => {
                 const value = cell(base, table, row, field)

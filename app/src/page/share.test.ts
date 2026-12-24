@@ -118,6 +118,27 @@ test('a shared view of each kind shows its records, and nothing to change them w
     expect(page, kind).not.toMatch(/>(Add|Export|Import|Print|Write|Filter|Sort|Delete|Rename)[^<]*</)
   }
 })
+test('a shared chart can be read, and not set up or opened', async () => {
+  const { edit, share } = await setUp()
+  const charts: readonly (readonly [object, RegExp])[] = [
+    [{ kind: 'number', measure: { how: 'count' } }, />2</],
+    [{ kind: 'number', measure: { how: 'sum', field: 'Cost' }, target: 100 }, />77</],
+    [{ kind: 'gauge', measure: { how: 'sum', field: 'Cost' }, target: 100 }, />77</],
+    [{ kind: 'bars', by: 'Boss', measure: { how: 'count' } }, /Plan it/],
+    [{ kind: 'columns', by: 'Stage', measure: { how: 'count' } }, /Open 1, Done 1/],
+    [{ kind: 'pivot', by: 'Stage', split: 'Day', measure: { how: 'sum', field: 'Cost' } }, /77/],
+    [{ kind: 'scatter', x: 'Day', y: 'Cost' }, /by Day/],
+    [{ kind: 'sankey', by: 'Stage', split: 'Day', measure: { how: 'count' } }, /Open/],
+  ]
+  for (const [at, [chart, says]] of charts.entries()) {
+    const name = `Chart ${at}`
+    await edit({ edit: 'addView', table: 'Tasks', name, kind: 'chart', hidden: ['Cost'], chart })
+    const page = show(createElement(ViewPage, { visited: await share(name) }))
+    expect(page, name).toMatch(says)
+    expect(page, name).not.toMatch(/Set up the chart|Set it up|[Ss]hows? the records|Between us|Private title/)
+    expect(page, name).not.toMatch(/>(Fields|Add|Export|Import|Print|Write|Filter|Sort|Delete|Rename)[^<]*</)
+  }
+})
 test('the panel of a record has nothing for visitors but what the view shows', async () => {
   const { edit, share } = await setUp()
   await edit({ edit: 'addView', table: 'Tasks', name: 'List', kind: 'list', hidden: ['Cost'] })
@@ -190,6 +211,17 @@ test('the dialogs for links and synced tables have a name for every control', ()
   )
   expect(links).toMatch(/Password, if you want one/)
   expect(links).toMatch(/Make a link/)
+  expect(links).toMatch(/download it as CSV/)
+  const ofChart = show(
+    createElement(LinksDialog, {
+      links: { list: never, add: never, change: never, remove: never },
+      table,
+      view: { ...view, kind: 'chart', chart: { kind: 'number', measure: { how: 'count' } } },
+      close: () => undefined,
+    }),
+  )
+  expect(ofChart).toMatch(/can read those values too/)
+  expect(ofChart).not.toMatch(/CSV/)
   const dialog = show(createElement(SyncDialog, { syncs, sendTo: [], close: () => undefined, added: () => undefined }))
   expect(dialog).toMatch(/Add a table from elsewhere/)
   const synced = { ...table, source: { kind: 'csv' as const, name: 'files.example.com' } }
