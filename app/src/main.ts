@@ -106,6 +106,8 @@ async function listener() {
   const { createServer: createVite } = await import('vite')
   const vite = await createVite({
     configFile: resolve(root, 'vite.config.ts'),
+    // Otherwise it writes a copy of its settings and deletes it, and `node --watch` starts again each time.
+    configLoader: 'native',
     server: { middlewareMode: true, hmr: { port: port + 1 } },
   })
   return (request: IncomingMessage, response: ServerResponse) => {
