@@ -40,7 +40,7 @@ export function Gantt({
   setLook,
   paper,
 }: ViewProps): ReactNode {
-  const axis = useAxis({ view, look, setLook, paper }),
+  const axis = useAxis({ base, table, view, rows, look, setLook, paper }),
     [count, setCount] = useState(atOnce),
     showsPath = look.showsPath ?? view.critical === true,
     mayWrite = useMayWrite()

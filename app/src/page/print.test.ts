@@ -135,6 +135,8 @@ test('a gantt prints the time that is on the screen, with the days on top of eac
   // All of the time fits beside the names.
   expect(html).toContain('width:960px')
   expect(printed('gantt', { day: Date.UTC(2030, 0, 1) / 86_400_000 })).toContain('No record has a date in this time')
+  // Months without a record would only squeeze the others.
+  expect(html).not.toMatch(/(?:April|May|June) 2026/)
 })
 test('records print with all of their fields, each on its own', () => {
   const { table } = find('grid'),

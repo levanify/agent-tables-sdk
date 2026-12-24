@@ -25,7 +25,7 @@ export function Timeline({
   setLook,
   paper,
 }: ViewProps): ReactNode {
-  const axis = useAxis({ view, look, setLook, paper }),
+  const axis = useAxis({ base, table, view, rows, look, setLook, paper }),
     [count, setCount] = useState(atOnce)
   const { from, to, setFrom } = axis
   const drag = useTimeDrag({

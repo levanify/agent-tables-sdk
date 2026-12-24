@@ -1,4 +1,4 @@
-import type { Color, Row, Scale } from '@agent-tables/engine'
+import { type Color, planOf, type Row, type Scale } from '@agent-tables/engine'
 import { type ReactNode, useRef } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { addMonths, monthStart, said, today, weekday } from './days.ts'
@@ -45,12 +45,28 @@ export interface Axis {
 /** The finest marks that have room for their words where a day is this wide. */
 const marksFor = (wide: number): AxisScale =>
   wide >= 44 ? 'day' : wide >= 3.2 ? 'week' : wide >= 0.95 ? 'quarter' : 'year'
-export function useAxis({ view, look, setLook, paper }: Pick<ViewProps, 'view' | 'look' | 'setLook' | 'paper'>): Axis {
+export function useAxis({
+  base,
+  table,
+  view,
+  rows,
+  look,
+  setLook,
+  paper,
+}: Pick<ViewProps, 'base' | 'table' | 'view' | 'rows' | 'look' | 'setLook' | 'paper'>): Axis {
   const given = look.scale ?? view.scale,
     scale = given === undefined || given === 'list' ? 'month' : given,
     { months, before } = scales[scale]
   const from = look.day ?? today() - before,
-    to = addMonths(from, months),
+    until = addMonths(from, months),
+    // Paper ends a week after the last record, so that empty months do not squeeze the others.
+    lasts =
+      paper === undefined
+        ? []
+        : planOf(base, table, view, rows).tasks.flatMap(({ first, last }) =>
+            last >= from && first < until ? [last + 8] : [],
+          ),
+    to = lasts.length === 0 ? until : Math.min(until, Math.max(from + 28, ...lasts)),
     // On paper all of it has to fit beside the names.
     wide = paper === undefined ? scales[scale].wide : (paper.width - nameWidth) / (to - from)
   return {
