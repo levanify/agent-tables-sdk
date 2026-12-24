@@ -35,6 +35,10 @@ const steps = [
    CREATE TABLE gone (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, place TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (base, place)) STRICT, WITHOUT ROWID;
    CREATE INDEX gone_at ON gone (base, at);
    CREATE TABLE trails (base TEXT PRIMARY KEY REFERENCES bases ON DELETE CASCADE, revision INTEGER NOT NULL) STRICT;`,
+  // Records that wait for AI, or where it failed if there is no next time, and how often each base asked it on a day.
+  `CREATE TABLE ai_asks (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, table_id TEXT NOT NULL, field TEXT NOT NULL, record TEXT NOT NULL, turn TEXT NOT NULL, by TEXT NOT NULL, name TEXT NOT NULL, by_hand INTEGER NOT NULL, quiet INTEGER NOT NULL, tries INTEGER NOT NULL, next INTEGER, problem TEXT, PRIMARY KEY (base, table_id, field, record)) STRICT;
+   CREATE INDEX ai_asks_next ON ai_asks (next);
+   CREATE TABLE ai_days (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, day TEXT NOT NULL, asked INTEGER NOT NULL, PRIMARY KEY (base, day)) STRICT;`,
 ]
 
 type Row = Record<string, SQLOutputValue>

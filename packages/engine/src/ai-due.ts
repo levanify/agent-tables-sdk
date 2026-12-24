@@ -1,7 +1,7 @@
 import { aiFields, aiOf, cellText, circleOf, inputsOf, isByAi, madeFrom } from './ai.ts'
 import { linked } from './cells.ts'
 import type { Base, Table } from './model.ts'
-import type { Put } from './tree.ts'
+import { type Put, same } from './tree.ts'
 import { touchedBy } from './workflows.ts'
 
 /** One cell that AI fills. */
@@ -27,8 +27,8 @@ function reach(before: Base, after: Base, puts: readonly Put[]) {
         for (const record of reached(table, inside)) found.add(record)
     const link = field.kind === 'lookup' || field.kind === 'rollup' ? table.fields[field.link] : field
     if (link?.kind !== 'link') return found
+    // What it links to now, and what it did before.
     for (const [target, inside] of madeFrom(after, table, field))
-      // What it links to now, and what it did before.
       for (const record of reached(target, inside))
         for (const base of [before, after]) {
           const mirror = base.tables[target.id]?.fields[link.mirror],
@@ -59,6 +59,8 @@ export function aiDue(before: Base, after: Base, puts: readonly Put[]): readonly
         old = was.records[record],
         isBlank = row?.values[field.id] === undefined
       if (row === undefined || !(isBlank || isByAi(row, field.id))) return []
+      // Written in the same change, as when an earlier version is brought back.
+      if (old !== undefined && !isBlank && !same(old.values[field.id], row.values[field.id])) return []
       const isDue = inputs.some((input) => {
         const text = cellText(after, table, row, input),
           then = was.fields[input.id]

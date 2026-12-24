@@ -79,7 +79,8 @@ const ask = {
 }
 /** What fits into a request beside the rest of it, as base64 is a third longer. In bytes. */
 const mostForAgents = 8_000_000
-const record = z.string().describe('The ID of a record, r_...')
+const record = z.string().describe('The ID of a record, r_...'),
+  aiField = z.string().describe('The ID or name of a field that has "ai"')
 const replacing = {
   ...ask,
   fields: z
@@ -549,6 +550,66 @@ export const actions: readonly Action[] = [
       if (isRefusal(one)) return one
       return { runs: automation.runs(base).filter((run) => one === undefined || run.workflow === one.id) }
     },
+  ),
+  action(
+    {
+      name: 'run_ai_field',
+      says: 'Have AI write an AI field, for the blank records unless you say otherwise. It runs in the background: ai_waiting shows how far it is.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/ai/run',
+    },
+    {
+      ...ask,
+      field: aiField,
+      records: z.array(z.string()).min(1).max(20_000).optional().describe('Only these, by ID'),
+      all: z.boolean().default(false).describe('Also those that have a value, also where a person wrote it'),
+    },
+    ({ bases, aiFields }, actor, { base, field: name, records, all, ...asked }) => {
+      const role = bases.access(actor, base, 'editor')
+      if (isRefusal(role)) return role
+      const found = findRecords(bases.read(base).base, { ...asked, ids: records })
+      if (isRefusal(found)) return found
+      const field = find('field', found.table.fields, name)
+      if (isRefusal(field)) return field
+      const wanted = found.rows.filter(({ values }) => all || values[field.id] === undefined).map(({ id }) => id)
+      return wanted.length === 0
+        ? refuse(
+            'invalid',
+            `${field.name} is blank in none of these ${found.rows.length} records. Send all to write it again`,
+          )
+        : aiFields.run(actor, base, { table: found.table.id, field: field.id, records: wanted })
+    },
+  ),
+  action(
+    {
+      name: 'ai_waiting',
+      says: 'Which records wait for AI, what went wrong in others, and how much of the limit for today is used.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/ai',
+    },
+    { base },
+    ({ bases, aiFields }, actor, { base }) => {
+      const role = bases.access(actor, base)
+      return isRefusal(role) ? role : aiFields.state(base)
+    },
+  ),
+  action(
+    {
+      name: 'cancel_ai',
+      says: 'Take back what still waits for AI in one field, and clear its problems.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/ai/cancel',
+    },
+    {
+      base,
+      table: ask.table,
+      field: aiField,
+      records: z.array(z.string()).min(1).max(20_000).optional().describe('Only these, by ID'),
+    },
+    ({ aiFields }, actor, { base, ...asked }) => aiFields.cancel(actor, base, asked),
   ),
   action(
     {

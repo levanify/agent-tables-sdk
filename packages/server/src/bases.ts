@@ -81,7 +81,7 @@ export class Bases {
   readonly #trail: Trail
   readonly #open = new Map<string, Held>()
   readonly #listeners = new Set<Listener>()
-  #watcher: Watcher | undefined
+  readonly #watchers = new Set<Watcher>()
   constructor(store: Store, files: Files) {
     this.#store = store
     this.#files = files
@@ -91,7 +91,7 @@ export class Bases {
     this.#listeners.add(listener)
   }
   readonly watch = (watcher: Watcher): void => {
-    this.#watcher = watcher
+    this.#watchers.add(watcher)
   }
   #tell(base: string, event: LiveEvent, only?: string): void {
     for (const listener of this.#listeners) listener(base, event, only)
@@ -529,7 +529,7 @@ export class Bases {
     if (done.after !== undefined) {
       this.#keep(base, { base: done.after, revision: done.change.revision })
       this.#tell(base, { kind: 'changed', change: done.change })
-      this.#watcher?.(base, done.change, done.before, done.after)
+      for (const watcher of this.#watchers) watcher(base, done.change, done.before, done.after)
     }
     return done.change
   }

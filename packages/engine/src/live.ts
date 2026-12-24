@@ -17,6 +17,8 @@ export const liveEvent = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('changed'), change }),
   z.object({ kind: z.literal('people'), people: z.array(personHere) }),
   z.object({ kind: z.literal('base'), title: z.string(), role: z.enum(roles) }),
+  /** Something else waits for AI now. Who shows that asks for it anew. */
+  z.object({ kind: z.literal('ai') }),
   z.object({ kind: z.literal('closed'), why: z.enum(['deleted', 'no_access', 'signed_out']) }),
 ])
 export type LiveEvent =

@@ -42,6 +42,10 @@ export class Rooms {
       if (this.#guests.delete(connection)) this.#tellWho(base)
     }
   }
+  /** Tells everybody who has this base open. */
+  tell(base: string, event: LiveEvent): void {
+    for (const guest of this.#guests.values()) if (guest.base === base) guest.send(event)
+  }
   #tellWho(base: string): void {
     const guests = [...this.#guests.values()].filter((guest) => guest.base === base),
       people = [...new Map(guests.map((guest) => [guest.person, guest.here])).values()]
