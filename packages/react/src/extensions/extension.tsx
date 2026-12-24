@@ -27,6 +27,10 @@ export interface ExtensionProps {
   /** The base as this person sees it. It is never changed in place. */
   readonly base: Base
   readonly role: Role
+  /** Whether this person can write in a field. Somebody who edits may still find some of them locked. */
+  readonly mayWrite: (table: Table, field: Field) => boolean
+  /** Whether they can change how the base is built: its tables, fields, shared views and screens. */
+  readonly mayBuild: boolean
   readonly me: Me
   /** The table and view on the screen, if there is one. */
   readonly table: Table | undefined
@@ -110,7 +114,7 @@ export class PickedRecords {
 }
 interface Here {
   readonly list: readonly Extension[]
-  readonly common: Pick<ExtensionProps, 'base' | 'role' | 'me' | 'edit' | 'say' | 'open'>
+  readonly common: Pick<ExtensionProps, 'base' | 'role' | 'mayWrite' | 'mayBuild' | 'me' | 'edit' | 'say' | 'open'>
   /** The table and view on the screen. */
   readonly screen: Pick<ExtensionProps, 'table' | 'view'>
   readonly picked: PickedRecords

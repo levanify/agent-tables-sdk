@@ -1,7 +1,7 @@
 import { type Base, base as baseShape, emptyBase, inOrder, type Refusal, refuse } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { z } from 'zod'
-import { BaseNow } from './cells/base-now.ts'
+import { BaseNow, MayNow } from './cells/base-now.ts'
 import { FilesFrom } from './cells/files.tsx'
 import { actOn } from './cells/input.tsx'
 import { type Opened, RecordPanel } from './editor/record-panel.tsx'
@@ -114,6 +114,7 @@ export class VisitedView implements BaseHost {
       base,
       revision: this.#revision,
       role: 'viewer',
+      limited: false,
       me: noOne,
       people: [],
       waiting: 0,
@@ -157,25 +158,27 @@ export function SharedView({ host }: { readonly host: BaseHost }): ReactNode {
   if (table === undefined) return null
   return (
     <BaseNow value={now.base}>
-      <FilesFrom value={host.files}>
-        <div className="ao at-editor">
-          <main className="at-main">
-            <TableView
-              key={table.id}
-              host={host}
-              act={act}
-              now={now}
-              table={table}
-              viewId={undefined}
-              pickView={() => undefined}
-              open={(record, among, of) => open({ table: of, record, ...(among === undefined ? {} : { among }) })}
-            />
-          </main>
-          {opened === undefined ? null : (
-            <RecordPanel host={host} act={act} view={now} opened={opened} open={open} close={() => open(undefined)} />
-          )}
-        </div>
-      </FilesFrom>
+      <MayNow value={now}>
+        <FilesFrom value={host.files}>
+          <div className="ao at-editor">
+            <main className="at-main">
+              <TableView
+                key={table.id}
+                host={host}
+                act={act}
+                now={now}
+                table={table}
+                viewId={undefined}
+                pickView={() => undefined}
+                open={(record, among, of) => open({ table: of, record, ...(among === undefined ? {} : { among }) })}
+              />
+            </main>
+            {opened === undefined ? null : (
+              <RecordPanel host={host} act={act} view={now} opened={opened} open={open} close={() => open(undefined)} />
+            )}
+          </div>
+        </FilesFrom>
+      </MayNow>
     </BaseNow>
   )
 }

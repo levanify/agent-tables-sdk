@@ -184,7 +184,7 @@ function bare({ people: _people, ...base }: Base): Base {
       ...withoutSource(table),
       fields: map(table.fields, (field) => bareField(base, withoutMark(field))),
       views: map(sharedViews(table.views), (view) => bareView(table, view)),
-      records: map(table.records, ({ changed, stamps, ...row }) => ({
+      records: map(table.records, ({ changed, stamps, maker: _maker, ...row }) => ({
         ...row,
         by: '',
         values: bareValues(table, row.values),

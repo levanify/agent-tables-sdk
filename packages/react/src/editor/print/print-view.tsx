@@ -94,6 +94,7 @@ export function PrintedView({
       host={host}
       act={() => false}
       mayEdit={false}
+      mayArrange={false}
       open={nothing}
       look={look}
       setLook={nothing}

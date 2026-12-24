@@ -103,6 +103,7 @@ Each part is optional.
 | --- | --- |
 | `base` | The base as this person sees it. Read it with the functions of `@agent-tables/engine`, such as `cell`, `fieldsOf` and `nameOf`. Never change it in place |
 | `role`, `me` | What this person may do, and who they are |
+| `mayWrite(table, field)`, `mayBuild` | Whether they can write in a field, and whether they can change tables, fields and shared views. Ask these and not `role`: an owner can keep some fields from editors |
 | `table`, `view` | What is on the screen. Undefined on a page, a form or a workflow |
 | `rows` | The records of that view that pass its filter, in its order |
 | `chosen` | The records chosen in the grid, or the one that is open |

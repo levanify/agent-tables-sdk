@@ -1,6 +1,5 @@
 import {
   type Base,
-  canType,
   cell,
   type Field,
   type Json,
@@ -10,6 +9,7 @@ import {
   type Table,
   textOf,
 } from '@agent-tables/engine'
+import type { MayWrite } from '../../cells/base-now.ts'
 import { typed } from '../../cells/input.tsx'
 import { newId } from '../../host.ts'
 
@@ -35,6 +35,7 @@ export function pasteEdits(
   fields: readonly Field[],
   selected: { readonly rows: number; readonly fields: number },
   start: Readonly<Record<string, Json>>,
+  mayWrite: MayWrite,
 ): readonly RawEdit[] {
   const lines = readCsv(text.replace(/\r?\n$/, ''), '\t')
   const [first = []] = lines,
@@ -49,7 +50,7 @@ export function pasteEdits(
       const field = fields[column],
         value = isOne ? first[0] : lines[line]?.[column]
       // The text of a files cell is only names, so there is nothing to write.
-      if (field === undefined || value === undefined || !canType(field) || field.kind === 'files') continue
+      if (field === undefined || value === undefined || !mayWrite(table, field) || field.kind === 'files') continue
       // Nobody signs by copying the word. A blank still takes a signature away.
       if (field.kind !== 'signature' || value === '') values[field.id] = value
     }

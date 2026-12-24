@@ -1,6 +1,5 @@
 import {
   baselineIn,
-  canType,
   cell,
   colorsIn,
   type FieldOf,
@@ -11,6 +10,7 @@ import {
   wouldLoop,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
@@ -34,6 +34,7 @@ export function Gantt({
   view,
   rows,
   mayEdit,
+  mayArrange,
   open,
   look,
   setLook,
@@ -41,7 +42,8 @@ export function Gantt({
 }: ViewProps): ReactNode {
   const axis = useAxis({ view, look, setLook, paper }),
     [count, setCount] = useState(atOnce),
-    showsPath = look.showsPath ?? view.critical === true
+    showsPath = look.showsPath ?? view.critical === true,
+    mayWrite = useMayWrite()
   const { from, to, setFrom } = axis
   const drag = useTimeDrag({
     act,
@@ -94,7 +96,7 @@ export function Gantt({
         {ties.length === 0 ? null : (
           <Press says="Critical path" on={showsPath} onPress={() => setLook({ ...look, showsPath: !showsPath })} />
         )}
-        {mayEdit ? <SavedPlans act={act} table={table} view={view} /> : null}
+        {mayArrange ? <SavedPlans act={act} table={table} view={view} /> : null}
         <output className="ao-quiet">{drag.note}</output>
       </AxisHead>
       <div className="at-scroll">
@@ -115,7 +117,7 @@ export function Gantt({
                       <button type="button" className="ao-press at-cut" onClick={() => open(row.id)}>
                         {name}
                       </button>
-                      {!mayEdit || after?.kind !== 'link' || !canType(after) ? null : (
+                      {after?.kind !== 'link' || !mayWrite(table, after) ? null : (
                         <PopupPress icon="link" says={`What ${name} waits for`} shown={false}>
                           {(close) => (
                             <>

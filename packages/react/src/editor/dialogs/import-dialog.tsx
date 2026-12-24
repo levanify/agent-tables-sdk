@@ -1,7 +1,6 @@
 import {
   type Base,
   type Column,
-  canType,
   columnMade,
   columnsFor,
   fieldsOf,
@@ -13,6 +12,7 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayBuild, useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { DropFiles } from '../../controls/choose-files.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
@@ -93,18 +93,22 @@ function Mapping({
     [hasHeadings, setHeadings] = useState(true),
     /** Only what the person chose. The other columns go to the field of the same name. */
     [chosen, setChosen] = useState<Readonly<Record<number, Column | null>>>({}),
-    [match, setMatch] = useState('')
+    [match, setMatch] = useState(''),
+    mayWrite = useMayWrite(),
+    mayBuild = useMayBuild()
   const given = sheets[sheet]?.rows ?? [],
     width = given.reduce((most, row) => Math.max(most, row.length), 0),
     names = headingsOf(hasHeadings ? (given[0] ?? []) : [], width),
     rows: Rows = [names, ...(hasHeadings ? given.slice(1) : given)]
-  const guessed = columnsFor(table, names),
+  const fields = fieldsOf(table).filter((field) => mayWrite(table, field)),
+    isOpen = (column: Column) =>
+      column !== undefined && ('field' in column ? fields.some(({ id }) => id === column.field) : mayBuild),
+    guessed = columnsFor(table, names).map((column) => (isOpen(column) ? column : undefined)),
     columns = names.map((_, at): Column => {
       const own = chosen[at]
       return own === undefined ? guessed[at] : (own ?? undefined)
     })
-  const fields = fieldsOf(table).filter((field) => canType(field)),
-    used = columns.flatMap((column) => (column !== undefined && 'field' in column ? [column.field] : [])),
+  const used = columns.flatMap((column) => (column !== undefined && 'field' in column ? [column.field] : [])),
     by = used.includes(match) ? match : undefined,
     plan = importInto(base, table.id, rows, columns, by)
   const pick = (at: number, to: string) =>
@@ -195,11 +199,13 @@ function Mapping({
                     onChange={(event) => pick(at, event.currentTarget.value)}
                   >
                     <option value="">Leave out</option>
-                    <option value="new">
-                      {column !== undefined && 'make' in column
-                        ? `New field: ${column.make.name} (${kindNames[column.make.kind]})`
-                        : 'New field'}
-                    </option>
+                    {!mayBuild ? null : (
+                      <option value="new">
+                        {column !== undefined && 'make' in column
+                          ? `New field: ${column.make.name} (${kindNames[column.make.kind]})`
+                          : 'New field'}
+                      </option>
+                    )}
                     {fields.map(({ id, name }) => (
                       <option key={id} value={id}>
                         {name}

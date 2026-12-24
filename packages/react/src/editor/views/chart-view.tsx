@@ -21,13 +21,13 @@ const kinds = (Object.keys(kindNames) as (keyof typeof kindNames)[]).filter(
   (kind): kind is ViewChart['kind'] => kind in partsOfChart,
 )
 /** One chart of the records of a view. */
-export function ChartView({ host, act, base, table, view, rows, mayEdit, open, paper }: ViewProps): ReactNode {
+export function ChartView({ host, act, base, table, view, rows, mayArrange, open, paper }: ViewProps): ReactNode {
   const [asNumbers, showNumbers] = useState(false),
     [isSetting, setSetting] = useState(false),
     [shown, show] = useState<{ readonly title: string; readonly rows: readonly Row[] }>()
   const { chart } = view,
     lost = chart === undefined ? 'This view has no chart yet.' : lostInChart(table, chart),
-    maySet = mayEdit && view.locked !== true,
+    maySet = mayArrange && view.locked !== true,
     // Visitors have only what the chart draws with, so there are no records to look at.
     mayOpen = host.visits === undefined,
     hasNumbers = chart !== undefined && !['number', 'gauge', 'pivot'].includes(chart.kind)

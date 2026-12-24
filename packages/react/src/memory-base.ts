@@ -66,6 +66,7 @@ export class MemoryBase implements BaseHost {
       base: this.#base,
       revision: this.#revision,
       role: 'owner',
+      limited: false,
       me: this.#me,
       people: [],
       waiting: 0,

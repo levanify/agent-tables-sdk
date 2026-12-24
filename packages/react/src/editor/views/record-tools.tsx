@@ -1,5 +1,6 @@
 import { type Base, type Row, type Table, templatesOf, type View } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayBuild } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Duplicates } from '../dialogs/duplicates.tsx'
@@ -24,7 +25,8 @@ export function RecordTools({
   readonly open: (record: string) => void
 }): ReactNode {
   const [dialog, setDialog] = useState<'duplicates' | 'replace' | 'templates'>()
-  const shut = () => setDialog(undefined)
+  const shut = () => setDialog(undefined),
+    mayBuild = useMayBuild()
   return (
     <>
       <PopupPress icon="more" says="Records">
@@ -39,7 +41,7 @@ export function RecordTools({
               {table.source !== undefined ? null : (
                 <>
                   <MenuItem icon="duplicate" says="Find duplicates" onPress={show('duplicates')} />
-                  <MenuItem icon="settings" says="Templates" onPress={show('templates')} />
+                  {!mayBuild ? null : <MenuItem icon="settings" says="Templates" onPress={show('templates')} />}
                   {templatesOf(table).length === 0 ? null : <span className="ao-quiet">Add from a template</span>}
                   <TemplateItems act={act} base={base} table={table} view={view} open={open} close={close} />
                 </>

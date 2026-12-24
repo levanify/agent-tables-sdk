@@ -1,15 +1,15 @@
 import {
   type Base,
-  canType,
-  type Field,
   isRefusal,
   pushed,
   type RawEdit,
   type Row,
   type Table,
+  unseenStay,
   type View,
 } from '@agent-tables/engine'
-import { type KeyboardEvent, useRef, useState } from 'react'
+import { type KeyboardEvent, use, useRef, useState } from 'react'
+import { MayNow, useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { type Dates, type Part, reshaped } from './days.ts'
 import { focusSoon } from './focus-soon.ts'
@@ -91,11 +91,16 @@ export function useTimeDrag({
 }): TimeDrag {
   const [drag, setDrag] = useState<Drag>(),
     /** The browser sends a click after a drag too. */
-    wasDragged = useRef(false)
+    wasDragged = useRef(false),
+    mayWrite = useMayWrite(),
+    { limited } = use(MayNow)
   const start = table.fields[view.start ?? ''],
     end = table.fields[view.end ?? '']
-  const isFree = (field: Field) => field.kind === 'date' && canType(field)
-  const mayMove = mayEdit && start !== undefined && isFree(start) && (end === undefined || isFree(end)),
+  const mayMove =
+      mayEdit &&
+      start?.kind === 'date' &&
+      mayWrite(table, start) &&
+      (end === undefined || (end.kind === 'date' && mayWrite(table, end))),
     mayStretch = mayMove && end !== undefined
   const after = (row: Row, part: Part, by: number): Dates => {
     const at = (id: string | undefined) => {
@@ -122,8 +127,9 @@ export function useTimeDrag({
       ]
     if (!act(edits, part === 'all' ? 'Move in time' : part === 'end' ? 'Change the end' : 'Change the start'))
       return undefined
-    const note = isRefusal(along) ? undefined : alongText(along.keys(), row.id, inView)
-    if (note !== undefined) say(note)
+    const note = isRefusal(along) ? undefined : alongText(along.keys(), row.id, inView),
+      notes = [note, ...(limited && push !== 'never' ? [unseenStay] : [])].filter((one) => one !== undefined)
+    if (notes.length > 0) say(notes.join('. '))
     return dates
   }
   const dragged = drag === undefined || drag.by === 0 ? undefined : rows.find(({ id }) => id === drag.row),

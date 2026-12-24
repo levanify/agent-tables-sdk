@@ -1,14 +1,16 @@
 import {
-  atLeast,
+  canWrite,
   type Dashboard,
+  type Field,
   groupedPages,
   inOrder,
   isRefusal,
   type RawEdit,
+  type Table,
   tablesFromSheets,
 } from '@agent-tables/engine'
 import { Fragment, type ReactNode, useState } from 'react'
-import { BaseNow } from '../cells/base-now.ts'
+import { BaseNow, MayNow, mayBuildIn } from '../cells/base-now.ts'
 import { FilesFrom } from '../cells/files.tsx'
 import { keepPage } from '../cells/files-input.tsx'
 import { actOn } from '../cells/input.tsx'
@@ -21,6 +23,7 @@ import { IconPress } from '../controls/press.tsx'
 import { type Extension, ExtensionsHere, PickedRecords } from '../extensions/extension.tsx'
 import { ExtensionList } from '../extensions/extension-list.tsx'
 import { type BaseHost, newId, useBase } from '../host.ts'
+import { Access } from './dialogs/access.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
 import { AppDialog, PageDialog } from './dialogs/page-dialog.tsx'
 import { SyncDialog } from './dialogs/sync.tsx'
@@ -57,13 +60,18 @@ export const BaseEditor = ({
   readonly start?: Opened | undefined
   /** What an app adds to the editor. */
   readonly extensions?: readonly Extension[]
-}): ReactNode => (
-  <BaseNow value={useBase(host).base}>
-    <FilesFrom value={host.files}>
-      <Editor host={host} start={start} extensions={extensions} />
-    </FilesFrom>
-  </BaseNow>
-)
+}): ReactNode => {
+  const now = useBase(host)
+  return (
+    <BaseNow value={now.base}>
+      <MayNow value={now}>
+        <FilesFrom value={host.files}>
+          <Editor host={host} start={start} extensions={extensions} />
+        </FilesFrom>
+      </MayNow>
+    </BaseNow>
+  )
+}
 function Editor({
   host,
   start,
@@ -80,14 +88,14 @@ function Editor({
     ),
     [views, setViews] = useState<Readonly<Record<string, string>>>({}),
     [opened, open] = useState<Opened | undefined>(start),
-    [dialog, setDialog] = useState<Place & { readonly does: 'rename' | 'delete' }>(),
+    [dialog, setDialog] = useState<Place & { readonly does: 'rename' | 'access' | 'delete' }>(),
     [settingUp, setUp] = useState<string>(),
     [isTrashOpen, showTrash] = useState(false),
     [isSyncing, setSyncing] = useState(false),
     [isListOpen, showList] = useState(false),
     [picked] = useState(() => new PickedRecords())
-  const { base, role } = now,
-    mayEdit = atLeast(role, 'editor'),
+  const { base, role, limited } = now,
+    mayBuild = mayBuildIn(now),
     tables = inOrder(base.tables),
     [first] = tables
   const lists = {
@@ -130,6 +138,7 @@ function Editor({
   }
   const table = place?.kind === 'table' ? base.tables[place.id] : undefined
   const renaming = dialog?.does === 'rename' ? lists[dialog.kind].find(({ id }) => id === dialog.id) : undefined,
+    guarded = dialog?.does === 'access' ? base.tables[dialog.id] : undefined,
     deleting = dialog?.does === 'delete' ? lists[dialog.kind].find(({ id }) => id === dialog.id) : undefined
   const withPanel = extensions.filter(({ panel }) => panel !== undefined)
   const capital = (kind: Kind) => `${kind[0]?.toUpperCase()}${kind.slice(1)}`
@@ -138,6 +147,8 @@ function Editor({
     common: {
       base,
       role,
+      mayWrite: (table: Table, field: Field) => canWrite(base, table, field, role),
+      mayBuild,
       me: now.me,
       edit: act,
       say: host.say,
@@ -154,7 +165,7 @@ function Editor({
           <span />
           <IconPress icon="undo" says="Undo" off={!now.canUndo} onPress={() => void host.undo()} />
           <IconPress icon="redo" says="Redo" off={!now.canRedo} onPress={() => void host.redo()} />
-          {!mayEdit ? null : (
+          {!mayBuild ? null : (
             <PopupPress icon="settings" says="Settings of this base" shown={false}>
               {(close) => (
                 <div className="at-menu">
@@ -175,7 +186,7 @@ function Editor({
               )}
             </PopupPress>
           )}
-          {!mayEdit || host.trash === undefined || host.bringBack === undefined ? null : (
+          {!mayBuild || host.trash === undefined || host.bringBack === undefined ? null : (
             <IconPress icon="bin" says="Trash" onPress={() => showTrash(true)} />
           )}
           {withPanel.length === 0 ? null : (
@@ -186,7 +197,7 @@ function Editor({
           <section key={kind}>
             <header className="ao-row">
               <h2>{kinds[kind].name}</h2>
-              {!mayEdit ? null : kind === 'table' ? (
+              {!mayBuild ? null : kind === 'table' ? (
                 <PopupPress icon="plus" says="Add a table" shown={false}>
                   {(close) => (
                     <div className="at-menu">
@@ -257,7 +268,7 @@ function Editor({
                   className="at-side-item"
                   data-on={place?.kind === kind && place.id === id}
                   onDoubleClick={(event) => {
-                    if (mayEdit && !isOnControl(event.target)) setDialog({ kind, id, does: 'rename' })
+                    if (mayBuild && !isOnControl(event.target)) setDialog({ kind, id, does: 'rename' })
                   }}
                 >
                   <button
@@ -269,7 +280,7 @@ function Editor({
                     <Icon name={(kind === 'dashboard' ? base.dashboards[id]?.icon : undefined) ?? kinds[kind].icon} />
                     <span className="at-cut">{name}</span>
                   </button>
-                  {!mayEdit ? null : (
+                  {!mayBuild ? null : (
                     <PopupPress icon="more" says={`Menu of ${name}`} shown={false}>
                       {(close) => (
                         <div className="at-menu">
@@ -311,6 +322,16 @@ function Editor({
                                   }}
                                 />
                               ))}
+                          {kind !== 'table' || role !== 'owner' ? null : (
+                            <MenuItem
+                              icon="lock"
+                              says="Who can see this table"
+                              onPress={() => {
+                                close()
+                                setDialog({ kind, id, does: 'access' })
+                              }}
+                            />
+                          )}
                           <MenuItem
                             icon="bin"
                             says="Delete"
@@ -332,9 +353,13 @@ function Editor({
       <main className="at-main">
         {place === undefined ? (
           <div className="at-welcome">
-            <h2>This base is empty</h2>
-            <p>Start with a table, or import a CSV or Excel file with the + beside Tables.</p>
-            {mayEdit ? (
+            <h2>{limited ? 'Nothing here is open to you yet' : 'This base is empty'}</h2>
+            <p>
+              {limited
+                ? 'An owner of this base can say who sees its tables.'
+                : 'Start with a table, or import a CSV or Excel file with the + beside Tables.'}
+            </p>
+            {mayBuild ? (
               <button type="button" className="ao-press" data-look="main" onClick={() => add('table')}>
                 Add a table
               </button>
@@ -419,6 +444,7 @@ function Editor({
           }
         />
       )}
+      {guarded === undefined ? null : <Access act={act} table={guarded} close={() => setDialog(undefined)} />}
       {deleting === undefined || dialog === undefined ? null : (
         <Confirm
           title={`Delete ${deleting.name}?`}

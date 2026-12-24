@@ -1,6 +1,6 @@
 import { groupedPages, pagesFor } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
-import { BaseNow } from '../cells/base-now.ts'
+import { BaseNow, MayNow, useMayBuild, useMayWrite } from '../cells/base-now.ts'
 import { FilesFrom } from '../cells/files.tsx'
 import { keepPage } from '../cells/files-input.tsx'
 import { actOn } from '../cells/input.tsx'
@@ -24,18 +24,25 @@ interface App {
   readonly foot?: ReactNode
 }
 /** The pages of a base as an app of their own, without tables, views and building tools. */
-export const BaseApp = (props: App): ReactNode => (
-  <BaseNow value={useBase(props.host).base}>
-    <FilesFrom value={props.host.files}>
-      <Pages {...props} />
-    </FilesFrom>
-  </BaseNow>
-)
+export const BaseApp = (props: App): ReactNode => {
+  const now = useBase(props.host)
+  return (
+    <BaseNow value={now.base}>
+      <MayNow value={now}>
+        <FilesFrom value={props.host.files}>
+          <Pages {...props} />
+        </FilesFrom>
+      </MayNow>
+    </BaseNow>
+  )
+}
 function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App): ReactNode {
   const now = useBase(host),
     act = actOn(host),
     [opened, open] = useState(start),
-    [picked] = useState(() => new PickedRecords())
+    [picked] = useState(() => new PickedRecords()),
+    mayWrite = useMayWrite(),
+    mayBuild = useMayBuild()
   const { base, role, title } = now,
     pages = groupedPages(pagesFor(base, role)),
     all = pages.flatMap((group) => group.pages),
@@ -46,6 +53,8 @@ function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App):
     common: {
       base,
       role,
+      mayWrite,
+      mayBuild,
       me: now.me,
       edit: act,
       say: host.say,

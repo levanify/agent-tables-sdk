@@ -1,3 +1,4 @@
+import { accessEdits } from './access.ts'
 import { commentEdits } from './comments.ts'
 import { copyEdits } from './copies.ts'
 import type { Edit } from './edit.ts'
@@ -19,6 +20,7 @@ export const edits: readonly Edit[] = [
   ...templateEdits,
   ...commentEdits,
   ...workflowEdits,
+  ...accessEdits,
   ...syncEdits,
   ...planEdits,
 ]

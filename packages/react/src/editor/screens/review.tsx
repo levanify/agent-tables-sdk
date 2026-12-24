@@ -15,12 +15,13 @@ import {
   writable,
 } from '@agent-tables/engine'
 import { type KeyboardEvent, type ReactNode, useDeferredValue, useId, useRef, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import { Icon } from '../../controls/icon.tsx'
 import { IconPress } from '../../controls/press.tsx'
 import { Comments } from '../comments.tsx'
 import { FieldOfRecord } from '../record-panel.tsx'
 import { kindIcons } from '../views/kind-icons.ts'
-import { type OnPage, onlyEditors } from './page-widgets.tsx'
+import { lockedOf, type OnPage, onlyEditors } from './page-widgets.tsx'
 
 const mostListed = 200
 /** Records on the left, and the chosen one on the right with what can be done about it. */
@@ -38,6 +39,7 @@ export function ReviewShow({
   readonly choose: (choice: Choice) => void
 }): ReactNode {
   const { base, role, me } = now,
+    mayWrite = useMayWrite(),
     table = base.tables[widget.table],
     list = useRef<HTMLDivElement>(null),
     id = useId()
@@ -88,6 +90,7 @@ export function ReviewShow({
   const buttons = (widget.buttons ?? []).map((one) => ({
     ...one,
     isDead: Object.keys(writable(base, table, one.values, me.id)).length === 0,
+    locked: lockedOf(table, Object.keys(one.values), mayWrite),
   }))
   return (
     <div className="at-review" data-open={isOpen}>
@@ -187,7 +190,7 @@ export function ReviewShow({
                   table={table}
                   row={row}
                   field={field}
-                  mayEdit={mayEdit && edits}
+                  mayWrite={edits && mayWrite(table, field)}
                   open={(next) => openRecord(next.table, next.record)}
                 />
               </div>
@@ -205,14 +208,17 @@ export function ReviewShow({
                   className="ao-press at-decide"
                   data-look={one.color === undefined ? 'plain' : 'quiet'}
                   data-color={one.color}
-                  disabled={!mayEdit || one.isDead}
-                  title={one.isDead ? 'What this set is gone' : undefined}
+                  disabled={!mayEdit || one.isDead || one.locked !== undefined}
+                  title={one.isDead ? 'What this set is gone' : one.locked}
                   onClick={() => press(one)}
                 >
                   {one.label}
                 </button>
               ))}
               {mayEdit ? null : <span className="ao-quiet">{onlyEditors}</span>}
+              {!mayEdit ? null : (
+                <span className="ao-quiet">{buttons.find(({ locked }) => locked !== undefined)?.locked}</span>
+              )}
               {!buttons.some(({ isDead }) => isDead) ? null : (
                 <span className="ao-quiet">What a button set is gone.</span>
               )}

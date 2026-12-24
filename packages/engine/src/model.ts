@@ -206,6 +206,8 @@ export const record = z
     at: z.string(),
     /** The ID of the person who made it, or the name of the agent, form or workflow. */
     by: z.string(),
+    /** The ID of the person whose agent made it, where `by` has only the name of the agent. */
+    maker: z.string().optional(),
     values: z.record(fieldId, value).readonly(),
     /** The last change of any value, and of each field that a "last changed" field watches. */
     changed: stamp.optional(),
@@ -330,7 +332,7 @@ export const view = z
     frozen: z.int().min(0).max(200).optional(),
     /** Fields in the order of this view. Those that are missing follow in the order of the table. */
     fieldOrder: z.array(fieldId).readonly().optional(),
-    /** Whose personal view it is. It keeps lists short and is not a secret. */
+    /** Whose personal view it is. Nobody else gets it. */
     owner: z.string().max(100).optional(),
     /** Nobody changes the view until it is unlocked. */
     locked: z.boolean().optional(),
@@ -378,6 +380,35 @@ export const template = z
   })
   .readonly()
 export type Template = z.output<typeof template>
+const lowest = z.enum(roles)
+/**
+ * Who sees and changes what in a table. Each role is the lowest that may, and owners always may. What is not
+ * named is for everybody who has the base. The server never sends what somebody may not see.
+ */
+export const access = z
+  .object({
+    see: lowest.optional(),
+    /**
+     * People below this role only see records that name them in one of these person fields, or that they made.
+     * With nothing in the list they see none.
+     */
+    records: z
+      .object({
+        below: lowest,
+        by: z
+          .array(z.union([z.literal('maker'), fieldId]))
+          .max(21)
+          .readonly(),
+      })
+      .readonly()
+      .optional(),
+    fields: z
+      .record(fieldId, z.object({ see: lowest.optional(), change: lowest.optional() }).readonly())
+      .readonly()
+      .optional(),
+  })
+  .readonly()
+export type Access = z.output<typeof access>
 /** What fills a table from elsewhere. Where that is exactly, and on whose behalf, only the server knows. */
 export const source = z
   .object({
@@ -412,6 +443,7 @@ export const table = z
     records: z.record(recordId, record).readonly(),
     views: z.record(viewId, view).readonly(),
     templates: z.record(templateId, template).readonly().optional(),
+    access: access.optional(),
     source: source.optional(),
     baselines: z.record(baselineId, baseline).readonly().optional(),
   })

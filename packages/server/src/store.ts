@@ -63,6 +63,8 @@ const steps = [
    CREATE TABLE syncs (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, in_table TEXT NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, source TEXT NOT NULL, source_base TEXT, next INTEGER, updated TEXT, problem TEXT, PRIMARY KEY (base, in_table)) STRICT;
    CREATE INDEX syncs_next ON syncs (next);
    CREATE INDEX syncs_source ON syncs (source_base);`,
+  // Who added a file. Until it is in a record, only they can read it if not all of the base is theirs to see.
+  'ALTER TABLE files ADD COLUMN person TEXT;',
 ]
 
 type Row = Record<string, SQLOutputValue>

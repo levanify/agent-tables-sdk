@@ -33,6 +33,7 @@ import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isZone } from '../schedule.ts'
 import type { Json, Put } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
+import { forgetFields } from './access.ts'
 import { aiInput, noteAi, withAi } from './ai.ts'
 import {
   before,
@@ -471,8 +472,10 @@ export const tableEdits = [
       puts.set(`tables/${table.id}`, null)
       for (const other of Object.values(base.tables))
         for (const field of Object.values(other.fields))
-          if (other.id !== table.id && field.kind === 'link' && field.table === table.id)
+          if (other.id !== table.id && field.kind === 'link' && field.table === table.id) {
             puts.set(at(other.id, field.id), null)
+            forgetFields(puts, [[other.id, field.id]])
+          }
       for (const { id, table: of } of Object.values(base.forms)) if (of === table.id) puts.set(`forms/${id}`, null)
       for (const { id, table: of } of Object.values(base.workflows))
         if (of === table.id) puts.set(`workflows/${id}`, null)
@@ -583,6 +586,10 @@ export const tableEdits = [
       // The values stay in the records, out of sight, so undo brings everything back.
       puts.set(at(table.id, field.id), null)
       if (field.kind === 'link') puts.set(at(field.table, field.mirror), null)
+      forgetFields(puts, [
+        [table.id, field.id],
+        ...(field.kind === 'link' ? [[field.table, field.mirror] as const] : []),
+      ])
       return undefined
     },
   ),

@@ -16,14 +16,15 @@ same records change as it happens, and the history says who did what.
 - **Forms.** Share a link or show the form on another site, and every answer becomes a record. Questions,
   sections and pages can depend on earlier answers. Ask for files, or set a password.
 - **Shared views.** A link shows one view to people without an account, with a password or a last day if you
-  like, also inside your own site. They get what the view shows and nothing else of the base.
+  like, also inside your own site. They get what the view shows and nothing else of the base. A link
+  works for as long as whoever made it sees all of the base.
 - **Tables from elsewhere.** Fill a table from a view of another base, or from a CSV address. It follows
   its source, and your own fields beside it stay.
 - **Pages.** Numbers, 15 kinds of chart, pivot tables and lists that follow the records. Press a bar to
   see what is in it. Go through records one by one and approve them, press buttons, fill in forms.
 - **Apps.** The pages of a base on their own, at `/app/` and the ID of the base, without its tables. A page
-  can say which role it is for. That keeps lists short and is no permission: whoever has the base can read
-  all of it.
+  can say which role it is for. That keeps lists short and is no permission. What somebody may not see is
+  said for its table, and then no page shows it either.
 - **Workflows.** When a record changes, a form comes in, a schedule is due, another program calls or you
   press a button: find, change, add, delete and comment on records, send an email, post to Slack, Microsoft
   Teams, Discord or Google Chat, make an issue in Jira, GitHub or Linear or a page in Notion, or send
@@ -33,6 +34,8 @@ same records change as it happens, and the history says who did what.
   record, by hand or when they change. What you write over it stays. It needs a key for the Claude API.
 - **Agents as colleagues.** An MCP server and a plain HTTP API do the same things. Agents use names, such
   as "Projects" and "Stage", and can only open what their person can.
+- **Not everything for everyone.** An owner can say who sees a table, a field or only their own records,
+  and who may change a field. The server never sends the rest, not to a page, a file or an agent.
 - **You hear what concerns you.** Mentions, answers, records you are put in and changes of records you watch
   arrive behind a bell. Say for each kind whether you want it.
 - **Nothing gets lost.** Every change is kept. Undo takes back your own change and leaves other
@@ -176,9 +179,8 @@ HTTPS or on localhost. Scanning also needs a browser that can read barcodes, suc
 
 This is version 0.1 and has not had production use.
 
-Not there yet: permissions for single records or fields, signing in with Google or Entra ID, OAuth for
-agents, and more than one server for the same bases. [The parity map](docs/parity.md) compares it with
-Airtable, Univer and others.
+Not there yet: signing in with Google or Entra ID, OAuth for agents, and more than one server for the same
+bases. [The parity map](docs/parity.md) compares it with Airtable, Univer and others.
 
 ## How it is built
 

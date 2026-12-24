@@ -16,7 +16,7 @@ import { csvOf } from './csv.ts'
 import type { Files } from './files.ts'
 import { Limits } from './limits.ts'
 import type { MapTiles } from './maps.ts'
-import { mayPassOn, viewToPassOn } from './passing-on.ts'
+import { mayPassOn, stillShows, viewToPassOn } from './passing-on.ts'
 import type { Actor } from './people.ts'
 import type { Store } from './store.ts'
 import { hashPassword, newId, passwordMatches, printOf } from './tokens.ts'
@@ -103,7 +103,7 @@ export class ViewLinks {
   list(actor: Actor, base: string) {
     const may = mayPassOn(this.#bases, actor, base, 'editor')
     if (isRefusal(may)) return may
-    const { tables } = this.#bases.read(base).base,
+    const { tables } = may.base,
       names = new Map(this.#bases.people(base).map(({ id, name }) => [id, name]))
     const links = this.#store.all('SELECT * FROM view_links WHERE base = ? ORDER BY created, id', base).map((one) => {
       const link = row.parse(one),
@@ -116,9 +116,11 @@ export class ViewLinks {
             ? 'The view is deleted. The link works again when the view is brought back'
             : link.ends !== null && link.ends <= this.#clock.now()
               ? 'This link has ended'
-              : isKnown
-                ? undefined
-                : 'This link works, but it cannot be shown again. Give it a new address to copy it'
+              : !stillShows(this.#bases, base, link.person)
+                ? `This link has stopped, because ${names.get(link.person) ?? 'whoever made it'} does not see all of this base. Change anything about it, and it works again in your name`
+                : isKnown
+                  ? undefined
+                  : 'This link works, but it cannot be shown again. Give it a new address to copy it'
       return {
         id: link.id,
         table: link.in_table,
@@ -185,12 +187,14 @@ export class ViewLinks {
       turn = asked.newAddress === true ? old.turn + 1 : old.turn
     if (isRefusal(ends)) return ends
     this.#store.run(
-      'UPDATE view_links SET print = ?, turn = ?, ends = ?, password = ?, csv = ? WHERE id = ?',
+      'UPDATE view_links SET print = ?, turn = ?, ends = ?, password = ?, csv = ?, person = ? WHERE id = ?',
       asked.newAddress === true ? printOf(this.#tokenOf(id, turn)) : old.print,
       turn,
       ends,
       asked.password === undefined ? old.password : password,
       asked.csv === undefined ? old.csv : asked.csv ? 1 : 0,
+      // Whoever changes a link that has stopped answers for it from then on.
+      stillShows(this.#bases, base, old.person) ? old.person : actor.person.id,
       id,
     )
     return this.#one(actor, base, id)
@@ -203,7 +207,7 @@ export class ViewLinks {
       : undefined
   }
   #isChart({ base, in_table, view }: Row): boolean {
-    return this.#bases.readOpen(base)?.base.tables[in_table]?.views[view]?.kind === 'chart'
+    return this.#bases.wholeOpen(base)?.base.tables[in_table]?.views[view]?.kind === 'chart'
   }
   #endsAt(ends: string | null | undefined): number | null | Refusal {
     if (ends == null) return null
@@ -224,11 +228,12 @@ export class ViewLinks {
     const found = this.#store.one('SELECT * FROM view_links WHERE print = ?', printOf(token)),
       link = found === undefined ? undefined : row.parse(found)
     if (link === undefined || (link.ends !== null && link.ends <= this.#clock.now())) return notThere()
+    if (!stillShows(this.#bases, link.base, link.person)) return notThere()
     const shown = this.#shownBy(link)
     return shown === undefined ? notThere() : { link, shown }
   }
   #shownBy(link: Row): Shown | undefined {
-    const from = this.#bases.readOpen(link.base)?.base,
+    const from = this.#bases.wholeOpen(link.base)?.base,
       table = from?.tables[link.in_table],
       view = table?.views[link.view]
     if (from === undefined || table === undefined || view === undefined) return undefined

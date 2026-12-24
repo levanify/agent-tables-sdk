@@ -53,20 +53,28 @@ export interface Done {
   readonly base: Base
   readonly puts: readonly Put[]
 }
+/** Works out one edit of a batch. */
+export function step(
+  base: Base,
+  { edit: name, ...input }: RawEdit,
+  context: Context,
+  role: Role,
+): readonly Put[] | Refusal {
+  const edit = editNamed.get(name)
+  if (edit === undefined) return refuse('invalid', `There is no edit called ${name}`)
+  if (!atLeast(role, edit.role)) return refuse('not_allowed', `You are ${role} here, and ${name} needs ${edit.role}`)
+  const made = edit.run(base, input, context)
+  return isRefusal(made) ? made : (syncedProblem(base, made) ?? made)
+}
+export const whichOf = (edits: readonly RawEdit[], index: number): string =>
+  edits.length === 1 ? '' : `Edit ${index + 1} of ${edits.length}: `
 /** Works out a batch of edits, all or none. */
 export function request(base: Base, edits: readonly RawEdit[], context: Context, role: Role): Done | Refusal {
   const puts: Put[] = []
   let now = base
-  for (const [index, { edit: name, ...input }] of edits.entries()) {
-    const which = edits.length === 1 ? '' : `Edit ${index + 1} of ${edits.length}: `,
-      edit = editNamed.get(name)
-    if (edit === undefined) return refuse('invalid', `${which}There is no edit called ${name}`)
-    if (!atLeast(role, edit.role))
-      return refuse('not_allowed', `${which}You are ${role} here, and ${name} needs ${edit.role}`)
-    const made = edit.run(now, input, context)
-    if (isRefusal(made)) return refuse(made.refused, which + made.message)
-    const no = syncedProblem(now, made)
-    if (no !== undefined) return refuse(no.refused, which + no.message)
+  for (const [index, one] of edits.entries()) {
+    const made = step(now, one, context, role)
+    if (isRefusal(made)) return refuse(made.refused, whichOf(edits, index) + made.message)
     const next = apply(now, made)
     if (isRefusal(next)) return next
     puts.push(...made)

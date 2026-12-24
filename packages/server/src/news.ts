@@ -64,13 +64,16 @@ export function newsFor(
   { comments, added, wrote }: Told,
   watching: ReadonlyMap<string, ReadonlyMap<string, boolean>>,
   wants: (person: string, kind: InboxKind) => boolean,
+  /** Whether somebody sees this record, and this field if one is given. */
+  sees: (person: string, table: string, record: string, field?: string) => boolean,
 ): readonly News[] {
   const news: News[] = []
   const hears = (person: string, kind: InboxKind) =>
     (person !== by || (via === 'agent' && kind === 'mention')) && wants(person, kind)
   const aboutComment = ({ id, table, record }: Comment, person: string, kinds: readonly InboxKind[]) => {
     const kind = kinds.find((one) => hears(person, one))
-    if (kind !== undefined) news.push({ person, kind, table, record, comment: id, fields: [], more: 0 })
+    if (kind !== undefined && sees(person, table, record))
+      news.push({ person, kind, table, record, comment: id, fields: [], more: 0 })
   }
   for (const comment of comments) {
     const kinds = new Map<string, InboxKind[]>()
@@ -90,7 +93,7 @@ export function newsFor(
   // By person and kind, the records with the fields that were written in each.
   const lines = new Map<string, Map<string, Set<string>>>()
   const note = (person: string, kind: 'assigned' | 'change', { table, record, field }: Wrote) => {
-    if (!hears(person, kind)) return
+    if (!hears(person, kind) || !sees(person, table, record, field)) return
     const line = `${kind} ${person}`,
       records = lines.get(line) ?? new Map<string, Set<string>>(),
       place = placeOf(table, record)

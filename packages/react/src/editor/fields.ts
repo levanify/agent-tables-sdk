@@ -1,6 +1,5 @@
 import {
   type Base,
-  canType,
   daysOf,
   type Field,
   type Filter,
@@ -17,6 +16,7 @@ import {
   type View,
 } from '@agent-tables/engine'
 import type { KeyboardEvent } from 'react'
+import type { MayWrite } from '../cells/base-now.ts'
 import type { BaseHost } from '../host.ts'
 
 export const kindNames: Readonly<Record<Kind, string>> = {
@@ -217,11 +217,11 @@ function startValue(base: Base, field: Field, test: Rule['test'], value: Value):
   return days === undefined ? (value as Json) : days.from === days.to ? days.from : undefined
 }
 /** What a new record needs so that it shows in this view. */
-export function startValues(table: Table, view: View, base: Base): Record<string, Json> {
+export function startValues(table: Table, view: View, base: Base, mayWrite: MayWrite): Record<string, Json> {
   const values: Record<string, Json> = {}
   for (const { field: id, test, value } of view.filter === undefined ? [] : needed(view.filter)) {
     const field = table.fields[id]
-    if (field === undefined || !canType(field) || value === undefined) continue
+    if (field === undefined || !mayWrite(table, field) || value === undefined) continue
     const start = startValue(base, field, test, value),
       before = values[id]
     if (start !== undefined)

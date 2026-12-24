@@ -24,7 +24,6 @@ import {
   type ScriptAnswer,
   submission,
   tryOut,
-  type Workflow,
 } from '@agent-tables/engine'
 import type { z } from 'zod'
 import { isQuiet } from './ai.ts'
@@ -56,6 +55,17 @@ const mostScriptRuns = 100,
 const lookEvery = 60_000
 const tooManyTries = () => refuse('too_many', `Scripts of a base are tried at most ${triesAMinute} times a minute`)
 const noWebhook = () => refuse('not_there', 'There is no such webhook, or its secret is wrong')
+
+const notAll = () =>
+  refuse('not_allowed', 'Not all of this base is open to you, so you cannot set up its workflows. Ask an owner')
+type Listed = ReturnType<Runs['list']>[number]
+const withoutSteps = (run: Listed): Listed => ({
+  ...run,
+  records: 0,
+  problem: run.problem === null ? null : 'Something went wrong. An owner can see what',
+  steps: [],
+  waiting: 0,
+})
 
 interface Claimed {
   readonly id: string
@@ -109,7 +119,7 @@ export class Automation {
         sendTo,
         addressOf: (base, person) => bases.members(base).find(({ id }) => id === person)?.email,
       },
-      (base, workflow) => bases.read(base).base.workflows[workflow]?.on === true,
+      (base, workflow) => bases.whole(base).base.workflows[workflow]?.on === true,
       () => this.#look(),
     )
     bases.watch((base, change, before, after) => {
@@ -167,7 +177,7 @@ export class Automation {
   }
   #runSchedule(base: string, id: string): void {
     try {
-      const { base: now } = this.#bases.read(base),
+      const { base: now } = this.#bases.whole(base),
         workflow = now.workflows[id]
       if (workflow === undefined || planOf(workflow) === undefined) this.#schedules.follow(base, now)
       else this.#run(base, { workflow, records: [] }, () => this.#schedules.moveOn(base, workflow))
@@ -233,7 +243,7 @@ export class Automation {
           isOwner: false,
           now: new Date(started).toISOString(),
         }
-        const done = carryOut(this.#bases.read(base).base, one, context, {
+        const done = carryOut(this.#bases.whole(base).base, one, context, {
           isLate: () => performance.now() > until,
           ...(answer === undefined ? {} : { answer }),
         })
@@ -286,7 +296,7 @@ export class Automation {
       { workflow } = due,
       started = Number(row.started),
       claim = () => void this.#store.run('DELETE FROM script_runs WHERE id = ?', id)
-    const open = this.#bases.readOpen(base)
+    const open = this.#bases.wholeOpen(base)
     if (open === undefined) return claim()
     const giveUp = (problem: string) => {
       this.#runs.add(base, { id, workflow: workflow.id, records: due.records.length, problem, steps: [] }, started)
@@ -306,23 +316,26 @@ export class Automation {
       if (this.#isClosed) return
     }
   }
-  runs(base: string) {
-    return this.#runs.list(base)
-  }
-  #workflow(base: string, key: string): Workflow | Refusal {
-    return find('workflow', this.#bases.read(base).base.workflows, key)
+  /** What workflows did. Somebody who does not see all of the base only learns when, not what or on how many records. */
+  runs(actor: Actor, base: string) {
+    const now = this.#bases.open(actor, base)
+    if (isRefusal(now)) return now
+    const all = this.#runs.list(base)
+    return !now.limited
+      ? all
+      : all.flatMap((run) => (now.base.workflows[run.workflow] === undefined ? [] : [withoutSteps(run)]))
   }
 
   /** Runs a workflow by hand, on records that somebody chose. */
   async press(actor: Actor, base: string, key: string, records: readonly string[]) {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
-    const workflow = this.#workflow(base, key)
+    const open = this.#bases.open(actor, base, 'editor')
+    if (isRefusal(open)) return open
+    const now = open.base,
+      workflow = find('workflow', now.workflows, key)
     if (isRefusal(workflow)) return workflow
     if (workflow.when !== 'pressed') return refuse('invalid', `${workflow.name} runs by itself, not by hand`)
     if (!workflow.on) return refuse('invalid', `${workflow.name} is off. Turn it on first`)
-    const { base: now } = this.#bases.read(base),
-      table = now.tables[workflow.table],
+    const table = now.tables[workflow.table],
       chosen = [...new Set(records)]
     if (chosen.length === 0 && needsRecord(workflow)) return refuse('invalid', 'Choose at least one record')
     if (chosen.length > mostPressed) return refuse('too_large', `Choose at most ${mostPressed} records`)
@@ -338,13 +351,14 @@ export class Automation {
     this.#look()
     // It is the last in line, if it has scripts.
     if (hasScripts(workflow)) await this.#turns.get(base)
-    return this.runs(base).find(({ id }) => id === run) ?? {}
+    const did = this.#runs.list(base).find(({ id }) => id === run)
+    return did === undefined ? {} : open.limited ? withoutSteps(did) : did
   }
   /** What a workflow would do for one record, or with this JSON from a webhook. Nothing is saved or sent. */
   async tryOut(actor: Actor, base: string, key: string, record: string | undefined, data: Json | undefined) {
-    const may = this.#bases.access(actor, base)
-    if (isRefusal(may)) return may
-    const workflow = this.#workflow(base, key)
+    const open = this.#bases.open(actor, base)
+    if (isRefusal(open)) return open
+    const workflow = find('workflow', open.base.workflows, key)
     if (isRefusal(workflow)) return workflow
     if (hasScripts(workflow) && this.#count(`tries ${base}`) > triesAMinute) return tooManyTries()
     const now = new Date(this.#clock.now()).toISOString(),
@@ -352,7 +366,7 @@ export class Automation {
     for (;;) {
       const until = performance.now() + longestRun
       const tried = tryOut(
-        this.#bases.read(base).base,
+        open.base,
         workflow,
         { record, data },
         { now, isLate: () => performance.now() > until, answer: answers.answer },
@@ -361,14 +375,19 @@ export class Automation {
       await answers.find(tried.wants)
     }
   }
+  /** Why somebody may not set up what workflows use. */
+  #mayBuild(actor: Actor, base: string): Refusal | undefined {
+    const open = this.#bases.open(actor, base, 'editor')
+    return isRefusal(open) ? open : open.limited ? notAll() : undefined
+  }
   /** Runs scripts for a page that tries a workflow somebody has not saved yet. */
   async runScripts(
     actor: Actor,
     base: string,
     scripts: readonly Script[],
   ): Promise<{ answers: readonly ScriptAnswer[] } | Refusal> {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
+    const no = this.#mayBuild(actor, base)
+    if (no !== undefined) return no
     if (this.#count(`tries ${base}`) > triesAMinute) return tooManyTries()
     const answers = new Answers(this.#scripts)
     await answers.find(scripts)
@@ -377,9 +396,10 @@ export class Automation {
 
   /** The address that sets a workflow off, with a new secret in it. Nobody can read it again. */
   makeWebhook(actor: Actor, base: string, key: string, origin: string) {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
-    const workflow = this.#workflow(base, key)
+    const now = this.#bases.open(actor, base, 'editor')
+    if (isRefusal(now)) return now
+    if (now.limited) return notAll()
+    const workflow = find('workflow', now.base.workflows, key)
     if (isRefusal(workflow)) return workflow
     if (workflow.when !== 'webhook') return refuse('invalid', `${workflow.name} is not set off by a webhook`)
     const secret = this.#webhooks.make(base, workflow.id, this.#clock.now())
@@ -394,7 +414,7 @@ export class Automation {
   }
   /** The caller has checked the secret. */
   call(base: string, id: string, data: Json): Refusal | undefined {
-    const workflow = this.#bases.readOpen(base)?.base.workflows[id]
+    const workflow = this.#bases.wholeOpen(base)?.base.workflows[id]
     if (workflow?.when !== 'webhook' || !workflow.on) return refuse('not_there', 'This workflow is off')
     const run = this.#run(base, { workflow, records: [], data })
     if (isRefusal(run)) return run
@@ -404,8 +424,8 @@ export class Automation {
 
   /** Keeps a header with a key or password for one host, or takes it away. */
   setSecret(actor: Actor, base: string, host: string, name: string, value: string | null): Refusal | undefined {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
+    const no = this.#mayBuild(actor, base)
+    if (no !== undefined) return no
     if (!this.sendTo.includes(host))
       return refuse('invalid', `This server does not send to ${host}. Its owner can allow that with SEND_TO`)
     const read = headerName.safeParse(name)
@@ -418,7 +438,10 @@ export class Automation {
     return undefined
   }
   /** Which webhooks have a secret, and which headers and connections are kept, without what is secret in them. */
-  secrets(base: string) {
+  secrets(actor: Actor, base: string) {
+    const open = this.#bases.open(actor, base)
+    if (isRefusal(open)) return open
+    if (open.limited) return { webhooks: [], headers: [], connections: [] }
     return {
       webhooks: this.#webhooks.list(base),
       headers: this.#sends.secrets(base),
@@ -426,17 +449,18 @@ export class Automation {
     }
   }
   /** Everything a workflow of this base can reach. */
-  reach(base: string) {
-    const { connections, headers } = this.secrets(base)
+  reach(actor: Actor, base: string) {
+    const kept = this.secrets(actor, base)
+    if (isRefusal(kept)) return kept
+    const { connections, headers } = kept
     return { connections, secretHeaders: headers, sendTo: this.sendTo, canEmail: this.canMail, apps: describeApps() }
   }
   setConnection(actor: Actor, base: string, given: z.output<typeof connectionInput>): Refusal | undefined {
-    const may = this.#bases.access(actor, base, 'editor')
-    return isRefusal(may) ? may : this.#connections.set(base, given, this.#clock.now())
+    return this.#mayBuild(actor, base) ?? this.#connections.set(base, given, this.#clock.now())
   }
   removeConnection(actor: Actor, base: string, name: string): Refusal | undefined {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
+    const no = this.#mayBuild(actor, base)
+    if (no !== undefined) return no
     return this.#connections.remove(base, name)
       ? undefined
       : refuse('not_there', `There is no connection called ${name} in this base`)
@@ -444,25 +468,24 @@ export class Automation {
 
   /**
    * Whether somebody may have the changes of a base sent to a program. The reports hold every field and record, so
-   * somebody who may see only a part of the base has to be refused here. It is asked again before each report.
+   * somebody who sees only a part of the base gets none. It is asked again before each report.
    */
   #mayHear(base: string, person: string): Refusal | undefined {
-    const role = this.#bases.roleOf(base, person)
-    return role !== undefined && atLeast(role, 'editor')
-      ? undefined
-      : refuse('not_allowed', 'Only editors can have changes sent to a program')
+    const seen = this.#bases.seen(base, person)
+    if (seen === undefined || !atLeast(seen.role, 'editor'))
+      return refuse('not_allowed', 'Only editors can have changes sent to a program')
+    return seen.limited ? notAll() : undefined
   }
   addChangeHook(actor: Actor, base: string, asked: z.output<z.ZodObject<typeof hookInput>>) {
-    const may = this.#bases.access(actor, base, 'editor')
-    return isRefusal(may) ? may : this.#hooks.add(actor, base, this.#bases.read(base).base, asked)
+    const open = this.#bases.open(actor, base, 'editor')
+    return isRefusal(open) ? open : this.#hooks.add(actor, base, open.base, asked)
   }
   changeHooks(actor: Actor, base: string) {
-    const may = this.#bases.access(actor, base)
-    return isRefusal(may) ? may : { hooks: this.#hooks.list(base, this.#bases.read(base).base) }
+    const open = this.#bases.open(actor, base)
+    return isRefusal(open) ? open : { hooks: open.limited ? [] : this.#hooks.list(base, open.base) }
   }
   removeChangeHook(actor: Actor, base: string, hook: string): Refusal | undefined {
-    const may = this.#bases.access(actor, base, 'editor')
-    return isRefusal(may) ? may : this.#hooks.remove(base, hook)
+    return this.#mayBuild(actor, base) ?? this.#hooks.remove(base, hook)
   }
 
   #write(base: string, by: string, byName: string, says: string, edits: readonly RawEdit[]) {
@@ -479,7 +502,7 @@ export class Automation {
 
   /** The caller checks the password, if it has one. */
   form(base: string, id: string) {
-    const held = this.#bases.readOpen(base)
+    const held = this.#bases.wholeOpen(base)
     if (held === undefined) return refuse('not_there', 'This form is closed, or the link is wrong')
     const open = openForm(held.base, id),
       kept = held.base.forms[id]

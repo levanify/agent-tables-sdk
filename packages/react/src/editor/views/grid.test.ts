@@ -1,6 +1,7 @@
 import {
   type Base,
   branches,
+  canWrite,
   cell,
   emptyBase,
   type Field,
@@ -52,6 +53,7 @@ const start = made(
   },
 )
 const table = (base: Base): Table => base.tables.t_a as Table
+const mayWrite = (of: Table, field: Field) => canWrite(start, of, field, 'editor')
 const named = (name: string): Field => fieldsOf(table(start)).find((field) => field.name === name) as Field
 const column = (base: Base, name: string) =>
   recordsOf(table(base)).map((row) => textOf(base, named(name), cell(base, table(base), row, named(name))))
@@ -85,6 +87,7 @@ describe('filling cells', () => {
           { rows: rows.slice(0, 2), fields },
           { rows: rows.slice(2), fields: [] },
           false,
+          mayWrite,
         ),
       )
     expect(column(base, 'Name')).toEqual(['a', 'b', 'a', 'b', 'a'])
@@ -98,7 +101,14 @@ describe('filling cells', () => {
     const across = (from: string[], to: string[]) =>
       made(
         start,
-        ...fillEdits(start, table(start), { rows, fields: from.map(named) }, { rows: [], fields: to.map(named) }, true),
+        ...fillEdits(
+          start,
+          table(start),
+          { rows, fields: from.map(named) },
+          { rows: [], fields: to.map(named) },
+          true,
+          mayWrite,
+        ),
       )
     expect(column(across(['One', 'Two'], ['Three']), 'Three').slice(0, 2)).toEqual(['5', '8'])
     expect(column(across(['Pick'], ['Name']), 'Name').slice(0, 2)).toEqual(['Red', 'Blue'])
@@ -112,6 +122,7 @@ describe('filling cells', () => {
       { rows: rows.slice(0, 1), fields: [named('One')] },
       { rows, fields: [] },
       false,
+      mayWrite,
     )
     expect(edits.map((edit) => (edit.records as unknown[]).length)).toEqual([5_000, 5_000, 1_999])
   })

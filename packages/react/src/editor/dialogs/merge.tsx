@@ -1,5 +1,6 @@
-import { type Base, type Cell, canType, cell, fieldsOf, nameOf, type Table } from '@agent-tables/engine'
+import { type Base, type Cell, cell, fieldsOf, nameOf, type Table } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { CellShow } from '../../cells/show.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
@@ -18,7 +19,8 @@ export function Merge({
   readonly records: readonly string[]
   readonly close: () => void
 }): ReactNode {
-  const rows = records.flatMap((id) => table.records[id] ?? [])
+  const mayWrite = useMayWrite(),
+    rows = records.flatMap((id) => table.records[id] ?? [])
   const [keep, setKeep] = useState(rows[0]?.id ?? ''),
     [take, setTake] = useState<Readonly<Record<string, string>>>({})
   const stays = rows.find(({ id }) => id === keep) ?? rows[0]
@@ -26,7 +28,7 @@ export function Merge({
   // The record that stays comes first, so its own value is the one that is offered.
   const inTurn = [stays, ...rows.filter((row) => row !== stays)]
   const differing = fieldsOf(table).flatMap((field) => {
-    if (!canType(field) || field.kind === 'link') return []
+    if (!mayWrite(table, field) || field.kind === 'link') return []
     const values = new Map<string, { readonly record: string; readonly value: Cell }>()
     for (const row of inTurn) {
       const value = cell(base, table, row, field),

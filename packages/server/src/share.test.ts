@@ -461,11 +461,59 @@ describe('a link to a view', () => {
       expect((await server.send(method, at, body, 'vic')).status).toBe(403)
     // A view that is only somebody else's stays theirs.
     await server.edit(server.sales, { edit: 'addView', table: 'People', name: 'Mine', kind: 'grid', personal: true })
-    expect((await server.send('POST', path, { table: 'People', view: 'Mine' }, 'eve')).body.message).toMatch(/only for/)
+    expect((await server.send('POST', path, { table: 'People', view: 'Mine' }, 'eve')).body.message).toMatch(
+      /There is no view "Mine"/,
+    )
     expect((await server.send('POST', path, asked, 'eve')).status).toBe(200)
     // A link of one base cannot be reached through another.
     const other = await server.make('Other')
     expect((await server.send('DELETE', `/api/bases/${other}/links/${id}`)).status).toBe(404)
+  })
+  test('stops when whoever made it no longer sees all of the base, until somebody who does takes it over', async () => {
+    const server = await setUp()
+    await server.invite('eve', 'editor')
+    const path = `/api/bases/${server.sales}/links`,
+      link = await server.ok('POST', path, { table: 'People', view: 'Big deals' }, 'eve'),
+      token = tokenIn(link),
+      own = await share(server)
+    expect((await visit(server, token)).status).toBe(200)
+    await server.edit(server.sales, { edit: 'setAccess', table: 'People', fields: { Secret: { see: 'owner' } } })
+    // The same answer as for a wrong address, though what is hidden is not in the view.
+    expect((await visit(server, token)).text).toBe((await visit(server, 'wrong')).text)
+    expect((await visit(server, token, {}, '/csv')).status).toBe(404)
+    expect((await visit(server, own.token)).status).toBe(200)
+    for (const [method, at, body] of [
+      ['GET', path, undefined],
+      ['POST', path, { table: 'People', view: 'Big deals' }],
+      ['PATCH', `${path}/${link.id}`, { newAddress: true }],
+      ['DELETE', `${path}/${link.id}`, undefined],
+    ] as const) {
+      const refused = await server.send(method, at, body, 'eve')
+      expect(refused.status).toBe(403)
+      expect(refused.body.message).toMatch(/Not all of this base is open to you/)
+    }
+    // Two that were made in the same moment come in any order.
+    const makers = async () =>
+      Object.fromEntries((await links(server)).map(({ id, madeBy, problem }) => [id, `${madeBy} ${problem ?? 'fine'}`]))
+    expect(await makers()).toEqual({
+      [String(link.id)]: expect.stringMatching(/^eve .*has stopped, because eve does not see all of this base/),
+      [own.id]: 'ann fine',
+    })
+    // It is Ann's from now on.
+    await server.ok('PATCH', `${path}/${link.id}`, { csv: true })
+    expect((await visit(server, token)).status).toBe(200)
+    expect(await makers()).toEqual({ [String(link.id)]: 'ann fine', [own.id]: 'ann fine' })
+  })
+  test('of somebody who has left goes on only while nothing is hidden from anybody', async () => {
+    const server = await setUp()
+    await server.invite('eve', 'editor')
+    const path = `/api/bases/${server.sales}`,
+      token = tokenIn(await server.ok('POST', `${path}/links`, { table: 'People', view: 'Big deals' }, 'eve')),
+      { people } = (await server.ok('GET', `${path}/people`)) as unknown as { people: { id: string; name: string }[] }
+    await server.ok('DELETE', `${path}/members/${people.find(({ name }) => name === 'eve')?.id}`)
+    expect((await visit(server, token)).status).toBe(200)
+    await server.edit(server.sales, { edit: 'setAccess', table: 'People', fields: { Secret: { see: 'editor' } } })
+    expect((await visit(server, token)).status).toBe(404)
   })
   test('agents can make, list, change and remove links, if they may edit', async () => {
     const server = await setUp(),
@@ -621,6 +669,98 @@ describe('a synced table', () => {
     await server.ok('PATCH', `/api/bases/${base}/syncs/Deals`, { view: asked.view })
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|7|'])
     expect(await status(server, base)).toMatchObject({ problem: null, setUpBy: 'ann' })
+  })
+  test('stops when its maker no longer sees all of the source, and cannot be made then', async () => {
+    const server = await setUp()
+    await server.invite('ben', 'viewer')
+    const base = await server.make('Of Ben', 'ben'),
+      asked = { name: 'Deals', view: { base: server.sales, table: 'People', view: 'Big deals' } },
+      rowsOf = async () =>
+        Object.values(Object.values((await server.read(base, 'ben')).base.tables)[0]?.records ?? {}).map(({ values }) =>
+          Object.values(values).join('|'),
+        )
+    await server.ok('POST', `/api/bases/${base}/syncs`, asked, 'ben')
+    expect(await rowsOf()).toEqual(['Ada|5'])
+    await server.edit(
+      server.sales,
+      { edit: 'setAccess', table: 'People', fields: { Secret: { see: 'owner' } } },
+      deal('r_ada', 8),
+    )
+    server.clock.pass(10 * second)
+    expect(await rowsOf()).toEqual(['Ada|5'])
+    const { syncs } = await server.ok('GET', `/api/bases/${base}/syncs`, undefined, 'ben')
+    expect(z.array(said).parse(syncs)[0]?.problem).toBe('ben no longer sees all of the base this is filled from')
+    const again = await server.send('POST', `/api/bases/${base}/syncs`, { ...asked, name: 'Again' }, 'ben')
+    expect(again.status).toBe(403)
+    expect(again.body.message).toMatch(/you cannot pass on what is in it/)
+    const from = `/api/bases/${base}/syncs/from?base=${server.sales}`
+    expect((await server.send('GET', from, undefined, 'ben')).status).toBe(403)
+    // The same by hand and for an agent.
+    expect((await server.send('POST', `/api/bases/${base}/syncs/Deals/update`, undefined, 'ben')).status).not.toBe(200)
+    expect(await rowsOf()).toEqual(['Ada|5'])
+    await server.edit(server.sales, {
+      edit: 'setAccess',
+      table: 'People',
+      fields: { Secret: { see: 'viewer' } },
+    })
+    await server.ok('POST', `/api/bases/${base}/syncs/Deals/update`, undefined, 'ben')
+    expect(await rowsOf()).toEqual(['Ada|8'])
+  })
+  test('shows people who see a part of the base neither its source nor why it failed, and stays read-only', async () => {
+    const server = await setUp(),
+      { base, table } = await report(server)
+    await server.edit(
+      base,
+      { edit: 'addField', table: 'Deals', field: { id: 'f_own', name: 'Own', kind: 'text' } },
+      { edit: 'setAccess', table: 'Deals', fields: { Deal: { see: 'owner' } } },
+    )
+    await server.invite('eve', 'editor', base)
+    const path = `/api/bases/${base}`,
+      seen = await server.read(base, 'eve'),
+      { syncs } = await server.ok('GET', `${path}/syncs`, undefined, 'eve')
+    expect(seen.base.tables[table]?.source).toEqual({ kind: 'view', name: 'elsewhere' })
+    expect(z.array(said).parse(syncs)).toEqual([expect.objectContaining({ table, from: 'elsewhere', problem: null })])
+    expect(JSON.stringify([seen, syncs])).not.toMatch(/Sales|Big deals|ann"/)
+    for (const [method, at, body] of [
+      ['POST', `${path}/syncs`, { name: 'X', view: { base: server.sales, table: 'People', view: 'Big deals' } }],
+      ['PATCH', `${path}/syncs/Deals`, { keeps: true }],
+      ['POST', `${path}/syncs/Deals/update`, undefined],
+    ] as const)
+      expect((await server.send(method, at, body, 'eve')).status).toBe(403)
+    // What the source fills is nobody's to write, and what stands beside it is.
+    const [record = ''] = Object.keys(seen.base.tables[table]?.records ?? {}),
+      name = Object.values(seen.base.tables[table]?.fields ?? {}).find((field) => field.name === 'Name')?.id ?? '',
+      set = (values: object): RawEdit => ({ edit: 'setValues', table, records: [{ id: record, values }] })
+    expect((await server.change(base, [set({ [name]: 'Eve' })], 'eve')).status).not.toBe(200)
+    expect((await server.change(base, [set({ Own: 'Mine' })], 'eve')).status).toBe(200)
+    // A failure names the source for owners only.
+    await server.ok('DELETE', `/api/bases/${server.sales}`)
+    await server.send('POST', `${path}/syncs/Deals/update`)
+    expect((await status(server, base)).problem).toMatch(/ann can no longer open/)
+    const late = await server.ok('GET', `${path}/syncs`, undefined, 'eve')
+    expect(z.array(said).parse(late.syncs)[0]?.problem).toBe('This could not be updated. An owner can see why')
+  })
+  test('keeps the rule of a field that goes away at the source and comes back', async () => {
+    const server = await setUp(),
+      { base } = await report(server)
+    await server.invite('eve', 'editor', base)
+    await server.edit(base, { edit: 'setAccess', table: 'Deals', fields: { Deal: { see: 'owner' } } })
+    const hide = (hidden: readonly string[]) =>
+      server.edit(server.sales, { edit: 'changeView', table: 'People', view: 'Big deals', hidden })
+    const eves = async () => {
+      server.clock.pass(10 * second)
+      const { base: seen } = await server.read(base, 'eve')
+      return Object.values(seen.tables).flatMap(({ fields, records }) => [
+        ...Object.values(fields).map(({ name }) => name),
+        ...Object.values(records).flatMap(({ values }) => Object.values(values)),
+      ])
+    }
+    expect(await eves()).toEqual(['Name', 'Photo', 'Ada'])
+    await hide(['Secret', 'Scan', 'Deal'])
+    expect(await eves()).toEqual(['Name', 'Photo', 'Ada'])
+    await hide(['Secret', 'Scan'])
+    expect(await eves()).toEqual(['Name', 'Photo', 'Ada'])
+    expect(await server.rows(base, 'Deals')).toHaveLength(1)
   })
   test('waits while its view or base is deleted, and goes on when that is back', async () => {
     const server = await setUp()

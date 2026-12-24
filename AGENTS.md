@@ -29,6 +29,8 @@ pnpm check    # lint, types and tests: run this before you finish
 - Every edit has an example that agents see. A test checks that it fits the input.
 - A refusal is a value (`Refusal`) with a reason a person can act on. Exceptions are for bugs.
 - The server decides who may do what, in `bases.ts` and `people.ts`. Hiding a button is not a check.
+- `bases.open` gives a base as its person sees it. What that is stands in `sight.ts` and `access.ts` of the
+  engine. Read the whole base only for work that nobody gets to see.
 - An agent acts as its person, never with more rights, and its changes carry its name.
 - A public form shows and takes only its own questions. Workflows and change webhooks send only to hosts in
   `SEND_TO`, and synced tables read only from those.

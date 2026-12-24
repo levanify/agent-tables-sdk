@@ -11,6 +11,7 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import { CellShow } from '../../cells/show.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
@@ -39,7 +40,8 @@ const pathsOf = (branches: readonly Outlined[], above = ''): readonly string[] =
 /** Records under each other: those of one table under their parent, or linked records under each record. */
 export function List({ act, base, table, view, rows, mayEdit, open, paper }: ViewProps): ReactNode {
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set()),
-    [count, setCount] = useState(paper === undefined ? atOnce : Number.POSITIVE_INFINITY)
+    [count, setCount] = useState(paper === undefined ? atOnce : Number.POSITIVE_INFINITY),
+    mayWrite = useMayWrite()
   const parent = table.fields[view.parent ?? ''],
     outline = outlineOf(base, table, view, rows),
     lines = linesOf(outline, shut),
@@ -55,12 +57,12 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
   const childOf = ({ table: from, row, level }: Outlined) => {
     if (!mayEdit) return undefined
     if (parent?.kind === 'link')
-      return level === mostLevels || table.source !== undefined
+      return level === mostLevels || table.source !== undefined || !mayWrite(table, parent)
         ? undefined
         : { to: table, values: { [parent.id]: [row.id] } }
     const link = from.fields[view.below?.[level - 1] ?? ''],
       to = link?.kind === 'link' ? base.tables[link.table] : undefined
-    return link?.kind !== 'link' || to === undefined || to.source !== undefined
+    return link?.kind !== 'link' || to === undefined || to.source !== undefined || !mayWrite(from, link)
       ? undefined
       : { to, values: { [link.mirror]: [row.id] } }
   }
@@ -149,7 +151,7 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
           <Press
             icon="plus"
             says="Add a record"
-            onPress={() => add(table, startValues(table, view, base), 'Add a record')}
+            onPress={() => add(table, startValues(table, view, base, mayWrite), 'Add a record')}
           />
         )}
       </div>

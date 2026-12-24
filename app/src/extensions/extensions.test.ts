@@ -97,6 +97,8 @@ const within = (list: readonly Extension[], element: ReactNode, chosen: readonly
         common: {
           base,
           role: 'owner',
+          mayWrite: () => true,
+          mayBuild: true,
           me: { id: 'u_ann', name: 'Ann' },
           edit: () => true,
           say: nothing,

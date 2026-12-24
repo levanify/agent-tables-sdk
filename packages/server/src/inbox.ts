@@ -3,6 +3,8 @@ import {
   type Change,
   commentWords,
   find,
+  type HiddenNames,
+  hiddenNames,
   type InboxItem,
   type InboxSettings,
   type Inbox as InboxShown,
@@ -53,6 +55,11 @@ const kept = z.object({
   read: z.number(),
 })
 type Kept = z.output<typeof kept>
+interface Shown {
+  readonly now: Base
+  readonly title: string
+  readonly names: HiddenNames
+}
 type Listener = (person: string, event: LiveEvent, base?: string) => void
 const joined = (some: readonly string[], more: readonly string[]) => JSON.stringify([...new Set([...some, ...more])])
 
@@ -114,9 +121,13 @@ export class Inbox {
       settings.set(person, known)
       return !known.off.includes(kind)
     }
-    const news = newsFor(after, change, told, this.#watches.around(base, placesIn(told)), wants).filter((one) =>
-      this.#bases.maySee(one.person, base, one.table, one.record),
-    )
+    const seen = new Map<string, Base | undefined>()
+    const sees: Parameters<typeof newsFor>[5] = (person, table, record, field) => {
+      if (!seen.has(person)) seen.set(person, this.#bases.seen(base, person)?.base)
+      const at = seen.get(person)?.tables[table]
+      return at?.records[record] !== undefined && (field === undefined || at.fields[field] !== undefined)
+    }
+    const news = newsFor(after, change, told, this.#watches.around(base, placesIn(told)), wants, sees)
     if (news.length === 0) return
     this.#store.together(() => {
       for (const one of news) this.#keep(base, one, change.byName, settings.get(one.person)?.email === true)
@@ -200,14 +211,25 @@ export class Inbox {
       .all(`SELECT * FROM notifications WHERE person = ? ${where} ORDER BY at DESC, rowid DESC`, person)
       .map((row) => kept.parse(row))
   }
+  /** A base as this person sees it now, with what they read instead of the names of hidden forms and workflows. */
+  #shown(person: string, base: string): Shown | undefined {
+    const seen = this.#bases.seen(base, person)
+    if (seen === undefined) return undefined
+    return {
+      now: seen.base,
+      title: this.#bases.title(base),
+      names: seen.limited ? hiddenNames(this.#bases.whole(base).base, seen.base) : new Map(),
+    }
+  }
   /** Reads each base once for all lines of one answer. */
   #shower(person: string): (row: Kept) => InboxItem | undefined {
-    const bases = new Map<string, { readonly now: Base; readonly title: string }>()
+    const bases = new Map<string, Shown | undefined>()
     return ({ base, kind, tbl, record: first, comment: id, fields, who, ...row }) => {
-      // Asked before anything of the base is read.
-      if (!this.#bases.maySee(person, base, tbl, first)) return undefined
-      const { now, title } = bases.get(base) ?? { now: this.#bases.read(base).base, title: this.#bases.title(base) }
-      bases.set(base, { now, title })
+      if (!bases.has(base)) bases.set(base, this.#shown(person, base))
+      const shown = bases.get(base)
+      // A line is only made of what the person sees now.
+      if (shown?.now.tables[tbl]?.records[first] === undefined) return undefined
+      const { now, title, names } = shown
       const comment = id === null ? undefined : now.comments[id]
       if (id !== null && comment === undefined) return undefined
       if (kind === 'mention' && !mentionsIn(comment?.text ?? '').includes(person)) return undefined
@@ -216,7 +238,6 @@ export class Inbox {
         table = now.tables[tbl],
         values = table?.records[record]?.values
       if (table === undefined || values === undefined) return undefined
-      if (record !== first && !this.#bases.maySee(person, base, tbl, record)) return undefined
       const named = fields.flatMap((field) => {
         const value = values[field],
           isStill = kind !== 'assigned' || (Array.isArray(value) && (value as readonly string[]).includes(person))
@@ -228,7 +249,7 @@ export class Inbox {
         kind,
         at: new Date(row.at).toISOString(),
         read: row.read === 1,
-        who,
+        who: [...new Set(who.map((name) => names.get(name) ?? name))],
         base,
         title,
         table: tbl,
@@ -270,8 +291,13 @@ export class Inbox {
     if (!email) this.#store.run("UPDATE notifications SET mail = 'no' WHERE person = ? AND mail = 'waits'", person)
   }
 
+  /** The records that the person watches and sees. */
   watched(person: string, base: string): readonly string[] {
-    return this.#watches.of(person, base)
+    const tables = this.#bases.seen(base, person)?.base.tables ?? {}
+    return this.#watches.of(person, base).filter((place) => {
+      const [table = '', record = ''] = place.split('/')
+      return tables[table]?.records[record] !== undefined
+    })
   }
   #tellWatched(person: string, base: string): void {
     this.#tell(person, { kind: 'watching', records: [...this.watched(person, base)] }, base)
@@ -281,13 +307,12 @@ export class Inbox {
     base: string,
     { table: name, record, on }: { readonly table: string; readonly record: string; readonly on: boolean },
   ): { readonly watching: boolean } | Refusal {
-    const may = this.#bases.access(actor, base)
-    if (isRefusal(may)) return may
+    const open = this.#bases.open(actor, base)
+    if (isRefusal(open)) return open
     if (!actor.mayEdit) return refuse('not_allowed', 'This key is for reading only')
-    const table = find('table', this.#bases.read(base).base.tables, name)
+    const table = find('table', open.base.tables, name)
     if (isRefusal(table)) return table
-    if (table.records[record] === undefined || !this.#bases.maySee(actor.person.id, base, table.id, record))
-      return refuse('not_there', `There is no record ${record} in ${table.name}`)
+    if (table.records[record] === undefined) return refuse('not_there', `There is no record ${record} in ${table.name}`)
     this.#watches.set(actor.person.id, base, table.id, record, on)
     this.#tellWatched(actor.person.id, base)
     return { watching: on }

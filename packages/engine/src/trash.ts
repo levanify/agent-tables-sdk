@@ -1,5 +1,6 @@
 import { linked, nameOf } from './cells.ts'
 import type { Done } from './change.ts'
+import { recallField } from './edits/access.ts'
 import { freeName } from './edits/copies.ts'
 import { last, Puts } from './edits/edit.ts'
 import { repeated, tooManyLinks } from './edits/limits.ts'
@@ -140,6 +141,7 @@ function tableBack({ puts, miss }: Back, { place, puts: deleted }: Gone): Refusa
       other = fieldBack(mirror, others)
     added.set(target.id, [...others, other])
     puts.set(at, other)
+    recallField(puts, deleted, target.id, mirror.id)
     fields[field.id] = field
   }
   puts.set(place, { ...was, name, fields })
@@ -169,7 +171,9 @@ function oneFieldBack({ puts, miss }: Back, { place, puts: deleted }: Gone, tabl
     if (target === undefined || mirror === null)
       return refuse('not_there', `The table that ${field.name} led to is gone. Bring that back first`)
     puts.set(at, fieldBack(mirror, target.id === table.id ? [...fieldsOf(table), field] : fieldsOf(target)))
+    recallField(puts, deleted, target.id, mirror.id)
   }
+  recallField(puts, deleted, table.id, field.id)
   if ((field.kind === 'rollup' || field.kind === 'lookup') && table.fields[field.link] === undefined)
     miss(`What ${field.name} shows, because its link is gone`)
   if (field.kind === 'match' && field.pairs.some(({ here }) => table.fields[here] === undefined))

@@ -1,5 +1,6 @@
 import { atLeast, hasRecord, type RawEdit, scopeOf, type Workflow } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { mayBuildIn } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
@@ -52,7 +53,7 @@ export function WorkflowScreen({
   return (
     <div className="at-scroll">
       <div className="at-workflow">
-        <fieldset className="at-workflow-parts" disabled={!mayEdit}>
+        <fieldset className="at-workflow-parts" disabled={!mayBuildIn(now)}>
           <div className="ao-row">
             <span className="ao-said" data-kind={workflow.on ? 'good' : undefined}>
               {workflow.on ? 'On' : 'Off'}
@@ -84,7 +85,7 @@ export function WorkflowScreen({
         ) : null}
         <TryIt host={host} now={now} table={table} draft={draft} saving={isSaved ? undefined : saving} />
         <Runs key={workflow.id} host={host} workflow={workflow.id} />
-        <ChangeHooks host={host} mayEdit={mayEdit} />
+        <ChangeHooks host={host} mayEdit={mayBuildIn(now)} />
       </div>
     </div>
   )

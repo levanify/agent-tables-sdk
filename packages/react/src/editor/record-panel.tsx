@@ -14,6 +14,7 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { mayBuildIn, useMayWrite } from '../cells/base-now.ts'
 import { addFiles, FilesField, takesFiles } from '../cells/files-input.tsx'
 import { type Act, PickField, pickFor, ValueInput } from '../cells/input.tsx'
 import { RichField } from '../cells/rich.tsx'
@@ -52,12 +53,12 @@ export function RecordPanel({
   readonly open: (next: Opened) => void
   readonly close: () => void
 }): ReactNode {
-  const { base, role } = view,
+  const mayWrite = useMayWrite(),
+    { base } = view,
     table = base.tables[opened.table],
     row = table?.records[opened.record]
   if (table === undefined || row === undefined) return null
-  const mayEdit = atLeast(role, 'editor'),
-    forFiles = mayEdit ? fieldsOf(table).find((field) => field.kind === 'files' && canType(field)) : undefined
+  const forFiles = fieldsOf(table).find((field) => field.kind === 'files' && mayWrite(table, field))
   const among = (opened.among ?? recordsOf(table).map(({ id }) => id)).filter((id) => table.records[id] !== undefined),
     at = among.indexOf(row.id)
   const goTo = (record: string | undefined) => {
@@ -112,11 +113,11 @@ export function RecordPanel({
               table={table}
               row={row}
               field={field}
-              mayEdit={mayEdit}
+              mayWrite={mayWrite(table, field)}
               open={open}
             />
             {aiOf(field) === undefined || host.ai === undefined ? null : (
-              <AiLine host={host} ai={host.ai} table={table} row={row} field={field} mayEdit={mayEdit} />
+              <AiLine host={host} ai={host.ai} table={table} row={row} field={field} mayEdit={mayWrite(table, field)} />
             )}
           </div>
         ))}
@@ -177,7 +178,7 @@ export function FieldOfRecord({
   table,
   row,
   field,
-  mayEdit,
+  mayWrite,
   open,
 }: {
   readonly host: BaseHost
@@ -186,7 +187,7 @@ export function FieldOfRecord({
   readonly table: Table
   readonly row: Row
   readonly field: Field
-  readonly mayEdit: boolean
+  readonly mayWrite: boolean
   readonly open: (next: Opened) => void
 }): ReactNode {
   const value = cell(base, table, row, field)
@@ -208,7 +209,7 @@ export function FieldOfRecord({
             ))}
           </span>
         )}
-        {mayEdit && canType(field) ? (
+        {mayWrite ? (
           <PickField
             base={base}
             table={table}
@@ -221,10 +222,8 @@ export function FieldOfRecord({
     )
   }
   if (field.kind === 'files')
-    return (
-      <FilesField host={host} act={act} table={table} row={row} field={field} mayEdit={mayEdit && canType(field)} />
-    )
-  if (!mayEdit || !canType(field))
+    return <FilesField host={host} act={act} table={table} row={row} field={field} mayEdit={mayWrite} />
+  if (!mayWrite)
     return (
       <span className="at-read">
         <CellShow base={base} table={table} field={field} value={value} isOpen />
@@ -262,7 +261,7 @@ export function FieldOfRecord({
 }
 function PanelMenu({
   act,
-  view: { base, role },
+  view: { base, role, limited },
   table,
   row,
   address,
@@ -327,12 +326,14 @@ function PanelMenu({
                     if (act([edit], 'Duplicate a record')) copied(id)
                   })}
                 />
-                <MenuItem
-                  icon="plus"
-                  says="Save as a template"
-                  off={table.source !== undefined}
-                  onPress={run(() => setNaming(true))}
-                />
+                {!mayBuildIn({ role, limited }) ? null : (
+                  <MenuItem
+                    icon="plus"
+                    says="Save as a template"
+                    off={table.source !== undefined}
+                    onPress={run(() => setNaming(true))}
+                  />
+                )}
                 <MenuItem
                   icon="bin"
                   says="Delete"

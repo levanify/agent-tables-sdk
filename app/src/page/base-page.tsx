@@ -42,7 +42,7 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
   const view = useSyncExternalStore(base.subscribe, base.view)
   const [shows, show] = useState<'sharing' | 'history'>()
   const action = useAction()
-  const { id, title, role, connected, closed, people, me } = view
+  const { id, title, role, limited, connected, closed, people, me } = view
   return (
     <div className="ao aw-base">
       <header className="aw-row aw-bar">
@@ -55,7 +55,7 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
           aria-label="Name of the base"
           defaultValue={title}
           maxLength={200}
-          readOnly={!atLeast(role, 'editor')}
+          readOnly={!atLeast(role, 'editor') || limited}
           onBlur={(event) => {
             const next = event.currentTarget.value.trim()
             if (next !== '' && next !== title)
@@ -82,7 +82,7 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
           </a>
         )}
         <Bell me={me.id} />
-        <Press icon="history" says="History" onPress={() => show('history')} />
+        {limited ? null : <Press icon="history" says="History" onPress={() => show('history')} />}
         <Press icon="share" says="Share" look="plain" onPress={() => show('sharing')} />
       </header>
       <Wrong error={action.error ?? (closed === undefined ? undefined : ended[closed])} />
@@ -91,7 +91,7 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
       {shows === 'sharing' ? (
         <Sharing base={id} me={me.id} isOwner={role === 'owner'} close={() => show(undefined)} />
       ) : null}
-      {shows === 'history' ? (
+      {shows === 'history' && !limited ? (
         <History base={id} isEditor={atLeast(role, 'editor')} close={() => show(undefined)} />
       ) : null}
     </div>

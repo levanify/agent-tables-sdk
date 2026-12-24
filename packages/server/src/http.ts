@@ -293,11 +293,11 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, isRefusal(made) ? made : { id: made })
   })
   app.get('/api/bases/:id', (c) => {
-    const role = bases.access(c.get('actor'), id(c))
-    if (isRefusal(role)) return answer(c, role)
-    const { base, revision } = bases.read(id(c)),
+    const now = bases.open(c.get('actor'), id(c))
+    if (isRefusal(now)) return answer(c, now)
+    const { base, ...rest } = now,
       { people: _people, ...saved } = base
-    return c.json({ title: bases.title(id(c)), role, base: saved, revision })
+    return c.json({ title: bases.title(id(c)), ...rest, base: saved })
   })
   app.get('/api/bases/:id/people', (c) => {
     const role = bases.access(c.get('actor'), id(c))
@@ -339,10 +339,9 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, isRefusal(change) ? change : { change })
   })
   app.get('/api/bases/:id/history', (c) => {
-    const role = bases.access(c.get('actor'), id(c)),
-      before = c.req.query('before')
-    if (isRefusal(role)) return answer(c, role)
-    return c.json({ changes: bases.history(id(c), before === undefined ? undefined : revision.parse(before)) })
+    const before = c.req.query('before'),
+      changes = bases.history(c.get('actor'), id(c), before === undefined ? undefined : revision.parse(before))
+    return answer(c, isRefusal(changes) ? changes : { changes })
   })
   app.get('/api/bases/:id/tables/:table/records/:record/history', (c) => {
     const before = c.req.query('before')
@@ -368,8 +367,8 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, isRefusal(change) ? change : { change })
   })
   app.get('/api/bases/:id/runs', (c) => {
-    const role = bases.access(c.get('actor'), id(c))
-    return answer(c, isRefusal(role) ? role : { runs: automation.runs(id(c)) })
+    const runs = automation.runs(c.get('actor'), id(c))
+    return answer(c, isRefusal(runs) ? runs : { runs })
   })
   app.post('/api/bases/:id/press', async (c) => {
     const asked = await body(c, z.object({ workflow: z.string(), records: z.array(z.string()).max(1_000) }))
@@ -379,10 +378,7 @@ export function createApp(parts: Parts): Hono<Env> {
     const asked = await body(c, z.object({ table: z.string(), record: z.string(), on: z.boolean() }))
     return answer(c, inbox.watch(c.get('actor'), id(c), asked))
   })
-  app.get('/api/bases/:id/ai', (c) => {
-    const role = bases.access(c.get('actor'), id(c))
-    return answer(c, isRefusal(role) ? role : aiFields.state(id(c)))
-  })
+  app.get('/api/bases/:id/ai', (c) => answer(c, aiFields.state(c.get('actor'), id(c))))
   app.post('/api/bases/:id/ai', async (c) => answer(c, aiFields.run(c.get('actor'), id(c), await body(c, aiAsked))))
   app.post('/api/bases/:id/ai/cancel', async (c) =>
     answer(c, aiFields.cancel(c.get('actor'), id(c), await body(c, aiAsked.partial({ records: true })))),
@@ -392,17 +388,14 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, automation.makeWebhook(c.get('actor'), id(c), workflow, origin))
   })
   app.get('/api/bases/:id/form-passwords', (c) => {
-    const role = bases.access(c.get('actor'), id(c))
-    return answer(c, isRefusal(role) ? role : { forms: forms.passwords(id(c)) })
+    const locked = forms.passwords(c.get('actor'), id(c))
+    return answer(c, isRefusal(locked) ? locked : { forms: locked })
   })
   app.post('/api/bases/:id/form-passwords', async (c) => {
     const asked = await body(c, z.object({ form: z.string(), password: formPassword }))
     return answer(c, await forms.setPassword(c.get('actor'), id(c), asked.form, asked.password))
   })
-  app.get('/api/bases/:id/secrets', (c) => {
-    const role = bases.access(c.get('actor'), id(c))
-    return answer(c, isRefusal(role) ? role : automation.secrets(id(c)))
-  })
+  app.get('/api/bases/:id/secrets', (c) => answer(c, automation.secrets(c.get('actor'), id(c))))
   app.post('/api/bases/:id/secrets', async (c) => {
     const asked = await body(c, secretHeader)
     return answer(c, automation.setSecret(c.get('actor'), id(c), asked.host, asked.name, asked.value))
@@ -423,10 +416,9 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, automation.removeChangeHook(c.get('actor'), id(c), hook))
   })
   app.get('/api/bases/:id/tables/:table/csv', (c) => {
-    const role = bases.access(c.get('actor'), id(c))
-    if (isRefusal(role)) return answer(c, role)
-    const { base } = bases.read(id(c))
-    const csv = csvOf(base, c.req.param('table'), c.req.query('view'))
+    const now = bases.open(c.get('actor'), id(c))
+    if (isRefusal(now)) return answer(c, now)
+    const csv = csvOf(now.base, c.req.param('table'), c.req.query('view'))
     if (isRefusal(csv)) return answer(c, csv)
     return c.body(csv, 200, {
       'Content-Type': 'text/csv; charset=utf-8',
@@ -501,7 +493,9 @@ export function createApp(parts: Parts): Hono<Env> {
           }
           await stream.writeSSE({
             data: JSON.stringify(event),
+            // After "anew" the page has the base at that revision or later, and hears the rest from here on.
             ...(event.kind === 'changed' ? { id: String(event.change.revision) } : {}),
+            ...(event.kind === 'anew' ? { id: String(event.revision) } : {}),
           })
           if (event.kind === 'closed') break
         }

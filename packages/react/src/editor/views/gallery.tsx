@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react'
+import { useMayWrite } from '../../cells/base-now.ts'
 import { Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
 import { startValues } from '../fields.ts'
@@ -7,7 +8,8 @@ import type { ViewProps } from './grid.tsx'
 
 const atOnce = 100
 export function Gallery({ act, base, table, view, rows, mayEdit, open, paper }: ViewProps): ReactNode {
-  const [count, setCount] = useState(paper === undefined ? atOnce : rows.length)
+  const [count, setCount] = useState(paper === undefined ? atOnce : rows.length),
+    mayWrite = useMayWrite()
   return (
     <div className="at-scroll">
       <div className="at-gallery" data-size={view.cards}>
@@ -27,7 +29,13 @@ export function Gallery({ act, base, table, view, rows, mayEdit, open, paper }: 
               const id = `r_${newId()}`
               if (
                 act(
-                  [{ edit: 'addRecords', table: table.id, records: [{ id, values: startValues(table, view, base) }] }],
+                  [
+                    {
+                      edit: 'addRecords',
+                      table: table.id,
+                      records: [{ id, values: startValues(table, view, base, mayWrite) }],
+                    },
+                  ],
                   'Add a record',
                 )
               )

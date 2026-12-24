@@ -290,7 +290,7 @@ describe('the settings', () => {
 })
 test('pasting cannot sign, and a blank takes a signature away', () => {
   const paste = (text: string, ...names: readonly string[]) =>
-    pasteEdits(sales(), text, recordsOf(sales()), names.map(named), { rows: 1, fields: 1 }, {})
+    pasteEdits(sales(), text, recordsOf(sales()), names.map(named), { rows: 1, fields: 1 }, {}, () => true)
   expect(paste('Signed', 'Signed')).toEqual([])
   expect(paste('B\t', 'Code', 'Signed')).toMatchObject([
     { edit: 'setValues', records: [{ id: 'r_1', values: { [named('Code').id]: 'B', [named('Signed').id]: '' } }] },

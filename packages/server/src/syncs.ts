@@ -140,7 +140,8 @@ export class Syncs {
     this.#bases.watch((base, change) => this.#follow(base, change))
     // Somebody came, left or lost the base, or it was deleted.
     this.#bases.listen((base, event) => {
-      if (event.kind === 'base' || event.kind === 'closed') this.#plan('source_base = ?', [base], [])
+      if (typeof event !== 'function' && (event.kind === 'base' || event.kind === 'closed'))
+        this.#plan('source_base = ?', [base], [])
     })
     this.#callOff = this.#clock.after(0, () => this.#look())
   }
@@ -216,9 +217,9 @@ export class Syncs {
     if (may === undefined || isRefusal(may))
       return refuse(
         'not_allowed',
-        `${actor?.person.name ?? 'Whoever set this up'} can no longer open the base this is filled from`,
+        `${actor?.person.name ?? 'Whoever set this up'} ${may !== undefined && may.refused === 'not_allowed' ? 'no longer sees all of' : 'can no longer open'} the base this is filled from`,
       )
-    const { base } = this.#bases.read(from.base),
+    const { base } = may,
       table = base.tables[from.table],
       view = table?.views[from.view]
     if (table === undefined || view === undefined)
@@ -253,7 +254,7 @@ export class Syncs {
       { host } = new URL(from.url)
     if (isRefusal(text)) return text
     if (/^\s*<(?:!doctype|html)/i.test(text)) return refuse('invalid', `${host} sent a web page and not CSV`)
-    const was = table === undefined ? undefined : this.#bases.read(target).base.tables[table],
+    const was = table === undefined ? undefined : this.#bases.whole(target).base.tables[table],
       incoming = incomingCsv(text, from.match, was)
     return isRefusal(incoming) ? incoming : { incoming, name: host }
   }
@@ -269,7 +270,7 @@ export class Syncs {
     try {
       this.#setNext(one, this.#clock.now() + looksAgain)
       const from = originIn(one)
-      const source = this.#bases.readOpen(base)?.base.tables[table]?.source
+      const source = this.#bases.wholeOpen(base)?.base.tables[table]?.source
       if (source === undefined) {
         // It was deleted or cut off. If it comes back, that sets the next time again.
         this.#setNext(one, null)
@@ -343,9 +344,9 @@ export class Syncs {
 
   /** The tables of a base that are filled from elsewhere, and how that goes. */
   list(actor: Actor, base: string) {
-    const may = this.#bases.access(actor, base)
+    const may = this.#bases.open(actor, base)
     if (isRefusal(may)) return may
-    const { tables } = this.#bases.read(base).base,
+    const { tables } = may.base,
       names = new Map(this.#bases.people(base).map(({ id, name }) => [id, name])),
       rows = this.#store.all('SELECT * FROM syncs WHERE base = ?', base).map((one) => row.parse(one))
     return {
@@ -354,6 +355,18 @@ export class Syncs {
         const one = rows.find(({ in_table }) => in_table === table.id),
           from = one === undefined ? undefined : originIn(one),
           { kind, name, keeps = false } = table.source
+        // What went wrong can name what somebody does not see, and so can the column.
+        if (may.limited)
+          return {
+            table: table.id,
+            tableName: table.name,
+            kind,
+            from: name,
+            keeps,
+            updated: one?.updated ?? null,
+            problem:
+              one === undefined || one.problem !== null ? 'This could not be updated. An owner can see why' : null,
+          }
         // The address of a CSV can have a key in it, so it is not shown again.
         return {
           table: table.id,
@@ -380,14 +393,12 @@ export class Syncs {
       return { bases: this.#bases.list(actor).flatMap(({ id, title }) => (id === base ? [] : [{ id, title }])) }
     const may = mayPassOn(this.#bases, actor, from, 'viewer')
     if (isRefusal(may)) return may
-    const { tables } = this.#bases.read(from).base
+    const { tables } = may.base
     return {
       tables: inOrder(tables).map(({ id, name, views }) => ({
         id,
         name,
-        views: inOrder(views)
-          .filter(({ owner }) => owner === undefined || owner === actor.person.id)
-          .map(({ id, name }) => ({ id, name })),
+        views: inOrder(views).map(({ id, name }) => ({ id, name })),
       })),
     }
   }
@@ -405,7 +416,7 @@ export class Syncs {
 
   /** Makes a table that is filled from elsewhere, with what is there now. */
   async add(actor: Actor, base: string, { name, view, csv, keeps }: Asked): Promise<object | Refusal> {
-    const may = this.#bases.access(actor, base, 'editor')
+    const may = this.#bases.openAll(actor, base, 'editor', 'you cannot add tables. Ask an owner')
     if (isRefusal(may)) return may
     if ((view === undefined) === (csv === undefined)) return refuse('invalid', 'Give either a view or a CSV address')
     if (!this.#asks.take(base, mostAsks)) return refuse('too_many', 'Too many at once. Wait a minute')
@@ -427,7 +438,7 @@ export class Syncs {
     const read = from.kind === 'view' ? this.#readView(actor, base, from) : await this.#readCsv(base, undefined, from)
     if (isRefusal(read)) return read
     // Reading takes a while, and a lot can happen meanwhile.
-    const still = this.#bases.access(actor, base, 'editor')
+    const still = this.#bases.openAll(actor, base, 'editor', 'you cannot add tables. Ask an owner')
     if (isRefusal(still)) return still
     const id = `t_${newId('')}`,
       now = this.#clock.now(),
@@ -464,9 +475,9 @@ export class Syncs {
       : { table: id, records: Object.keys(read.incoming.records).length, revision: change.revision }
   }
   #known(actor: Actor, base: string, key: string): Row | Refusal {
-    const may = this.#bases.access(actor, base, 'editor')
+    const may = this.#bases.openAll(actor, base, 'editor', 'you cannot change what fills its tables. Ask an owner')
     if (isRefusal(may)) return may
-    const table = find('table', this.#bases.read(base).base.tables, key)
+    const table = find('table', may.base.tables, key)
     if (isRefusal(table)) return table
     const one = this.#store.one('SELECT * FROM syncs WHERE base = ? AND in_table = ?', base, table.id)
     return one === undefined || table.source === undefined

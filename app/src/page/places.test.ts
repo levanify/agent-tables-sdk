@@ -81,6 +81,7 @@ const map = (
       view: table.views.v_map as View,
       rows: recordsOf(table),
       mayEdit,
+      mayArrange: mayEdit,
       open: nothing,
       look: {},
       setLook: nothing,

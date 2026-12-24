@@ -14,7 +14,7 @@ import {
   type Table,
   type Value,
 } from '../model.ts'
-import { authorOf } from '../people.ts'
+import { makerOf } from '../people.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { type Json, type Put, same } from '../tree.ts'
 import { find, type NewOption, valueIn } from '../values.ts'
@@ -177,7 +177,7 @@ export const recordEdits = [
       if (isRefusal(orders)) return orders
       const end = last(rows),
         starts = startsOf(puts, table, context),
-        by = authorOf(puts.base, context)
+        maker = makerOf(puts.base, context)
       for (const [index, { values }] of input.records.entries()) {
         const all = read(puts.base, table, values, make),
           id = ids[index] ?? ''
@@ -194,7 +194,7 @@ export const recordEdits = [
           order: orders?.get(id) ?? end + index,
           number: ++number,
           at: context.now,
-          by,
+          ...maker,
           values: kept,
         })
       }

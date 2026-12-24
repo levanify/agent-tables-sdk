@@ -131,6 +131,7 @@ const view: BaseView = {
   base,
   revision: 1,
   role: 'owner',
+  limited: false,
   me: { id: 'u_ann', name: 'Ann' },
   people: [],
   waiting: 0,

@@ -14,10 +14,12 @@ import {
   packFile,
   pagesFor,
   safeAddress,
+  type Table,
   type Value,
   writable,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { type MayWrite, useMayWrite } from '../../cells/base-now.ts'
 import { type Draft, DraftValue } from '../../cells/draft.tsx'
 import { keepFiles } from '../../cells/files-input.tsx'
 import type { Act } from '../../cells/input.tsx'
@@ -36,6 +38,15 @@ export interface OnPage {
   readonly goTo: (page: string) => void
 }
 export const onlyEditors = 'Only people who may edit this base can do this.'
+
+/** Why something that sets these fields does not work for somebody. The server checks the same. */
+export function lockedOf(table: Table | undefined, fields: readonly string[], mayWrite: MayWrite): string | undefined {
+  const locked = fields.flatMap((id) => {
+    const field = table?.fields[id]
+    return table === undefined || field === undefined || mayWrite(table, field) ? [] : [field.name]
+  })
+  return locked.length === 0 ? undefined : `You cannot change ${locked.join(' and ')}, which this sets.`
+}
 
 export const HeaderShow = ({ title, text, color }: HeaderWidget): ReactNode => (
   <div className="at-page-head" data-color={color}>
@@ -57,8 +68,14 @@ export function ButtonShow({
   only,
 }: OnPage & { readonly widget: ButtonWidget; readonly only: Only | undefined }): ReactNode {
   const [state, setState] = useState<'ready' | 'busy' | 'done'>('ready'),
-    [problem, setProblem] = useState<string>()
-  const off = whyOff(base, role, does, host.press !== undefined, follows !== undefined && only?.record === undefined)
+    [problem, setProblem] = useState<string>(),
+    mayWrite = useMayWrite()
+  const sets =
+      does.kind !== 'add' ? [] : [...Object.keys(does.values), ...(follows?.link === undefined ? [] : [follows.link])],
+    locked =
+      does.kind === 'add' && atLeast(role, 'editor') ? lockedOf(base.tables[does.table], sets, mayWrite) : undefined
+  const off =
+    locked ?? whyOff(base, role, does, host.press !== undefined, follows !== undefined && only?.record === undefined)
   const press = () => {
     setProblem(undefined)
     if (does.kind === 'page') return goTo(does.page)
@@ -150,16 +167,25 @@ export function FormShow({
   const [answers, setAnswers] = useState<Draft>({}),
     [isChecked, check] = useState(false),
     [added, setAdded] = useState(0),
-    [adding, setAdding] = useState<string>()
+    [adding, setAdding] = useState<string>(),
+    mayWrite = useMayWrite()
   const table = base.tables[widget.table]
   if (table === undefined) return null
   const asked = widget.fields.flatMap(({ field: id, label, required }) => {
       const field = table.fields[id]
-      return field === undefined
+      // What they cannot write is not asked, unless the record is worth nothing without it.
+      return field === undefined || !(required || mayWrite(table, field))
         ? []
         : [{ field: label === undefined ? field : { ...field, name: label }, required, isBlank: isBlank(answers[id]) }]
     }),
-    mayEdit = atLeast(role, 'editor'),
+    isEditor = atLeast(role, 'editor'),
+    sets = [
+      ...asked.map(({ field }) => field.id),
+      ...Object.keys(widget.values ?? {}),
+      ...(widget.follows?.link === undefined ? [] : [widget.follows.link]),
+    ],
+    locked = isEditor ? lockedOf(table, sets, mayWrite) : undefined,
+    mayEdit = isEditor && locked === undefined,
     isWaiting = widget.follows !== undefined && only?.record === undefined
   const filesOf = (id: string) => filesIn(answers[id] as Value | undefined)
   const addFiles = async (id: string, chosen: readonly File[]) => {
@@ -258,7 +284,7 @@ export function FormShow({
         </button>
         <span className="ao-quiet" role="status">
           {!mayEdit ? (
-            onlyEditors
+            (locked ?? onlyEditors)
           ) : isWaiting ? (
             'Choose a record first.'
           ) : added === 0 ? null : (

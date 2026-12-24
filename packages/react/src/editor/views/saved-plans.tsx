@@ -1,5 +1,6 @@
 import { baselinesFor, type Table, type View } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { useMayBuild } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
@@ -35,6 +36,7 @@ export function SavedPlans({
 function Plans({ act, table, view }: Parameters<typeof SavedPlans>[0]): ReactNode {
   const plans = baselinesFor(table, view),
     isLocked = view.locked === true,
+    mayBuild = useMayBuild(),
     [name, setName] = useState(`Plan of ${said(today(), { dateStyle: 'medium' })}`)
   const remember = () => {
     const id = `b_${newId()}`,
@@ -66,23 +68,31 @@ function Plans({ act, table, view }: Parameters<typeof SavedPlans>[0]): ReactNod
           <span className="at-cut">{plan.name}</span>
           <span className="ao-quiet">{said(dayNumber(plan.at), { dateStyle: 'medium' })}</span>
           <span className="ao-spread" />
-          <IconPress
-            icon="bin"
-            says={`Delete the saved plan ${plan.name}`}
-            onPress={() => act([{ edit: 'deleteBaseline', table: table.id, baseline: plan.id }], 'Delete a saved plan')}
-          />
+          {!mayBuild ? null : (
+            <IconPress
+              icon="bin"
+              says={`Delete the saved plan ${plan.name}`}
+              onPress={() =>
+                act([{ edit: 'deleteBaseline', table: table.id, baseline: plan.id }], 'Delete a saved plan')
+              }
+            />
+          )}
         </div>
       ))}
-      <label className="ao-field">
-        Name of the plan
-        <input
-          className="ao-input"
-          maxLength={200}
-          value={name}
-          onChange={(event) => setName(event.currentTarget.value)}
-        />
-      </label>
-      <Press says="Remember the plan now" look="plain" off={name.trim() === ''} onPress={remember} />
+      {!mayBuild ? null : (
+        <>
+          <label className="ao-field">
+            Name of the plan
+            <input
+              className="ao-input"
+              maxLength={200}
+              value={name}
+              onChange={(event) => setName(event.currentTarget.value)}
+            />
+          </label>
+          <Press says="Remember the plan now" look="plain" off={name.trim() === ''} onPress={remember} />
+        </>
+      )}
     </div>
   )
 }

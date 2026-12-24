@@ -144,9 +144,11 @@ export class Forms {
   }
   /** Only its hash is kept, beside the base: a base goes to the browser of everybody who has it. */
   async setPassword(actor: Actor, base: string, key: string, password: string | null) {
-    const may = this.#bases.access(actor, base, 'editor')
-    if (isRefusal(may)) return may
-    const form = find('form', this.#bases.read(base).base.forms, key)
+    const open = this.#bases.open(actor, base, 'editor')
+    if (isRefusal(open)) return open
+    if (open.limited)
+      return refuse('not_allowed', 'Not all of this base is open to you, so you cannot set up its forms. Ask an owner')
+    const form = find('form', open.base.forms, key)
     if (isRefusal(form)) return form
     if (password === null) this.#store.run('DELETE FROM form_passwords WHERE base = ? AND form = ?', base, form.id)
     else
@@ -159,17 +161,20 @@ export class Forms {
       )
     return { form: form.id, hasPassword: password !== null }
   }
-  /** The forms that have a password, and since when. Callers have checked access. */
-  passwords(base: string): readonly { readonly form: string; readonly changed: string }[] {
+  /** The forms that this person sees and that have a password, and since when. */
+  passwords(actor: Actor, base: string): readonly { readonly form: string; readonly changed: string }[] | Refusal {
+    const open = this.#bases.open(actor, base)
+    if (isRefusal(open)) return open
     return this.#store
       .all('SELECT form, changed FROM form_passwords WHERE base = ?', base)
       .map(({ form, changed }) => ({ form: String(form), changed: String(changed) }))
+      .filter(({ form }) => open.base.forms[form] !== undefined)
   }
 
   /** The records that a link question offers, by name. */
   search(door: Door, field: string, words: string, visitor: string): Found | Refusal {
     const open = this.open(door),
-      held = this.#bases.readOpen(door.base),
+      held = this.#bases.wholeOpen(door.base),
       form = held?.base.forms[door.form]
     if (isRefusal(open)) return open
     if (held === undefined || form === undefined) return refuse('not_there', 'This form is closed')
@@ -248,7 +253,7 @@ export class Forms {
           `${about.name} is not a picture that can be shown. Send a PNG, JPEG, GIF, WebP or AVIF`,
         )
       if (question.takes === 'pdf' && !isPdf) return refuse('invalid', `${about.name} is not a PDF`)
-      const file = this.#files.add(door.base, name, content)
+      const file = this.#files.add(door.base, `form ${door.form}`, name, content)
       if (!isRefusal(file))
         this.#store.run('INSERT INTO form_files VALUES (?, ?, ?, ?)', door.base, file.id, door.form, field)
       return file
@@ -267,7 +272,7 @@ export class Forms {
   }
   /** Refuses files that were not sent through this question, or were used before, and records that it does not offer. */
   #strange(door: Door, { table }: OpenForm, values: ReturnType<typeof asked>['values']): Refusal | undefined {
-    const held = this.#bases.readOpen(door.base),
+    const held = this.#bases.wholeOpen(door.base),
       form = held?.base.forms[door.form]
     let size = 0
     for (const [id, value] of Object.entries(values)) {

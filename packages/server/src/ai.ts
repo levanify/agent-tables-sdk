@@ -2,9 +2,9 @@ import {
   type AiCell,
   aiDue,
   aiOf,
-  atLeast,
   type Base,
   type Change,
+  canWrite,
   cellText,
   type Field,
   find,
@@ -129,37 +129,40 @@ export class AiFields {
   }
 
   /**
-   * The one place that decides whether somebody may have AI fill a field. AI reads what the prompt names and
-   * shows it in another field, so once fields can be hidden from people, this has to look at each of them too.
+   * The one place that decides whether somebody may have AI fill a field: who sees it and may write in it. A field
+   * whose prompt reads something hidden is hidden itself, so who sees it also sees all that AI reads.
    */
-  #mayRun(actor: Actor, base: string): Refusal | undefined {
-    const may = this.#bases.access(actor, base, 'editor')
-    return isRefusal(may) ? may : undefined
-  }
-  /** The same question later, when the turn of a record comes. The person may have lost the base by then. */
-  #mayStill({ base, by }: Waiting): boolean {
-    const role = this.#bases.roleOf(base, by)
-    return role !== undefined && atLeast(role, 'editor')
-  }
-  #aiField(base: string, tableName: string, fieldName: string) {
-    const { base: now } = this.#bases.read(base),
-      table = find('table', now.tables, tableName)
+  #mayRun(actor: Actor, base: string, asked: { readonly table: string; readonly field: string }) {
+    const open = this.#bases.open(actor, base, 'editor')
+    if (isRefusal(open)) return open
+    const table = find('table', open.base.tables, asked.table)
     if (isRefusal(table)) return table
-    const field = find('field', table.fields, fieldName)
+    const field = find('field', table.fields, asked.field)
     if (isRefusal(field)) return field
-    return aiOf(field) === undefined
-      ? refuse('invalid', `${field.name} is not an AI field. Give it a prompt first`)
-      : { now, table, field }
+    if (aiOf(field) === undefined) return refuse('invalid', `${field.name} is not an AI field. Give it a prompt first`)
+    return canWrite(open.base, table, field, open.role)
+      ? { table, field, limited: open.limited }
+      : refuse('not_allowed', `You cannot change ${field.name}. An owner can say who may`)
+  }
+  /** The same question later, when the turn of a record comes. The person may have lost the base or the field by then. */
+  #mayStill({ base, by, table: tableId, field: fieldId, record }: Waiting): boolean {
+    const seen = this.#bases.seen(base, by),
+      table = seen?.base.tables[tableId],
+      field = table?.fields[fieldId]
+    return (
+      seen !== undefined &&
+      table?.records[record] !== undefined &&
+      field !== undefined &&
+      canWrite(seen.base, table, field, seen.role)
+    )
   }
 
   /** Has AI write a field of these records, also where a person wrote something. */
   run(actor: Actor, base: string, asked: { table: string; field: string; records: readonly string[] }) {
-    const no = this.#mayRun(actor, base)
-    if (no !== undefined) return no
-    if (this.#ai === undefined) return noAi()
-    const found = this.#aiField(base, asked.table, asked.field)
+    const found = this.#mayRun(actor, base, asked)
     if (isRefusal(found)) return found
-    const { table, field } = found,
+    if (this.#ai === undefined) return noAi()
+    const { table, field, limited } = found,
       records = [...new Set(asked.records)],
       missing = records.find((id) => !Object.hasOwn(table.records, id)),
       waiting = Number(
@@ -167,7 +170,10 @@ export class AiFields {
       )
     if (missing !== undefined) return refuse('not_there', `There is no record ${missing} in ${table.name}`)
     if (waiting + records.length > mostWaiting)
-      return refuse('too_large', `At most ${mostWaiting} records of a base can wait for AI, and ${waiting} do`)
+      return refuse(
+        'too_large',
+        `At most ${mostWaiting} records of a base can wait for AI${limited ? '. Ask for fewer, or wait a while' : `, and ${waiting} do`}`,
+      )
     const { id, name } = actor.person
     this.#store.together(() => {
       for (const record of records)
@@ -182,15 +188,13 @@ export class AiFields {
     this.#look()
     return { asked: records.length, usedToday: this.#usedToday(base), mostADay: this.#mostADay }
   }
-  /** Takes back what waits, and forgets what went wrong. Without records, all of the field. */
+  /** Takes back what waits, and forgets what went wrong. Without records, all of the field that the person sees. */
   cancel(
     actor: Actor,
     base: string,
     asked: { table: string; field: string; records?: readonly string[] | undefined },
   ): { readonly canceled: number } | Refusal {
-    const no = this.#mayRun(actor, base)
-    if (no !== undefined) return no
-    const found = this.#aiField(base, asked.table, asked.field)
+    const found = this.#mayRun(actor, base, asked)
     if (isRefusal(found)) return found
     const { table, field } = found,
       only = asked.records === undefined ? undefined : new Set(asked.records)
@@ -202,16 +206,18 @@ export class AiFields {
         table.id,
         field.id,
       ))
-        if (only?.has(String(record)) !== false)
+        if (table.records[String(record)] !== undefined && only?.has(String(record)) !== false)
           count += this.#forget(base, { table: table.id, field: field.id, record: String(record) })
       return count
     })
     this.#tellSoon(base)
     return { canceled }
   }
-  /** What waits and what went wrong. The caller has checked access. */
-  state(base: string): AiState {
-    const { tables } = this.#bases.read(base).base,
+  /** What waits and what went wrong, in the fields and records that this person sees. */
+  state(actor: Actor, base: string): AiState | Refusal {
+    const open = this.#bases.open(actor, base)
+    if (isRefusal(open)) return open
+    const { tables } = open.base,
       fields = new Map<
         string,
         { -readonly [Part in keyof AiState['fields'][number]]: AiState['fields'][number][Part] }
@@ -344,7 +350,7 @@ export class AiFields {
   }
   /** Days go by the time zone of the base. */
   #today(base: string): string {
-    return new Date(wallTime(this.#bases.read(base).base.zone, this.#clock.now())).toISOString().slice(0, 10)
+    return new Date(wallTime(this.#bases.whole(base).base.zone, this.#clock.now())).toISOString().slice(0, 10)
   }
   #usedToday(base: string): number {
     const row = this.#store.one('SELECT asked FROM ai_days WHERE base = ? AND day = ?', base, this.#today(base))
@@ -377,12 +383,14 @@ export class AiFields {
     }
   }
   /** Where the question is about, or nothing if it is no longer wanted. */
-  #placeOf({ base, table: tableId, field: fieldId, record, isByHand }: Waiting): Place | undefined {
-    const now = this.#bases.readOpen(base)?.base,
+  #placeOf(waiting: Waiting): Place | undefined {
+    const { base, table: tableId, field: fieldId, record, isByHand } = waiting,
+      now = this.#bases.wholeOpen(base)?.base,
       table = now?.tables[tableId],
       field = table?.fields[fieldId],
       row = table?.records[record]
     if (now === undefined || table === undefined || field === undefined || row === undefined) return undefined
+    if (isByHand && !this.#mayStill(waiting)) return undefined
     const isFree = row.values[field.id] === undefined || isByAi(row, field.id)
     return aiOf(field) === undefined || !(isByHand || isFree) ? undefined : { now, table, field, row }
   }
@@ -390,7 +398,7 @@ export class AiFields {
     const { base, isByHand } = waiting,
       place = this.#placeOf(waiting),
       ai = aiOf(place?.field)
-    if (place === undefined || ai === undefined || (isByHand && !this.#mayStill(waiting))) {
+    if (place === undefined || ai === undefined) {
       this.#done(base, waiting.turn)
       this.#tellSoon(base)
       return
@@ -427,7 +435,7 @@ export class AiFields {
     if (this.#stop.signal.aborted) return
     this.#going.delete(turn)
     if ('json' in answer) {
-      const now = this.#bases.readOpen(base)?.base,
+      const now = this.#bases.wholeOpen(base)?.base,
         field = now?.tables[waiting.table]?.fields[waiting.field],
         value = now === undefined || field === undefined ? null : readAnswer(now, field, answer.json)
       if (isRefusal(value)) this.#fail(waiting, value.message)

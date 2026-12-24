@@ -1,5 +1,4 @@
 import {
-  atLeast,
   type Base,
   type Choice,
   type Dashboard,
@@ -22,6 +21,7 @@ import {
   withPlace,
 } from '@agent-tables/engine'
 import { type CSSProperties, type PointerEvent, type ReactNode, useContext, useState } from 'react'
+import { mayBuildIn } from '../../cells/base-now.ts'
 import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
@@ -72,7 +72,7 @@ export function DashboardScreen({
   readonly open: OnPage['openRecord']
   readonly isApp?: boolean
 }): ReactNode {
-  const { base, role } = view
+  const { base } = view
   const [choices, setChoices] = useState<Readonly<Record<string, Choice>>>({}),
     [editing, edit] = useState<Draft>(),
     [asNumbers, showNumbers] = useState<readonly string[]>([]),
@@ -82,7 +82,7 @@ export function DashboardScreen({
     [said, say] = useState(''),
     [isPrinting, setPrinting] = useState(false)
   const extensions = useContext(ExtensionsHere)?.list.filter(({ widget }) => widget !== undefined) ?? [],
-    mayBuild = !isApp && atLeast(role, 'editor'),
+    mayBuild = !isApp && mayBuildIn(view),
     { widgets } = dashboard,
     filters = own ?? dashboard.filters,
     [table] = inOrder(base.tables)

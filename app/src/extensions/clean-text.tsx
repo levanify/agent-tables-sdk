@@ -1,4 +1,4 @@
-import { atLeast, recordsOf } from '@agent-tables/engine'
+import { recordsOf } from '@agent-tables/engine'
 import { type Extension, type ExtensionProps, newId, Press } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import {
@@ -19,16 +19,17 @@ type Task = CleanWay | 'split'
 type Scope = 'all' | 'view' | 'chosen'
 const count = (number: number): string => (number === 1 ? '1 record' : `${number.toLocaleString('en-US')} records`)
 
-function CleanText({ role, table, rows, chosen, edit, say }: ExtensionProps): ReactNode {
+function CleanText({ mayWrite, mayBuild, table, rows, chosen, edit, say }: ExtensionProps): ReactNode {
   const [picked, pick] = useState<string>(),
-    [task, setTask] = useState<Task>('trim'),
+    [wanted, setTask] = useState<Task>('trim'),
     [separator, setSeparator] = useState<Separator>(' '),
     [scope, setScope] = useState<Scope>('all')
-  const fields = table === undefined ? [] : textFields(table),
+  // The rules can change while this is open.
+  const task = wanted === 'split' && !mayBuild ? 'trim' : wanted
+  const fields = table === undefined ? [] : textFields(table).filter((field) => mayWrite(table, field)),
     field = fields.find(({ id }) => id === picked) ?? fields[0]
-  if (!atLeast(role, 'editor')) return <p className="ao-quiet">You can look at this base, but not change it.</p>
   if (table === undefined || field === undefined)
-    return <p className="ao-quiet">Open a table that has a field with text.</p>
+    return <p className="ao-quiet">Open a table that has a field with text that you can change.</p>
   const some = { all: recordsOf(table), view: rows, chosen }[scope],
     changes = task === 'split' ? [] : changesOf(some, field, task),
     split = task === 'split' ? splitOf(table, some, field, separator) : undefined
@@ -63,7 +64,7 @@ function CleanText({ role, table, rows, chosen, edit, say }: ExtensionProps): Re
               {ways[way]}
             </option>
           ))}
-          <option value="split">Split into new fields</option>
+          {mayBuild ? <option value="split">Split into new fields</option> : null}
         </select>
       </label>
       {task !== 'split' ? null : (

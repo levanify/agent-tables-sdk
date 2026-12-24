@@ -1,7 +1,6 @@
 import {
   type Base,
   canPlace,
-  canType,
   colorsIn,
   type Field,
   fieldsOf,
@@ -16,6 +15,7 @@ import {
   type View,
 } from '@agent-tables/engine'
 import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefCallback, useRef, useState } from 'react'
+import { useMayBuild, useMayWrite } from '../../cells/base-now.ts'
 import { MenuItem, Popup } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { type MapTiles, newId } from '../../host.ts'
@@ -65,7 +65,8 @@ export function pinsOf(base: Base, table: Table, view: View, rows: readonly Row[
 }
 
 export function MapView(props: ViewProps): ReactNode {
-  const { act, table, view, mayEdit } = props,
+  const { act, table, view, mayArrange } = props,
+    mayBuild = useMayBuild(),
     place = table.fields[view.place ?? '']
   if (place !== undefined && canPlace(place)) return <Placed {...props} place={place} />
   const other = fieldsOf(table).find(canPlace)
@@ -77,7 +78,7 @@ export function MapView(props: ViewProps): ReactNode {
   return (
     <div className="at-scroll at-map-empty">
       <p>A map needs a location field that says where each record is.</p>
-      {mayEdit ? (
+      {mayArrange && (other !== undefined || mayBuild) ? (
         <Press look="main" says={other === undefined ? 'Add a location field' : `Use ${other.name}`} onPress={add} />
       ) : null}
     </div>
@@ -109,13 +110,14 @@ function Placed({
     pointers = useRef(new Map<number, { readonly x: number; readonly y: number }>()),
     hold = useRef<Hold>(undefined),
     /** The press that ends moving something is not one on a button. */
-    hasMoved = useRef(false)
+    hasMoved = useRef(false),
+    mayWrite = useMayWrite(),
+    mayMove = mayEdit && mayWrite(table, place)
   const { pins, without } = pinsOf(base, table, view, rows, place),
     // Until somebody moves the map, it shows everything.
     look = kept ?? fitted(pins, size),
     whole = worldSize(look.zoom),
-    mayAdd = mayEdit && table.source === undefined,
-    mayMove = mayEdit && canType(place),
+    mayAdd = mayMove && table.source === undefined,
     // Groups change at every half step, and not all the time while somebody zooms.
     found = clusters(pins, Math.floor(look.zoom * 2) / 2)
   const isIn = ({ x, y }: Flat) =>
@@ -158,7 +160,7 @@ function Placed({
   }
   const add = (at: MapPoint) => {
     const id = `r_${newId()}`,
-      values = { ...startValues(table, view, base), [place.id]: placeText({ address: '', point: at }) }
+      values = { ...startValues(table, view, base, mayWrite), [place.id]: placeText({ address: '', point: at }) }
     setLook(look)
     if (act([{ edit: 'addRecords', table: table.id, records: [{ id, values }] }], 'Add a record')) open(id)
   }
