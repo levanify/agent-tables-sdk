@@ -329,7 +329,7 @@ function QuestionInput({
       )}
       {wrong === undefined ? null : (
         <span className="ao-wrong" role="alert">
-          {wrong}
+          {sayHeard(wrong)}
         </span>
       )}
     </div>

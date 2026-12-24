@@ -2,6 +2,7 @@ import { globSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, test } from 'vitest'
 import { collect, textsIn } from '../../scripts/collect.ts'
 import { refusals } from '../../scripts/heard.ts'
+import { sayPeriod } from '../editor/screens/names.ts'
 import { languageFor, languages, speakIn } from './languages.ts'
 import { language, say, sayCount, sayHeard, sayList, speak, type Words } from './say.ts'
 
@@ -50,6 +51,12 @@ test('names after each other follow the language', () => {
   expect(sayList(['Ada', 'Bo', 'Cy'])).toBe('Ada, Bo, and Cy')
   speak('de')
   expect(sayList(['Ada', 'Bo', 'Cy'])).toBe('Ada, Bo und Cy')
+})
+test('periods of a chart are named the way of the language', () => {
+  const names = ['Jan 2026', 'Q1 2026', 'Week of 2026-01-05', '2026-01-05', '2026']
+  expect(names.map(sayPeriod)).toEqual(names)
+  speak('de', { 'Week of {day}': 'Woche ab {day}' })
+  expect(['Dec 2026', 'Week of 2026-01-05'].map(sayPeriod)).toEqual(['Dez. 2026', 'Woche ab 2026-01-05'])
 })
 test('a refusal of the server is looked up by its English text', () => {
   speak('de', { 'Sign in first': 'Melde dich zuerst an' })

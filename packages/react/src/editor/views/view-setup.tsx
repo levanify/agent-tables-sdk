@@ -153,7 +153,11 @@ export function ViewSetup({
   if (view.kind === 'gallery')
     choose(
       say('Size of the cards'),
-      (['small', 'medium', 'large'] as const).map((id) => ({ id, name: `${id[0]?.toUpperCase()}${id.slice(1)}` })),
+      [
+        { id: 'small', name: say('Small') },
+        { id: 'medium', name: say('Medium') },
+        { id: 'large', name: say('Large') },
+      ],
       view.cards ?? 'medium',
       (cards) => change({ cards: cards ?? 'medium' }, 'Change the size of the cards'),
     )

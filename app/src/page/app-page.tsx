@@ -17,7 +17,7 @@ export function AppPage({
 }): ReactNode {
   const view = useSyncExternalStore(base.subscribe, base.view),
     { id, role, closed, me } = view,
-    state = stateOf(view)
+    isSaved = closed === undefined && view.connected && view.waiting === 0
   return (
     <div className="ao aw-base">
       <Wrong error={closed === undefined ? undefined : ended()[closed]} />
@@ -38,7 +38,7 @@ export function AppPage({
               <a href={`#${id}`}>{atLeast(role, 'editor') ? say('Edit this app') : say('Open the base')}</a>
             )}
             <span className="ao-said" role="status">
-              {state === 'Saved' ? null : state}
+              {isSaved ? null : stateOf(view)}
             </span>
           </>
         }

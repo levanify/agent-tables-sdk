@@ -64,6 +64,9 @@ body:has(.aw-framed) {
   margin: 0;
   color: var(--ink-2);
 }
+.aw-home .aw-row {
+  flex-wrap: wrap;
+}
 .aw-home {
   width: min(760px, calc(100vw - 32px));
   margin: 0 auto;

@@ -24,6 +24,7 @@ import { say } from '../../words/say.ts'
 import { isDay } from '../fields.ts'
 import { ring } from './arcs.ts'
 import { Combined, Funnel, Gauge, Heatmap, pairOf, Radar, Sankey, Treemap, Waterfall } from './more-charts.tsx'
+import { sayPeriod } from './names.ts'
 import { Plot, Scatter } from './plot.tsx'
 import { inWords, Legend, type OpenRows, Reader, readable } from './reader.tsx'
 import { type OpenRecord, RecordList } from './record-list.tsx'
@@ -61,9 +62,14 @@ export const Chart = memo(
     a.only?.record === b.only?.record &&
     a.only?.link === b.only?.link,
 )
-const named = <Item extends { readonly key: string; readonly name: string }>(item: Item): Item =>
-  item.key === '' ? { ...item, name: say('Blank') } : item.key === otherKey ? { ...item, name: say('Other') } : item
-/** The engine calls what is blank, the rest and the total by English names. */
+/** The engine calls what is blank, the rest, periods and the total by English names. */
+function named<Item extends { readonly key: string; readonly name: string }>(item: Item): Item {
+  const { key, name } = item
+  if (key === '') return { ...item, name: say('Blank') }
+  if (key === otherKey) return { ...item, name: say('Other') }
+  // The key of a period is its first day. A name that somebody wrote stays, also if it is “May 2026”.
+  return /^\d{4}-\d\d-\d\d$/.test(key) ? { ...item, name: sayPeriod(name) } : item
+}
 const inLanguage = (data: ChartData): ChartData => ({
   ...data,
   points: data.points.map((point) => ({ ...named(point), parts: point.parts.map(named) })),
@@ -172,15 +178,15 @@ function Figure({ base, table, widget, rows: all, open }: Omit<Shown, 'asNumbers
         <p>
           <b>
             {change === undefined
-              ? `${before.now}.`
+              ? `${sayPeriod(before.now)}.`
               : change === 0
-                ? say('Same in {period}.', { period: before.now })
+                ? say('Same in {period}.', { period: sayPeriod(before.now) })
                 : change > 0
-                  ? say('▲ Up {share} in {period}.', { share: share(change), period: before.now })
-                  : say('▼ Down {share} in {period}.', { share: share(-change), period: before.now })}
+                  ? say('▲ Up {share} in {period}.', { share: share(change), period: sayPeriod(before.now) })
+                  : say('▼ Down {share} in {period}.', { share: share(-change), period: sayPeriod(before.now) })}
           </b>{' '}
           <span className="ao-quiet">
-            {before.earlier}: {before.text}
+            {sayPeriod(before.earlier)}: {before.text}
           </span>
         </p>
       )}
