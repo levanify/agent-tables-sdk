@@ -1,11 +1,8 @@
 import {
-  aboutContent,
   type Base,
   carryOut,
-  cleanName,
   due,
   emptyBase,
-  type HeldFile,
   idsFrom,
   isPicture,
   isRefusal,
@@ -16,14 +13,12 @@ import {
   passesAll,
   type RawEdit,
   type Refusal,
-  refuse,
   request,
-  sizeText,
   undoOf,
 } from '@agent-tables/engine'
 import { type BaseHost, type BaseView, type FileHome, newId } from './host.ts'
+import { heldHere } from './local-file.ts'
 
-const mostInFile = 25_000_000
 const nobody: Me = { id: 'p_me', name: 'You' }
 
 /** A base without a server, for a page that keeps it somewhere itself. The content of files goes with the page. */
@@ -96,11 +91,9 @@ export class MemoryBase implements BaseHost {
   readonly #addresses = new Map<string, string>()
   readonly files: FileHome = {
     add: async (file) => {
-      const name = cleanName(file.name)
-      if (file.size === 0) return refuse('invalid', `${name} is empty`)
-      if (file.size > mostInFile) return refuse('too_large', `${name} is larger than ${sizeText(mostInFile)}`)
-      const content = await file.arrayBuffer(),
-        held: HeldFile = { id: `x_${newId()}`, name, size: file.size, ...aboutContent(new Uint8Array(content), name) }
+      const here = await heldHere(file)
+      if (isRefusal(here)) return here
+      const { held, content } = here
       // The address belongs to this site, so what is no picture gets a type that nothing can run in.
       const type = isPicture(held) ? held.type : 'application/octet-stream'
       this.#addresses.set(held.id, URL.createObjectURL(new Blob([content], { type })))

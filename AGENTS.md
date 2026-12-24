@@ -15,8 +15,10 @@ pnpm check    # lint, types and tests: run this before you finish
 | A function for formulas | `packages/engine/src/functions` |
 | Something an agent or a program can do | `packages/server/src/actions.ts`. MCP, HTTP and OpenAPI are made from that list |
 | Something only a person can do in the browser | `packages/server/src/http.ts` |
+| Something people are told about | `packages/engine/src/inbox.ts` and `packages/server/src/news.ts` |
 | A view | `packages/react/src/editor/views` |
 | A page | `app/src/page` |
+| An extension that comes with the app | `app/src/extensions`, with only what [docs/extensions.md](docs/extensions.md) names |
 
 ## Rules
 

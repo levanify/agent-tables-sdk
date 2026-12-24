@@ -361,6 +361,7 @@ describe('changing the kind', () => {
     button: { address: '"https://example.com"' },
     person: { many: true },
   }
+  const matched = { pairs: [{ here: 'Name', there: 'Name' }] }
   const change1 = (from: object, to: object, value: unknown) =>
     made(known, add({ name: 'Any', ...from }), set('r_ada', { Any: value }), change('Any', to))
   test.each([
@@ -382,8 +383,19 @@ describe('changing the kind', () => {
         if (from === 'link' || to === 'link') continue
         const base = made(
           known,
-          add({ name: 'Any', kind: from, ...settings[from], ...(from === 'lookup' ? { field: 'Name' } : {}) }),
-          change('Any', { kind: to, ...settings[to], ...(to === 'lookup' ? { from: 'Name' } : {}) }),
+          add({
+            name: 'Any',
+            kind: from,
+            ...settings[from],
+            ...(from === 'lookup' ? { field: 'Name' } : {}),
+            ...(from === 'match' ? { ...matched, table: 'Companies', field: 'Name' } : {}),
+          }),
+          change('Any', {
+            kind: to,
+            ...settings[to],
+            ...(to === 'lookup' ? { from: 'Name' } : {}),
+            ...(to === 'match' ? { ...matched, fromTable: 'Companies', from: 'Name' } : {}),
+          }),
         )
         expect(fieldNamed(base, 'People', 'Any').kind).toBe(to)
         expect(() => baseShape.parse(base)).not.toThrow()

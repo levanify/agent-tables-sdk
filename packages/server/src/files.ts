@@ -23,7 +23,7 @@ export interface FileLimits {
   readonly base: number
 }
 export const usualLimits: FileLimits = { file: 25_000_000, base: 1_000_000_000 }
-/** How long a file may wait to be put in a record. After that nobody can have it any more. */
+/** How long a file may wait to be put in a record or a comment. After that nobody can have it any more. */
 const waits = 24 * 60 * 60 * 1000
 
 interface Kept {
@@ -39,8 +39,8 @@ const keptIn = (row: Readonly<Record<string, unknown>>): Kept => ({
 /**
  * The content of files. A base only names them. Callers have checked access to the base.
  *
- * A file that was ever in a record stays, because undo, restore and history can bring it back. One that
- * never got into a record goes after a day.
+ * A file that was ever in a record or a comment stays, because undo, restore and history can bring it back. One
+ * that never got into any goes after a day.
  */
 export class Files {
   readonly #store: Store
@@ -50,15 +50,21 @@ export class Files {
     this.limits = limits
   }
 
+  /** What a file will be called and is, going by its content. */
+  about(givenName: string, content: Uint8Array): Omit<HeldFile, 'id' | 'size'> {
+    const name = cleanName(givenName)
+    return { name, ...aboutContent(content, name) }
+  }
   add(base: string, givenName: string, content: Uint8Array): HeldFile | Refusal {
-    const name = cleanName(givenName),
+    const about = this.about(givenName, content),
+      { name } = about,
       { file: most, base: mostInBase } = this.limits
     if (content.length === 0) return refuse('invalid', `${name} is empty`)
     if (content.length > most) return refuse('too_large', `${name} is larger than ${sizeText(most)}`)
-    const file: HeldFile = { id: newId('x_'), name, size: content.length, ...aboutContent(content, name) },
+    const file: HeldFile = { id: newId('x_'), size: content.length, ...about },
       hash = createHash('sha256').update(content).digest('hex')
     return this.#store.together(() => {
-      this.#forgetUnused(base)
+      this.forgetUnused(base)
       const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', base)?.['held'] ?? 0)
       if (held + file.size > mostInBase)
         return refuse(
@@ -78,19 +84,22 @@ export class Files {
       return file
     })
   }
-  #forgetUnused(base: string): void {
+  /** Deletes the files that waited too long, of one base or of all. */
+  forgetUnused(only?: string): void {
     const before = new Date(Date.now() - waits).toISOString()
-    for (const { id, hash } of this.#store.all(
-      'SELECT id, hash FROM files WHERE base = ? AND used = 0 AND added < ?',
-      base,
-      before,
-    )) {
-      this.#store.run('DELETE FROM files WHERE base = ? AND id = ?', base, String(id))
-      this.#store.run(
-        'DELETE FROM contents WHERE hash = ? AND NOT EXISTS (SELECT 1 FROM files WHERE files.hash = contents.hash)',
-        String(hash),
-      )
-    }
+    this.#store.together(() => {
+      for (const { base, id, hash } of this.#store.all(
+        'SELECT base, id, hash FROM files WHERE base = coalesce(?, base) AND used = 0 AND added < ?',
+        only ?? null,
+        before,
+      )) {
+        this.#store.run('DELETE FROM files WHERE base = ? AND id = ?', String(base), String(id))
+        this.#store.run(
+          'DELETE FROM contents WHERE hash = ? AND NOT EXISTS (SELECT 1 FROM files WHERE files.hash = contents.hash)',
+          String(hash),
+        )
+      }
+    })
   }
 
   find(base: string, id: string): Kept | undefined {
@@ -119,7 +128,7 @@ export class Files {
     for (const id of seen.keys()) this.#store.run('UPDATE files SET used = 1 WHERE base = ? AND id = ?', base, id)
     return undefined
   }
-  /** Lets a copy of a base have the files that are in its records. They share the content. */
+  /** Lets a copy of a base have the files that it names. Those of comments stay behind with them. They share the content. */
   share(from: string, to: string, base: Base): void {
     for (const id of new Set(filesNamed(base as unknown as Json).map((file) => file.id)))
       this.#store.run(

@@ -193,7 +193,7 @@ export function ReviewShow({
               </div>
             ))}
             {widget.comments === true ? (
-              <Comments key={`comments ${row.id}`} act={act} view={now} table={table} row={row} />
+              <Comments key={`comments ${row.id}`} host={host} act={act} view={now} table={table} row={row} />
             ) : null}
           </div>
           {buttons.length === 0 ? null : (

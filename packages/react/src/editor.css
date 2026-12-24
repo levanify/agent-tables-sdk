@@ -1,4 +1,6 @@
-.ao {
+/* What is printed is always light, whatever is around it. */
+.ao,
+.at-print {
   --ink: #14171f;
   --ink-2: #4b5263;
   --ink-3: #646b7d;
@@ -559,6 +561,26 @@ textarea.ao-input {
   width: auto;
   min-width: 0;
 }
+.at-km {
+  display: flex;
+  flex: 0 1 110px;
+  align-items: center;
+  gap: 4px;
+}
+.at-km > .ao-input {
+  min-width: 0;
+}
+.at-match-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.at-match-pair > .ao-input {
+  flex: 1 1 130px;
+  width: auto;
+  min-width: 0;
+}
 .at-rule-group {
   display: flex;
   align-items: flex-start;
@@ -1005,6 +1027,102 @@ textarea.ao-input {
   outline-offset: -2px;
   background: var(--paper);
 }
+input.at-writing:has(+ .at-scan) {
+  padding-inline-end: 34px;
+}
+.at-scan {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-end: 3px;
+  z-index: 5;
+  height: auto;
+}
+.at-beside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.at-beside > .ao-input {
+  flex: 1 1 140px;
+  width: auto;
+  min-width: 0;
+}
+.at-beside > .ao-quiet {
+  flex-basis: 100%;
+}
+.at-scanner {
+  width: 400px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.at-camera {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-s);
+  background: #000;
+  object-fit: cover;
+}
+.at-ink {
+  display: block;
+  height: 100%;
+  min-height: 16px;
+  max-height: 24px;
+  aspect-ratio: 3;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.at-ink path {
+  vector-effect: non-scaling-stroke;
+}
+.at-signed-name {
+  font-family: "Snell Roundhand", "Segoe Script", "Apple Chancery", cursive;
+  font-size: 1.25em;
+  line-height: 1.1;
+}
+.at-signed,
+.at-sign {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.at-signed > .at-ink,
+.at-sign > .at-ink {
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  max-height: none;
+}
+.at-signed > .at-signed-name {
+  font-size: 2em;
+}
+.at-ink.at-ink-sheet {
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-s);
+  background: var(--paper);
+  cursor: crosshair;
+  touch-action: none;
+}
+.at-ink .at-ink-line {
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+.at-sign .ao-row {
+  width: 100%;
+  max-width: 480px;
+}
+.at-sign .ao-row > .ao-input {
+  flex: 1;
+  min-width: 0;
+}
 textarea.at-writing {
   height: 120px;
   padding-block: 8px;
@@ -1238,6 +1356,156 @@ textarea.at-writing {
 .at-scroll {
   flex: 1;
   min-height: 0;
+  overflow: auto;
+}
+.at-map {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.at-map-empty {
+  padding: 24px;
+}
+.at-map-sheet {
+  --at-land: #f4f2ec;
+  --at-coast: #a9b4c2;
+  --at-border: #c9c3b6;
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+  overflow: clip;
+  background: #dbe6f0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.at-map-sheet:active {
+  cursor: grabbing;
+}
+.at-map-sheet:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.at-map-land {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.at-map-tiles > img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+.at-map-pins {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.at-pin {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.at-pin:is(:hover, :focus-within) {
+  z-index: 1;
+}
+.at-pin > .at-pin-press {
+  position: absolute;
+  left: -14px;
+  top: -28px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.at-pin-press:not([data-color]) {
+  color: var(--accent);
+}
+.at-pin-press::before {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: currentColor;
+  box-shadow: 0 1px 3px rgb(20 23 31 / 45%);
+  content: "";
+  rotate: -45deg;
+}
+.at-pin > .at-pin-group {
+  left: -16px;
+  top: -16px;
+  min-width: 32px;
+  width: auto;
+  height: 32px;
+  padding: 0 6px;
+  border: 2px solid currentColor;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 1px 3px rgb(20 23 31 / 30%);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.at-pin-group::before {
+  content: none;
+}
+.at-pin-press:focus-visible {
+  outline: 2px solid var(--ink);
+  border-radius: 6px;
+}
+.at-pin-name {
+  position: absolute;
+  top: 3px;
+  width: max-content;
+  max-width: 160px;
+  overflow: hidden;
+  font-size: 12px;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 0 3px #fff,
+    0 0 3px #fff,
+    0 0 3px #fff;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.at-map-tools {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 10px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 1px 4px rgb(20 23 31 / 22%);
+  cursor: default;
+}
+.at-map-credit {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  padding: 1px 6px;
+  background: rgb(255 255 255 / 75%);
+  color: var(--ink-2);
+  font-size: 11px;
+  pointer-events: none;
+}
+.at-map-without {
+  flex: none;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.at-map-records {
+  max-height: 240px;
   overflow: auto;
 }
 .at-lanes {
@@ -1715,6 +1983,25 @@ span.at-time-name {
   background: #17409f;
   transform: rotate(45deg) scale(0.8);
 }
+.at-planned {
+  position: absolute;
+  bottom: 1px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink-3);
+  opacity: 0.55;
+}
+.at-slip {
+  position: absolute;
+  top: 8px;
+  color: var(--ink-3);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.at-slip[data-late="true"] {
+  color: var(--warn);
+}
 .at-outline ul {
   margin: 0;
   padding: 0;
@@ -1994,6 +2281,29 @@ span.at-time-name {
 }
 .at-question[data-wrong="true"] .ao-input {
   border-color: var(--bad);
+}
+.at-question .at-files li .at-thumb {
+  width: 36px;
+  height: 36px;
+}
+.at-question > .at-records-answer {
+  width: auto;
+}
+.at-chosen {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.at-chosen .at-cut {
+  flex: 1;
+}
+.at-embed-code {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
 }
 .at-workflow,
 .at-workflow-parts {
@@ -2631,7 +2941,7 @@ i.at-part[data-at="true"] {
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.at-app-nav h2 {
+.at-app-group {
   margin: 0 0 2px;
   padding-inline: 8px;
   font-size: 12px;
@@ -2652,9 +2962,9 @@ i.at-part[data-at="true"] {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
+  align-items: center;
   margin-top: auto;
   padding-inline: 8px;
-  font-size: 12px;
 }
 
 .at-legend {
@@ -2896,12 +3206,12 @@ i.at-part[data-at="true"] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .at-app-nav section {
+  .at-app-nav > section {
     display: flex;
     flex: none;
     gap: 2px;
   }
-  .at-app-nav h2 {
+  .at-app-group {
     display: none;
   }
   .at-app-nav footer {
@@ -3062,3 +3372,266 @@ i.at-part[data-at="true"] {
 .at-rich pre code {
   padding: 0;
 }
+
+/* Only what waits or went wrong shows by itself. The rest comes with the pointer or the chosen cell. */
+.at-ai {
+  flex: none;
+  margin-inline: 4px -4px;
+}
+.at-ai[data-is] > .at-anchor > .ao-press {
+  height: 22px;
+  min-width: 22px;
+  color: var(--ink-3);
+}
+.at-ai[data-is="problem"] > .at-anchor > .ao-press {
+  color: var(--bad);
+}
+.at-ai[data-is="idle"] {
+  visibility: hidden;
+}
+.at-cell:is(:hover, :focus-within, [data-at="true"]) > .at-ai,
+.at-ai .at-popup {
+  visibility: visible;
+}
+.at-ai-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 320px;
+}
+.at-ai-line p {
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Extensions */
+.at-extension {
+  justify-content: flex-start;
+  height: auto;
+  padding: 8px;
+  text-align: start;
+  white-space: normal;
+}
+.at-extension > span > * {
+  display: block;
+}
+.at-extension-name {
+  margin: 0;
+  font-size: 13px;
+}
+.at-broken {
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.at-broken p {
+  margin: 0 0 6px;
+}
+/* On the screen it waits out of sight, with the width of the page, so that charts and pictures have their size. */
+.at-print {
+  position: fixed;
+  top: 0;
+  left: -20000px;
+  background: var(--paper);
+  color-scheme: light;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.at-print-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.at-print :is(h1, h2) {
+  margin: 0;
+  font-size: 20px;
+  break-after: avoid;
+}
+.at-print h2 {
+  margin-block: 10px 6px;
+  font-size: 15px;
+}
+.at-print-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.at-print-grid thead {
+  display: table-header-group;
+}
+.at-print-grid tr {
+  break-inside: avoid;
+}
+.at-print-grid :is(th, td) {
+  position: relative;
+  padding: 4px 6px;
+  border: 1px solid var(--line-2);
+  overflow-wrap: anywhere;
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-line;
+}
+.at-print-grid td[data-right="true"] {
+  text-align: end;
+}
+.at-print-grid :is(thead th, .at-print-group > *) {
+  background: var(--desk);
+}
+.at-print-group {
+  break-after: avoid;
+}
+.at-print-group .at-sum {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+}
+.at-print-record + .at-print-record {
+  break-before: page;
+}
+.at-print-record dl {
+  margin: 0;
+}
+.at-print-record dl > div {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.at-print-record :is(dt, dd) {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.at-print-record dt {
+  color: var(--ink-3);
+}
+.at-print .at-rich {
+  white-space: normal;
+}
+.at-print :is(.at-after, .at-calendar-head .ao-press, .at-outline-fold, .at-weekday:empty) {
+  display: none;
+}
+.at-print :is(.at-scroll, .at-calendar, .at-timeline, .at-month, .at-hours, .at-hours-whole, .at-gallery) {
+  display: block;
+  max-height: none;
+  overflow: visible;
+}
+.at-print .at-hours-scroll {
+  overflow: hidden;
+}
+.at-print :is(.at-hours-whole, .at-hours-scroll) {
+  scrollbar-gutter: auto;
+}
+.at-print :is(.at-cut, .at-chip, .at-card-field > .ao-quiet) {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.at-print .at-time-name {
+  position: relative;
+}
+.at-print .at-time-name,
+.at-print .at-time-name .at-cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.at-print .at-time {
+  min-height: 0;
+  margin-bottom: 12px;
+  break-inside: avoid;
+}
+.at-print .at-time-head {
+  position: relative;
+}
+.at-print :is(.at-week, .at-hours-scroll, .at-outline-line, .at-coming .at-event, .at-widget) {
+  break-inside: avoid;
+}
+.at-print :is(.at-week) {
+  min-height: 84px;
+}
+.at-print .at-coming h3 {
+  break-after: avoid;
+}
+.at-print :is(.at-outline-name, .at-outline-field) {
+  max-width: none;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  white-space: normal;
+}
+.at-print .at-map-sheet {
+  flex: none;
+  height: 620px;
+  break-inside: avoid;
+}
+.at-print .at-chart-view .at-drawing {
+  min-height: 540px;
+}
+.at-print .at-map-tools {
+  display: none;
+}
+/* Cards stand in lines like words, because a line is never cut by the end of a page. */
+.at-print .at-gallery {
+  padding: 0;
+}
+.at-print .at-card {
+  display: inline-flex;
+  width: calc(33.33% - 10px);
+  margin: 0 10px 10px 0;
+  vertical-align: top;
+}
+.at-print .at-gallery[data-size="small"] > .at-card {
+  width: calc(25% - 10px);
+}
+.at-print .at-gallery[data-size="large"] > .at-card {
+  width: calc(50% - 10px);
+}
+/* What is longer than on the screen makes its row higher instead of scrolling. */
+.at-print .at-dashboard {
+  grid-auto-rows: minmax(52px, auto);
+  padding: 0;
+}
+.at-print .at-widget-body,
+.at-print .at-numbers {
+  overflow: visible;
+}
+.at-print .at-numbers thead th {
+  position: static;
+}
+/* biome-ignore-start lint/complexity/noImportantStyles: this has to win from the app around it, whatever that says. */
+@media print {
+  body:has(.at-print) *:not(.at-print, .at-print *, :has(.at-print)) {
+    display: none !important;
+  }
+  :is(html, body, body *):has(.at-print) {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+    contain: none !important;
+    container-type: normal !important;
+  }
+  .at-print {
+    position: static;
+    width: auto !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: the rest of the styles have no need for it. */

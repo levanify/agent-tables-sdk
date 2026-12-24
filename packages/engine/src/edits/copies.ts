@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { isByAi } from '../ai.ts'
+import { copiedBaselines } from '../baselines.ts'
 import { linked } from '../cells.ts'
 import {
   type Base,
@@ -15,6 +17,7 @@ import {
 import { authorOf } from '../people.ts'
 import { isRefusal, refuse } from '../refusal.ts'
 import { find } from '../values.ts'
+import { noteAi } from './ai.ts'
 import { edit, fieldKey, idFor, last, ownId, placeBefore, tableIn, tableKey } from './edit.ts'
 import { isUnique } from './limits.ts'
 import { linkBack, mostRecords, recordKey } from './records.ts'
@@ -93,6 +96,7 @@ export const copyEdits = [
           at: context.now,
           by: authorOf(base, context),
           values: kept,
+          ...(row.ai === undefined ? {} : { ai: row.ai }),
         })
       }
       for (const [id, order] of orders)
@@ -126,7 +130,9 @@ export const copyEdits = [
       const fields: Record<string, Field> = {},
         added = new Map<string, { readonly name: string; readonly order: number; readonly id: string }[]>()
       for (const field of fieldsOf(table)) {
-        if (field.kind !== 'link') fields[field.id] = field
+        // What it finds in its own table it finds in the copy from then on.
+        if (field.kind === 'match' && field.table === table.id) fields[field.id] = { ...field, table: id }
+        else if (field.kind !== 'link') fields[field.id] = field
         else if (field.table === table.id) fields[field.id] = { ...field, table: id }
         else {
           const target = base.tables[field.table],
@@ -168,7 +174,16 @@ export const copyEdits = [
           return [to, { ...row, id: to, at: context.now, by: authorOf(base, context), values }]
         }),
       )
-      puts.set(`tables/${id}`, { ...table, id, name, order: orders.get(id) ?? last(tables), fields, records })
+      const { baselines: _baselines, ...rest } = table
+      puts.set(`tables/${id}`, {
+        ...rest,
+        id,
+        name,
+        order: orders.get(id) ?? last(tables),
+        fields,
+        records,
+        ...copiedBaselines(table, copies),
+      })
       return undefined
     },
   ),
@@ -221,8 +236,9 @@ export const copyEdits = [
       if (!input.values) return undefined
       for (const row of recordsOf(table)) {
         const value = field.kind === 'link' ? linked(base, field, row) : row.values[field.id]
-        if (value !== undefined && (!Array.isArray(value) || value.length > 0))
-          puts.set(`tables/${table.id}/records/${row.id}/values/${id}`, value)
+        if (value === undefined || (Array.isArray(value) && value.length === 0)) continue
+        puts.set(`tables/${table.id}/records/${row.id}/values/${id}`, value)
+        if (isByAi(row, field.id)) noteAi(puts, table.id, row.id, id, value)
       }
       return undefined
     },

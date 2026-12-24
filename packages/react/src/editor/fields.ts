@@ -4,11 +4,14 @@ import {
   type Field,
   type Filter,
   fieldsIn,
+  howOf,
   isWorkedOut,
   type Json,
   type Kind,
   type RawEdit,
+  type RollupHow,
   type Rule,
+  showsEach,
   type Table,
   type Value,
   type View,
@@ -42,6 +45,24 @@ export const kindNames: Readonly<Record<Kind, string>> = {
   barcode: 'Barcode',
   button: 'Button',
   lookup: 'Lookup of a link',
+  location: 'Location',
+  signature: 'Signature',
+  match: 'Values from another table',
+}
+export const howNames: Readonly<Record<RollupHow, string>> = {
+  count: 'Count',
+  sum: 'Sum',
+  average: 'Average',
+  min: 'Smallest',
+  max: 'Largest',
+  list: 'List without repeats',
+  joined: 'All as text',
+  median: 'Median',
+  range: 'Largest minus smallest',
+  unique: 'Count of different values',
+  filled: 'Count of filled',
+  all: 'All of them are on or filled',
+  any: 'Any of them is on or filled',
 }
 export const testNames: Readonly<Record<Rule['test'], string>> = {
   is: 'is',
@@ -60,6 +81,9 @@ export const testNames: Readonly<Record<Rule['test'], string>> = {
   startsWith: 'starts with',
   endsWith: 'ends with',
   between: 'is between',
+  hasPoint: 'has a point',
+  noPoint: 'has no point',
+  near: 'is close to',
 }
 const lists: Partial<Readonly<Record<Rule['test'], string>>> = {
   is: 'is exactly',
@@ -105,7 +129,13 @@ export function testsFor(field: Field): readonly Rule['test'][] {
     case 'changedAt':
     case 'duration':
       return ['is', 'isNot', 'more', 'less', 'atLeast', 'atMost', 'between', 'empty', 'filled']
+    case 'signature':
+      return ['filled', 'empty']
+    case 'location':
+      return ['contains', 'containsNot', 'near', 'hasPoint', 'noPoint', 'is', 'isNot', 'empty', 'filled']
+    case 'match':
     case 'rollup':
+      if (showsEach(field)) return ['contains', 'containsNot', 'empty', 'filled']
       return isYesOrNo(field) ? ['is', 'empty', 'filled'] : testsForText(field)
     default:
       return testsForText(field)
@@ -121,13 +151,13 @@ const testsForText = (field: Field): readonly Rule['test'][] => [
   'more',
   'less',
   // Only what is worked out can hold numbers here.
-  ...(field.kind === 'formula' || field.kind === 'rollup' ? (['between'] as const) : []),
+  ...(field.kind === 'formula' || howOf(field) !== undefined ? (['between'] as const) : []),
   'empty',
   'filled',
 ]
 /** A rollup that says whether all or any of the linked records are ticked. */
-const isYesOrNo = (field: Field): boolean =>
-  field.kind === 'checkbox' || (field.kind === 'rollup' && (field.how === 'all' || field.how === 'any'))
+export const isYesOrNo = (field: Field): boolean =>
+  field.kind === 'checkbox' || howOf(field) === 'all' || howOf(field) === 'any'
 /** A new rule about a field, for somebody to finish. */
 export const freshRule = (field: Field): Rule => ({
   field: field.id,
@@ -136,7 +166,7 @@ export const freshRule = (field: Field): Rule => ({
 })
 /** What the value of a rule is: words, one thing the field holds, or several. */
 export function shapeOf(field: Field, test: Rule['test']): 'none' | 'words' | 'one' | 'several' {
-  if (test === 'empty' || test === 'filled') return 'none'
+  if (test === 'empty' || test === 'filled' || test === 'hasPoint' || test === 'noPoint') return 'none'
   if (test === 'contains' || test === 'containsNot' || test === 'startsWith' || test === 'endsWith') return 'words'
   if (test === 'anyOf' || test === 'noneOf' || test === 'allOf' || ['choices', 'link', 'person'].includes(field.kind))
     return 'several'
@@ -160,7 +190,8 @@ export function withTest(field: Field, { test: before, value, to }: Rule, test: 
     field: field.id,
     test,
     ...(kept === undefined ? {} : { value: kept }),
-    ...(test === 'between' && to !== undefined ? { to } : {}),
+    ...(test === 'near' ? { to: before === 'near' && to !== undefined ? to : 10 } : {}),
+    ...(test === 'between' && before === 'between' && to !== undefined ? { to } : {}),
   }
 }
 /** The rules a record has to pass whatever else it passes. One of several ways in is not among them. */

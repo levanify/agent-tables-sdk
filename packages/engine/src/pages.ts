@@ -40,7 +40,7 @@ export function groupedPages(pages: readonly Dashboard[]): readonly PageGroup[] 
 export const opensAsApp = (base: Base, role: Role): boolean =>
   base.app?.opens === true && !atLeast(role, 'editor') && pagesFor(base, role).length > 0
 
-/** What can be typed into by hand in a page. Files go to the server one by one, so they are added in the record. */
+/** What a button can set, and a review can change. Files go to the server one by one, so forms alone take them. */
 export const canFill = (field: Field): boolean => !isWorkedOut(field) && field.kind !== 'files'
 /** The first link that leads from one table to another. */
 export const linkBetween = (from: Table, to: string): FieldOf<'link'> | undefined =>

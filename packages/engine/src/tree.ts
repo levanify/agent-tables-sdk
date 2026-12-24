@@ -61,8 +61,8 @@ export function apply<Tree extends object>(root: Tree, puts: readonly Put[]): Tr
 export const inverse = (puts: readonly Put[]): readonly Put[] =>
   puts.map(({ at, before, after }) => ({ at, before: after, after: before })).reverse()
 
-/** When a record was last changed, and by whom. It follows the other values, so nobody clashes over it. */
-const isStamp = (at: string): boolean => /^tables\/[^/]+\/records\/[^/]+\/(changed|stamps)$/.test(at)
+/** When a record was last changed, by whom, and what AI wrote. It follows the other values, so nobody clashes over it. */
+const isStamp = (at: string): boolean => /^tables\/[^/]+\/records\/[^/]+\/(changed|stamps|ai)$/.test(at)
 /** The steps without the notes of a last change that a later change has replaced. */
 export function withoutOldStamps(root: object, puts: readonly Put[]): readonly Put[] {
   const last = new Map(puts.flatMap(({ at, after }) => (isStamp(at) ? [[at, after] as const] : [])))

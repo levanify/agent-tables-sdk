@@ -21,15 +21,17 @@ import {
   type Widget,
   withPlace,
 } from '@agent-tables/engine'
-import { type CSSProperties, type PointerEvent, type ReactNode, useState } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useContext, useState } from 'react'
 import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
+import { ExtensionsHere, ExtensionWidget } from '../../extensions/extension.tsx'
 import { Rules } from '../dialogs/rules.tsx'
+import { Printing } from '../print/printing.tsx'
 import { Chart } from './chart.tsx'
 import { ButtonShow, FormShow, HeaderShow, type OnPage } from './page-widgets.tsx'
 import type { OpenRows } from './reader.tsx'
-import { RecordsDialog } from './record-list.tsx'
+import { RecordList, RecordsDialog } from './record-list.tsx'
 import { ReviewShow } from './review.tsx'
 import { WidgetDialog } from './widget-dialog.tsx'
 import { type Draft, draftOf, type FinishedWidget, finished } from './widget-draft.ts'
@@ -77,8 +79,10 @@ export function DashboardScreen({
     [drag, setDrag] = useState<Drag>(),
     [own, filterForMe] = useState<Dashboard['filters']>(),
     [shown, show] = useState<{ readonly title: string; readonly table: string; readonly rows: readonly Row[] }>(),
-    [said, say] = useState('')
-  const mayBuild = !isApp && atLeast(role, 'editor'),
+    [said, say] = useState(''),
+    [isPrinting, setPrinting] = useState(false)
+  const extensions = useContext(ExtensionsHere)?.list.filter(({ widget }) => widget !== undefined) ?? [],
+    mayBuild = !isApp && atLeast(role, 'editor'),
     { widgets } = dashboard,
     filters = own ?? dashboard.filters,
     [table] = inOrder(base.tables)
@@ -214,6 +218,7 @@ export function DashboardScreen({
         filters={filters}
         isOwn={own !== undefined}
         change={filterForMe}
+        print={widgets.some(isOnPaper) ? () => setPrinting(true) : undefined}
         save={
           mayBuild
             ? () => {
@@ -287,10 +292,38 @@ export function DashboardScreen({
             <b>Add a chart, records to go through, a button, a form or text</b>
           </button>
         )}
+        {!mayBuild || extensions.length === 0 ? null : (
+          <div className="at-after">
+            {extensions.map(({ id, name, icon }) => (
+              <Press
+                key={id}
+                icon={icon ?? 'extension'}
+                says={`Add ${name}`}
+                look="plain"
+                onPress={() =>
+                  save(
+                    [...widgets, { title: name, kind: 'text', text: '', extension: id, wide: false }],
+                    `Add ${name} to a page`,
+                  )
+                }
+              />
+            ))}
+          </div>
+        )}
         <p className="at-unseen" role="status">
           {said}
         </p>
       </div>
+      {!isPrinting ? null : (
+        <Printing
+          title={dashboard.name}
+          about={new Date().toLocaleDateString(undefined, { dateStyle: 'long' })}
+          start="landscape"
+          close={() => setPrinting(false)}
+        >
+          {() => <PrintedPage {...onPage} filters={filters} seen={seen} asNumbers={asNumbers} />}
+        </Printing>
+      )}
       {editing === undefined ? null : (
         <WidgetDialog
           base={base}
@@ -345,7 +378,16 @@ function WidgetShow({
         {mayBuild ? ' Change it, or remove it.' : ''}
       </p>
     )
-  if (widget.kind === 'text') return <Markdown text={widget.text} />
+  if (widget.kind === 'text') {
+    const { extension, title, text } = widget
+    return extension === undefined ? (
+      <Markdown text={text} />
+    ) : (
+      <ExtensionWidget key={extension} extension={extension} title={title} text={text}>
+        <Markdown text={text || `This needs the extension “${extension}”, which is not here.`} />
+      </ExtensionWidget>
+    )
+  }
   if (widget.kind === 'header') return <HeaderShow {...widget} />
   if (widget.kind === 'review') {
     const own = seen.get(widget.id)
@@ -372,6 +414,73 @@ function WidgetShow({
   )
 }
 
+const nothing = () => undefined
+/** Nobody can press a button or fill in a form on paper. */
+const isOnPaper = ({ kind }: Widget): boolean => kind !== 'button' && kind !== 'form'
+/** A page as it is now, for paper. A review shows its list there. What is left moves up into the free room. */
+export function PrintedPage({
+  filters,
+  seen,
+  asNumbers,
+  ...onPage
+}: OnPage & {
+  readonly filters: Dashboard['filters']
+  readonly seen: ReadonlyMap<string, Reviewed>
+  readonly asNumbers: readonly string[]
+}): ReactNode {
+  const { base } = onPage.now,
+    widgets = onPage.page.widgets.filter(isOnPaper),
+    known = new Map(widgets.map((widget) => [widget.id, widget]))
+  return (
+    <div className="at-dashboard">
+      {placesOf(widgets).map(({ id, place }) => {
+        const widget = known.get(id),
+          rows = seen.get(id)?.rows,
+          table = widget?.kind === 'review' ? base.tables[widget.table] : undefined
+        if (widget === undefined) return null
+        const review = reviewFor(onPage.page, widget)
+        return (
+          <section key={id} className="at-widget" data-kind={widget.kind} style={styleOf(place)}>
+            {widget.kind === 'header' ? null : (
+              <header>
+                <h3>{widget.title}</h3>
+                {review === undefined ? null : (
+                  <span className="ao-quiet">
+                    {reviewedName(base, review, seen.get(review.id)) ?? 'No record chosen'}
+                  </span>
+                )}
+              </header>
+            )}
+            <div className="at-widget-body">
+              {widget.kind === 'review' && table !== undefined && rows !== undefined ? (
+                <RecordList
+                  base={base}
+                  table={table}
+                  rows={rows}
+                  fields={widget.fields.map(({ field }) => field)}
+                  open={nothing}
+                />
+              ) : (
+                <WidgetShow
+                  {...onPage}
+                  openRecord={nothing}
+                  widget={widget}
+                  mayBuild={false}
+                  filters={filters}
+                  seen={seen}
+                  choose={nothing}
+                  asNumbers={asNumbers.includes(id)}
+                  openRows={nothing}
+                />
+              )}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
 /** Filters for all charts of a table. They hold for the person alone until an editor saves them. */
 function FilterBar({
   base,
@@ -380,6 +489,7 @@ function FilterBar({
   isOwn,
   change,
   save,
+  print,
 }: {
   readonly base: Base
   readonly dashboard: Dashboard
@@ -387,34 +497,38 @@ function FilterBar({
   readonly isOwn: boolean
   readonly change: (filters: Dashboard['filters']) => void
   readonly save: (() => void) | undefined
+  readonly print: (() => void) | undefined
 }): ReactNode {
   const used = new Set(
       dashboard.widgets.map((widget) => ('table' in widget && widget.kind !== 'form' ? widget.table : '')),
     ),
     tables = inOrder(base.tables).filter(({ id }) => used.has(id)),
     count = filters.reduce((sum, { filter }) => sum + rulesIn(filter).length, 0)
-  if (tables.length === 0) return null
+  if (tables.length === 0 && print === undefined) return null
   return (
     <div className="at-tools">
-      <PopupPress icon="filter" says={count === 0 ? 'Filter' : `Filter (${count})`} on={count > 0} wide>
-        {() => (
-          <div className="at-wide-filters">
-            {tables.map((table) => (
-              <section key={table.id} className="ao-field" aria-label={`Filter ${table.name}`}>
-                {table.name}
-                <Rules
-                  base={base}
-                  table={table}
-                  filter={filters.find((one) => one.table === table.id)?.filter}
-                  change={(filter) =>
-                    change([...filters.filter((one) => one.table !== table.id), { table: table.id, filter }])
-                  }
-                />
-              </section>
-            ))}
-          </div>
-        )}
-      </PopupPress>
+      {tables.length === 0 ? null : (
+        <PopupPress icon="filter" says={count === 0 ? 'Filter' : `Filter (${count})`} on={count > 0} wide>
+          {() => (
+            <div className="at-wide-filters">
+              {tables.map((table) => (
+                <section key={table.id} className="ao-field" aria-label={`Filter ${table.name}`}>
+                  {table.name}
+                  <Rules
+                    base={base}
+                    table={table}
+                    filter={filters.find((one) => one.table === table.id)?.filter}
+                    change={(filter) =>
+                      change([...filters.filter((one) => one.table !== table.id), { table: table.id, filter }])
+                    }
+                  />
+                </section>
+              ))}
+            </div>
+          )}
+        </PopupPress>
+      )}
+      {print === undefined ? null : <Press icon="print" says="Print" onPress={print} />}
       {!isOwn ? null : (
         <>
           <span className="ao-quiet">Only you see this filter.</span>

@@ -14,6 +14,7 @@ import {
   findRecords,
   formulaFunctions,
   hows,
+  inboxText,
   isPicture,
   isRefusal,
   packFile,
@@ -35,9 +36,11 @@ import { z } from 'zod'
 import { trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
 import { excelOf, planImport, tablesFromExcel } from './exchange.ts'
+import { formPassword } from './forms.ts'
 import type { Parts } from './http.ts'
 import type { Actor } from './people.ts'
 import { newId } from './tokens.ts'
+import { placeOf } from './watches.ts'
 
 type Result = object | Refusal
 /** One thing an agent can do. The MCP tools, the HTTP API and its description are all made from these. */
@@ -79,7 +82,8 @@ const ask = {
 }
 /** What fits into a request beside the rest of it, as base64 is a third longer. In bytes. */
 const mostForAgents = 8_000_000
-const record = z.string().describe('The ID of a record, r_...')
+const record = z.string().describe('The ID of a record, r_...'),
+  aiField = z.string().describe('The ID or name of a field that has "ai"')
 const replacing = {
   ...ask,
   fields: z
@@ -157,11 +161,25 @@ export const actions: readonly Action[] = [
       path: '/bases/:base',
     },
     { base },
-    ({ bases }, actor, { base }) => {
+    ({ bases, forms, origin }, actor, { base }) => {
       const role = bases.access(actor, base)
       if (isRefusal(role)) return role
-      const now = bases.read(base)
-      return { title: bases.title(base), yourRole: role, revision: now.revision, ...describeBase(now.base) }
+      const now = bases.read(base),
+        described = describeBase(now.base),
+        locked = new Set(forms.passwords(base).map(({ form }) => form))
+      return {
+        title: bases.title(base),
+        yourRole: role,
+        revision: now.revision,
+        ...described,
+        forms: described.forms.map((form) => ({
+          ...form,
+          address: `${origin}/#form/${base}/${form.id}`,
+          /** The one that other sites can show in a frame. */
+          embedAddress: `${origin}/form/${base}/${form.id}`,
+          hasPassword: locked.has(form.id),
+        })),
+      }
     },
   ),
   action(
@@ -552,6 +570,66 @@ export const actions: readonly Action[] = [
   ),
   action(
     {
+      name: 'run_ai_field',
+      says: 'Have AI write an AI field, for the blank records unless you say otherwise. It runs in the background: ai_waiting shows how far it is.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/ai/run',
+    },
+    {
+      ...ask,
+      field: aiField,
+      records: z.array(z.string()).min(1).max(20_000).optional().describe('Only these, by ID'),
+      all: z.boolean().default(false).describe('Also those that have a value, also where a person wrote it'),
+    },
+    ({ bases, aiFields }, actor, { base, field: name, records, all, ...asked }) => {
+      const role = bases.access(actor, base, 'editor')
+      if (isRefusal(role)) return role
+      const found = findRecords(bases.read(base).base, { ...asked, ids: records })
+      if (isRefusal(found)) return found
+      const field = find('field', found.table.fields, name)
+      if (isRefusal(field)) return field
+      const wanted = found.rows.filter(({ values }) => all || values[field.id] === undefined).map(({ id }) => id)
+      return wanted.length === 0
+        ? refuse(
+            'invalid',
+            `${field.name} is blank in none of these ${found.rows.length} records. Send all to write it again`,
+          )
+        : aiFields.run(actor, base, { table: found.table.id, field: field.id, records: wanted })
+    },
+  ),
+  action(
+    {
+      name: 'ai_waiting',
+      says: 'Which records wait for AI, what went wrong in others, and how much of the limit for today is used.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/ai',
+    },
+    { base },
+    ({ bases, aiFields }, actor, { base }) => {
+      const role = bases.access(actor, base)
+      return isRefusal(role) ? role : aiFields.state(base)
+    },
+  ),
+  action(
+    {
+      name: 'cancel_ai',
+      says: 'Take back what still waits for AI in one field, and clear its problems.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/ai/cancel',
+    },
+    {
+      base,
+      table: ask.table,
+      field: aiField,
+      records: z.array(z.string()).min(1).max(20_000).optional().describe('Only these, by ID'),
+    },
+    ({ aiFields }, actor, { base, ...asked }) => aiFields.cancel(actor, base, asked),
+  ),
+  action(
+    {
       name: 'record_history',
       says: 'Who changed which field of one record, from what to what, newest first. For a link it gives what was taken out and what was put in.',
       reads: true,
@@ -599,13 +677,13 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'record_comments',
-      says: 'The comments on a record in threads, and the people of this base. In a comment, <@u_...> is a person who is mentioned. Write with the edits addComment, changeComment, reactToComment, setCommentDone and deleteComment.',
+      says: 'The comments on a record in threads, and the people of this base. In a comment, <@u_...> is a person who is mentioned. Write with the edits addComment, changeComment, reactToComment, setCommentDone and deleteComment, and with add_comment_file.',
       reads: true,
       method: 'GET',
       path: '/bases/:base/comments',
     },
     { base, table: ask.table, record },
-    ({ bases }, actor, { base, table: name, record }) => {
+    ({ bases, inbox }, actor, { base, table: name, record }) => {
       const role = bases.access(actor, base)
       if (isRefusal(role)) return role
       const now = bases.read(base).base,
@@ -616,19 +694,117 @@ export const actions: readonly Action[] = [
       return {
         threads: threadsOf(now, table.id, record).map(({ done, comments }) => ({
           done,
-          comments: comments.map(({ id, by, byName, at, edited, text, reactions = {} }) => ({
+          comments: comments.map(({ id, by, byName, at, edited, text, files, reactions = {} }) => ({
             id,
             by,
             byName,
             at,
             ...(edited === undefined ? {} : { edited }),
             text,
+            ...(files === undefined ? {} : { files: filesIn(files) }),
             reactions: Object.values(reactions).map(({ with: word, byName }) => ({ with: word, byName })),
           })),
         })),
         people: peopleHere(now).map(({ id, name }) => ({ id, name })),
+        watching: inbox.watched(actor.person.id, base).includes(placeOf(table.id, record)),
       }
     },
+  ),
+  action(
+    {
+      name: 'add_comment_file',
+      says: 'Comment on a record with a file, or add the file to a comment of this person. To rename or remove files, write their list with the edit changeComment. read_file reads one.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/comments/files',
+    },
+    {
+      base,
+      table: ask.table,
+      record,
+      comment: z.string().optional().describe('The comment to add it to, c_.... Makes a new one if left out'),
+      text: z.string().max(10_000).default('').describe('What a new comment says. It can be blank'),
+      replyTo: z.string().optional().describe('The comment that a new one answers'),
+      name: z.string().min(1).max(300).describe('What the file is called, such as photo.png'),
+      content: z
+        .string()
+        .min(1)
+        .describe(`The content as base64, at most ${sizeText(mostForAgents)} of it`),
+      changeId,
+    },
+    ({ bases }, actor, { base, table: tableName, record, comment, text, replyTo, name, content, changeId }) => {
+      const may = bases.access(actor, base, 'commenter')
+      if (isRefusal(may)) return may
+      const now = bases.read(base),
+        table = find('table', now.base.tables, tableName)
+      if (isRefusal(table)) return table
+      const found = comment === undefined ? undefined : now.base.comments[comment]
+      if (comment !== undefined && (found?.table !== table.id || found.record !== record))
+        return refuse('not_there', `There is no comment ${comment} on this record`)
+      if (table.records[record] === undefined)
+        return refuse('not_there', `There is no record ${record} in ${table.name}`)
+      const bytes = bytesIn(content)
+      if (isRefusal(bytes)) return bytes
+      const file = bases.addFile(actor, base, name, bytes)
+      if (isRefusal(file)) return file
+      const files = [...filesIn(found?.files), file].map(packFile),
+        answers = replyTo === undefined ? {} : { replyTo }
+      const change = bases.edit(actor, base, {
+        changeId: changeId ?? newId(''),
+        says: `Comment with the file ${file.name}`.slice(0, 300),
+        edits: [
+          found === undefined
+            ? { edit: 'addComment', table: table.id, record, text, files, ...answers }
+            : { edit: 'changeComment', comment: found.id, files },
+        ],
+        baseRevision: now.revision,
+        session: sessionOf(actor),
+      })
+      if (isRefusal(change)) return change
+      return {
+        revision: change.revision,
+        change: change.id,
+        comment: change.puts[0]?.at.split('/')[1],
+        file: filesNamed(change.puts.map(({ after }) => after)).at(-1),
+      }
+    },
+  ),
+  action(
+    {
+      name: 'read_notifications',
+      says: 'What this person was told, newest first: comments that mention them, answers to them, comments on records they watch or made, records they were put in and changes of records they watch. Reading them here does not mark them as read.',
+      reads: true,
+      method: 'GET',
+      path: '/notifications',
+    },
+    {
+      unread: z.boolean().default(true).describe('Only what the person has not read yet'),
+      after: z.int().nonnegative().default(0).describe('How many to skip: "next" of the reply before'),
+      limit: z.int().min(1).max(200).default(50),
+    },
+    ({ inbox, origin }, actor, asked) => {
+      const { unread, items, next } = inbox.list(actor.person.id, asked)
+      return {
+        unread,
+        notifications: items.map((item) => ({
+          says: inboxText(item),
+          ...item,
+          address: `${origin}/#${item.base}/${item.table}/${item.record}`,
+        })),
+        ...(next === undefined ? {} : { next }),
+      }
+    },
+  ),
+  action(
+    {
+      name: 'watch_record',
+      says: 'Watch a record for this person, or stop. They are told when others change it or comment on it. What you do yourself is not told, except where you mention them.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/watch',
+    },
+    { base, table: ask.table, record, on: z.boolean().default(true) },
+    ({ inbox }, actor, { base, ...asked }) => inbox.watch(actor, base, asked),
   ),
   action(
     {
@@ -659,6 +835,17 @@ export const actions: readonly Action[] = [
       const no = automation.setSecret(actor, base, host, name, value)
       return no ?? automation.secrets(base)
     },
+  ),
+  action(
+    {
+      name: 'set_form_password',
+      says: 'Ask for a password before a form shows its questions, or take the password away. Nobody can read it again, so tell the person what you set. read_base says which forms have one.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/forms/password',
+    },
+    { base, form: z.string().describe('The ID or name of a form'), password: formPassword },
+    ({ forms }, actor, { base, form, password }) => forms.setPassword(actor, base, form, password),
   ),
   action(
     {

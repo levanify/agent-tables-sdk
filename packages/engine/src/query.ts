@@ -15,6 +15,7 @@ import {
   type Table,
   type Value,
 } from './model.ts'
+import { distance, pointOf } from './places.ts'
 
 export { dayOf }
 
@@ -48,8 +49,13 @@ function passes(base: Base, table: Table, row: Row, { field: id, test, value: wa
   }
   if (test === 'empty') return now === undefined
   if (test === 'filled') return now !== undefined
+  if (test === 'hasPoint' || test === 'noPoint') return pointsIn(now).length > 0 === (test === 'hasPoint')
   // A rule that is not finished yet lets everything pass.
-  if (!isSaid(wanted) || (test === 'between' && !isSaid(to))) return true
+  if (!isSaid(wanted) || ((test === 'between' || test === 'near') && !isSaid(to))) return true
+  if (test === 'near') {
+    const middle = pointOf(wanted)
+    return middle === undefined || pointsIn(now).some((point) => distance(middle, point) <= Number(to))
+  }
   if (test === 'contains' || test === 'containsNot' || test === 'startsWith' || test === 'endsWith') {
     const text = textOf(base, field, now, table).toLowerCase(),
       part = String(wanted).toLowerCase()
@@ -89,6 +95,9 @@ function passes(base: Base, table: Table, row: Row, { field: id, test, value: wa
       return compared >= 0 && isSaid(to) && placed(base, field, now, to) <= 0
   }
 }
+/** A lookup can show several locations. */
+const pointsIn = (value: Cell) =>
+  (Array.isArray(value) ? (value as readonly string[]) : [value]).flatMap((one) => pointOf(one) ?? [])
 export function passesAll(base: Base, table: Table, row: Row, filter: Filter | undefined): boolean {
   if (filter === undefined) return true
   const { match, rules } = filter,
@@ -129,7 +138,7 @@ export function query(base: Base, table: Table, { filter, sorts = [], search = '
     row,
     keys: by.map(({ field }) => {
       const value = cell(base, table, row, field)
-      return isList(field) ? textOf(base, field, value, table) || undefined : value
+      return isList(field) || field.kind === 'signature' ? textOf(base, field, value, table) || undefined : value
     }),
   }))
   keyed.sort((a, b) => {
@@ -166,7 +175,9 @@ export function groups(base: Base, table: Table, rows: readonly Row[], field: Fi
   const hasOptions = field.kind === 'choice' || field.kind === 'choices'
   if (hasOptions) for (const { id, name } of field.options) start(id, name, id)
   for (const row of rows) {
-    const value = cell(base, table, row, field)
+    const kept = cell(base, table, row, field),
+      // No two are drawn the same.
+      value = field.kind === 'signature' && kept !== undefined ? 'Signed' : kept
     // A lookup can have the same value twice.
     for (const one of Array.isArray(value) ? new Set(value as readonly string[]) : [value]) {
       const isDay = isDate(field) && one !== undefined,

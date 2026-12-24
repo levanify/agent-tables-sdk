@@ -27,7 +27,16 @@ const whens: Readonly<Record<Workflow['when'], string>> = {
   webhook: 'another program calls an address',
 }
 /** Fields that never change, change with every change, or follow records of another table. */
-const notWatched: readonly Kind[] = ['rollup', 'lookup', 'counter', 'madeAt', 'madeBy', 'changedAt', 'changedBy']
+const notWatched: readonly Kind[] = [
+  'rollup',
+  'lookup',
+  'match',
+  'counter',
+  'madeAt',
+  'madeBy',
+  'changedAt',
+  'changedBy',
+]
 /** What sets a workflow off. */
 export function Trigger({
   host,

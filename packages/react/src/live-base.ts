@@ -21,13 +21,25 @@ import {
   sizeText,
 } from '@agent-tables/engine'
 import { z } from 'zod'
-import { type BaseHost, type BaseView, type FileHome, newId, type Run, type Secrets, type TrashItem } from './host.ts'
+import { type AiHome, aiNow } from './ai-host.ts'
+import {
+  type BaseHost,
+  type BaseView,
+  type FileHome,
+  type MapTiles,
+  newId,
+  type Run,
+  type Secrets,
+  type TrashItem,
+} from './host.ts'
+import { Resource } from './resource.ts'
 
 const opened = z.object({ title: z.string(), role: z.enum(roles), revision: z.number(), base: baseShape })
 const signedIn = z.object({
   person: z.object({ id: z.string(), name: z.string() }).nullable(),
   sendTo: z.array(z.string()).default([]),
   mostInFile: z.number().default(Number.POSITIVE_INFINITY),
+  maps: z.object({ tiles: z.string(), credit: z.string().optional() }).optional(),
 })
 const keptFile = z.object({ file: heldFile })
 const known = z.object({
@@ -61,6 +73,7 @@ const secrets = z.object({
   webhooks: z.array(z.object({ workflow: z.string(), created: z.string() })),
   headers: z.array(z.object({ host: z.string(), name: z.string() })),
 })
+const passwords = z.object({ forms: z.array(z.object({ form: z.string() })) })
 const recordHistory = z.object({
   changes: z.array(
     z.object({
@@ -69,7 +82,7 @@ const recordHistory = z.object({
       at: z.string(),
       by: z.string(),
       byName: z.string(),
-      via: z.enum(['web', 'agent', 'form', 'workflow']),
+      via: z.enum(['web', 'agent', 'form', 'workflow', 'ai']),
       says: z.string(),
       what: z.enum(['added', 'changed', 'deleted']),
       fields: z.array(z.object({ field: z.string(), before: z.string(), after: z.string() })),
@@ -113,6 +126,7 @@ export class LiveBase implements BaseHost {
   readonly #id: string
   readonly #me: Me
   readonly sendTo: readonly string[]
+  readonly maps?: MapTiles
   readonly #mostInFile: number
   readonly #session = newId()
   readonly #listeners = new Set<() => void>()
@@ -125,6 +139,8 @@ export class LiveBase implements BaseHost {
   #notices: BaseView['notices'] = []
   #connected = true
   #closed: BaseView['closed']
+  #watching: BaseView['watching']
+  readonly #told: () => void
   #line: EventSource | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
   #sending: Promise<void> | undefined
@@ -135,29 +151,35 @@ export class LiveBase implements BaseHost {
     server: string,
     id: string,
     me: Me,
-    { sendTo, mostInFile }: Pick<z.output<typeof signedIn>, 'sendTo' | 'mostInFile'>,
+    { sendTo, mostInFile, maps }: Omit<z.output<typeof signedIn>, 'person'>,
     { title, role, revision, base }: { title: string; role: Role; revision: number; base: Base },
+    told: () => void,
   ) {
+    this.#told = told
     this.#server = server
     this.#address = addressOf(server, id)
     this.#id = id
     this.#me = me
     this.sendTo = sendTo
     this.#mostInFile = mostInFile
+    if (maps !== undefined) this.maps = maps
     this.#title = title
     this.#copy = new LocalCopy(base, revision, me, role)
     this.#view = this.#look()
     this.#listen()
   }
-  /** `server` is the address of the server, or empty for the one that served this page. */
-  static async open(id: string, server = ''): Promise<LiveBase> {
+  /**
+   * `server` is the address of the server, or empty for the one that served this page. `told` is called when there
+   * is something new in the notifications of this person, or when they have read some.
+   */
+  static async open(id: string, server = '', told: () => void = () => undefined): Promise<LiveBase> {
     const [{ person, ...limits }, base, people] = await Promise.all([
       get(`${server}/api/me`, signedIn),
       get(addressOf(server, id), opened),
       peopleOf(addressOf(server, id)),
     ])
     if (person === null) throw new Error('Sign in first')
-    return new LiveBase(server, id, person, limits, { ...base, base: { ...base.base, people } })
+    return new LiveBase(server, id, person, limits, { ...base, base: { ...base.base, people } }, told)
   }
   readonly loadPeople = async (): Promise<void> => {
     // Without an answer the names that are known stay.
@@ -193,6 +215,7 @@ export class LiveBase implements BaseHost {
       canUndo: this.#done.length + waiting > 0,
       canRedo: this.#undone.length > 0,
       notices: this.#notices,
+      watching: this.#watching,
     }
   }
   #tell(): void {
@@ -212,7 +235,16 @@ export class LiveBase implements BaseHost {
   }
   readonly formAddress = (form: string): string => `${this.#origin}/#form/${this.#id}/${form}`
   readonly appAddress = (): string => `${this.#origin}/app/${this.#id}`
+  readonly embedAddress = (form: string): string => `${this.#origin}/form/${this.#id}/${form}`
+  readonly formPasswords = async (): Promise<readonly string[]> =>
+    (await get(`${this.#address}/form-passwords`, passwords)).forms.map(({ form }) => form)
+  readonly setFormPassword = async (form: string, password: string | null): Promise<void> => {
+    await get(`${this.#address}/form-passwords`, z.object({}), { form, password })
+  }
   readonly recordAddress = (table: string, record: string): string => `${this.#origin}/#${this.#id}/${table}/${record}`
+  readonly watch = async (table: string, record: string, on: boolean): Promise<void> => {
+    await get(`${this.#address}/watch`, z.object({}), { table, record, on })
+  }
   readonly recordHistory = (table: string, record: string, before?: number) =>
     get(
       `${this.#address}/tables/${table}/records/${record}/history${before === undefined ? '' : `?before=${before}`}`,
@@ -238,6 +270,21 @@ export class LiveBase implements BaseHost {
       records,
     })
     if (problem !== null) throw new Error(problem)
+  }
+  readonly ai: AiHome = {
+    now: new Resource(() => get(`${this.#address}/ai`, aiNow)),
+    run: async (table, field, records) => {
+      await get(`${this.#address}/ai`, z.object({}), { table, field, records })
+      await this.ai.now.refresh()
+    },
+    stop: async (table, field, records) => {
+      await get(`${this.#address}/ai/cancel`, z.object({}), { table, field, records })
+      await this.ai.now.refresh()
+    },
+  }
+  /** Reads again what waits for AI, if anything has shown it. */
+  #lookAtAi(): void {
+    if (this.ai.now.read().value !== undefined) void this.ai.now.refresh()
   }
   readonly secrets = (): Promise<Secrets> => get(`${this.#address}/secrets`, secrets)
   readonly makeWebhook = async (workflow: string): Promise<string> =>
@@ -358,6 +405,7 @@ export class LiveBase implements BaseHost {
     this.#line = line
     line.onopen = () => {
       this.#connected = true
+      this.#lookAtAi()
       this.#tell()
     }
     line.onmessage = ({ data }) => {
@@ -390,6 +438,9 @@ export class LiveBase implements BaseHost {
       this.#title = event.title
       this.#copy.role = event.role
     }
+    if (event.kind === 'watching') this.#watching = new Set(event.records)
+    if (event.kind === 'inbox') this.#told()
+    if (event.kind === 'ai') this.#lookAtAi()
     if (event.kind === 'closed') this.#end(event.why)
   }
   #end(why: NonNullable<BaseView['closed']>): void {

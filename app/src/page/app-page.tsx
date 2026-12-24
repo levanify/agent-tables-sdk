@@ -1,7 +1,8 @@
 import { atLeast, opensAsApp } from '@agent-tables/engine'
 import { BaseApp, type LiveBase, type Opened } from '@agent-tables/react'
 import { type ReactNode, useSyncExternalStore } from 'react'
-import { ended, Notices, stateOf } from './base-page.tsx'
+import { ended, extensions, Notices, stateOf } from './base-page.tsx'
+import { Bell } from './inbox.tsx'
 import { Wrong } from './parts.tsx'
 
 /** A base as an app: only its pages, at an address of their own. */
@@ -15,7 +16,7 @@ export function AppPage({
   readonly start: Opened | undefined
 }): ReactNode {
   const view = useSyncExternalStore(base.subscribe, base.view),
-    { id, role, closed } = view,
+    { id, role, closed, me } = view,
     state = stateOf(view)
   return (
     <div className="ao aw-base">
@@ -25,11 +26,13 @@ export function AppPage({
         host={base}
         page={page}
         start={start}
+        extensions={extensions}
         goTo={(next) => {
           location.hash = `app/${id}/${next}`
         }}
         foot={
           <>
+            <Bell me={me.id} />
             <a href="#">All bases</a>
             {opensAsApp(view.base, role) ? null : (
               <a href={`#${id}`}>{atLeast(role, 'editor') ? 'Edit this app' : 'Open the base'}</a>

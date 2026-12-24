@@ -5,6 +5,7 @@ import { FilesFrom } from '../cells/files.tsx'
 import { keepPage } from '../cells/files-input.tsx'
 import { actOn } from '../cells/input.tsx'
 import { Icon } from '../controls/icon.tsx'
+import { type Extension, ExtensionsHere, PickedRecords } from '../extensions/extension.tsx'
 import { type BaseHost, useBase } from '../host.ts'
 import { undoKeys } from './fields.ts'
 import { type Opened, RecordPanel } from './record-panel.tsx'
@@ -17,6 +18,8 @@ interface App {
   readonly goTo: (page: string) => void
   /** A record to open at once. */
   readonly start?: Opened | undefined
+  /** Those that a page shows, and what they have to say about a record. */
+  readonly extensions?: readonly Extension[]
   /** Stands below the pages, such as the way back to the base. */
   readonly foot?: ReactNode
 }
@@ -28,22 +31,37 @@ export const BaseApp = (props: App): ReactNode => (
     </FilesFrom>
   </BaseNow>
 )
-function Pages({ host, page: wanted, goTo, start, foot }: App): ReactNode {
+function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App): ReactNode {
   const now = useBase(host),
     act = actOn(host),
-    [opened, open] = useState(start)
+    [opened, open] = useState(start),
+    [picked] = useState(() => new PickedRecords())
   const { base, role, title } = now,
     pages = groupedPages(pagesFor(base, role)),
     all = pages.flatMap((group) => group.pages),
     page = all.find(({ id }) => id === wanted) ?? all[0],
     name = base.app?.name ?? title
-  return (
+  const here = {
+    list: extensions,
+    common: {
+      base,
+      role,
+      me: now.me,
+      edit: act,
+      say: host.say,
+      open: (table: string, record: string) => open({ table, record }),
+    },
+    screen: { table: undefined, view: undefined },
+    picked,
+    opened,
+  }
+  const app = (
     <div className="ao at-editor at-app" onDragOver={keepPage} onKeyDown={undoKeys(host)}>
       <nav className="at-app-nav" data-color={base.app?.color ?? 'gray'} aria-label={`Pages of ${name}`}>
         <h1 className="at-cut">{name}</h1>
         {pages.map((group) => (
           <section key={group.name ?? ''} aria-label={group.name}>
-            {group.name === undefined ? null : <h2>{group.name}</h2>}
+            {group.name === undefined ? null : <h2 className="at-app-group">{group.name}</h2>}
             {group.pages.map((one) => (
               <button
                 key={one.id}
@@ -87,4 +105,5 @@ function Pages({ host, page: wanted, goTo, start, foot }: App): ReactNode {
       )}
     </div>
   )
+  return <ExtensionsHere value={extensions.length === 0 ? undefined : here}>{app}</ExtensionsHere>
 }

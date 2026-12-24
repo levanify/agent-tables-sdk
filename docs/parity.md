@@ -11,12 +11,12 @@ Lark Base, Notion and SmartSuite. Vendor columns come from the vendors' document
 
 ## Still missing
 
-Of what both Airtable and Univer have, only files in comments are missing. The gaps, largest first:
+Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 
 1. **Permission for single records and fields.** Six and five of the others have them. See [Access](#access).
 2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
-3. **Public links to a view, synced tables, AI fields and scripts.**
-4. Notifications, file questions in forms, printing, maps and other languages.
+3. **Public links to a view, synced tables and scripts.**
+4. Other languages.
 
 ## Fields
 
@@ -32,14 +32,14 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Auto-number | yes | yes, with patterns | 6 | yes, with a prefix and digits | |
 | Duration | yes | no | ? | yes | |
 | Button | yes | no | 6 | yes, opens an address | |
-| Barcode | yes | no | 2 | yes, 6 kinds, no scanning | |
+| Barcode | yes | no | 2 | yes, 6 kinds, scanned with the camera where the browser can | |
 | Rich text | yes | ? | ? | yes | |
 | Progress bar | ? | yes | ? | yes | |
 | Description, default value | yes | yes | ? | yes | |
 | Unique values | not found | ? | ? | yes | |
-| Location | no | no | 4 | no | later |
-| Signature | no | no | 2 | no | later |
-| AI field | paid | not found | 5 | no | decide |
+| Location | no | no | 4 | yes, an address and a point, no search for addresses | |
+| Signature | no | no | 2 | yes, drawn or typed | |
+| AI field | paid | not found | 5 | yes | |
 
 ## Links and formulas
 
@@ -50,8 +50,8 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Lookup that keeps its look | yes | partial, by formula | 6 | yes | |
 | Condition on a lookup or rollup | yes | ? | 4 | yes | |
 | Only one linked record, filtered picker | yes, partly paid | single or many | ? | yes | |
-| Formulas | about 75 functions | engine names 526, usable set unknown | 6 | 85 functions | |
-| Lookup without a link field | not checked | by formula | 2 | no | later |
+| Formulas | about 75 functions | engine names 526, usable set unknown | 6 | 88 functions | |
+| Lookup without a link field | not checked | by formula | 2 | yes, by up to 3 pairs of equal fields | |
 
 ## Views
 
@@ -59,7 +59,7 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | --- | --- | --- | --- | --- | --- |
 | Grid, kanban, calendar, gallery | yes | yes | 6 | yes | |
 | Timeline | paid | no | 4 | yes | |
-| Gantt with dependencies | paid | yes | 3 | yes, does not move what follows | |
+| Gantt with dependencies | paid | yes | 3 | yes, moves what follows if wanted, with saved plans | |
 | List with sub-records | yes | hierarchy in the grid | 2 have a list | yes, 5 levels | |
 | Row height, frozen columns, order per view | yes | yes | ? | yes | |
 | Record colours | paid | yes | 5 | yes | |
@@ -69,7 +69,7 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Relative dates | yes | in colours only | ? | yes, in the time zone of the base | |
 | Locked views | paid | view switch | 4 | yes | |
 | Personal views | paid | ? | 6 | yes, but not secret | |
-| Map | no | no | 3 | no | later |
+| Map | no | no | 3 | yes, land and borders, or tiles of a server you choose | |
 | Chart as a view | no | pivot | 2 | yes, every chart kind | |
 | Public link to a view | yes | no | 5 | no | decide |
 
@@ -82,16 +82,16 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | Find next and previous | yes | yes | ? | yes | |
 | Find and replace | ? | ? | ? | yes | |
 | Comments | yes | yes | 6 | yes | |
-| Mentions | yes | ? | ? | yes, without notifications | |
+| Mentions | yes | ? | ? | yes | |
 | Replies and reactions | not confirmed | yes | ? | yes | |
-| Attachments in comments | yes | yes | ? | no | later |
+| Attachments in comments | yes | yes | ? | yes | |
 | History of a base, with restore | snapshots | yes, needs a server | 5 | yes | |
 | History of one record | yes | yes | 5 | yes | |
 | Trash | 7 to 30 days | ? | 5 | yes, bases and records | |
 | Record templates | paid | no mention | 2 | yes | |
 | Find and merge duplicates | paid | ? | 2 | yes | |
-| Notifications, watching a record | yes | ? | ? | no | later |
-| Print | yes | no | ? | no | later |
+| Notifications, watching a record | yes | ? | ? | yes | |
+| Print, save as PDF | yes | no | ? | yes, views, records and pages | |
 
 ## Forms
 
@@ -99,12 +99,12 @@ Of what both Airtable and Univer have, only files in comments are missing. The g
 | --- | --- | --- | --- | --- | --- |
 | Public form | yes | no form view | 6 | yes | |
 | Conditional questions | yes | in separate web apps | 5 | yes, several rules | |
-| Sections and pages | yes | ? | ? | yes, no conditions on sections | |
+| Sections and pages | yes | ? | ? | yes, with conditions | |
 | Filled in from the address | yes | ? | 5 | yes | |
 | Go to an address afterwards | yes | ? | ? | yes | |
 | Closing date, limit on answers | ? | ? | ? | yes | |
-| File questions | yes | ? | ? | no | later |
-| Password, embedding | yes | ? | ? | no | decide |
+| File questions | yes | ? | ? | yes | |
+| Password, embedding | yes | ? | ? | yes | |
 
 ## Dashboards and apps
 
@@ -157,7 +157,7 @@ updates, history, undo and links. It cannot be added by hiding things in the pag
 | Webhooks that report changes | yes | no, in-page events | 3 | only through a workflow | later |
 | MCP that reads and edits bases | yes | no, documentation only | 6 | yes | |
 | Synced tables | paid | no, needs an own agent | 4 | no | decide |
-| Extensions | paid, about 35 | plugins in code | ? | no | later |
+| Extensions | paid, about 35 | plugins in code | ? | in code, 2 come with the app | |
 | Languages of the interface | ? | 19 | ? | English | later |
 | Records in one base | 1,000 free, 50,000 Team, 125,000 Business | ? | ? | 100,000 | |
 

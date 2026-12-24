@@ -1,55 +1,57 @@
-import { type OpenForm, opensAsApp } from '@agent-tables/engine'
-import { FormPage, LiveBase, type Opened } from '@agent-tables/react'
+import { opensAsApp } from '@agent-tables/engine'
+import { LiveBase, type Opened } from '@agent-tables/react'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { AppPage } from './app-page.tsx'
 import { BasePage } from './base-page.tsx'
+import { FormPlace, formAt, lookAt, type OpenAt } from './form-place.tsx'
 import { Home } from './home.tsx'
+import { hearInbox } from './inbox.tsx'
 import { messageOf, Resource, useResource } from './resource.ts'
-import { ask, type Me, me, nothing, openForm } from './server.ts'
+import { ask, type Me, me, nothing } from './server.ts'
 import { SignIn } from './sign-in.tsx'
 
 type Shown =
   | { readonly at: 'door'; readonly isNew: boolean; readonly invite: string | null }
   | { readonly at: 'home'; readonly person: NonNullable<Me['person']> }
-  | { readonly at: 'base'; readonly base: LiveBase; readonly start: Opened | undefined }
+  | { readonly at: 'base'; readonly base: LiveBase; readonly start: Opened | undefined; readonly turn: number }
   | {
       readonly at: 'app'
       readonly base: LiveBase
       readonly page: string | undefined
       readonly start: Opened | undefined
+      readonly turn: number
     }
-  | { readonly at: 'form'; readonly address: string; readonly given: string; readonly form: OpenForm }
-  | { readonly at: 'nowhere'; readonly why: string }
+  | { readonly at: 'form'; readonly form: OpenAt }
+  | { readonly at: 'nowhere'; readonly why: string; readonly isAlone?: boolean }
 
 let open: LiveBase | undefined
+/** Counts up each time a base or a record is asked for, so that the same record opens again after it was closed. */
+let turn = 0
 
 /** Works out what to show from who is signed in and the address. */
 async function look(): Promise<Shown> {
-  // #app/<base>/<page> shows only the pages of a base.
-  const isApp = /^#app\//.test(location.hash),
-    [id = '', table, record] = location.hash.slice(isApp ? 5 : 1).split('/')
-  const inside = (base: LiveBase): Shown =>
-    isApp
-      ? { at: 'app', base, page: table, start: undefined }
-      : opensAsApp(base.view().base, base.view().role)
-        ? { at: 'app', base, page: undefined, start: startIn(base, table, record) }
-        : { at: 'base', base, start: startIn(base, table, record) }
-  // A link to another record of the base that is open leaves it open.
-  if (open !== undefined && open.view().closed === undefined && open.view().id === id) return inside(open)
-  open?.close()
-  open = undefined
-  // Answers to start with can stand at the end of the address, or where other sites put them.
-  const form = /^#form\/([^/]+)\/([^/?]+)(?:\?(.*))?$/.exec(location.hash)
-  if (form !== null) {
-    const address = `/api/forms/${form[1]}/${form[2]}`,
-      given = `${location.search.slice(1)}&${form[3] ?? ''}`
+  const form = formAt(location)
+  if (form !== undefined) {
+    leave()
     try {
-      return { at: 'form', address, given, form: (await ask('GET', address, openForm)) as OpenForm }
+      return { at: 'form', form: await lookAt(form) }
     } catch (error) {
-      return { at: 'nowhere', why: messageOf(error) }
+      return { at: 'nowhere', why: messageOf(error), isAlone: location.pathname !== '/' }
     }
   }
+  // #app/<base>/<page> shows only the pages of a base.
+  const isApp = location.hash.startsWith('#app/'),
+    [id = '', table, record] = location.hash.slice(isApp ? 5 : 1).split('/')
+  const inside = (base: LiveBase): Shown => {
+    const start = isApp ? undefined : startIn(base, table, record)
+    if (!isApp && !opensAsApp(base.view().base, base.view().role)) return { at: 'base', base, start, turn: ++turn }
+    // Going to another page leaves the app as it is, so the focus stays in its list of pages.
+    return { at: 'app', base, page: isApp ? table : undefined, start, turn: start === undefined ? turn : ++turn }
+  }
+  // A link to another record of the base that is open leaves it open.
+  if (open !== undefined && open.view().closed === undefined && open.view().id === id) return inside(open)
+  leave()
   const { person, isNew } = await ask('GET', '/api/me', me)
   const invite = new URLSearchParams(location.search).get('invite')
   if (person === null) return { at: 'door', isNew, invite }
@@ -63,12 +65,16 @@ async function look(): Promise<Shown> {
   }
   if (id === '') return { at: 'home', person }
   try {
-    const base = await LiveBase.open(id)
+    const base = await LiveBase.open(id, '', hearInbox)
     open = base
     return inside(base)
   } catch (error) {
     return { at: 'nowhere', why: messageOf(error) }
   }
+}
+function leave(): void {
+  open?.close()
+  open = undefined
 }
 /** The record that the address asks for. */
 function startIn(base: LiveBase, table = '', record = ''): Opened | undefined {
@@ -105,34 +111,24 @@ export function App(): ReactNode {
         <Home me={value.person} signOut={() => void ask('POST', '/api/sign-out', nothing, {}).then(again, again)} />
       )
     case 'base':
-      return <BasePage key={`${value.base.view().id} ${value.start?.record}`} base={value.base} start={value.start} />
+      return <BasePage key={value.turn} base={value.base} start={value.start} />
     case 'app':
       return (
         <AppPage
-          key={`${value.base.view().id} ${value.start?.record}`}
+          key={`${value.base.view().id} ${value.turn}`}
           base={value.base}
           page={value.page}
           start={value.start}
         />
       )
     case 'form':
-      return (
-        <main>
-          <FormPage
-            key={`${value.address}?${value.given}`}
-            open={value.form}
-            address={value.given}
-            go={(next) => location.assign(next)}
-            send={(answers) => ask('POST', value.address, nothing, { answers }).then(() => undefined, messageOf)}
-          />
-        </main>
-      )
+      return <FormPlace key={`${value.form.address}?${value.form.given}`} {...value.form} />
     case 'nowhere':
       return (
         <main className="ao aw-door">
           <h1>Agent Tables</h1>
           <p role="alert">{value.why}</p>
-          <a href="#">All bases</a>
+          {value.isAlone === true ? null : <a href="#">All bases</a>}
         </main>
       )
   }

@@ -8,6 +8,7 @@ import {
   type Field,
   type FormWidget,
   fieldsOf,
+  isWorkedOut,
   type ReviewWidget,
   type Table,
   type Value,
@@ -17,9 +18,8 @@ import { canFill, linkBetween, needsRecord, tableOf } from '../pages.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import type { Json } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
-import { each, fieldKey, key, tableIn, tableKey } from './edit.ts'
+import { each, fieldKey, key, tableIn, tableKey, values } from './edit.ts'
 import { dayAsked } from './keeping.ts'
-import { values } from './records.ts'
 
 const written = values.describe(
   'Field names or IDs, each with its value. "today" and "today+7" stand for the day it is pressed, "me" for who presses it, and null makes the field blank',
@@ -180,7 +180,7 @@ export function formWidgetIn(base: Base, table: Table, about: About, input: Page
       : namedFields(table, input.fields, 'form', ['required', 'label'])
   if (isRefusal(fields)) return fields
   if (fields.length === 0) return refuse('invalid', 'A form needs a field to ask for')
-  const wrong = fields.find(({ field }) => !canFill(field))
+  const wrong = fields.find(({ field }) => isWorkedOut(field))
   if (wrong !== undefined) return refuse('invalid', `A form on a page cannot ask for ${wrong.field.name}`)
   const values = writtenIn(base, table, input.values ?? {})
   if (isRefusal(values)) return values

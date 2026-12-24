@@ -5,6 +5,7 @@ import {
   cell,
   type Field,
   fieldsOf,
+  howOf,
   type Measure,
   type Period,
   partsOfChart,
@@ -26,7 +27,7 @@ export const canMeasure = (base: Base, table: Table, field: Field): boolean =>
   field.kind === 'number' ||
   field.kind === 'rating' ||
   field.kind === 'duration' ||
-  ((field.kind === 'formula' || field.kind === 'rollup') &&
+  ((field.kind === 'formula' || howOf(field) !== undefined) &&
     Object.values(table.records)
       .slice(0, 50)
       .some((row) => typeof cell(base, table, row, field) === 'number'))

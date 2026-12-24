@@ -4,9 +4,14 @@ import {
   type ButtonWidget,
   type Dashboard,
   type FormWidget,
+  filesIn,
   type HeaderWidget,
+  type HeldFile,
+  isPicture,
   type Json,
+  mostAsked,
   type Only,
+  packFile,
   pagesFor,
   safeAddress,
   type Value,
@@ -14,9 +19,11 @@ import {
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { type Draft, DraftValue } from '../../cells/draft.tsx'
+import { keepFiles } from '../../cells/files-input.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
+import { FilesAnswer } from '../form-answers.tsx'
 import type { OpenRecord } from './record-list.tsx'
 
 /** What the parts of a page have in common. */
@@ -125,8 +132,16 @@ const isBlank = (value: Json | undefined): boolean =>
   value === '' ||
   value === false ||
   (Array.isArray(value) && value.length === 0)
+const previewsOf = ({ files: home }: BaseHost, files: readonly HeldFile[]): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    files.flatMap((file) => {
+      const address = isPicture(file) ? home?.address(file) : undefined
+      return address === undefined ? [] : [[file.id, address]]
+    }),
+  )
 /** Adds a record without leaving the page. */
 export function FormShow({
+  host,
   act,
   now: { base, role, me },
   widget,
@@ -134,7 +149,8 @@ export function FormShow({
 }: OnPage & { readonly widget: FormWidget; readonly only: Only | undefined }): ReactNode {
   const [answers, setAnswers] = useState<Draft>({}),
     [isChecked, check] = useState(false),
-    [added, setAdded] = useState(0)
+    [added, setAdded] = useState(0),
+    [adding, setAdding] = useState<string>()
   const table = base.tables[widget.table]
   if (table === undefined) return null
   const asked = widget.fields.flatMap(({ field: id, label, required }) => {
@@ -145,6 +161,16 @@ export function FormShow({
     }),
     mayEdit = atLeast(role, 'editor'),
     isWaiting = widget.follows !== undefined && only?.record === undefined
+  const filesOf = (id: string) => filesIn(answers[id] as Value | undefined)
+  const addFiles = async (id: string, chosen: readonly File[]) => {
+    const room = chosen.slice(0, mostAsked - filesOf(id).length)
+    if (room.length < chosen.length) host.say(`At most ${mostAsked} files can be added here`)
+    setAdding(id)
+    const more = (await keepFiles(host, room)).map(packFile)
+    setAdding(undefined)
+    // Other answers may have changed since.
+    setAnswers((now) => ({ ...now, [id]: [...((now[id] ?? []) as readonly string[]), ...more] }))
+  }
   const send = (form: HTMLFormElement) => {
     if (asked.some((one) => one.required && one.isBlank)) {
       check(true)
@@ -185,13 +211,34 @@ export function FormShow({
               {field.name}
               {required ? <span aria-hidden="true"> *</span> : null}
             </span>
-            <DraftValue
-              base={base}
-              table={table}
-              field={required ? { ...field, name: `${field.name}, needed` } : field}
-              value={answers[field.id]}
-              save={(value) => setAnswers({ ...answers, [field.id]: value })}
-            />
+            {field.kind === 'files' ? (
+              <FilesAnswer
+                question={{ field: field.id, required }}
+                label={required ? `${field.name}, needed` : field.name}
+                files={filesOf(field.id)}
+                previews={previewsOf(host, filesOf(field.id))}
+                isAdding={adding === field.id}
+                isBusy={adding !== undefined}
+                problem={undefined}
+                add={host.files === undefined ? undefined : (chosen) => void addFiles(field.id, chosen)}
+                remove={({ id }) =>
+                  setAnswers({
+                    ...answers,
+                    [field.id]: filesOf(field.id)
+                      .filter((file) => file.id !== id)
+                      .map(packFile),
+                  })
+                }
+              />
+            ) : (
+              <DraftValue
+                base={base}
+                table={table}
+                field={required ? { ...field, name: `${field.name}, needed` } : field}
+                value={answers[field.id]}
+                save={(value) => setAnswers({ ...answers, [field.id]: value })}
+              />
+            )}
             {isChecked && required && isBlank ? (
               <span className="ao-wrong" role="alert">
                 This one is needed
@@ -201,7 +248,12 @@ export function FormShow({
         ))}
       </fieldset>
       <div className="ao-row">
-        <button type="submit" className="ao-press" data-look="main" disabled={!mayEdit || isWaiting}>
+        <button
+          type="submit"
+          className="ao-press"
+          data-look="main"
+          disabled={!mayEdit || isWaiting || adding !== undefined}
+        >
           {widget.button ?? 'Add'}
         </button>
         <span className="ao-quiet" role="status">

@@ -14,6 +14,7 @@ import {
   readWhen,
   reviewFor,
   type Table,
+  type TextWidget,
   tableOf,
   type Value,
   type ViewChart,
@@ -33,6 +34,7 @@ export interface FieldDraft {
 type Shared = Partial<
   Omit<ChartWidget, 'kind' | 'fields' | 'title' | 'measure'> &
     Pick<HeaderWidget, 'text' | 'color'> &
+    Pick<TextWidget, 'extension'> &
     Pick<ButtonWidget, 'does'> &
     Pick<ReviewWidget, 'buttons' | 'comments'> &
     Pick<FormWidget, 'values' | 'button'>

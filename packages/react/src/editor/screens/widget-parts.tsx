@@ -9,6 +9,7 @@ import {
   type Field,
   fieldsOf,
   inOrder,
+  isWorkedOut,
   type ReviewWidget,
   type Table,
   type Value,
@@ -159,7 +160,8 @@ export function Fields({ table, draft: { kind, fields }, set }: Omit<Parts, 'bas
   const shown = (fields ?? firstFields(table, kind)).filter(({ field }) => table.fields[field] !== undefined),
     free = fieldsOf(table).filter(
       (field, at) =>
-        !shown.some((one) => one.field === field.id) && (kind === 'form' ? canFill(field) : kind !== 'list' || at > 0),
+        !shown.some((one) => one.field === field.id) &&
+        (kind === 'form' ? !isWorkedOut(field) : kind !== 'list' || at > 0),
     )
   const put = (at: number, next: FieldDraft) =>
     set(

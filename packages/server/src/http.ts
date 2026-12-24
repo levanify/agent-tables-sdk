@@ -1,27 +1,48 @@
-import { isRefusal, type LiveEvent, type Refusal, roles, sentChange, sentUndo, sizeText } from '@agent-tables/engine'
+import {
+  inboxSettings,
+  isRefusal,
+  type LiveEvent,
+  type Refusal,
+  roles,
+  sentChange,
+  sentUndo,
+  sizeText,
+} from '@agent-tables/engine'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import type { AiFields } from './ai.ts'
 import { apiFor } from './api.ts'
 import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
 import { headersFor } from './files.ts'
+import { type Door, type Forms, formPassword } from './forms.ts'
+import { mayBeFramed } from './framing.ts'
+import type { Inbox } from './inbox.ts'
 import type { Rooms } from './live.ts'
+import type { MapTiles } from './maps.ts'
 import { handleMcp } from './mcp.ts'
 import type { Actor, People } from './people.ts'
 import { statusOf } from './refusals.ts'
+import { visitorOf } from './visitors.ts'
 
 export interface Parts {
   readonly people: People
   readonly bases: Bases
   readonly rooms: Rooms
   readonly automation: Automation
+  readonly inbox: Inbox
+  readonly forms: Forms
+  readonly aiFields: AiFields
   /** In bytes. */
   readonly mostInFile: number
+  /** How many proxies stand in front. */
+  readonly proxies: number
+  readonly maps?: MapTiles | undefined
   /** The address people open, such as https://tables.example.com. */
   readonly origin: string
 }
@@ -37,6 +58,7 @@ const secretHeader = z.object({
   name: z.string().max(100),
   value: z.string().max(4_000).nullable(),
 })
+const aiAsked = z.object({ table: z.string(), field: z.string(), records: z.array(z.string()).min(1).max(50_000) })
 const revision = z.coerce.number().int().nonnegative()
 
 /** Headers hold no letters beyond ASCII, so the name comes percent-encoded. */
@@ -49,7 +71,7 @@ function nameSent(text = ''): string {
 }
 
 export function createApp(parts: Parts): Hono<Env> {
-  const { people, bases, rooms, automation, mostInFile, origin } = parts
+  const { people, bases, rooms, automation, inbox, forms, aiFields, mostInFile, proxies, maps, origin } = parts
   const app = new Hono<Env>()
   const secure = origin.startsWith('https:')
   const answer = (c: Context, result: object | undefined | Refusal) =>
@@ -77,11 +99,17 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.use(
     secureHeaders({
-      xFrameOptions: 'DENY',
+      xFrameOptions: false,
       referrerPolicy: 'same-origin',
       strictTransportSecurity: secure,
+      // Scanning a barcode and putting in where somebody is. No page inside of ours may do either.
+      permissionsPolicy: { camera: ['self'], geolocation: ['self'], microphone: [] },
     }),
   )
+  app.use(async (c, next) => {
+    await next()
+    if (!mayBeFramed(c.req.path)) c.res.headers.set('X-Frame-Options', 'DENY')
+  })
   const most = (megabytes: number) =>
     bodyLimit({
       maxSize: megabytes * 1024 * 1024,
@@ -89,9 +117,9 @@ export function createApp(parts: Parts): Hono<Env> {
     })
   const usual = most(12),
     wholeBase = most(100)
-  // Files may be larger. Their own route checks who is sending before it reads anything.
+  // Files may be larger. Their own route, and those of forms, check who is sending before they read anything.
   app.use((c, next) =>
-    /^\/api\/bases\/[^/]+\/files$/.test(c.req.path)
+    /^\/api\/(bases\/[^/]+\/files$|forms\/)/.test(c.req.path)
       ? next()
       : (c.req.path === '/api/bases/import' ? wholeBase : usual)(c, next),
   )
@@ -121,11 +149,66 @@ export function createApp(parts: Parts): Hono<Env> {
     c.header('Cache-Control', 'no-store')
     return next()
   })
-  app.get('/api/forms/:base/:form', (c) => answer(c, automation.form(c.req.param('base'), c.req.param('form'))))
-  app.post('/api/forms/:base/:form', async (c) => {
-    const { answers } = await body(c, z.object({ answers: z.record(z.string(), z.json()) }))
-    return answer(c, automation.submit(c.req.param('base'), c.req.param('form'), answers))
+  const door = (c: Context): Door => ({
+    base: c.req.param('base') ?? '',
+    form: c.req.param('form') ?? '',
+    pass: c.req.header('X-Form-Pass') ?? '',
   })
+  const visitor = (c: Context) => visitorOf(c, proxies),
+    little = most(0.01)
+  app.get('/api/forms/:base/:form', (c) => {
+    const open = forms.open(door(c))
+    return answer(c, isRefusal(open) ? open : { ...open, mostInFile: forms.mostInFile })
+  })
+  app.post('/api/forms/:base/:form/pass', little, async (c) => {
+    const { password } = await body(c, z.object({ password: z.string().max(200) })),
+      { base, form } = door(c)
+    return answer(c, await forms.unlock(base, form, password, visitor(c)))
+  })
+  app.post('/api/forms/:base/:form/records', little, async (c) => {
+    const { field, search } = await body(c, z.object({ field: z.string(), search: z.string().max(200) }))
+    return answer(c, forms.search(door(c), field, search, visitor(c)))
+  })
+  app.post(
+    '/api/forms/:base/:form/files/:field',
+    async (c, next) => {
+      const said = c.req.header('Content-Length'),
+        done = forms.startUpload(
+          door(c),
+          c.req.param('field'),
+          said === undefined ? undefined : Number(said),
+          visitor(c),
+        )
+      if (isRefusal(done)) return answer(c, done)
+      try {
+        return await next()
+      } finally {
+        done()
+      }
+    },
+    bodyLimit({
+      maxSize: forms.mostInFile,
+      onError: (c) =>
+        c.json({ refused: 'too_large', message: `A file takes at most ${sizeText(forms.mostInFile)}` }, 413),
+    }),
+    async (c) => {
+      const content = new Uint8Array(await c.req.arrayBuffer()),
+        file = forms.addFile(door(c), c.req.param('field'), nameSent(c.req.header('X-File-Name')), content)
+      return answer(c, isRefusal(file) ? file : { file })
+    },
+  )
+  app.post(
+    '/api/forms/:base/:form',
+    async (c, next) => {
+      const open = forms.open(door(c))
+      return isRefusal(open) ? answer(c, open) : next()
+    },
+    most(2),
+    async (c) => {
+      const { answers } = await body(c, z.object({ answers: z.record(z.string(), z.json()) }))
+      return answer(c, forms.submit(door(c), answers))
+    },
+  )
   app.get('/api/me', (c) => {
     const actor = people.bySession(getCookie(c, cookie) ?? '')
     return c.json({
@@ -133,6 +216,7 @@ export function createApp(parts: Parts): Hono<Env> {
       isNew: people.isEmpty,
       sendTo: actor === undefined ? [] : automation.sendTo,
       mostInFile,
+      ...(maps === undefined ? {} : { maps }),
     })
   })
   app.post('/api/sign-up', async (c) => {
@@ -168,6 +252,23 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.delete('/api/keys/:id', (c) => {
     people.removeKey(c.get('actor').person.id, c.req.param('id'))
+    return c.json({})
+  })
+
+  app.get('/api/inbox', (c) => {
+    const { id } = c.get('actor').person
+    return c.json(inbox.list(id, { after: revision.parse(c.req.query('after') ?? 0) }))
+  })
+  app.post('/api/inbox/read', async (c) => {
+    const { ids } = await body(c, z.object({ ids: z.array(z.string().max(100)).max(1_000).optional() }))
+    inbox.read(c.get('actor').person.id, ids)
+    return c.json({})
+  })
+  app.get('/api/inbox/settings', (c) =>
+    c.json({ ...inbox.settings(c.get('actor').person.id), sendsMail: inbox.sendsMail }),
+  )
+  app.post('/api/inbox/settings', async (c) => {
+    inbox.change(c.get('actor').person.id, await body(c, inboxSettings))
     return c.json({})
   })
 
@@ -263,9 +364,29 @@ export function createApp(parts: Parts): Hono<Env> {
     const asked = await body(c, z.object({ workflow: z.string(), records: z.array(z.string()).max(1_000) }))
     return answer(c, automation.press(c.get('actor'), id(c), asked.workflow, asked.records))
   })
+  app.post('/api/bases/:id/watch', async (c) => {
+    const asked = await body(c, z.object({ table: z.string(), record: z.string(), on: z.boolean() }))
+    return answer(c, inbox.watch(c.get('actor'), id(c), asked))
+  })
+  app.get('/api/bases/:id/ai', (c) => {
+    const role = bases.access(c.get('actor'), id(c))
+    return answer(c, isRefusal(role) ? role : aiFields.state(id(c)))
+  })
+  app.post('/api/bases/:id/ai', async (c) => answer(c, aiFields.run(c.get('actor'), id(c), await body(c, aiAsked))))
+  app.post('/api/bases/:id/ai/cancel', async (c) =>
+    answer(c, aiFields.cancel(c.get('actor'), id(c), await body(c, aiAsked.partial({ records: true })))),
+  )
   app.post('/api/bases/:id/webhooks', async (c) => {
     const { workflow } = await body(c, z.object({ workflow: z.string() }))
     return answer(c, automation.makeWebhook(c.get('actor'), id(c), workflow, origin))
+  })
+  app.get('/api/bases/:id/form-passwords', (c) => {
+    const role = bases.access(c.get('actor'), id(c))
+    return answer(c, isRefusal(role) ? role : { forms: forms.passwords(id(c)) })
+  })
+  app.post('/api/bases/:id/form-passwords', async (c) => {
+    const asked = await body(c, z.object({ form: z.string(), password: formPassword }))
+    return answer(c, await forms.setPassword(c.get('actor'), id(c), asked.form, asked.password))
   })
   app.get('/api/bases/:id/secrets', (c) => {
     const role = bases.access(c.get('actor'), id(c))
@@ -289,7 +410,7 @@ export function createApp(parts: Parts): Hono<Env> {
   app.post(
     '/api/bases/:id/files',
     async (c, next) => {
-      const role = bases.access(c.get('actor'), id(c), 'editor')
+      const role = bases.access(c.get('actor'), id(c), 'commenter')
       return isRefusal(role) ? answer(c, role) : next()
     },
     bodyLimit({

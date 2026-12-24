@@ -1,4 +1,7 @@
+export { aiOf, cellText, fillPrompt, inputsOf, isByAi, promptIn, promptShown } from './ai.ts'
+export { type AiCell, aiDue } from './ai-due.ts'
 export { type BaseFile, baseFromFile, fileOfBase } from './base-file.ts'
+export { baselineIn, baselinesFor, baselinesOf, plannedIn, slippedIn } from './baselines.ts'
 export {
   type Cell,
   cell,
@@ -6,10 +9,12 @@ export {
   isList,
   lookedUp,
   lookOf,
+  mostMatched,
   nameOf,
   numberText,
   optionsIn,
   safeAddress,
+  sourceTable,
   textOf,
 } from './cells.ts'
 export {
@@ -41,9 +46,9 @@ export {
   type Series,
   stepsOf,
 } from './charts.ts'
-export { commentParts, mentionsIn, type Thread, threadsOf, withMentions } from './comments.ts'
+export { commentParts, commentWords, mentionsIn, type Thread, threadsOf, withMentions } from './comments.ts'
 export { fieldFor, guessKind, headingsOf, type Input, readCsv, tableFromCsv, writeCsv } from './csv.ts'
-export { daysOf, readWhen } from './days.ts'
+export { daysOf, readWhen, wallTime } from './days.ts'
 export { type Ask, describeBase, describeRecords, findRecords, summary } from './describe.ts'
 export { durationText, exactDuration, secondsIn } from './durations.ts'
 export { edits } from './edits/all.ts'
@@ -54,6 +59,7 @@ export { filterInput, mended, sortInput, widgetParts } from './edits/screens.ts'
 export { formulaShown } from './edits/tables.ts'
 export { fitting, templatesOf } from './edits/templates.ts'
 export { headerName } from './edits/workflows.ts'
+export { embedCode, heightKind } from './embedding.ts'
 export { readExcel, type Sheet, tablesFromSheets, writeBaseExcel, writeExcel } from './excel.ts'
 export {
   aboutContent,
@@ -65,9 +71,11 @@ export {
   isPicture,
   mostInCell,
   packFile,
+  pictureTypes,
   sizeText,
 } from './files.ts'
 export { asFilter, keepRules, rulesIn } from './filters.ts'
+export { areOffered, type Found, findOffered } from './form-links.ts'
 export {
   type Answers,
   type Asked,
@@ -75,6 +83,7 @@ export {
   type Block,
   endOf,
   hasOptions,
+  isAsked,
   isSection,
   type OpenForm,
   openForm,
@@ -83,10 +92,25 @@ export {
 } from './forms.ts'
 export { type FormulaFunction, formulaFunctions, patternLimit } from './functions/all.ts'
 export { type Column, columnMade, columnsFor, type Imported, importInto, type Problem } from './import.ts'
+export {
+  type Inbox,
+  type InboxItem,
+  type InboxKind,
+  type InboxSettings,
+  inbox,
+  inboxItem,
+  inboxKind,
+  inboxKinds,
+  inboxSettings,
+  inboxText,
+  type Wrote,
+  wroteIn,
+} from './inbox.ts'
 export { columns, nudged, type Placed, placesOf, sizeOf, withPlace } from './layout.ts'
 export { type LiveEvent, liveEvent, type PersonHere, sentChange, sentUndo } from './live.ts'
 export { LocalCopy, type Me, type Waiting } from './local-copy.ts'
 export { duplicates, matcher } from './matches.ts'
+export { canPair } from './matching.ts'
 export { afterStep, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
 export * from './model.ts'
 export { mostLevels, type Outlined, outlineOf } from './outline.ts'
@@ -112,7 +136,18 @@ export {
   writable,
 } from './pages.ts'
 export { authorName, hasStranger, peopleHere, personName } from './people.ts'
-export { dayNumber, type Plan, planOf, type Task, type Tie, wouldLoop } from './plan.ts'
+export {
+  distance,
+  isPoint,
+  type Located,
+  longestPlace,
+  type Point as MapPoint,
+  placeOf,
+  placeText,
+  pointOf,
+} from './places.ts'
+export { type Plan, planOf, type Task, type Tie, wouldLoop } from './plan.ts'
+export { type DateFields, dateFieldsOf, pushed } from './push.ts'
 export {
   type Branch,
   branches,
@@ -129,13 +164,25 @@ export {
 export { atLeast, isRefusal, type Reason, Refusal, type Role, refuse, roles } from './refusal.ts'
 export { canReplace, type Replaced, type Replacing, replaced, replacingEdits, settingEdits } from './replace.ts'
 export { isZone, nextAfter } from './schedule.ts'
+export { type Ink, inkOf, inkSheet, longestSigned, mostDots, packInk, signedAs } from './signatures.ts'
 export { summariesFor, summaryIn, summaryOf, summaryText } from './summaries.ts'
 export { type FieldChange, isAbout, type RecordChange, recordChange, touchedIn } from './trail.ts'
 export { type BroughtBack, broughtBack, type Gone, goneIn, type InTrash, trashName, wasAt } from './trash.ts'
 export { apply, type Json, meet, type Put } from './tree.ts'
 export { find, readable, ruleField, valueIn } from './values.ts'
-export { canBeLane, canBeProgress, isNumeric, isOwnLink, scalesOf } from './view-fields.ts'
+export { canBeLane, canBeProgress, canPlace, isNumeric, isOwnLink, scalesOf } from './view-fields.ts'
 export { colorsIn, fieldsIn, groupsOf } from './views.ts'
+export {
+  type Dates,
+  dayNumber,
+  dayText,
+  isTimed,
+  minuteOf,
+  onDay,
+  type Part,
+  reshaped,
+  weekday,
+} from './workdays.ts'
 export {
   carryOut,
   type Due,

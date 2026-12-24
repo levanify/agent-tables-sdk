@@ -19,7 +19,7 @@ const shapes = new Map<Kind, object>(
     return [shape.kind.value, shape]
   }),
 )
-export const fieldTakes = (kind: Kind, part: 'default' | 'unique'): boolean => part in (shapes.get(kind) ?? {})
+export const fieldTakes = (kind: Kind, part: 'default' | 'unique' | 'ai'): boolean => part in (shapes.get(kind) ?? {})
 
 /** The filter of a rollup, lookup or link, about the records of the other table. Rules about deleted fields go. */
 export function countingIn(

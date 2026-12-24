@@ -15,6 +15,7 @@
     "typecheck": "tsc -p .",
     "lint": "biome check .",
     "test": "vitest run",
+    "world": "node packages/react/scripts/world.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
@@ -23,6 +24,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "typescript": "7.1.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "world-atlas": "^2.0.2"
   }
 }

@@ -21,7 +21,7 @@ const kinds = (Object.keys(kindNames) as (keyof typeof kindNames)[]).filter(
   (kind): kind is ViewChart['kind'] => kind in partsOfChart,
 )
 /** One chart of the records of a view. */
-export function ChartView({ act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
+export function ChartView({ act, base, table, view, rows, mayEdit, open, paper }: ViewProps): ReactNode {
   const [asNumbers, showNumbers] = useState(false),
     [isSetting, setSetting] = useState(false),
     [shown, show] = useState<{ readonly title: string; readonly rows: readonly Row[] }>()
@@ -32,17 +32,19 @@ export function ChartView({ act, base, table, view, rows, mayEdit, open }: ViewP
   const openRecord = (of: string, record: string) => open(record, of)
   return (
     <div className="at-scroll at-chart-view">
-      <div className="ao-row">
-        <h3 className="at-cut">{chart === undefined ? '' : kindNames[chart.kind]}</h3>
-        {!hasNumbers || lost !== undefined ? null : (
-          <Press
-            icon={asNumbers ? 'chart' : 'table'}
-            says={asNumbers ? 'Show the chart' : 'Show the numbers'}
-            onPress={() => showNumbers(!asNumbers)}
-          />
-        )}
-        {maySet ? <Press icon="settings" says="Set up the chart" onPress={() => setSetting(true)} /> : null}
-      </div>
+      {paper !== undefined ? null : (
+        <div className="ao-row">
+          <h3 className="at-cut">{chart === undefined ? '' : kindNames[chart.kind]}</h3>
+          {!hasNumbers || lost !== undefined ? null : (
+            <Press
+              icon={asNumbers ? 'chart' : 'table'}
+              says={asNumbers ? 'Show the chart' : 'Show the numbers'}
+              onPress={() => showNumbers(!asNumbers)}
+            />
+          )}
+          {maySet ? <Press icon="settings" says="Set up the chart" onPress={() => setSetting(true)} /> : null}
+        </div>
+      )}
       {chart === undefined || lost !== undefined ? (
         <p className="ao-empty">
           {lost}

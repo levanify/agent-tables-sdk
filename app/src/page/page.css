@@ -7,6 +7,20 @@ body,
 body {
   background: #f3f4f7;
 }
+/* In a frame, the page around it is the background. */
+body:has(.aw-framed) {
+  background: transparent;
+}
+.aw-framed {
+  display: flow-root;
+}
+.aw-framed .at-form {
+  width: auto;
+  margin: 0;
+}
+.aw-framed .at-form + .at-form {
+  margin-top: 16px;
+}
 .ao h1 {
   margin: 0;
   font-size: 20px;
@@ -142,4 +156,54 @@ body {
   color: #fff;
   font-size: 12px;
   font-weight: 600;
+}
+.aw-bell {
+  position: relative;
+  display: inline-flex;
+}
+.aw-count {
+  position: absolute;
+  top: -4px;
+  inset-inline-end: -4px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--bad);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+.aw-told {
+  width: 440px;
+  max-width: 100%;
+}
+.aw-told h2 {
+  margin: 0;
+  font-size: 14px;
+}
+.aw-told .aw-bases li > a > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.aw-told .aw-bases li[data-unread="true"] {
+  background: var(--accent-soft);
+}
+.aw-told .aw-bases li[data-unread="false"] b {
+  font-weight: 400;
+}
+.aw-told-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.aw-told-settings label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }

@@ -4,6 +4,7 @@ import {
   type FieldOf,
   type Filter,
   fieldsOf,
+  howOf,
   type Json,
   nameOf,
   type Rule,
@@ -15,7 +16,7 @@ import { ValueInput } from '../../cells/input.tsx'
 import { Picker } from '../../cells/picker.tsx'
 import { Popup } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
-import { freshRule, isDay, shapeOf, testName, testsFor, withTest } from '../fields.ts'
+import { freshRule, isDay, isYesOrNo, shapeOf, testName, testsFor, withTest } from '../fields.ts'
 import { isCounted, saidIn, type WhenKey, whenGroups, whenValue } from '../when.ts'
 
 const mostLevels = 3
@@ -25,11 +26,10 @@ function valueField(field: Field, test: Rule['test']): Field {
     shape = shapeOf(field, test)
   if (shape === 'words') return { id, name, order, kind: 'text' }
   if (field.kind === 'person') return { ...field, many: true }
-  if (field.kind === 'rollup' && (field.how === 'all' || field.how === 'any'))
-    return { id, name, order, kind: 'checkbox' }
+  if (field.kind !== 'checkbox' && isYesOrNo(field)) return { id, name, order, kind: 'checkbox' }
   if (field.kind === 'choice' && shape === 'several') return { ...field, kind: 'choices' } as FieldOf<'choices'>
   if (field.kind === 'counter') return { id, name, order, kind: 'number', format: 'plain', decimals: 0, symbol: '' }
-  return field.kind === 'formula' || field.kind === 'rollup' || field.kind === 'long'
+  return field.kind === 'formula' || howOf(field) !== undefined || field.kind === 'long'
     ? { id, name, order, kind: 'text' }
     : field
 }
@@ -37,7 +37,7 @@ function valueField(field: Field, test: Rule['test']): Field {
 function kept(field: Field, value: Json): Rule['value'] {
   if (value === null || value === '') return undefined
   const isNumber =
-    field.kind === 'number' || field.kind === 'counter' || field.kind === 'formula' || field.kind === 'rollup'
+    field.kind === 'number' || field.kind === 'counter' || field.kind === 'formula' || howOf(field) !== undefined
   if (isNumber && typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value.trim())) return Number(value)
   return value as Rule['value']
 }
@@ -218,6 +218,24 @@ function RuleRow({
                 label={test === 'between' ? `${field.name} from` : `Value of ${field.name}`}
                 save={(next) => setEnds(next, to)}
               />
+            )}
+            {test !== 'near' ? null : (
+              <label className="at-km">
+                <input
+                  key={String(to)}
+                  className="ao-input"
+                  type="number"
+                  min={0}
+                  step="any"
+                  aria-label={`${field.name}: at most this many kilometres away`}
+                  defaultValue={to === undefined ? '' : String(to)}
+                  onBlur={(event) => {
+                    const far = event.currentTarget.valueAsNumber
+                    if (far > 0 && far !== to) setEnds(value, far)
+                  }}
+                />
+                km
+              </label>
             )}
             {test !== 'between' ? null : (
               <>

@@ -44,7 +44,7 @@ export function matcher(
 ): ((given: Given) => Row | undefined | Refusal) | Refusal {
   if (fields.length < 1 || fields.length > 3 || new Set(fields).size !== fields.length)
     return refuse('invalid', 'Match by one to three different fields')
-  const wrong = fields.find((field) => isWorkedOut(field) || field.kind === 'link')
+  const wrong = fields.find((field) => isWorkedOut(field) || field.kind === 'link' || field.kind === 'signature')
   if (wrong !== undefined) return refuse('invalid', `Records cannot be matched by ${wrong.name}`)
   const names = fields.map(({ name }) => name).join(' and '),
     known = new Map<string, Row[]>()

@@ -1,7 +1,9 @@
-import type { Color, Row, Scale, View } from '@agent-tables/engine'
-import { type ReactNode, useRef, useState } from 'react'
+import type { Color, Row, Scale } from '@agent-tables/engine'
+import { type ReactNode, useRef } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { addMonths, monthStart, said, today, weekday } from './days.ts'
+import type { ViewProps } from './grid.tsx'
+import { slipText } from './saved-plans.tsx'
 import { dragKeys, type TimeDrag } from './use-time-drag.ts'
 
 /** The names of the rows stand left of the time. */
@@ -28,6 +30,8 @@ const scales: Readonly<
 }
 export interface Axis {
   readonly scale: AxisScale
+  /** Which marks stand on top. Finer ones need more room. */
+  readonly marks: AxisScale
   readonly setScale: (scale: AxisScale) => void
   readonly from: number
   readonly to: number
@@ -38,19 +42,24 @@ export interface Axis {
   /** Where a day begins, in pixels from the left of the row. */
   readonly at: (day: number) => number
 }
-export function useAxis(view: View): Axis {
-  const [picked, setScale] = useState<AxisScale>()
-  const scale = picked ?? (view.scale === undefined || view.scale === 'list' ? 'month' : view.scale),
-    { wide, months, before } = scales[scale]
-  const [first, setFrom] = useState<number>()
-  const from = first ?? today() - before,
-    to = addMonths(from, months)
+/** The finest marks that have room for their words where a day is this wide. */
+const marksFor = (wide: number): AxisScale =>
+  wide >= 44 ? 'day' : wide >= 3.2 ? 'week' : wide >= 0.95 ? 'quarter' : 'year'
+export function useAxis({ view, look, setLook, paper }: Pick<ViewProps, 'view' | 'look' | 'setLook' | 'paper'>): Axis {
+  const given = look.scale ?? view.scale,
+    scale = given === undefined || given === 'list' ? 'month' : given,
+    { months, before } = scales[scale]
+  const from = look.day ?? today() - before,
+    to = addMonths(from, months),
+    // On paper all of it has to fit beside the names.
+    wide = paper === undefined ? scales[scale].wide : (paper.width - nameWidth) / (to - from)
   return {
     scale,
-    setScale,
+    marks: paper === undefined ? scale : marksFor(wide),
+    setScale: (next) => setLook({ ...look, scale: next }),
     from,
     to,
-    setFrom,
+    setFrom: (day) => setLook({ ...look, day }),
     wide,
     width: nameWidth + (to - from) * wide,
     at: (day) => nameWidth + (day - from) * wide,
@@ -80,7 +89,7 @@ export function AxisHead({ axis, children }: { readonly axis: Axis; readonly chi
 }
 /** The days on top, the lines down from them, and today. Its parent holds the rows. */
 export function AxisDays({ axis, hasWeekends }: { readonly axis: Axis; readonly hasWeekends?: boolean }): ReactNode {
-  const { scale, from, to, wide, at } = axis,
+  const { marks: scale, from, to, wide, at } = axis,
     now = today()
   const months: number[] = []
   for (let month = monthStart(from); month < to; month = addMonths(month, 1)) months.push(month)
@@ -93,7 +102,7 @@ export function AxisDays({ axis, hasWeekends }: { readonly axis: Axis; readonly 
     days = Array.from({ length: to - from }, (_, index) => from + index)
   const marks =
     scale === 'year'
-      ? starts.filter((month) => isFirst(month, 3))
+      ? starts.filter((month) => isFirst(month, wide < 0.35 ? 6 : 3))
       : scale === 'quarter'
         ? starts
         : scale === 'day'
@@ -149,6 +158,7 @@ export function TimeBar({
   isMilestone = false,
   isCritical = false,
   done,
+  planned,
 }: {
   readonly axis: Axis
   readonly drag: TimeDrag
@@ -163,37 +173,67 @@ export function TimeBar({
   readonly isMilestone?: boolean
   readonly isCritical?: boolean
   readonly done?: number | undefined
+  /** Where it was in a saved plan. It shows as a thin bar below. */
+  readonly planned?: { readonly first: number; readonly last: number } | undefined
 }): ReactNode {
-  if (last < from || first >= to) return null
+  const isPlanSeen = planned !== undefined && planned.last >= from && planned.first < to,
+    slip = planned === undefined ? undefined : slipText(last - planned.last)
+  const under =
+    planned === undefined || slip === undefined ? null : (
+      <>
+        {!isPlanSeen ? null : (
+          <i
+            className="at-planned"
+            style={{
+              left: at(Math.max(planned.first, from)),
+              width: Math.max(4, at(Math.min(planned.last + 1, to)) - at(Math.max(planned.first, from)) - 2),
+            }}
+          />
+        )}
+        {last === planned.last || last < from || last >= to ? null : (
+          <span
+            className="at-slip"
+            data-late={last > planned.last}
+            style={{ left: at(Math.max(last, planned.last) + 1) + 4 }}
+          >
+            {slip}
+          </span>
+        )}
+      </>
+    )
+  if (last < from || first >= to) return under
   const left = at(Math.max(first, from)),
     width = isMilestone ? 18 : Math.max(6, at(Math.min(last + 1, to)) - left - 2),
     mayPull = drag.mayStretch && !isMilestone,
     medium = { dateStyle: 'medium' } as const,
     when = first === last ? said(first, medium) : `${said(first, medium)} to ${said(last, medium)}`,
-    share = done === undefined ? '' : `, ${Math.round(done * 100)}% done`
+    share = `${done === undefined ? '' : `, ${Math.round(done * 100)}% done`}${slip === undefined ? '' : `, ${slip}`}`
   return (
-    <button
-      type="button"
-      className="at-bar"
-      data-color={color}
-      data-record={row.id}
-      data-milestone={isMilestone || undefined}
-      data-critical={isCritical || undefined}
-      style={{ left: isMilestone ? at(first + 0.5) - 9 : left, width, ...(top === undefined ? {} : { top }) }}
-      title={`${name}\n${when}${share}`}
-      aria-label={`${name}, ${isMilestone ? 'milestone, ' : ''}${when}${share}${isCritical ? ', on the critical path' : ''}`}
-      aria-description={drag.mayMove ? dragKeys : undefined}
-      {...drag.hold(
-        row,
-        (event) => (event.clientX / wide) * 1_440,
-        { side: 1_440, grain: 1_440 },
-        () => open(row.id),
-      )}
-    >
-      {done === undefined || isMilestone ? null : <i className="at-bar-done" style={{ width: `${done * 100}%` }} />}
-      {mayPull && first >= from && width > 24 ? <i data-part="start" /> : null}
-      {width > 60 ? <span className="at-bar-name">{name}</span> : null}
-      {mayPull && last < to && width > 12 ? <i data-part="end" /> : null}
-    </button>
+    <>
+      {under}
+      <button
+        type="button"
+        className="at-bar"
+        data-color={color}
+        data-record={row.id}
+        data-milestone={isMilestone || undefined}
+        data-critical={isCritical || undefined}
+        style={{ left: isMilestone ? at(first + 0.5) - 9 : left, width, ...(top === undefined ? {} : { top }) }}
+        title={`${name}\n${when}${share}`}
+        aria-label={`${name}, ${isMilestone ? 'milestone, ' : ''}${when}${share}${isCritical ? ', on the critical path' : ''}`}
+        aria-description={drag.mayMove ? dragKeys : undefined}
+        {...drag.hold(
+          row,
+          (event) => (event.clientX / wide) * 1_440,
+          { side: 1_440, grain: 1_440 },
+          () => open(row.id),
+        )}
+      >
+        {done === undefined || isMilestone ? null : <i className="at-bar-done" style={{ width: `${done * 100}%` }} />}
+        {mayPull && first >= from && width > 24 ? <i data-part="start" /> : null}
+        {width > 60 ? <span className="at-bar-name">{name}</span> : null}
+        {mayPull && last < to && width > 12 ? <i data-part="end" /> : null}
+      </button>
+    </>
   )
 }

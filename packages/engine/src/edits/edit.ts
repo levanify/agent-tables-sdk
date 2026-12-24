@@ -11,6 +11,8 @@ export interface Context {
   readonly byName: string
   readonly isOwner: boolean
   readonly now: string
+  /** The values come from AI, for an AI field. */
+  readonly isAi?: boolean
 }
 export type Run = (base: Base, input: unknown, context: Context) => readonly Put[] | Refusal
 export interface Edit {
@@ -97,6 +99,9 @@ export const tableIn = (base: Base, key: string): Table | Refusal => find('table
 export const key = z.string().min(1).max(300)
 export const tableKey = key.describe('The ID or name of a table')
 export const fieldKey = key.describe('The ID or name of a field')
+export const values = z
+  .record(z.string(), z.json())
+  .describe('Field names or IDs, each with its value. Null makes it blank')
 export const ownId = z
   .string()
   .max(62)

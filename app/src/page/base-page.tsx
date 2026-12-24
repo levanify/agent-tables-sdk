@@ -1,11 +1,15 @@
 import { atLeast, pagesFor } from '@agent-tables/engine'
 import { BaseEditor, type BaseView, IconPress, type LiveBase, type Opened, Press } from '@agent-tables/react'
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
+import { cleanText } from '../extensions/clean-text.tsx'
+import { describeTable } from '../extensions/describe-table.tsx'
 import { History } from './history.tsx'
+import { Bell } from './inbox.tsx'
 import { useAction, Wrong } from './parts.tsx'
 import { ask, nothing } from './server.ts'
 import { Sharing } from './sharing.tsx'
 
+export const extensions = [describeTable, cleanText]
 export const ended = {
   deleted: 'This base was deleted.',
   no_access: 'You no longer have access to this base.',
@@ -77,12 +81,13 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
             Open as app
           </a>
         )}
+        <Bell me={me.id} />
         <Press icon="history" says="History" onPress={() => show('history')} />
         <Press icon="share" says="Share" look="plain" onPress={() => show('sharing')} />
       </header>
       <Wrong error={action.error ?? (closed === undefined ? undefined : ended[closed])} />
       <Notices base={base} notices={view.notices} />
-      <BaseEditor host={base} start={start} />
+      <BaseEditor host={base} start={start} extensions={extensions} />
       {shows === 'sharing' ? (
         <Sharing base={id} me={me.id} isOwner={role === 'owner'} close={() => show(undefined)} />
       ) : null}

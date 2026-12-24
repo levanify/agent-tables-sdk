@@ -1,9 +1,20 @@
 import { type Cell, cell, isList, lookedUp, lookOf, nameOf, numberText } from './cells.ts'
 import { exactDuration, secondsIn } from './durations.ts'
 import { filesIn, mostInCell, packedFiles } from './files.ts'
-import { type Base, type Field, type FieldOf, isWorkedOut, nameField, type Table, type Value } from './model.ts'
+import {
+  type Base,
+  type Field,
+  type FieldOf,
+  isWorkedOut,
+  nameField,
+  showsEach,
+  type Table,
+  type Value,
+} from './model.ts'
 import { peopleHere, personName } from './people.ts'
+import { longestPlace, placeIn } from './places.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
+import { longestSigned, signatureIn, signatureShown } from './signatures.ts'
 import type { Json } from './tree.ts'
 
 const longest = 100_000
@@ -189,6 +200,18 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
         ? refuse('too_large', `${field.name} holds at most ${mostInCell} files`)
         : (files ?? no('a list of files, each as it was read'))
     }
+    case 'location': {
+      const place = placeIn(input)
+      if (place === undefined)
+        return no(
+          'an address, a point such as "1.3521, 103.8198" (north or south first), or "Address (1.3521, 103.8198)"',
+        )
+      return place.length > longestPlace
+        ? refuse('too_large', `${field.name} holds at most ${longestPlace} characters`)
+        : place || null
+    }
+    case 'signature':
+      return signatureIn(input) ?? no(`a signature: {"typed": a name of at most ${longestSigned} characters}`)
     default: {
       const text =
         typeof input === 'string'
@@ -214,9 +237,9 @@ export function readable(base: Base, table: Table, id: string, field: Field): Js
 }
 function said(base: Base, table: Table | undefined, field: Field, value: Cell): Json {
   if (value === undefined) return null
-  if (field.kind === 'lookup' && table !== undefined) {
+  if (showsEach(field) && table !== undefined) {
     const { look, table: from, cells } = lookedUp(base, field, value, table)
-    if (look.kind === 'lookup') return value
+    if (showsEach(look)) return value
     return cells.flatMap((one) => {
       const read = said(base, from, look, one)
       return isList(look) && Array.isArray(read) ? read : [read]
@@ -229,6 +252,7 @@ function said(base: Base, table: Table | undefined, field: Field, value: Cell): 
   if (field.kind === 'choices')
     return field.options.flatMap((option) => (Array.isArray(value) && value.includes(option.id) ? [option.name] : []))
   if (field.kind === 'files') return filesIn(value) as unknown as Json
+  if (lookOf(base, field, table).field.kind === 'signature') return signatureShown(value)
   if (field.kind === 'link') {
     const target = base.tables[field.table]
     return target === undefined || !Array.isArray(value)
@@ -240,12 +264,10 @@ function said(base: Base, table: Table | undefined, field: Field, value: Cell): 
 
 /** How the value of a rule about this field is read: any number of people or options, and for a lookup what it takes. */
 export function ruleField(base: Base, table: Table, field: Field): Field {
-  const look = field.kind === 'lookup' ? lookOf(base, field, table).field : field
+  const look = showsEach(field) ? lookOf(base, field, table).field : field
   const about = { id: field.id, name: field.name, order: field.order }
   if (look.kind === 'person') return { ...look, ...about, many: true }
   // A rule can ask for more than the field takes.
   if (look.kind === 'number') return { ...look, ...about, lowest: undefined, highest: undefined }
-  return field.kind === 'lookup' && look.kind === 'choice'
-    ? { ...look, ...about, kind: 'choices' }
-    : { ...look, ...about }
+  return showsEach(field) && look.kind === 'choice' ? { ...look, ...about, kind: 'choices' } : { ...look, ...about }
 }

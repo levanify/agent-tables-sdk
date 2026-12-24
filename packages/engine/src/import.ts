@@ -41,7 +41,9 @@ export interface Imported {
 
 /** Which field each column goes to: the one with the same name, if a person may write it. */
 export function columnsFor(table: Table, headings: readonly Input[]): readonly Column[] {
-  const free = fieldsOf(table).filter((field) => !isWorkedOut(field) && field.kind !== 'files')
+  const free = fieldsOf(table).filter(
+    (field) => !isWorkedOut(field) && field.kind !== 'files' && field.kind !== 'signature',
+  )
   return headings.map((heading) => {
     const at = free.findIndex(({ name }) => name.toLowerCase() === String(heading).trim().toLowerCase()),
       [field] = at < 0 ? [] : free.splice(at, 1)

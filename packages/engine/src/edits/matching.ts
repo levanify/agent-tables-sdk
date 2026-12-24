@@ -5,9 +5,9 @@ import { type Field, type FieldOf, isWorkedOut, type Row } from '../model.ts'
 import { isRefusal, refuse } from '../refusal.ts'
 import { same } from '../tree.ts'
 import { find } from '../values.ts'
-import { chain, edit, fieldKey, ownId, tableIn, tableKey } from './edit.ts'
+import { chain, edit, fieldKey, ownId, tableIn, tableKey, values } from './edit.ts'
 import { noteChange } from './keeping.ts'
-import { read, recordKey, recordStep, values } from './records.ts'
+import { read, recordKey, recordStep } from './records.ts'
 
 export const matchingEdits = [
   edit(

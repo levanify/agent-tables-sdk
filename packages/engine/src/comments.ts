@@ -1,4 +1,7 @@
+import { filesIn } from './files.ts'
 import type { Base, Comment } from './model.ts'
+
+const mostWords = 300
 
 const mention = /<@([A-Za-z]_[A-Za-z0-9]{1,60})>/g
 /** The IDs of the people a comment mentions. */
@@ -19,6 +22,20 @@ export function commentParts(
   }
   if (from < text.length) parts.push({ text: text.slice(from) })
   return parts
+}
+/** A comment on one line, for where there is no room for all of it: its text, or the names of its files. */
+export function commentWords({ text, files }: Pick<Comment, 'text' | 'files'>, { people = {} }: Base): string {
+  const words = commentParts(text, (id) => people[id]?.name)
+    .map((part) => part.text)
+    .join('')
+    .replaceAll(/\s+/g, ' ')
+  const shown =
+    words === ''
+      ? filesIn(files)
+          .map(({ name }) => name)
+          .join(', ')
+      : words
+  return shown.length > mostWords ? `${shown.slice(0, mostWords).toWellFormed()}…` : shown
 }
 interface Named {
   readonly id: string
