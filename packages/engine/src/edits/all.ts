@@ -4,6 +4,7 @@ import type { Edit } from './edit.ts'
 import { matchingEdits } from './matching.ts'
 import { recordEdits } from './records.ts'
 import { screenEdits } from './screens.ts'
+import { syncEdits } from './syncs.ts'
 import { tableEdits } from './tables.ts'
 import { templateEdits } from './templates.ts'
 import { workflowEdits } from './workflows.ts'
@@ -17,5 +18,6 @@ export const edits: readonly Edit[] = [
   ...templateEdits,
   ...commentEdits,
   ...workflowEdits,
+  ...syncEdits,
 ]
 export const editNamed: ReadonlyMap<string, Edit> = new Map(edits.map((edit) => [edit.name, edit]))

@@ -79,7 +79,8 @@ export function due(
   const waiting = inOrder(after.workflows).filter(
     ({ on, when }) => on && when !== 'schedule' && when !== 'webhook' && when !== 'pressed',
   )
-  if (waiting.length === 0) return []
+  // What a sync brings sets off nothing, so that two bases that fill each other cannot go on for ever.
+  if (waiting.length === 0 || via === 'sync') return []
   const touched = touchedBy(before, after, puts)
   const comments = puts.flatMap(({ at, before }) => {
     const [top, id = '', part] = at.split('/')

@@ -4,6 +4,7 @@ import type { Context } from './edits/edit.ts'
 import { repeated, tooManyLinks } from './edits/limits.ts'
 import type { Base } from './model.ts'
 import { atLeast, isRefusal, type Refusal, type Role, refuse } from './refusal.ts'
+import { syncedProblem } from './synced.ts'
 import { apply, inverse, type Put, put, withoutOldStamps } from './tree.ts'
 
 export const rawEdit = z.looseObject({ edit: z.string().max(60) })
@@ -17,7 +18,7 @@ export const change = z.object({
   changeId: z.string(),
   by: z.string(),
   byName: z.string(),
-  via: z.enum(['web', 'agent', 'form', 'workflow']),
+  via: z.enum(['web', 'agent', 'form', 'workflow', 'sync']),
   /** The page, key or program it came from. */
   session: z.string(),
   at: z.string(),
@@ -63,6 +64,8 @@ export function request(base: Base, edits: readonly RawEdit[], context: Context,
       return refuse('not_allowed', `${which}You are ${role} here, and ${name} needs ${edit.role}`)
     const made = edit.run(now, input, context)
     if (isRefusal(made)) return refuse(made.refused, which + made.message)
+    const no = syncedProblem(now, made)
+    if (no !== undefined) return refuse(no.refused, which + no.message)
     const next = apply(now, made)
     if (isRefusal(next)) return next
     puts.push(...made)
@@ -72,7 +75,12 @@ export function request(base: Base, edits: readonly RawEdit[], context: Context,
   if (no !== undefined) return no
   return puts.length === 0 ? refuse('no_change', 'That changes nothing') : { base: now, puts }
 }
-export function undoOf(base: Base, { puts }: Pick<Change, 'puts'>): Done | Refusal {
+export function undoOf(base: Base, change: Pick<Change, 'puts'>): Done | Refusal {
+  const done = takenBack(base, change)
+  return isRefusal(done) ? done : (syncedProblem(base, done.puts) ?? done)
+}
+/** The same for going back to an earlier version, which also passes what came from elsewhere. */
+export function takenBack(base: Base, { puts }: Pick<Change, 'puts'>): Done | Refusal {
   const back = inverse(withoutOldStamps(base, puts)),
     next = apply(base, back)
   return isRefusal(next)

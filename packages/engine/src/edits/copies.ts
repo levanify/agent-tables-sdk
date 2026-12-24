@@ -14,6 +14,7 @@ import {
 } from '../model.ts'
 import { authorOf } from '../people.ts'
 import { isRefusal, refuse } from '../refusal.ts'
+import { withoutMark, withoutSource } from '../synced.ts'
 import { find } from '../values.ts'
 import { edit, fieldKey, idFor, last, ownId, placeBefore, tableIn, tableKey } from './edit.ts'
 import { isUnique } from './limits.ts'
@@ -126,7 +127,7 @@ export const copyEdits = [
       const fields: Record<string, Field> = {},
         added = new Map<string, { readonly name: string; readonly order: number; readonly id: string }[]>()
       for (const field of fieldsOf(table)) {
-        if (field.kind !== 'link') fields[field.id] = field
+        if (field.kind !== 'link') fields[field.id] = withoutMark(field)
         else if (field.table === table.id) fields[field.id] = { ...field, table: id }
         else {
           const target = base.tables[field.table],
@@ -168,7 +169,14 @@ export const copyEdits = [
           return [to, { ...row, id: to, at: context.now, by: authorOf(base, context), values }]
         }),
       )
-      puts.set(`tables/${id}`, { ...table, id, name, order: orders.get(id) ?? last(tables), fields, records })
+      puts.set(`tables/${id}`, {
+        ...withoutSource(table),
+        id,
+        name,
+        order: orders.get(id) ?? last(tables),
+        fields,
+        records,
+      })
       return undefined
     },
   ),
@@ -198,7 +206,7 @@ export const copyEdits = [
       )
       if (isRefusal(orders)) return orders
       for (const [other, order] of orders) if (other !== id) puts.set(`tables/${table.id}/fields/${other}/order`, order)
-      const copy = { ...field, id, name, order: orders.get(id) ?? last(fields) },
+      const copy = { ...withoutMark(field), id, name, order: orders.get(id) ?? last(fields) },
         at = `tables/${table.id}/fields/${id}`
       if (field.kind === 'link') {
         const target = base.tables[field.table],

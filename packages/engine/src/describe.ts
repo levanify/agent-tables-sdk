@@ -42,6 +42,7 @@ const describeField = (base: Base, table: Table, field: Field) => ({
     ? { default: describeDefault(base, field, field.default) }
     : {}),
   ...('unique' in field && field.unique === true ? { unique: true } : {}),
+  ...(field.synced === true ? { synced: true } : {}),
 })
 function describeDefault(base: Base, field: Field, value: Value) {
   const names = (list: readonly string[]) =>
@@ -341,6 +342,8 @@ export function describeBase(base: Base) {
       id: table.id,
       name: table.name,
       records: Object.keys(table.records).length,
+      /** Its records and synced fields change only there. Fields of its own can be changed here. */
+      ...(table.source === undefined ? {} : { filledFrom: { ...table.source, keeps: table.source.keeps === true } }),
       fields: fieldsOf(table).map((field) => describeField(base, table, field)),
       views: inOrder(table.views).map(
         ({ id, name, kind, filter, sorts, hidden, group, start, end, cover, owner, ...settings }) => ({

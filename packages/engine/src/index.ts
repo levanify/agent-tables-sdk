@@ -20,6 +20,7 @@ export {
   rawEdit,
   readChange,
   request,
+  takenBack,
   together,
   undoOf,
 } from './change.ts'
@@ -64,6 +65,7 @@ export {
   sizeText,
 } from './files.ts'
 export { asFilter, keepRules, rulesIn } from './filters.ts'
+export { flatView } from './flat-view.ts'
 export {
   type Answers,
   type Asked,
@@ -105,6 +107,8 @@ export { atLeast, isRefusal, type Reason, Refusal, type Role, refuse, roles } fr
 export { canReplace, type Replaced, type Replacing, replaced, replacingEdits, settingEdits } from './replace.ts'
 export { isZone, nextAfter } from './schedule.ts'
 export { summariesFor, summaryIn, summaryOf, summaryText } from './summaries.ts'
+export { withoutSources } from './synced.ts'
+export { broughtIn, type Incoming, incomingCsv, tableFrom } from './syncing.ts'
 export { type FieldChange, isAbout, type RecordChange, recordChange, touchedIn } from './trail.ts'
 export { type BroughtBack, broughtBack, type Gone, goneIn, type InTrash, trashName, wasAt } from './trash.ts'
 export { apply, type Json, meet, type Put } from './tree.ts'

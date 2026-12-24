@@ -19,6 +19,7 @@ import {
 } from './model.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import { isZone } from './schedule.ts'
+import { withoutMark, withoutSource } from './synced.ts'
 import { valueIn } from './values.ts'
 
 const file = z.object({ kind: z.literal('agent-tables-base'), version: z.literal(1), title: name, base: baseShape })
@@ -150,8 +151,8 @@ function bare({ people: _people, ...base }: Base): Base {
     ...base,
     comments: {},
     tables: map(base.tables, (table) => ({
-      ...table,
-      fields: map(table.fields, (field) => bareField(base, field)),
+      ...withoutSource(table),
+      fields: map(table.fields, (field) => bareField(base, withoutMark(field))),
       views: map(sharedViews(table.views), (view) => bareView(table, view)),
       records: map(table.records, ({ changed, stamps, ...row }) => ({
         ...row,
