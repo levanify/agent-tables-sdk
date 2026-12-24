@@ -1,0 +1,133 @@
+import {
+  type Base,
+  canBeProgress,
+  type Field,
+  fieldsOf,
+  isNumeric,
+  isOwnLink,
+  type Scale,
+  scalesOf,
+  type Table,
+  type View,
+} from '@agent-tables/engine'
+import type { ReactNode } from 'react'
+import { PopupPress } from '../../controls/popup.tsx'
+
+const scaleNames: Readonly<Record<Scale, string>> = {
+  day: 'Days',
+  week: 'Weeks',
+  month: 'Months',
+  quarter: 'Quarters',
+  year: 'Years',
+  list: 'A list',
+}
+interface Choice {
+  readonly id: string
+  readonly name: string
+}
+/** The settings that only this kind of view has. */
+export function ViewSetup({
+  base,
+  table,
+  view,
+  change,
+}: {
+  readonly base: Base
+  readonly table: Table
+  readonly view: View
+  readonly change: (parts: Readonly<Record<string, unknown>>, says: string) => void
+}): ReactNode {
+  const fields = fieldsOf(table),
+    fits = (test: (field: Field) => boolean) => fields.filter(test),
+    scales = scalesOf(view.kind)
+  const first = table.fields[view.below?.[0] ?? ''],
+    under = first?.kind === 'link' ? base.tables[first.table] : undefined
+  const parts: ReactNode[] = []
+  const choose = (
+    says: string,
+    options: readonly Choice[],
+    value: string | undefined,
+    pick: (id: string | null) => void,
+  ) =>
+    parts.push(
+      <label key={says} className="ao-field">
+        {says}
+        <select
+          className="ao-input"
+          value={options.some(({ id }) => id === value) ? value : ''}
+          onChange={(event) => pick(event.currentTarget.value === '' ? null : event.currentTarget.value)}
+        >
+          <option value="">None</option>
+          {options.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>,
+    )
+  if (view.kind === 'kanban')
+    choose('Add up for each lane', fits(isNumeric), view.total, (total) => change({ total }, 'Change the total'))
+  if (view.kind === 'gantt') {
+    choose('Starts after (a link to this table)', fits(isOwnLink(table)), view.after, (after) =>
+      change({ after }, 'Change what waits for what'),
+    )
+    choose('How much is done', fits(canBeProgress), view.progress, (progress) =>
+      change({ progress }, 'Change the progress'),
+    )
+    parts.push(
+      <label key="workdays" className="at-tick">
+        <input
+          type="checkbox"
+          checked={view.workdays === true}
+          onChange={(event) => change({ workdays: event.currentTarget.checked }, 'Change the working days')}
+        />
+        Skip weekends when a bar moves
+      </label>,
+    )
+  }
+  if (view.kind === 'list') {
+    const own = fits(isOwnLink(table)).map(({ id, name }) => ({ id, name: `Under the record in “${name}”` })),
+      others = fits((field) => field.kind === 'link' && field.table !== table.id)
+    choose(
+      'Records stand',
+      [...own, ...others.map(({ id, name }) => ({ id, name: `With their “${name}” below` }))],
+      view.parent ?? view.below?.[0],
+      (id) =>
+        change(
+          id === null
+            ? { parent: null, below: null }
+            : own.some((one) => one.id === id)
+              ? { parent: id, below: null }
+              : { parent: null, below: [id] },
+          'Change what stands under each record',
+        ),
+    )
+    if (first !== undefined && under !== undefined)
+      choose(
+        `Under each of ${under.name}`,
+        fieldsOf(under).filter(({ kind }) => kind === 'link'),
+        view.below?.[1],
+        (id) => change({ below: id === null ? [first.id] : [first.id, id] }, 'Change what stands under each record'),
+      )
+  }
+  if (view.kind === 'gallery')
+    choose(
+      'Size of the cards',
+      (['small', 'medium', 'large'] as const).map((id) => ({ id, name: `${id[0]?.toUpperCase()}${id.slice(1)}` })),
+      view.cards ?? 'medium',
+      (cards) => change({ cards: cards ?? 'medium' }, 'Change the size of the cards'),
+    )
+  if (scales.length > 0)
+    choose(
+      'Opens with',
+      scales.map((id) => ({ id, name: scaleNames[id] })),
+      view.scale ?? 'month',
+      (scale) => change({ scale }, 'Change what the view opens with'),
+    )
+  return parts.length === 0 ? null : (
+    <PopupPress icon="settings" says="Set up">
+      {() => <div className="at-rules">{parts}</div>}
+    </PopupPress>
+  )
+}

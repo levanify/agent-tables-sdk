@@ -1,12 +1,14 @@
 // biome-ignore-all lint/a11y/useFocusableInteractive: focus stays on the grid, which names its active cell.
-import { type Base, type Field, fieldsOf, nameField, type Table, type View } from '@agent-tables/engine'
+import { type Base, type Field, fieldsIn, isWorkedOut, nameField, type Table, type View } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
+import { IconPress } from '../../controls/press.tsx'
 import { FieldDialog } from '../dialogs/field-dialog.tsx'
-import { changeView } from '../fields.ts'
+import { changeView, orderWith } from '../fields.ts'
 import { kindIcons } from './kind-icons.ts'
+import { type Columns, edgeWidth, leftOf } from './lines.ts'
 
 export function GridHead({
   act,
@@ -17,8 +19,10 @@ export function GridHead({
   widths,
   columns,
   mayEdit,
+  mayArrange,
   size,
   sized,
+  shutAll,
 }: {
   readonly act: Act
   readonly base: Base
@@ -26,14 +30,22 @@ export function GridHead({
   readonly view: View
   readonly fields: readonly Field[]
   readonly widths: readonly number[]
-  readonly columns: { readonly from: number; readonly to: number; readonly before: number }
+  readonly columns: Columns
   readonly mayEdit: boolean
+  /** Whether the view itself can be changed. */
+  readonly mayArrange: boolean
   readonly size: (at: { readonly field: string; readonly width: number }) => void
   readonly sized: (field: string, width: number) => void
+  /** Closes or opens every group, if there are groups. */
+  readonly shutAll: ((isShut: boolean) => void) | undefined
 }): ReactNode {
   const [dialog, setDialog] = useState<{ readonly field?: Field }>()
   const isFirst = (field: Field) => nameField(table) === field
-  const all = fieldsOf(table)
+  const all = fieldsIn(table, view),
+    { still } = columns,
+    frozen = view.frozen ?? 1
+  const place = (id: string, before: string | null) =>
+    act([changeView(table, view, { fieldOrder: orderWith(table, view, id, before) })], 'Move a column')
   const heading = (at: number) => {
     const field = fields[at],
       width = widths[at] ?? 180
@@ -44,13 +56,14 @@ export function GridHead({
         key={field.id}
         role="columnheader"
         aria-colindex={at + 2}
+        aria-description={field.description}
         className="at-cell at-head-cell"
-        data-first={at === 0}
-        style={{ width, ...(at === 0 ? { left: 64 } : {}) }}
-        draggable={mayEdit && at > 0}
+        data-still={at < still}
+        style={{ width, ...(at < still ? { left: leftOf(widths, at) } : {}) }}
+        draggable={mayArrange && at > 0}
         onDragStart={(event) => event.dataTransfer.setData('application/x-field', field.id)}
         onDragOver={(event) => {
-          if (at > 0 && event.dataTransfer.types.includes('application/x-field')) event.preventDefault()
+          if (mayArrange && event.dataTransfer.types.includes('application/x-field')) event.preventDefault()
         }}
         onDrop={(event) => {
           const id = event.dataTransfer.getData('application/x-field')
@@ -58,12 +71,16 @@ export function GridHead({
           event.preventDefault()
           // Dropped on the right half, it goes after this one.
           const { left, width } = event.currentTarget.getBoundingClientRect(),
-            before = event.clientX > left + width / 2 ? (next?.id ?? null) : field.id
-          if (before !== id) act([{ edit: 'changeField', table: table.id, field: id, before }], 'Move a field')
+            before = at === 0 || event.clientX > left + width / 2 ? (next?.id ?? null) : field.id
+          if (before !== id) place(id, before)
         }}
       >
         <Icon name={kindIcons[field.kind]} />
-        <span className="at-cut" title={field.name}>
+        <span
+          className="at-cut"
+          title={field.description === undefined ? field.name : `${field.name}\n${field.description}`}
+          data-described={field.description !== undefined}
+        >
           {field.name}
         </span>
         {!mayEdit ? null : (
@@ -80,15 +97,67 @@ export function GridHead({
               return (
                 <div className="at-menu">
                   <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
-                  <MenuItem icon="up" says="Sort up" onPress={sort(false)} />
-                  <MenuItem icon="down" says="Sort down" onPress={sort(true)} />
                   <MenuItem
-                    icon="group"
-                    says="Group by this"
-                    onPress={run(() => act([changeView(table, view, { group: field.id })], `Group by ${field.name}`))}
+                    icon="duplicate"
+                    says="Duplicate field"
+                    onPress={run(() =>
+                      act(
+                        [{ edit: 'duplicateField', table: table.id, field: field.id }],
+                        `Duplicate the field ${field.name}`,
+                      ),
+                    )}
                   />
-                  {isFirst(field) ? null : (
+                  {isWorkedOut(field) ? null : (
+                    <MenuItem
+                      icon="duplicate"
+                      says="Duplicate without values"
+                      onPress={run(() =>
+                        act(
+                          [{ edit: 'duplicateField', table: table.id, field: field.id, values: false }],
+                          `Duplicate the field ${field.name}`,
+                        ),
+                      )}
+                    />
+                  )}
+                  {!mayArrange ? null : (
                     <>
+                      <MenuItem icon="up" says="Sort up" onPress={sort(false)} />
+                      <MenuItem icon="down" says="Sort down" onPress={sort(true)} />
+                      <MenuItem
+                        icon="group"
+                        says="Group by this"
+                        onPress={run(() =>
+                          act(
+                            [changeView(table, view, { groups: [{ field: field.id, down: false }] })],
+                            `Group by ${field.name}`,
+                          ),
+                        )}
+                      />
+                      <MenuItem
+                        icon="freeze"
+                        says={at + 1 === frozen ? 'Let all columns scroll' : 'Freeze up to here'}
+                        onPress={run(() =>
+                          act([changeView(table, view, { frozen: at + 1 === frozen ? 0 : at + 1 })], 'Freeze columns'),
+                        )}
+                      />
+                    </>
+                  )}
+                  {!mayArrange || isFirst(field) ? null : (
+                    <>
+                      <MenuItem
+                        icon="left"
+                        says="Move left"
+                        off={at < 2}
+                        onPress={run(() => place(field.id, fields[at - 1]?.id ?? null))}
+                      />
+                      <MenuItem
+                        icon="right"
+                        says="Move right"
+                        off={at + 1 >= fields.length}
+                        onPress={run(() =>
+                          place(field.id, all[all.findIndex((one) => one === fields[at + 1]) + 1]?.id ?? null),
+                        )}
+                      />
                       <MenuItem
                         icon="minus"
                         says="Hide in this view"
@@ -96,21 +165,23 @@ export function GridHead({
                           act([changeView(table, view, { hidden: [...view.hidden, field.id] })], `Hide ${field.name}`),
                         )}
                       />
-                      <MenuItem
-                        icon="bin"
-                        says="Delete field"
-                        onPress={run(() =>
-                          act([{ edit: 'deleteField', table: table.id, field: field.id }], `Delete ${field.name}`),
-                        )}
-                      />
                     </>
+                  )}
+                  {isFirst(field) ? null : (
+                    <MenuItem
+                      icon="bin"
+                      says="Delete field"
+                      onPress={run(() =>
+                        act([{ edit: 'deleteField', table: table.id, field: field.id }], `Delete ${field.name}`),
+                      )}
+                    />
                   )}
                 </div>
               )
             }}
           </PopupPress>
         )}
-        {!mayEdit ? null : (
+        {!mayArrange ? null : (
           <span
             className="at-sizer"
             // The heading itself can be dragged, and that must not start here.
@@ -136,8 +207,15 @@ export function GridHead({
   }
   return (
     <div className="at-line at-head" role="row" aria-rowindex={1}>
-      <div className="at-edge" style={{ width: 64 }} />
-      {heading(0)}
+      <div className="at-edge" style={{ width: edgeWidth }}>
+        {shutAll === undefined ? null : (
+          <>
+            <IconPress icon="collapse" says="Collapse all groups" onPress={() => shutAll(true)} />
+            <IconPress icon="unfold" says="Expand all groups" onPress={() => shutAll(false)} />
+          </>
+        )}
+      </div>
+      {Array.from({ length: still }, (_, index) => heading(index))}
       <span style={{ width: columns.before, flex: 'none' }} />
       {Array.from({ length: columns.to - columns.from }, (_, index) => heading(columns.from + index))}
       {!mayEdit ? null : (

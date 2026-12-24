@@ -1,5 +1,5 @@
 import { atLeast } from '@agent-tables/engine'
-import { BaseEditor, IconPress, type LiveBase, Press } from '@agent-tables/react'
+import { BaseEditor, IconPress, type LiveBase, type Opened, Press } from '@agent-tables/react'
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
 import { History } from './history.tsx'
 import { useAction, Wrong } from './parts.tsx'
@@ -11,7 +11,7 @@ const ended = {
   no_access: 'You no longer have access to this base.',
   signed_out: 'You are signed out. Sign in again to go on.',
 } as const
-export function BasePage({ base }: { readonly base: LiveBase }): ReactNode {
+export function BasePage({ base, start }: { readonly base: LiveBase; readonly start: Opened | undefined }): ReactNode {
   const view = useSyncExternalStore(base.subscribe, base.view)
   const [shows, show] = useState<'sharing' | 'history'>()
   const action = useAction()
@@ -68,7 +68,7 @@ export function BasePage({ base }: { readonly base: LiveBase }): ReactNode {
           <IconPress icon="close" says="Dismiss" onPress={() => base.forget(notice.id)} />
         </p>
       ))}
-      <BaseEditor host={base} />
+      <BaseEditor host={base} start={start} />
       {shows === 'sharing' ? (
         <Sharing base={id} me={me.id} isOwner={role === 'owner'} close={() => show(undefined)} />
       ) : null}

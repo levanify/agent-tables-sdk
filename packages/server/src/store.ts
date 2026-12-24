@@ -12,6 +12,29 @@ const steps = [
    CREATE TABLE runs (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, at TEXT NOT NULL, workflow TEXT NOT NULL, records INTEGER NOT NULL, problem TEXT) STRICT;
    CREATE INDEX runs_base ON runs (base, at);
    CREATE TABLE changes (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, revision INTEGER NOT NULL, id TEXT NOT NULL UNIQUE, change_id TEXT NOT NULL, by TEXT NOT NULL, content TEXT NOT NULL, PRIMARY KEY (base, revision), UNIQUE (base, by, change_id)) STRICT;`,
+  // Files. Those with the same content share it, so a copy of a base takes no more room.
+  `CREATE TABLE contents (hash TEXT PRIMARY KEY, content BLOB NOT NULL) STRICT;
+   CREATE TABLE files (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, id TEXT NOT NULL, about TEXT NOT NULL, size INTEGER NOT NULL, hash TEXT NOT NULL REFERENCES contents, added TEXT NOT NULL, used INTEGER NOT NULL, PRIMARY KEY (base, id)) STRICT;
+   CREATE INDEX files_hash ON files (hash);`,
+  // What a run did, sends that wait for their turn, when schedules run next, and secrets that never enter a base.
+  `ALTER TABLE runs ADD COLUMN id TEXT;
+   ALTER TABLE runs ADD COLUMN took INTEGER;
+   ALTER TABLE runs ADD COLUMN steps TEXT;
+   CREATE INDEX runs_id ON runs (id);
+   CREATE TABLE sends (id TEXT PRIMARY KEY, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, workflow TEXT NOT NULL, run TEXT NOT NULL, step INTEGER NOT NULL, request TEXT NOT NULL, tries INTEGER NOT NULL, next INTEGER NOT NULL) STRICT;
+   CREATE INDEX sends_base ON sends (base, next);
+   CREATE INDEX sends_run ON sends (run);
+   CREATE TABLE schedules (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, workflow TEXT NOT NULL, plan TEXT NOT NULL, next INTEGER, PRIMARY KEY (base, workflow)) STRICT;
+   CREATE INDEX schedules_next ON schedules (next);
+   CREATE TABLE webhooks (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, workflow TEXT NOT NULL, secret TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY (base, workflow)) STRICT;
+   CREATE TABLE secret_headers (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, host TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (base, host, name)) STRICT;`,
+  // People who have left a base. Its records can still name them.
+  'CREATE TABLE left_people (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, PRIMARY KEY (base, person)) STRICT;',
+  // Which changes to read for one record, and what each of them deleted. Trail fills these in from the changes.
+  `CREATE TABLE touches (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, id TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY (base, id, revision)) STRICT, WITHOUT ROWID;
+   CREATE TABLE gone (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, place TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (base, place)) STRICT, WITHOUT ROWID;
+   CREATE INDEX gone_at ON gone (base, at);
+   CREATE TABLE trails (base TEXT PRIMARY KEY REFERENCES bases ON DELETE CASCADE, revision INTEGER NOT NULL) STRICT;`,
 ]
 
 type Row = Record<string, SQLOutputValue>

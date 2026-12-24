@@ -4,14 +4,13 @@ import {
   type Field,
   fieldsOf,
   formulaShown,
-  functionNames,
-  type How,
-  hows,
   inOrder,
   type Kind,
   kinds,
   type Option,
   type RawEdit,
+  type RollupHow,
+  rollupHows,
   type Table,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
@@ -20,15 +19,24 @@ import { Dialog } from '../../controls/dialog.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
 import { kindNames } from '../fields.ts'
+import { draftOf, FieldParts, partsOf } from './field-parts.tsx'
+import { FormulaBox } from './formula-box.tsx'
 
 type OptionDraft = Pick<Option, 'name' | 'color'> & { readonly id?: string; readonly key: string }
-const howNames: Readonly<Record<How, string>> = {
+const howNames: Readonly<Record<RollupHow, string>> = {
   count: 'Count',
   sum: 'Sum',
   average: 'Average',
   min: 'Smallest',
   max: 'Largest',
-  list: 'List',
+  list: 'List without repeats',
+  joined: 'All as text',
+  median: 'Median',
+  range: 'Largest minus smallest',
+  unique: 'Count of different values',
+  filled: 'Count of filled',
+  all: 'All of them are on or filled',
+  any: 'Any of them is on or filled',
 }
 const symbols = ['$', '€', '£', '¥', '₹', 'S$']
 
@@ -58,34 +66,38 @@ export function FieldDialog({
     [symbol, setSymbol] = useState((field?.kind === 'number' ? field.symbol : '') || '$'),
     [time, setTime] = useState(field?.kind === 'date' && field.time),
     [target, setTarget] = useState(inOrder(base.tables).find(({ id }) => id !== table.id)?.id ?? table.id),
-    [link, setLink] = useState(field?.kind === 'rollup' ? field.link : (links[0]?.id ?? '')),
-    [from, setFrom] = useState(field?.kind === 'rollup' ? field.field : ''),
-    [how, setHow] = useState<How>(field?.kind === 'rollup' ? field.how : 'count'),
+    [link, setLink] = useState(
+      field?.kind === 'rollup' || field?.kind === 'lookup' ? field.link : (links[0]?.id ?? ''),
+    ),
+    [from, setFrom] = useState(field?.kind === 'rollup' || field?.kind === 'lookup' ? field.field : ''),
+    [how, setHow] = useState<RollupHow>(field?.kind === 'rollup' ? field.how : 'count'),
     [formula, setFormula] = useState(field?.kind === 'formula' ? formulaShown(table, field) : ''),
+    [draft, setDraft] = useState(() => draftOf(base, table, field)),
     [problem, setProblem] = useState<string>()
   // A link stays a link, because its other end is in another table.
   const offered =
     field === undefined ? kinds : field.kind === 'link' ? ['link' as const] : kinds.filter((one) => one !== 'link')
   const linked = table.fields[link],
-    linkedTable = linked?.kind === 'link' ? base.tables[linked.table] : undefined
+    linkedTable = linked?.kind === 'link' ? base.tables[linked.table] : undefined,
+    isTaken = kind === 'rollup' || kind === 'lookup'
 
   const save = () => {
-    const parts: Record<string, unknown> = {}
+    const parts = partsOf(kind, draft, options, format !== 'percent')
     if (kind === 'choice' || kind === 'choices')
       parts['options'] = options.filter((option) => option.name.trim() !== '').map(({ key: _key, ...option }) => option)
     if (kind === 'number') Object.assign(parts, { format, decimals, symbol: format === 'money' ? symbol : '' })
     if (kind === 'date') parts['time'] = time
     if (kind === 'link' && field === undefined) parts['table'] = target
     if (kind === 'formula') parts['formula'] = formula
-    if (kind === 'rollup')
+    if (isTaken)
       Object.assign(parts, {
         link,
-        how,
+        ...(kind === 'rollup' ? { how } : {}),
         ...(from === '' || linkedTable?.fields[from] === undefined
           ? {}
           : { [field === undefined ? 'field' : 'from']: from }),
       })
-    if (kind === 'rollup' && links.length === 0) return setProblem('Add a link to another table first')
+    if (isTaken && links.length === 0) return setProblem('Add a link to another table first')
     if (name.trim() === '') return setProblem('Give the field a name')
     const edit: RawEdit =
       field === undefined
@@ -135,7 +147,7 @@ export function FieldDialog({
               <select
                 className="ao-input at-color"
                 data-color={option.color}
-                aria-label={`Colour of ${option.name}`}
+                aria-label={`Color of ${option.name}`}
                 value={option.color}
                 onChange={(event) => changeOption(option.key, { color: event.currentTarget.value as Option['color'] })}
               >
@@ -240,7 +252,14 @@ export function FieldDialog({
       ) : (
         <label className="ao-field">
           Links to records in
-          <select className="ao-input" value={target} onChange={(event) => setTarget(event.currentTarget.value)}>
+          <select
+            className="ao-input"
+            value={target}
+            onChange={(event) => {
+              setTarget(event.currentTarget.value)
+              setDraft({ ...draft, filter: undefined })
+            }}
+          >
             {inOrder(base.tables).map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
@@ -250,13 +269,20 @@ export function FieldDialog({
           <span className="ao-quiet">That table gets a field that shows the links from its side.</span>
         </label>
       )}
-      {kind !== 'rollup' ? null : links.length === 0 ? (
-        <p className="ao-quiet">A rollup takes values from linked records. Add a link to another table first.</p>
+      {!isTaken ? null : links.length === 0 ? (
+        <p className="ao-quiet">This takes values from linked records. Add a link to another table first.</p>
       ) : (
         <>
           <label className="ao-field">
             Follow the link
-            <select className="ao-input" value={link} onChange={(event) => setLink(event.currentTarget.value)}>
+            <select
+              className="ao-input"
+              value={link}
+              onChange={(event) => {
+                setLink(event.currentTarget.value)
+                setDraft({ ...draft, filter: undefined })
+              }}
+            >
               {links.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
@@ -265,19 +291,25 @@ export function FieldDialog({
             </select>
           </label>
           <div className="ao-pair">
-            <label className="ao-field">
-              Take the
-              <select className="ao-input" value={how} onChange={(event) => setHow(event.currentTarget.value as How)}>
-                {hows.map((one) => (
-                  <option key={one} value={one}>
-                    {howNames[one]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {how === 'count' ? null : (
+            {kind === 'lookup' ? null : (
               <label className="ao-field">
-                of
+                Take the
+                <select
+                  className="ao-input"
+                  value={how}
+                  onChange={(event) => setHow(event.currentTarget.value as RollupHow)}
+                >
+                  {rollupHows.map((one) => (
+                    <option key={one} value={one}>
+                      {howNames[one]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {kind === 'rollup' && how === 'count' ? null : (
+              <label className="ao-field">
+                {kind === 'lookup' ? 'Show the' : 'of'}
                 <select
                   className="ao-input"
                   required
@@ -298,27 +330,18 @@ export function FieldDialog({
           </div>
         </>
       )}
-      {kind !== 'formula' ? null : (
-        <label className="ao-field">
-          Formula
-          <textarea
-            className="ao-input at-formula"
-            rows={3}
-            spellCheck={false}
-            placeholder={'{Price} * {Amount}'}
-            value={formula}
-            onChange={(event) => setFormula(event.currentTarget.value)}
-          />
-          <span className="ao-quiet">
-            Fields go in braces:{' '}
-            {fieldsOf(table)
-              .slice(0, 4)
-              .map(({ name }) => `{${name}}`)
-              .join(', ')}
-            . Functions: {functionNames.join(', ')}.
-          </span>
-        </label>
-      )}
+      {kind !== 'formula' ? null : <FormulaBox table={table} formula={formula} change={setFormula} />}
+      <FieldParts
+        base={base}
+        table={table}
+        target={kind === 'link' ? base.tables[field?.kind === 'link' ? field.table : target] : linkedTable}
+        kind={kind}
+        format={format}
+        time={time}
+        options={options}
+        draft={draft}
+        change={(parts) => setDraft((now) => ({ ...now, ...parts }))}
+      />
     </Dialog>
   )
 }

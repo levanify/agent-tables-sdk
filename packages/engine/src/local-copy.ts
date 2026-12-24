@@ -51,6 +51,11 @@ export class LocalCopy {
     }
     return request(base, edits, context, this.role)
   }
+  /** Tells the copy who has this base. */
+  know(people: NonNullable<Base['people']>): void {
+    this.#saved = { ...this.#saved, people }
+    this.#settle(this.#waiting)
+  }
   edit(changeId: string, says: string, edits: readonly RawEdit[]): Waiting | Refusal {
     const next = { changeId, says, edits, baseRevision: this.#revision, at: new Date().toISOString() },
       done = this.#try(this.#shown, next)

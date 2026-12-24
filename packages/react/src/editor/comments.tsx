@@ -1,0 +1,335 @@
+import {
+  atLeast,
+  type Comment,
+  commentParts,
+  peopleHere,
+  type Reaction,
+  type Row,
+  reactions,
+  type Table,
+  threadsOf,
+  withMentions,
+} from '@agent-tables/engine'
+import { type ReactNode, useRef, useState } from 'react'
+import type { Act } from '../cells/input.tsx'
+import { PopupPress } from '../controls/popup.tsx'
+import { Press } from '../controls/press.tsx'
+import type { BaseView } from '../host.ts'
+
+interface Named {
+  readonly id: string
+  readonly name: string
+}
+const signs: Readonly<Record<Reaction['with'], { readonly sign: string; readonly name: string }>> = {
+  yes: { sign: '👍', name: 'Yes' },
+  love: { sign: '❤️', name: 'Love it' },
+  party: { sign: '🎉', name: 'Hooray' },
+  laugh: { sign: '😄', name: 'Funny' },
+  looking: { sign: '👀', name: 'Looking' },
+  done: { sign: '✅', name: 'Done' },
+}
+
+export function Comments({
+  act,
+  view: { base, role, me },
+  table,
+  row,
+}: {
+  readonly act: Act
+  readonly view: BaseView
+  readonly table: Table
+  readonly row: Row
+}): ReactNode {
+  const people = peopleHere(base)
+  const [answering, answer] = useState<string>(),
+    [writing, write] = useState<string>()
+  const mayComment = atLeast(role, 'commenter'),
+    threads = threadsOf(base, table.id, row.id)
+  if (threads.length === 0 && !mayComment) return null
+  // Those who have left keep the name they wrote under.
+  const nameOf = (person: string) =>
+    base.people?.[person]?.name ?? Object.values(base.comments).find(({ by }) => by === person)?.byName
+  const add = (text: string, replyTo?: string) =>
+    act(
+      [
+        {
+          edit: 'addComment',
+          table: table.id,
+          record: row.id,
+          text,
+          ...(replyTo === undefined ? {} : { replyTo }),
+        },
+      ],
+      replyTo === undefined ? 'Comment' : 'Answer a comment',
+    )
+  const react = (comment: Comment, word: Reaction['with']) =>
+    act(
+      [
+        {
+          edit: 'reactToComment',
+          comment: comment.id,
+          with: word,
+          on: comment.reactions?.[`${word}_${me.id}`] === undefined,
+        },
+      ],
+      'React to a comment',
+    )
+  return (
+    <section className="ao-panel-part" aria-label="Comments">
+      <h3 className="ao-panel-title">Comments</h3>
+      {threads.map(({ id, done, comments }) => (
+        <div key={id} className="ao-thread" data-open={done ? 'no' : 'yes'}>
+          {comments.map((comment) =>
+            writing === comment.id ? (
+              <Writing
+                key={comment.id}
+                says="Change your comment"
+                doneSays="Save"
+                people={people}
+                start={comment.text}
+                close={() => write(undefined)}
+                send={(text) =>
+                  text === comment.text ||
+                  act([{ edit: 'changeComment', comment: comment.id, text }], 'Change a comment')
+                }
+              />
+            ) : (
+              <article key={comment.id} className="at-comment" aria-label={`Comment by ${comment.byName}`}>
+                <div className="ao-row">
+                  <b>{comment.byName}</b>
+                  <span className="ao-quiet">
+                    {comment.edited === undefined ? '' : 'Edited · '}
+                    {new Date(comment.at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                  </span>
+                </div>
+                <p>
+                  {commentParts(comment.text, nameOf).map(({ text, person }, at) =>
+                    person === undefined ? (
+                      text
+                    ) : (
+                      // The parts of a text have no names of their own.
+                      <b key={`${at} ${person}`} className="at-mention" data-me={person === me.id}>
+                        {text}
+                      </b>
+                    ),
+                  )}
+                </p>
+                <Reactions comment={comment} me={me.id} mayReact={mayComment} react={(word) => react(comment, word)} />
+                {!mayComment || (comment.by !== me.id && role !== 'owner') ? null : (
+                  <div className="ao-row at-comment-tools">
+                    {comment.by !== me.id ? null : <Press says="Edit" onPress={() => write(comment.id)} />}
+                    <Press
+                      says="Delete"
+                      onPress={() => act([{ edit: 'deleteComment', comment: comment.id }], 'Delete a comment')}
+                    />
+                  </div>
+                )}
+              </article>
+            ),
+          )}
+          {!mayComment ? null : answering === id ? (
+            <Writing
+              says="Write an answer"
+              doneSays="Answer"
+              people={people}
+              close={() => answer(undefined)}
+              send={(text) => add(text, comments[0]?.id)}
+            />
+          ) : (
+            <div className="ao-row">
+              <Press says="Answer" onPress={() => answer(id)} />
+              <Press
+                says={done ? 'Open again' : 'Done'}
+                onPress={() =>
+                  act(
+                    [
+                      {
+                        edit: 'setCommentDone',
+                        comment: (comments.find((one) => one.id === id) ?? comments[0])?.id ?? id,
+                        done: !done,
+                      },
+                    ],
+                    done ? 'Open a comment' : 'Finish a comment',
+                  )
+                }
+              />
+            </div>
+          )}
+        </div>
+      ))}
+      {!mayComment ? null : <Writing says="Write a comment" doneSays="Comment" people={people} send={add} />}
+    </section>
+  )
+}
+function Reactions({
+  comment: { reactions: given = {} },
+  me,
+  mayReact,
+  react,
+}: {
+  readonly comment: Comment
+  readonly me: string
+  readonly mayReact: boolean
+  readonly react: (word: Reaction['with']) => void
+}): ReactNode {
+  const all = Object.values(given)
+  if (all.length === 0 && !mayReact) return null
+  return (
+    <span className="at-chips">
+      {reactions.map((word) => {
+        const by = all.filter((one) => one.with === word),
+          names = by.map(({ byName }) => byName).join(', ')
+        return by.length === 0 ? null : (
+          <button
+            key={word}
+            type="button"
+            className="at-chip at-reaction"
+            title={names}
+            aria-label={`${signs[word].name}: ${names}`}
+            aria-pressed={by.some((one) => one.by === me)}
+            disabled={!mayReact}
+            onClick={() => react(word)}
+          >
+            {signs[word].sign} {by.length}
+          </button>
+        )
+      })}
+      {!mayReact ? null : (
+        <PopupPress icon="plus" says="React" shown={false}>
+          {(close) => (
+            <div className="at-chips">
+              {reactions.map((word) => (
+                <button
+                  key={word}
+                  type="button"
+                  className="ao-press"
+                  title={signs[word].name}
+                  aria-label={signs[word].name}
+                  onClick={() => {
+                    close()
+                    react(word)
+                  }}
+                >
+                  {signs[word].sign}
+                </button>
+              ))}
+            </div>
+          )}
+        </PopupPress>
+      )}
+    </span>
+  )
+}
+const mentioned = /(^|\s)@([^\s@]*)$/
+/** A box for a comment. Typing @ offers the people to mention. */
+function Writing({
+  says,
+  doneSays,
+  people,
+  start = '',
+  send,
+  close,
+}: {
+  readonly says: string
+  readonly doneSays: string
+  readonly people: readonly Named[]
+  readonly start?: string
+  /** Gives false when the text could not be sent, and it stays in the box then. */
+  readonly send: (text: string) => boolean
+  readonly close?: () => void
+}): ReactNode {
+  const known = (id: string) => people.find((person) => person.id === id)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const [text, setText] = useState(() =>
+      // Somebody who has left has no name to type, so the mention stays as it is kept.
+      commentParts(start, (id) => known(id)?.name)
+        .map((part) =>
+          part.person === undefined || known(part.person) !== undefined ? part.text : `<@${part.person}>`,
+        )
+        .join(''),
+    ),
+    // Two people may have the same name. The one that was picked is meant.
+    [picked, setPicked] = useState<readonly Named[]>(() =>
+      commentParts(start, () => undefined).flatMap(({ person }) => (person === undefined ? [] : (known(person) ?? []))),
+    ),
+    [word, setWord] = useState<string>(),
+    [at, setAt] = useState(0)
+  const found =
+    word === undefined ? [] : people.filter(({ name }) => name.toLowerCase().includes(word.toLowerCase())).slice(0, 6)
+  const look = () => {
+    const area = box.current
+    if (area === null) return
+    const next = mentioned.exec(area.value.slice(0, area.selectionStart))?.[2]
+    if (next !== word) setAt(0)
+    setWord(next)
+  }
+  const pick = (person: Named) => {
+    const area = box.current
+    if (area === null || word === undefined) return
+    area.setRangeText(`@${person.name} `, area.selectionStart - word.length - 1, area.selectionStart, 'end')
+    setText(area.value)
+    setPicked([person, ...picked])
+    setWord(undefined)
+    area.focus()
+  }
+  const done = () => {
+    if (text.trim() === '' || !send(withMentions(text, [...picked, ...people]))) return
+    setText('')
+    setPicked([])
+    close?.()
+  }
+  return (
+    <div className="ao-writing">
+      <textarea
+        ref={box}
+        className="ao-input"
+        rows={2}
+        // Opened by a press, so this is where the person goes on.
+        autoFocus={close !== undefined}
+        aria-label={says}
+        placeholder={says}
+        value={text}
+        onChange={(event) => {
+          setText(event.currentTarget.value)
+          look()
+        }}
+        onSelect={look}
+        onKeyDown={(event) => {
+          const person = found[at]
+          if (person !== undefined && !event.metaKey && !event.ctrlKey) {
+            if (event.key === 'ArrowDown') setAt(Math.min(at + 1, found.length - 1))
+            else if (event.key === 'ArrowUp') setAt(Math.max(at - 1, 0))
+            else if (event.key === 'Enter' || event.key === 'Tab') pick(person)
+            else if (event.key === 'Escape') setWord(undefined)
+            else return
+          } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) done()
+          else if (event.key === 'Escape' && close !== undefined) close()
+          else return
+          event.preventDefault()
+          event.stopPropagation()
+        }}
+      />
+      {found.length === 0 ? null : (
+        <div className="at-menu at-people" role="listbox" aria-label="People to mention">
+          {found.map((person, index) => (
+            <button
+              key={person.id}
+              type="button"
+              role="option"
+              aria-selected={index === at}
+              data-at={index === at}
+              className="ao-press at-menu-item"
+              onClick={() => pick(person)}
+            >
+              @{person.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="ao-panel-buttons">
+        {close === undefined ? null : <Press says="Cancel" onPress={close} />}
+        <Press says={doneSays} look="main" off={text.trim() === ''} onPress={done} />
+      </div>
+    </div>
+  )
+}

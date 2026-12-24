@@ -1,15 +1,17 @@
 import { z } from 'zod'
-import { cell, textOf } from '../cells.ts'
+import { cell, lookOf, textOf } from '../cells.ts'
+import { exactDuration } from '../durations.ts'
 import { parseFormula, renameFields } from '../formula.ts'
 import {
   type Base,
+  barcodes,
   color,
   colors,
+  dateLooks,
   type Field,
   type FieldOf,
   fieldId,
   fieldsOf,
-  how,
   inOrder,
   isWorkedOut,
   kinds,
@@ -17,12 +19,16 @@ import {
   numberFormat,
   type Option,
   optionId,
+  ratingIcons,
   recordsOf,
+  rollupHow,
   type Table,
   tableId,
+  type Value,
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
-import type { Put } from '../tree.ts'
+import { isZone } from '../schedule.ts'
+import type { Json, Put } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
 import {
   before,
@@ -38,20 +44,72 @@ import {
   tableIn,
   tableKey,
 } from './edit.ts'
+import { addressProblem, countingIn, given, withOptions } from './field-options.ts'
+import { filterInput } from './screens.ts'
 
-const mostFields = 200
+export const mostFields = 200
+export const mostTables = 100
 const optionInput = z.union([name, z.strictObject({ id: optionId.optional(), name, color: color.optional() })])
 const parts = {
   options: z.array(optionInput).max(500).optional().describe('choice and choices: what can be chosen, as names'),
   table: tableKey.optional().describe('link: the table it links to'),
-  link: fieldKey.optional().describe('rollup: the link field of this table to follow'),
-  field: fieldKey.optional().describe('rollup: the field of the linked records to take'),
-  how: how.optional().describe('rollup: how to take them together'),
-  formula: z.string().max(2_000).optional().describe('formula: such as IF({Paid}, "done", {Total} - {Deposit})'),
+  link: fieldKey.optional().describe('rollup and lookup: the link field of this table to follow'),
+  field: fieldKey.optional().describe('rollup and lookup: the field of the linked records to take'),
+  how: rollupHow
+    .optional()
+    .describe(
+      'rollup: how to take them together. median and range are for numbers and dates, unique and filled count, all and any answer yes or no, list leaves out repeats and joined keeps them',
+    ),
+  filter: filterInput
+    .nullable()
+    .optional()
+    .describe(
+      'rollup and lookup: only the linked records that pass count. link: the picker offers only these, as a guide and not a check. It is about fields of the other table',
+    ),
+  single: z
+    .boolean()
+    .optional()
+    .describe('link: takes one record. Records that link to several already keep them until a link is added'),
+  formula: z
+    .string()
+    .max(2_000)
+    .optional()
+    .describe('formula: such as IF({Paid}, "done", {Total} - {Deposit}). list_functions shows what it can use'),
   format: numberFormat.optional(),
   decimals: z.int().min(0).max(8).optional(),
   symbol: z.string().max(5).optional().describe('number as money: such as $'),
   time: z.boolean().optional().describe('date: whether it has a time'),
+  description: z.string().max(2_000).optional().describe('What the field is for. It shows on the heading'),
+  default: z
+    .json()
+    .optional()
+    .describe('What new records start with. A date can be "today" or "today+7", and people "me". Null for nothing'),
+  unique: z.boolean().optional().describe('text, email, url, phone and number: no two records may have the same'),
+  rich: z.boolean().optional().describe('long: the text is Markdown and shows as formatted text'),
+  most: z.int().min(1).max(10).optional().describe('rating: the highest, 5 if left out'),
+  icon: z.enum(ratingIcons).optional().describe('rating: star if left out'),
+  grouped: z.boolean().optional().describe('number: 1,200 and not 1200. True if left out'),
+  bar: z.boolean().optional().describe('number as percent: shows a bar'),
+  lowest: z.number().nullable().optional().describe('number: the lowest that can be written'),
+  highest: z.number().nullable().optional().describe('number: the highest that can be written'),
+  look: z.enum(dateLooks).optional().describe('date: how people see it. You always read and write 2026-01-31'),
+  half: z.boolean().optional().describe('date with a time: 1:30 pm and not 13:30'),
+  many: z.boolean().optional().describe('person: takes several people'),
+  seconds: z.boolean().optional().describe('duration: h:mm:ss and not h:mm'),
+  code: z.enum(barcodes).optional().describe('barcode: its kind'),
+  prefix: z.string().max(20).optional().describe('counter: text before the number, such as INV-'),
+  digits: z.int().min(1).max(12).optional().describe('counter: at least this many digits, such as 4 for 0042'),
+  fields: z
+    .array(fieldKey)
+    .max(200)
+    .optional()
+    .describe('changedAt and changedBy: only changes of these fields count. An empty list means any'),
+  label: z.string().trim().min(1).max(100).optional().describe('button: what it says'),
+  address: z
+    .string()
+    .max(2_000)
+    .optional()
+    .describe('button: a formula for the http or https address it opens, such as "https://example.com/" & {Code}'),
 }
 const kind = z.enum(kinds as readonly [Field['kind'], ...Field['kind'][]])
 export const fieldInput = z.strictObject({ id: ownId, name, kind, ...parts })
@@ -82,7 +140,11 @@ function optionsFrom(
     : refuse('invalid', 'Two options have the same ID')
 }
 /** The kept form of a field, with names turned into IDs. A link needs its other half, so it is made elsewhere. */
-function fieldFrom(
+function fieldFrom(...[base, table, input, about, old, context]: Parameters<typeof kindFrom>): Field | Refusal {
+  const made = kindFrom(base, table, input, about, old, context)
+  return isRefusal(made) ? made : withOptions(base, made, input, old)
+}
+function kindFrom(
   base: Base,
   table: Table,
   input: FieldInput,
@@ -99,9 +161,43 @@ function fieldFrom(
         format: input.format ?? 'plain',
         decimals: input.decimals ?? (input.format === 'money' ? 2 : 0),
         symbol: input.symbol ?? (input.format === 'money' ? '$' : ''),
+        ...given({ grouped: input.grouped, bar: input.bar, lowest: input.lowest, highest: input.highest }),
       }
     case 'date':
-      return { ...shared, kind: 'date', time: input.time ?? false }
+      return { ...shared, kind: 'date', time: input.time ?? false, ...given({ look: input.look, half: input.half }) }
+    case 'long':
+      return { ...shared, kind: 'long', ...given({ rich: input.rich }) }
+    case 'rating':
+      return { ...shared, kind: 'rating', ...given({ most: input.most, icon: input.icon }) }
+    case 'counter':
+      return { ...shared, kind: 'counter', ...given({ prefix: input.prefix || undefined, digits: input.digits }) }
+    case 'person':
+      return { ...shared, kind: 'person', many: input.many ?? false }
+    case 'duration':
+      return { ...shared, kind: 'duration', seconds: input.seconds ?? false }
+    case 'barcode':
+      return { ...shared, kind: 'barcode', code: input.code ?? 'qr' }
+    case 'changedAt':
+    case 'changedBy': {
+      const ids: string[] = []
+      for (const name of input.fields ?? []) {
+        // What was watched before may be deleted by now.
+        const wasWatched = old?.kind === input.kind && old.fields?.includes(name)
+        if (wasWatched && table.fields[name] === undefined) continue
+        const found = find('field', table.fields, name)
+        if (isRefusal(found)) return found
+        if (isWorkedOut(found)) return refuse('invalid', `${found.name} is worked out by itself, so nobody changes it`)
+        if (!ids.includes(found.id)) ids.push(found.id)
+      }
+      return { ...shared, kind: input.kind, ...(ids.length === 0 ? {} : { fields: ids }) }
+    }
+    case 'button': {
+      if (input.address === undefined) return refuse('invalid', 'Give the address that the button opens')
+      const read = kindFrom(base, table, { ...input, kind: 'formula', formula: input.address }, about, old, context)
+      if (isRefusal(read) || read.kind !== 'formula') return read
+      const no = addressProblem(read.formula)
+      return no ?? { ...shared, kind: 'button', label: input.label ?? input.name.slice(0, 100), address: read.formula }
+    }
     case 'choice':
     case 'choices': {
       const was = old?.kind === 'choice' || old?.kind === 'choices' ? old.options : []
@@ -119,19 +215,24 @@ function fieldFrom(
       const read = parseFormula(formula)
       return missing ?? (isRefusal(read) ? read : { ...shared, kind: 'formula', formula })
     }
+    case 'lookup':
     case 'rollup': {
       const link = find('field', table.fields, input.link ?? '')
       if (isRefusal(link)) return link
       if (link.kind !== 'link') return refuse('invalid', `${link.name} is not a link to another table`)
       const target = base.tables[link.table]
       if (target === undefined) return refuse('not_there', 'The linked table is not there')
-      const how = input.how ?? 'list',
+      const how = input.kind === 'lookup' ? 'lookup' : (input.how ?? 'list'),
         from =
           input.field === undefined && how === 'count'
             ? fieldsOf(target)[0]
             : find('field', target.fields, input.field ?? '')
       if (from === undefined) return refuse('invalid', 'Choose a field of the linked table')
-      return isRefusal(from) ? from : { ...shared, kind: 'rollup', link: link.id, field: from.id, how }
+      if (isRefusal(from)) return from
+      const counting = countingIn(base, target, input.filter, old)
+      if (isRefusal(counting)) return counting
+      const taken = { ...shared, link: link.id, field: from.id, ...counting }
+      return how === 'lookup' ? { ...taken, kind: 'lookup' } : { ...taken, kind: 'rollup', how }
     }
     case 'link':
       return refuse('invalid', 'Make a link as a new field')
@@ -167,7 +268,13 @@ function newField(base: Base, tableKey: string, input: FieldInput, context: Cont
   if (isRefusal(target)) return target
   const mirror = idFor(undefined, fieldId, 'f_', { ...target.fields, [id]: true }, context)
   if (isRefusal(mirror)) return mirror
-  puts.set(at(table.id, id), { id, name: input.name, order, kind: 'link', table: target.id, mirror, holds: true })
+  const link = linkFrom(
+    base,
+    { id, name: input.name, order, kind: 'link', table: target.id, mirror, holds: true },
+    input,
+  )
+  if (isRefusal(link)) return link
+  puts.set(at(table.id, id), link)
   puts.set(at(target.id, mirror), {
     id: mirror,
     name: freeName(target, target.id === table.id ? `${input.name} (back)` : table.name),
@@ -178,6 +285,35 @@ function newField(base: Base, tableKey: string, input: FieldInput, context: Cont
     holds: false,
   })
   return puts.done()
+}
+/** A link with what can be set about it. */
+function linkFrom(
+  base: Base,
+  link: FieldOf<'link'>,
+  input: Pick<FieldInput, 'filter' | 'single' | 'description' | 'default' | 'unique'>,
+): Field | Refusal {
+  const { filter, single: _single, description: _description, ...plain } = link,
+    target = base.tables[link.table]
+  if (target === undefined) return refuse('not_there', 'The linked table is not there')
+  const wanted = input.filter === undefined ? filter : input.filter,
+    offers = countingIn(base, target, wanted, link)
+  if (isRefusal(offers)) return offers
+  return withOptions(
+    base,
+    { ...plain, ...given({ single: input.single ?? link.single }), ...offers },
+    { ...input, description: input.description ?? link.description },
+    undefined,
+  )
+}
+/** A cell the way it can be read as another kind. */
+function readAgain(base: Base, table: Table, old: Field, next: Field, value: Value): Json {
+  if (old.kind === 'person' && next.kind === 'person')
+    return Array.isArray(value) && !next.many ? value.slice(0, 1) : value
+  if (typeof value !== 'number') return textOf(base, old, value, table)
+  if (old.kind === 'rating' && next.kind === 'rating') return Math.min(value, next.most ?? 5)
+  if (next.kind === 'number' || next.kind === 'duration' || next.kind === 'rating') return value
+  if (lookOf(base, old, table).field.kind === 'duration') return exactDuration(value)
+  return old.kind === 'counter' ? textOf(base, old, value) : String(value)
 }
 /** Reads what every record holds again as the new kind. What does not fit becomes blank. */
 function convert(puts: Puts, table: Table, old: Field, next: Field, context: Context): void {
@@ -196,14 +332,27 @@ function convert(puts: Puts, table: Table, old: Field, next: Field, context: Con
   }
   for (const row of recordsOf(table)) {
     const value = cell(base, table, row, old),
-      text = typeof value === 'number' ? String(value) : textOf(base, old, value, table),
-      read = text === '' ? null : valueIn(base, next, text, make)
+      read = value === undefined ? null : valueIn(base, next, readAgain(base, table, old, next, value), make)
     puts.set(`tables/${table.id}/records/${row.id}/values/${next.id}`, isRefusal(read) ? null : read)
   }
   puts.set(at(table.id, next.id), next.kind === 'choice' || next.kind === 'choices' ? { ...next, options } : next)
 }
 
 export const tableEdits = [
+  edit(
+    {
+      name: 'setTimeZone',
+      says: 'Set where the base has its day, for "today", TODAY() and when records were made. Null goes by UTC',
+      example: { zone: 'Asia/Singapore' },
+    },
+    { zone: z.string().max(60).nullable() },
+    (puts, { zone }) => {
+      if (zone !== null && !isZone(zone))
+        return refuse('invalid', `"${zone}" is not a time zone. Use a name such as Asia/Singapore`)
+      puts.set('zone', zone)
+      return undefined
+    },
+  ),
   edit(
     {
       name: 'addTable',
@@ -222,7 +371,8 @@ export const tableEdits = [
       const { base } = puts
       if (Object.values(base.tables).some((table) => table.name.toLowerCase() === name.toLowerCase()))
         return refuse('invalid', `There is a table called "${name}" already`)
-      if (Object.keys(base.tables).length >= 100) return refuse('too_large', 'A base holds at most 100 tables')
+      if (Object.keys(base.tables).length >= mostTables)
+        return refuse('too_large', `A base holds at most ${mostTables} tables`)
       const id = idFor(given, tableId, 't_', base.tables, context)
       if (isRefusal(id)) return id
       const view = context.id('v_')
@@ -298,7 +448,7 @@ export const tableEdits = [
   edit(
     {
       name: 'changeField',
-      says: 'Rename, move or set up a field. A new kind reads every value again, and blanks what does not fit',
+      says: 'Rename, move or set up a field. A new kind reads every value again, and blanks what does not fit. New limits leave the values that are there alone',
       example: { table: 'People', field: 'Stage', options: ['Lead', 'Customer', 'Former customer'] },
     },
     {
@@ -336,9 +486,13 @@ export const tableEdits = [
       for (const [id, order] of orders ?? []) if (id !== old.id) puts.set(`${at(table.id, id)}/order`, order)
       const about = { id: old.id, order: orders?.get(old.id) ?? old.order }
       const { table: _table, ...kept } = old as Field & { readonly table?: string }
-      const next =
-        old.kind === 'link'
-          ? { ...old, ...about, name: input.name ?? old.name }
+      const shown = { ...old, ...about, name: input.name ?? old.name },
+        // A new name or place must not need everything that the field is made of to be there still.
+        isSame = Object.keys(input).every((part) => part === 'name') && from === undefined
+      const next = isSame
+        ? shown
+        : old.kind === 'link'
+          ? linkFrom(base, shown as FieldOf<'link'>, input)
           : fieldFrom(
               base,
               table,
@@ -355,8 +509,11 @@ export const tableEdits = [
             )
       if (isRefusal(next)) return next
       const isNew = wanted !== old.kind && !isWorkedOut(next)
-      if (isNew || (next.kind === 'date' && old.kind === 'date' && next.time !== old.time))
-        convert(puts, table, old, next, context)
+      const isNarrower =
+        (next.kind === 'date' && old.kind === 'date' && next.time !== old.time) ||
+        (next.kind === 'person' && old.kind === 'person' && old.many && !next.many) ||
+        (next.kind === 'rating' && old.kind === 'rating' && (next.most ?? 5) < (old.most ?? 5))
+      if (isNew || isNarrower) convert(puts, table, old, next, context)
       else puts.set(at(table.id, old.id), next)
       return undefined
     },
@@ -384,5 +541,5 @@ export const tableEdits = [
 ]
 
 /** The formula with field names instead of IDs. */
-export const formulaShown = (table: Table, { formula }: FieldOf<'formula'>): string =>
+export const formulaShown = (table: Table, { formula }: Pick<FieldOf<'formula'>, 'formula'>): string =>
   renameFields(formula, (id) => table.fields[id]?.name ?? 'deleted field')

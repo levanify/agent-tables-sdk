@@ -1,0 +1,152 @@
+import { createHash } from 'node:crypto'
+import {
+  aboutContent,
+  type Base,
+  cleanName,
+  filesNamed,
+  type HeldFile,
+  heldFile,
+  isPicture,
+  type Json,
+  type Put,
+  packFile,
+  type Refusal,
+  refuse,
+  sizeText,
+} from '@agent-tables/engine'
+import type { Store } from './store.ts'
+import { newId } from './tokens.ts'
+
+/** In bytes. */
+export interface FileLimits {
+  readonly file: number
+  readonly base: number
+}
+export const usualLimits: FileLimits = { file: 25_000_000, base: 1_000_000_000 }
+/** How long a file may wait to be put in a record. After that nobody can have it any more. */
+const waits = 24 * 60 * 60 * 1000
+
+interface Kept {
+  readonly file: HeldFile
+  /** The print of the content. Files with the same content share it. */
+  readonly hash: string
+}
+const keptIn = (row: Readonly<Record<string, unknown>>): Kept => ({
+  file: heldFile.parse(JSON.parse(String(row['about']))),
+  hash: String(row['hash']),
+})
+
+/**
+ * The content of files. A base only names them. Callers have checked access to the base.
+ *
+ * A file that was ever in a record stays, because undo, restore and history can bring it back. One that
+ * never got into a record goes after a day.
+ */
+export class Files {
+  readonly #store: Store
+  readonly limits: FileLimits
+  constructor(store: Store, limits: FileLimits = usualLimits) {
+    this.#store = store
+    this.limits = limits
+  }
+
+  add(base: string, givenName: string, content: Uint8Array): HeldFile | Refusal {
+    const name = cleanName(givenName),
+      { file: most, base: mostInBase } = this.limits
+    if (content.length === 0) return refuse('invalid', `${name} is empty`)
+    if (content.length > most) return refuse('too_large', `${name} is larger than ${sizeText(most)}`)
+    const file: HeldFile = { id: newId('x_'), name, size: content.length, ...aboutContent(content, name) },
+      hash = createHash('sha256').update(content).digest('hex')
+    return this.#store.together(() => {
+      this.#forgetUnused(base)
+      const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', base)?.['held'] ?? 0)
+      if (held + file.size > mostInBase)
+        return refuse(
+          'too_large',
+          `The files of a base take at most ${sizeText(mostInBase)}, with those that its history keeps. There is no room for ${name}`,
+        )
+      this.#store.run('INSERT OR IGNORE INTO contents VALUES (?, ?)', hash, content)
+      this.#store.run(
+        'INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, 0)',
+        base,
+        file.id,
+        packFile(file),
+        file.size,
+        hash,
+        new Date().toISOString(),
+      )
+      return file
+    })
+  }
+  #forgetUnused(base: string): void {
+    const before = new Date(Date.now() - waits).toISOString()
+    for (const { id, hash } of this.#store.all(
+      'SELECT id, hash FROM files WHERE base = ? AND used = 0 AND added < ?',
+      base,
+      before,
+    )) {
+      this.#store.run('DELETE FROM files WHERE base = ? AND id = ?', base, String(id))
+      this.#store.run(
+        'DELETE FROM contents WHERE hash = ? AND NOT EXISTS (SELECT 1 FROM files WHERE files.hash = contents.hash)',
+        String(hash),
+      )
+    }
+  }
+
+  find(base: string, id: string): Kept | undefined {
+    const row = this.#store.one('SELECT about, hash FROM files WHERE base = ? AND id = ?', base, id)
+    return row === undefined ? undefined : keptIn(row)
+  }
+  content({ hash }: Kept): Uint8Array<ArrayBuffer> {
+    const content = this.#store.one('SELECT content FROM contents WHERE hash = ?', hash)?.['content']
+    if (!(content instanceof Uint8Array)) throw new Error('This file has no content')
+    return content as Uint8Array<ArrayBuffer>
+  }
+
+  /** Refuses a change that names a file which was not added to this base, or that lies about one. */
+  allow(base: string, puts: readonly Put[]): Refusal | undefined {
+    const seen = new Map<string, string>()
+    for (const named of filesNamed(puts.map(({ after }) => after))) {
+      // Only the name is for people to change.
+      const said = packFile({ ...named, name: '' })
+      if (seen.get(named.id) === said) continue
+      seen.set(named.id, said)
+      const kept = this.find(base, named.id)
+      if (kept === undefined) return refuse('invalid', `${named.name} was not added to this base. Add the file first`)
+      if (packFile({ ...kept.file, name: '' }) !== said)
+        return refuse('invalid', `Only the name of ${named.name} can be changed. Write the rest as it was read`)
+    }
+    for (const id of seen.keys()) this.#store.run('UPDATE files SET used = 1 WHERE base = ? AND id = ?', base, id)
+    return undefined
+  }
+  /** Lets a copy of a base have the files that are in its records. They share the content. */
+  share(from: string, to: string, base: Base): void {
+    for (const id of new Set(filesNamed(base as unknown as Json).map((file) => file.id)))
+      this.#store.run(
+        'INSERT INTO files SELECT ?, id, about, size, hash, added, 1 FROM files WHERE base = ? AND id = ?',
+        to,
+        from,
+        id,
+      )
+  }
+}
+
+const encoded = (name: string): string =>
+  encodeURIComponent(name).replaceAll(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`)
+/**
+ * What goes with a file, so that nothing in it can run as a page of this site. Only the pictures that a
+ * browser shows without running anything are shown. Everything else is a download without a kind.
+ */
+export function headersFor(file: HeldFile, name: string, download: boolean): Record<string, string> {
+  const shows = isPicture(file),
+    clean = cleanName(name),
+    plain = clean.replaceAll(/[^\x20-\x7E]|["\\%]/g, '_')
+  return {
+    'Content-Type': shows ? file.type : 'application/octet-stream',
+    'Content-Disposition': `${shows && !download ? 'inline' : 'attachment'}; filename="${plain}"; filename*=UTF-8''${encoded(clean)}`,
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+    'X-Content-Type-Options': 'nosniff',
+    // A browser may keep it, but asks each time whether the person may still see it.
+    'Cache-Control': 'private, no-cache',
+  }
+}

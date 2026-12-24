@@ -1,58 +1,139 @@
-import { type Field, type FieldOf, type Filter, fieldsOf, nameField, type Table, type View } from '@agent-tables/engine'
+import {
+  type Base,
+  canBeLane,
+  type Field,
+  type Filter,
+  fieldsIn,
+  fieldsOf,
+  groupsOf,
+  nameField,
+  rulesIn,
+  type Sort,
+  type Table,
+  type View,
+} from '@agent-tables/engine'
 import type { ReactNode } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { Rules } from '../dialogs/rules.tsx'
 import { changeView, isDay } from '../fields.ts'
+import { ColorMenu, HeightMenu } from './view-menus.tsx'
+import { ViewSetup } from './view-setup.tsx'
 
 export function Toolbar({
   act,
+  base,
   table,
   view,
   search,
   setSearch,
-  exportCsv,
+  findNext,
+  exchange,
   mayEdit,
+  more,
 }: {
   readonly act: Act
+  readonly base: Base
   readonly table: Table
   readonly view: View
   readonly search: string
   readonly setSearch: (text: string) => void
-  readonly exportCsv: () => void
+  /** Goes to the next or previous match, where the view can. */
+  readonly findNext: ((way: 1 | -1) => void) | undefined
+  /** The ways in and out for files. */
+  readonly exchange: ReactNode
   readonly mayEdit: boolean
+  readonly more?: ReactNode
 }): ReactNode {
   const change = (parts: Readonly<Record<string, unknown>>, says: string) => act([changeView(table, view, parts)], says)
   const fields = fieldsOf(table),
-    rules = view.filter?.rules.length ?? 0,
+    rules = rulesIn(view.filter).length,
     hidden = view.hidden.filter((id) => table.fields[id] !== undefined).length
-  const isDated = view.kind === 'calendar' || view.kind === 'timeline'
+  const isLocked = view.locked === true,
+    groups = groupsOf(table, view)
+  const isDated = view.kind === 'calendar' || view.kind === 'timeline' || view.kind === 'gantt'
   return (
     <div className="at-tools">
-      {!mayEdit ? null : (
+      {!isLocked ? null : mayEdit ? (
+        <Press icon="lock" says="Locked. Unlock to change" onPress={() => change({ locked: false }, 'Unlock a view')} />
+      ) : (
+        <span className="ao-quiet">Locked view</span>
+      )}
+      {!mayEdit || isLocked ? null : (
         <>
           <PopupPress icon="filter" says={rules === 0 ? 'Filter' : `Filter (${rules})`} on={rules > 0} wide>
             {() => (
               <Rules
+                base={base}
                 table={table}
                 filter={view.filter}
                 change={(filter: Filter) =>
-                  change({ filter: filter.rules.length === 0 ? null : filter }, 'Change the filter')
+                  change({ filter: rulesIn(filter).length === 0 ? null : filter }, 'Change the filter')
                 }
               />
             )}
           </PopupPress>
-          {isDated ? null : (
+          {view.kind === 'calendar' ? null : (
             <PopupPress
               icon="sort"
               says={view.sorts.length === 0 ? 'Sort' : `Sort (${view.sorts.length})`}
               on={view.sorts.length > 0}
             >
-              {() => <Sorts table={table} view={view} change={(sorts) => change({ sorts }, 'Change the order')} />}
+              {() => (
+                <Sorts table={table} sorts={view.sorts} change={(sorts) => change({ sorts }, 'Change the order')} />
+              )}
             </PopupPress>
           )}
           {view.kind !== 'grid' ? null : (
+            <>
+              <PopupPress
+                icon="group"
+                says={
+                  groups.length === 0
+                    ? 'Group'
+                    : `Group: ${groups.map(({ field }) => table.fields[field]?.name).join(', ')}`
+                }
+                on={groups.length > 0}
+              >
+                {() => (
+                  <>
+                    <Sorts
+                      table={table}
+                      sorts={groups}
+                      change={(next) => change({ groups: next }, 'Change the groups')}
+                      says="Group by"
+                      most={3}
+                    />
+                    {groups.length === 0 ? null : (
+                      <label className="at-tick">
+                        <input
+                          type="checkbox"
+                          checked={view.hideEmptyGroups === true}
+                          onChange={(event) =>
+                            change({ hideEmptyGroups: event.currentTarget.checked }, 'Change the groups')
+                          }
+                        />
+                        Hide empty groups
+                      </label>
+                    )}
+                  </>
+                )}
+              </PopupPress>
+              <PopupPress icon="rowHeight" says="Row height" on={(view.rowHeight ?? 'short') !== 'short'}>
+                {(close) => (
+                  <HeightMenu
+                    view={view}
+                    pick={(rowHeight) => {
+                      close()
+                      change({ rowHeight }, 'Change the row height')
+                    }}
+                  />
+                )}
+              </PopupPress>
+            </>
+          )}
+          {view.kind !== 'timeline' ? null : (
             <FieldChoice
               icon="group"
               says="Group"
@@ -66,21 +147,32 @@ export function Toolbar({
             <FieldChoice
               icon="kanban"
               says="Lanes"
-              fields={fields.filter((field): field is FieldOf<'choice'> => field.kind === 'choice')}
+              fields={fields.filter(canBeLane)}
               value={view.group}
               pick={(group) => change({ group }, 'Change the lanes')}
+            />
+          )}
+          {(view.kind !== 'gallery' && view.kind !== 'kanban') ||
+          !fields.some(({ kind }) => kind === 'files') ? null : (
+            <FieldChoice
+              icon="gallery"
+              says="Cover"
+              fields={fields.filter(({ kind }) => kind === 'files')}
+              value={view.cover}
+              none="No cover"
+              pick={(cover) => change({ cover }, 'Change the cover')}
             />
           )}
           {!isDated ? null : (
             <FieldChoice
               icon="calendar"
-              says={view.kind === 'timeline' ? 'Starts' : 'Date'}
+              says={view.kind === 'calendar' ? 'Date' : 'Starts'}
               fields={fields.filter(isDay)}
               value={view.start}
               pick={(start) => change({ start }, 'Change the date')}
             />
           )}
-          {view.kind !== 'timeline' ? null : (
+          {!isDated ? null : (
             <FieldChoice
               icon="calendar"
               says="Ends"
@@ -90,11 +182,22 @@ export function Toolbar({
               pick={(end) => change({ end }, 'Change the end')}
             />
           )}
+          <PopupPress icon="color" says="Color" on={view.colorBy !== undefined} wide>
+            {() => (
+              <ColorMenu
+                base={base}
+                table={table}
+                view={view}
+                change={(colorBy) => change({ colorBy }, 'Change the colors')}
+              />
+            )}
+          </PopupPress>
+          <ViewSetup base={base} table={table} view={view} change={change} />
           {isDated ? null : (
             <PopupPress icon="settings" says={hidden === 0 ? 'Fields' : `Fields (${hidden} hidden)`} on={hidden > 0}>
               {() => (
                 <div className="at-menu at-ticks">
-                  {fields.map((field) => (
+                  {fieldsIn(table, view).map((field) => (
                     <label key={field.id}>
                       <input
                         type="checkbox"
@@ -120,7 +223,8 @@ export function Toolbar({
           )}
         </>
       )}
-      <Press icon="download" says="CSV" onPress={exportCsv} />
+      {exchange}
+      {more}
       <span className="ao-spread" />
       <input
         type="search"
@@ -129,18 +233,27 @@ export function Toolbar({
         placeholder="Search"
         value={search}
         onChange={(event) => setSearch(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          findNext?.(event.shiftKey ? -1 : 1)
+        }}
       />
     </div>
   )
 }
 function Sorts({
   table,
-  view: { sorts },
+  sorts,
   change,
+  says = 'Sort by',
+  most = 10,
 }: {
   readonly table: Table
-  readonly view: View
-  readonly change: (sorts: View['sorts']) => void
+  readonly sorts: readonly Sort[]
+  readonly change: (sorts: readonly Sort[]) => void
+  readonly says?: string
+  readonly most?: number
 }): ReactNode {
   const free = fieldsOf(table).filter(({ id }) => !sorts.some(({ field }) => field === id))
   return (
@@ -156,19 +269,21 @@ function Sorts({
           <IconPress icon="close" says="Remove" onPress={() => change(sorts.filter((_, index) => index !== at))} />
         </div>
       ))}
-      <select
-        className="ao-input"
-        aria-label="Add a field to sort by"
-        value=""
-        onChange={(event) => change([...sorts, { field: event.currentTarget.value, down: false }])}
-      >
-        <option value="">{sorts.length === 0 ? 'Sort by' : 'Then by'}</option>
-        {free.map(({ id, name }) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
+      {sorts.length >= most ? null : (
+        <select
+          className="ao-input"
+          aria-label={sorts.length === 0 ? says : `${says}, then by`}
+          value=""
+          onChange={(event) => change([...sorts, { field: event.currentTarget.value, down: false }])}
+        >
+          <option value="">{sorts.length === 0 ? says : 'Then by'}</option>
+          {free.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   )
 }
@@ -180,7 +295,7 @@ function FieldChoice({
   none,
   pick,
 }: {
-  readonly icon: 'group' | 'kanban' | 'calendar'
+  readonly icon: 'kanban' | 'calendar' | 'gallery' | 'group'
   readonly says: string
   readonly fields: readonly Field[]
   readonly value: string | undefined

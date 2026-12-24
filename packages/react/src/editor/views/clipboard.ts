@@ -48,7 +48,9 @@ export function pasteEdits(
     for (let column = 0; column < width; column++) {
       const field = fields[column],
         value = isOne ? first[0] : lines[line]?.[column]
-      if (field !== undefined && value !== undefined && !isWorkedOut(field)) values[field.id] = value
+      // The text of a files cell is only names, so there is nothing to write.
+      if (field !== undefined && value !== undefined && !isWorkedOut(field) && field.kind !== 'files')
+        values[field.id] = value
     }
     if (Object.keys(values).length === 0) continue
     const row = rows[line]

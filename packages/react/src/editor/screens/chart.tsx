@@ -1,246 +1,356 @@
+// biome-ignore-all lint/a11y/useKeyWithClickEvents: the arrow keys and Enter of the reader around the bars do the same.
 import {
+  addsUp,
   type Base,
-  cell,
+  type ChartData,
+  type ChartWidget,
+  chartOf,
+  type Dashboard,
+  daysOf,
+  dotsOf,
   type Field,
-  type Group,
-  groups,
-  measured,
-  measuredText,
-  query,
+  figureOf,
+  nameOf,
+  otherKey,
   type Row,
+  rowsOf,
   type Table,
-  type Widget,
 } from '@agent-tables/engine'
-import { type PointerEvent, type ReactNode, useState } from 'react'
-import { isDay } from '../fields.ts'
+import { memo, type ReactNode, useState } from 'react'
+import { Plot, Scatter } from './plot.tsx'
+import { inWords, Legend, type OpenRows, Reader, readable } from './reader.tsx'
+import { type OpenRecord, RecordList } from './record-list.tsx'
 
-export interface Point {
-  readonly key: string
-  readonly name: string
-  readonly value: number
-  readonly text: string
-}
 const mostBars = 20
-const mostSlices = 7
-/** What a widget shows, as rows of a name and a value. */
-export function pointsOf(
-  base: Base,
-  table: Table,
-  widget: Widget,
-): { readonly rows: readonly Row[]; readonly points: readonly Point[] } {
-  const rows = query(base, table, { filter: widget.filter }),
-    by = widget.by === undefined ? undefined : table.fields[widget.by]
-  if (by === undefined) return { rows, points: [] }
-  const point = ({ key, name, rows }: Group): Point => {
-    const value = measured(base, table, rows, widget.measure)
-    return { key, name: name || 'Blank', value: Number(value), text: measuredText(table, widget.measure, value) }
-  }
-  const all = groups(base, table, rows, by)
-  if (widget.kind === 'line') return { rows, points: all.filter(({ key }) => key !== '').map(point) }
-  // Options keep the order people gave them. Anything else goes from large to small.
-  const hasOrder = by.kind === 'choice' || by.kind === 'choices' || isDay(by)
-  const points = all.map(point),
-    sorted = hasOrder ? points : [...points].sort((a, b) => b.value - a.value)
-  if (widget.kind !== 'pie' || sorted.length <= mostSlices + 1) return { rows, points: sorted }
-  const kept = sorted.slice(0, mostSlices),
-    keys = new Set(kept.map(({ key }) => key)),
-    rest = all.filter(({ key }) => !keys.has(key)).flatMap(({ rows }) => rows)
-  return { rows, points: [...kept, point({ key: ' other', name: 'Other', rows: rest })] }
-}
-export function Chart({
-  base,
-  table,
-  widget,
-}: {
+interface Shown {
   readonly base: Base
   readonly table: Table
-  readonly widget: Widget
-}): ReactNode {
-  const { rows, points } = pointsOf(base, table, widget)
-  if (widget.kind === 'number') {
-    const value = measured(base, table, rows, widget.measure),
-      field = widget.measure.field === undefined ? undefined : table.fields[widget.measure.field]
-    const text =
-      typeof value === 'string' && field !== undefined && isDay(field)
-        ? value.slice(0, 10)
-        : measuredText(table, widget.measure, value)
-    return <p className="at-figure">{text}</p>
-  }
-  if (points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
-  if (widget.kind === 'bars') return <Bars points={points} />
-  if (widget.kind === 'pie') return <Pie points={points} />
-  return <Line points={points} by={widget.by === undefined ? undefined : table.fields[widget.by]} />
+  readonly widget: ChartWidget
+  readonly filters: Dashboard['filters']
+  readonly open: OpenRows
+  readonly openRecord: OpenRecord
 }
-export const Numbers = ({ points }: { readonly points: readonly Point[] }): ReactNode => (
-  <div className="at-numbers">
-    <table>
-      <tbody>
-        {points.map(({ key, name, text }) => (
-          <tr key={key}>
-            <th scope="row">{name}</th>
-            <td>{text}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+/** What a widget needs that is no longer there. */
+export function missingFrom(table: Table, { kind, by, x, y, measure, compare }: ChartWidget): boolean {
+  const needs = [
+    ...(kind === 'number' || kind === 'list' || kind === 'scatter' ? [] : [by]),
+    ...(kind === 'scatter' ? [x, y] : []),
+    ...(kind === 'list' || kind === 'scatter' || measure.how === 'count' ? [] : [measure.field]),
+    ...(compare === undefined ? [] : [compare.field]),
+  ]
+  return needs.some((id) => id === undefined || table.fields[id] === undefined)
+}
+/** Dragging one chart leaves the others as they are, so they are not worked out again. */
+export const Chart = memo(
+  function Chart({
+    asNumbers,
+    ...shown
+  }: Shown & { /** Shows the numbers behind the chart. */ readonly asNumbers: boolean }): ReactNode {
+    const { base, table, widget, filters, open, openRecord } = shown
+    if (missingFrom(table, widget))
+      return <p className="ao-empty">A field this needs is gone. Change it, or remove it.</p>
+    const rows = rowsOf(base, table, widget, filters),
+      field = (id: string | undefined) => (id === undefined ? undefined : table.fields[id])
+    if (widget.kind === 'number') return <Figure {...shown} rows={rows} />
+    if (widget.kind === 'list' || (widget.kind === 'scatter' && asNumbers))
+      return (
+        <RecordList
+          base={base}
+          table={table}
+          rows={rows}
+          fields={widget.kind === 'list' ? widget.fields : [widget.x ?? '', widget.y ?? '', widget.split ?? '']}
+          most={widget.kind === 'list' ? (widget.top ?? 50) : undefined}
+          open={openRecord}
+        />
+      )
+    if (widget.kind === 'scatter') {
+      const x = field(widget.x),
+        y = field(widget.y)
+      return x === undefined || y === undefined ? null : (
+        <Scatter
+          x={x}
+          y={y}
+          {...dotsOf(base, table, widget, rows)}
+          nameOf={({ row }) => nameOf(base, table, row.id)}
+          open={(_title, [row]) => row !== undefined && openRecord(table.id, row.id)}
+        />
+      )
+    }
+    const data = chartOf(base, table, widget, rows)
+    if (widget.kind === 'pivot' || asNumbers)
+      return <Numbers data={data} by={field(widget.by)} hasTotal={widget.kind === 'pivot'} open={open} />
+    if (data.points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
+    if (widget.kind === 'bars') return <Bars widget={widget} data={data} open={open} />
+    if (widget.kind === 'pie' || widget.kind === 'donut') return <Pie widget={widget} data={data} open={open} />
+    return (
+      <Plot
+        widget={widget}
+        data={data}
+        by={field(widget.by)}
+        of={widget.measure.how === 'count' ? undefined : field(widget.measure.field)}
+        open={open}
+      />
+    )
+  },
+  (a, b) => a.base === b.base && a.widget === b.widget && a.filters === b.filters && a.asNumbers === b.asNumbers,
 )
 
-function Bars({ points }: { readonly points: readonly Point[] }): ReactNode {
-  const shown = points.slice(0, mostBars),
-    high = Math.max(0, ...shown.map(({ value }) => value)),
-    low = Math.min(0, ...shown.map(({ value }) => value)),
-    span = high - low || 1
+const share = (part: number): string => `${Math.round(part * 100)}%`
+function Figure({ base, table, widget, rows: all, open }: Shown & { readonly rows: readonly Row[] }): ReactNode {
+  const { text, rows, target, before } = figureOf(base, table, widget, all, daysOf('today', base.zone)?.from ?? '')
+  const { change } = before ?? {}
   return (
-    <div className="at-bars">
-      {shown.map(({ key, name, value, text }) => (
-        <div key={key} className="at-bar-row" title={`${name}: ${text}`}>
-          <span className="at-cut">{name}</span>
-          <span className="at-bar-track">
-            <i
-              data-below={value < 0}
-              style={{
-                marginInlineStart: `${((Math.min(value, 0) - low) / span) * 100}%`,
-                width: `${(Math.abs(value) / span) * 100}%`,
-              }}
-            />
-            <span>{text}</span>
+    <div className="at-number">
+      <button
+        type="button"
+        className="at-figure"
+        // A long number gets smaller letters, so that all of it shows in a narrow box.
+        style={{ fontSize: `min(40px, ${Math.round(160 / text.length)}cqi)` }}
+        title="Show the records"
+        onClick={() => open(widget.title, rows)}
+      >
+        {text}
+      </button>
+      {before === undefined ? null : (
+        <p>
+          <b>
+            {change === undefined
+              ? `${before.now}.`
+              : change === 0
+                ? `Same in ${before.now}.`
+                : `${change > 0 ? '▲ Up' : '▼ Down'} ${share(Math.abs(change))} in ${before.now}.`}
+          </b>{' '}
+          <span className="ao-quiet">
+            {before.earlier}: {before.text}
           </span>
-        </div>
-      ))}
-      {points.length <= mostBars ? null : <p className="ao-quiet">and {points.length - mostBars} more</p>}
+        </p>
+      )}
+      {target === undefined ? null : (
+        <label className="at-target">
+          <progress max={1} value={Math.max(0, Math.min(1, target.share))} />
+          <span>
+            {share(target.share)} of {target.text}
+          </span>
+        </label>
+      )}
     </div>
+  )
+}
+
+/** The numbers behind a chart, or a pivot table. Each one opens its records. */
+export function Numbers({
+  data: { points, series, more, total },
+  by,
+  hasTotal = false,
+  open,
+}: {
+  readonly data: ChartData
+  readonly by: Field | undefined
+  readonly hasTotal?: boolean
+  readonly open: OpenRows
+}): ReactNode {
+  if (points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
+  const line = (point: ChartData['points'][number]) => (
+    <tr key={point.key} data-total={point === total}>
+      <th scope="row">{point.name}</th>
+      {(point.parts.length === 0 ? [point] : [...point.parts, point]).map((mark, at) => {
+        const { name, text, rows } = at < point.parts.length ? readable(point, mark) : point
+        return (
+          <td key={mark.key}>
+            {rows.length === 0 ? (
+              <span className="ao-quiet">–</span>
+            ) : (
+              <button
+                type="button"
+                className="at-open-rows"
+                aria-label={`${name}: ${text}`}
+                onClick={() => open(name, rows)}
+              >
+                {text}
+              </button>
+            )}
+          </td>
+        )
+      })}
+    </tr>
+  )
+  return (
+    <div className="at-numbers">
+      <table>
+        {series.length === 0 ? null : (
+          <thead>
+            <tr>
+              <th scope="col">{by?.name}</th>
+              {series.map(({ key, name }) => (
+                <th key={key} scope="col">
+                  {name}
+                </th>
+              ))}
+              <th scope="col">Total</th>
+            </tr>
+          </thead>
+        )}
+        <tbody>{points.map(line)}</tbody>
+        {!hasTotal || total === undefined ? null : <tfoot>{line(total)}</tfoot>}
+      </table>
+      {more === 0 ? null : <p className="ao-quiet">and {more} more</p>}
+    </div>
+  )
+}
+
+/** Bars on their side, which leave room for long names. */
+function Bars({
+  widget,
+  data,
+  open,
+}: {
+  readonly widget: ChartWidget
+  readonly data: ChartData
+  readonly open: OpenRows
+}): ReactNode {
+  const [strong, stress] = useState<string>()
+  const points = widget.top === undefined ? data.points.slice(0, mostBars) : data.points,
+    more = data.points.length - points.length + data.more,
+    isSplit = data.series.length > 0,
+    isStacked = isSplit && widget.stacked === true && addsUp(widget.measure)
+  // One line for each bar. A stack is one bar of several parts.
+  const bars = points.map((point) => {
+    const parts = isSplit ? point.parts.map((part, at) => ({ ...part, slot: data.series[at]?.slot ?? 1 })) : []
+    let up = 0,
+      down = 0
+    const placed = (isSplit ? parts : [{ ...point, slot: 1 }]).map((part) => {
+      const from = !isStacked ? 0 : part.value < 0 ? down : up
+      if (part.value < 0) down += part.value
+      else up += part.value
+      return { ...part, from, to: from + part.value }
+    })
+    const lines = isStacked
+      ? [{ parts: placed, end: up, text: point.text }]
+      : placed.map((part) => ({ parts: [part], end: Math.max(0, part.to), text: part.text }))
+    return { point, lines }
+  })
+  const ends = bars.flatMap(({ lines }) => lines.flatMap(({ parts }) => parts.flatMap(({ from, to }) => [from, to]))),
+    high = Math.max(0, ...ends),
+    low = Math.min(0, ...ends),
+    span = high - low || 1
+  const marks = bars.flatMap(({ point, lines }) =>
+    lines.flatMap(({ parts }) =>
+      parts.flatMap((part) =>
+        isSplit && part.rows.length === 0
+          ? []
+          : [{ ...readable(point, isSplit ? part : undefined), id: `${point.key}/${part.key}` }],
+      ),
+    ),
+  )
+  return (
+    <>
+      <Legend series={data.series} strong={strong} stress={stress} />
+      <Reader says={inWords('Bars', points, points.length + more)} marks={marks} open={open}>
+        {(at, pointTo) => (
+          <div className="at-bars" aria-hidden="true">
+            {bars.map(({ point, lines }) => (
+              <div key={point.key} className="at-bar-row">
+                <span className="at-cut" title={point.name}>
+                  {point.name}
+                </span>
+                <span className="at-bar-lines">
+                  {lines.map(({ parts, end, text }, line) => (
+                    <span key={line} className="at-bar-track" data-thin={isSplit && !isStacked}>
+                      {parts.map((part) => {
+                        const index = marks.findIndex(({ id }) => id === `${point.key}/${part.key}`),
+                          mark = marks[index]
+                        return (
+                          <i
+                            key={part.key}
+                            className="at-part"
+                            data-slot={part.slot}
+                            data-at={index === at && index >= 0}
+                            data-dim={strong !== undefined && part.key !== strong}
+                            style={{
+                              left: `${((Math.min(part.from, part.to) - low) / span) * 100}%`,
+                              width: `${(Math.abs(part.to - part.from) / span) * 100}%`,
+                            }}
+                            onPointerEnter={() => mark !== undefined && pointTo(index)}
+                            onClick={() => mark !== undefined && open(mark.name, mark.rows)}
+                          />
+                        )
+                      })}
+                      <span style={{ left: `${((end - low) / span) * 100}%` }}>{text}</span>
+                    </span>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Reader>
+      {more === 0 ? null : <p className="ao-quiet">and {more} more</p>}
+    </>
   )
 }
 
 const turn = Math.PI * 2
-function Pie({ points }: { readonly points: readonly Point[] }): ReactNode {
+function Pie({
+  widget,
+  data: { points },
+  open,
+}: {
+  readonly widget: ChartWidget
+  readonly data: ChartData
+  readonly open: OpenRows
+}): ReactNode {
   const parts = points.filter(({ value }) => value > 0),
     total = parts.reduce((sum, { value }) => sum + value, 0)
   if (total === 0) return <p className="ao-empty">There is nothing to show yet.</p>
-  const share = (value: number) => `${Math.round((value / total) * 100)}%`
+  // The colour belongs to the name, so a part that is empty today does not shift the others.
   const slices = parts.map((point, at) => {
     const from = parts.slice(0, at).reduce((sum, { value }) => sum + value, 0) / total
-    return { ...point, from, to: from + point.value / total }
+    return {
+      ...point,
+      from,
+      to: from + point.value / total,
+      slot: point.key === otherKey ? 8 : points.indexOf(point) + 1,
+      share: share(point.value / total),
+    }
   })
-  // The colour belongs to the name, so a part that is empty today does not shift the others.
-  const colorOf = (key: string) => (key === ' other' ? 'other' : points.findIndex((point) => point.key === key) + 1)
+  const marks = slices.map(({ name, text, rows, share }) => ({ name, text: `${text} (${share})`, rows }))
   return (
-    <div className="at-pie">
-      <svg
-        viewBox="-52 -52 104 104"
-        role="img"
-        aria-label={parts.map(({ name, value }) => `${name} ${share(value)}`).join(', ')}
-      >
-        {slices.map(({ key, name, text, from, to, value }) => (
-          <path key={key} className="at-slice" data-slot={colorOf(key)} d={ring(from, Math.min(to, from + 0.99999))}>
-            <title>{`${name}: ${text} (${share(value)})`}</title>
-          </path>
-        ))}
-      </svg>
-      <ul>
-        {parts.map(({ key, name, text, value }) => (
-          <li key={key}>
-            <i className="at-slice-key" data-slot={colorOf(key)} />
-            <span className="at-cut">{name}</span>
-            <span>{text}</span>
-            <span className="ao-quiet">{share(value)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Reader says={inWords(widget.kind === 'pie' ? 'Pie' : 'Ring', marks, marks.length)} marks={marks} open={open}>
+      {(at, pointTo) => (
+        <div className="at-pie" aria-hidden="true">
+          <svg viewBox="-52 -52 104 104">
+            {slices.map(({ key, name, from, to, slot, rows }, index) => (
+              <path
+                key={key}
+                className="at-slice"
+                data-slot={slot}
+                data-at={index === at}
+                data-dim={at !== undefined && index !== at}
+                d={ring(from, Math.min(to, from + 0.99999), widget.kind === 'pie' ? 0 : 30)}
+                onPointerEnter={() => pointTo(index)}
+                onClick={() => open(name, rows)}
+              />
+            ))}
+          </svg>
+          <ul>
+            {slices.map(({ key, name, text, slot, share }, index) => (
+              <li key={key} data-at={index === at} onPointerEnter={() => pointTo(index)}>
+                <i className="at-slice-key" data-slot={slot} />
+                <span className="at-cut">{name}</span>
+                <span>{text}</span>
+                <span className="ao-quiet">{share}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Reader>
   )
 }
-function ring(from: number, to: number): string {
+function ring(from: number, to: number, hole: number): string {
   const at = (part: number, radius: number) =>
     `${(Math.sin(part * turn) * radius).toFixed(3)} ${(-Math.cos(part * turn) * radius).toFixed(3)}`
-  const large = to - from > 0.5 ? 1 : 0
-  return `M${at(from, 50)}A50 50 0 ${large} 1 ${at(to, 50)}L${at(to, 30)}A30 30 0 ${large} 0 ${at(from, 30)}Z`
+  const large = to - from > 0.5 ? 1 : 0,
+    outside = `M${at(from, 50)}A50 50 0 ${large} 1 ${at(to, 50)}`
+  return hole === 0 ? `${outside}L0 0Z` : `${outside}L${at(to, hole)}A${hole} ${hole} 0 ${large} 0 ${at(from, hole)}Z`
 }
-
-const width = 600
-const height = 200
-const left = 56
-/** Round steps for the axis: 1, 2 or 5 times a power of ten. */
-function ticksOf(low: number, high: number): readonly number[] {
-  const rough = (high - low || 1) / 4,
-    power = 10 ** Math.floor(Math.log10(rough)),
-    step = ([1, 2, 5, 10].find((one) => one * power >= rough) ?? 10) * power
-  const first = Math.floor(low / step),
-    last = Math.ceil(high / step)
-  return Array.from({ length: Math.max(1, last - first) + 1 }, (_, at) => Number(((first + at) * step).toPrecision(12)))
-}
-const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
-function Line({ points, by }: { readonly points: readonly Point[]; readonly by: Field | undefined }): ReactNode {
-  const [at, setAt] = useState<number>()
-  const values = points.map(({ value }) => value),
-    ticks = ticksOf(Math.min(0, ...values), Math.max(...values, 1)),
-    low = ticks[0] ?? 0,
-    high = ticks.at(-1) ?? 1
-  // Days stand as far apart as they are, so a quiet month shows as one.
-  const isTime = by !== undefined && isDay(by),
-    places = points.map(({ key }, index) => (isTime ? Date.parse(key) : index)),
-    first = places[0] ?? 0,
-    span = (places.at(-1) ?? 1) - first
-  const x = (index: number) =>
-      span === 0 ? (left + width) / 2 : left + (((places[index] ?? 0) - first) / span) * (width - left - 12),
-    y = (value: number) => 10 + (1 - (value - low) / (high - low || 1)) * (height - 40)
-  const chosen = at === undefined ? undefined : points[at]
-  const find = (event: PointerEvent<SVGSVGElement>) => {
-    const { left: from, width: wide } = event.currentTarget.getBoundingClientRect(),
-      pointer = ((event.clientX - from) / wide) * width
-    let best = 0
-    for (const index of points.keys()) if (Math.abs(x(index) - pointer) < Math.abs(x(best) - pointer)) best = index
-    setAt(best)
-  }
-  return (
-    <div className="at-line-chart">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={`${points.length} points from ${points[0]?.name} to ${points.at(-1)?.name}`}
-        onPointerMove={find}
-        onPointerLeave={() => setAt(undefined)}
-      >
-        {ticks.map((tick) => (
-          <g key={tick}>
-            <line className="at-axis" x1={left} x2={width} y1={y(tick)} y2={y(tick)} />
-            <text x={left - 8} y={y(tick) + 4} textAnchor="end">
-              {Math.abs(high) >= 10_000 ? compact.format(tick) : tick.toLocaleString('en-US')}
-            </text>
-          </g>
-        ))}
-        <text x={left} y={height - 6}>
-          {points[0]?.name}
-        </text>
-        {points.length < 2 ? null : (
-          <text x={width - 4} y={height - 6} textAnchor="end">
-            {points.at(-1)?.name}
-          </text>
-        )}
-        {at === undefined ? null : <line className="at-cross" x1={x(at)} x2={x(at)} y1={10} y2={height - 30} />}
-        <polyline className="at-trend" points={points.map(({ value }, index) => `${x(index)},${y(value)}`).join(' ')} />
-        {points.map(({ key, value }, index) =>
-          index === at || index === points.length - 1 ? (
-            <circle key={key} className="at-dot" r={4.5} cx={x(index)} cy={y(value)} />
-          ) : null,
-        )}
-      </svg>
-      <p className="at-line-said" role="status">
-        {chosen === undefined ? (
-          <span className="ao-quiet">Point at the line to read it</span>
-        ) : (
-          `${chosen.name}: ${chosen.text}`
-        )}
-      </p>
-    </div>
-  )
-}
-/** Fields that numbers can be taken from. */
-export const canMeasure = (base: Base, table: Table, field: Field): boolean =>
-  field.kind === 'number' ||
-  field.kind === 'rating' ||
-  ((field.kind === 'formula' || field.kind === 'rollup') &&
-    Object.values(table.records)
-      .slice(0, 50)
-      .some((row) => typeof cell(base, table, row, field) === 'number'))

@@ -61,6 +61,14 @@ export function apply<Tree extends object>(root: Tree, puts: readonly Put[]): Tr
 export const inverse = (puts: readonly Put[]): readonly Put[] =>
   puts.map(({ at, before, after }) => ({ at, before: after, after: before })).reverse()
 
+/** When a record was last changed, and by whom. It follows the other values, so nobody clashes over it. */
+const isStamp = (at: string): boolean => /^tables\/[^/]+\/records\/[^/]+\/(changed|stamps)$/.test(at)
+/** The steps without the notes of a last change that a later change has replaced. */
+export function withoutOldStamps(root: object, puts: readonly Put[]): readonly Put[] {
+  const last = new Map(puts.flatMap(({ at, after }) => (isStamp(at) ? [[at, after] as const] : [])))
+  return puts.filter(({ at }) => !isStamp(at) || same(valueAt(root as Json, at), last.get(at)))
+}
+
 /** Whether two changes touch the same thing, or one touches what the other is part of. */
 export function meet(mine: readonly Put[], theirs: readonly Put[]): boolean {
   const exact = new Set(theirs.map(({ at }) => at)),
@@ -68,6 +76,7 @@ export function meet(mine: readonly Put[], theirs: readonly Put[]): boolean {
   for (const { at } of theirs)
     for (let end = at.lastIndexOf('/'); end > 0; end = at.lastIndexOf('/', end - 1)) above.add(at.slice(0, end))
   return mine.some(({ at }) => {
+    if (isStamp(at)) return false
     if (exact.has(at) || above.has(at)) return true
     for (let end = at.lastIndexOf('/'); end > 0; end = at.lastIndexOf('/', end - 1))
       if (exact.has(at.slice(0, end))) return true

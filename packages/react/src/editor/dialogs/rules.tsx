@@ -1,15 +1,33 @@
-import { type Field, type FieldOf, type Filter, fieldsOf, type Json, type Rule, type Table } from '@agent-tables/engine'
-import type { ReactNode } from 'react'
+import {
+  type Base,
+  type Field,
+  type FieldOf,
+  type Filter,
+  fieldsOf,
+  type Json,
+  nameOf,
+  type Rule,
+  type Table,
+  type Value,
+} from '@agent-tables/engine'
+import { type ReactNode, useState } from 'react'
 import { ValueInput } from '../../cells/input.tsx'
+import { Picker } from '../../cells/picker.tsx'
+import { Popup } from '../../controls/popup.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
-import { isDay, testName, testsFor } from '../fields.ts'
+import { freshRule, isDay, shapeOf, testName, testsFor, withTest } from '../fields.ts'
+import { isCounted, saidIn, type WhenKey, whenGroups, whenValue } from '../when.ts'
 
-/** How the value of a rule is typed. Worked-out fields and dates take text, so "today+7" fits. */
+const mostLevels = 3
+/** How the value of a rule is typed. What is worked out takes text. */
 function valueField(field: Field, test: Rule['test']): Field {
-  const { id, name, order } = field
-  if (isDay(field) || field.kind === 'link' || test === 'contains' || test === 'containsNot')
-    return { id, name, order, kind: 'text' }
-  if (field.kind === 'choice' && test === 'anyOf') return { ...field, kind: 'choices' } as FieldOf<'choices'>
+  const { id, name, order } = field,
+    shape = shapeOf(field, test)
+  if (shape === 'words') return { id, name, order, kind: 'text' }
+  if (field.kind === 'person') return { ...field, many: true }
+  if (field.kind === 'rollup' && (field.how === 'all' || field.how === 'any'))
+    return { id, name, order, kind: 'checkbox' }
+  if (field.kind === 'choice' && shape === 'several') return { ...field, kind: 'choices' } as FieldOf<'choices'>
   if (field.kind === 'counter') return { id, name, order, kind: 'number', format: 'plain', decimals: 0, symbol: '' }
   return field.kind === 'formula' || field.kind === 'rollup' || field.kind === 'long'
     ? { id, name, order, kind: 'text' }
@@ -23,34 +41,152 @@ function kept(field: Field, value: Json): Rule['value'] {
   if (isNumber && typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value.trim())) return Number(value)
   return value as Rule['value']
 }
-export function RuleRow({
+interface EndProps {
+  readonly base: Base
+  readonly field: Field
+  readonly test: Rule['test']
+  readonly value: Value | undefined
+  readonly label: string
+  readonly save: (value: Rule['value']) => void
+}
+/** One value of a rule: typed, ticked, picked from a list, or a day said in words. */
+function EndInput({ base, field, test, value, label, save }: EndProps): ReactNode {
+  if (field.kind === 'link' && shapeOf(field, test) === 'several')
+    return <RecordsInput base={base} field={field} value={value} label={label} save={save} />
+  if (isDay(field) && shapeOf(field, test) === 'one')
+    return <DayInput field={field} value={value} label={label} save={save} />
+  const as = valueField(field, test)
+  // An option that is gone cannot be unticked, so it leaves with the next change.
+  const shown =
+    as.kind === 'choices' && Array.isArray(value)
+      ? as.options.flatMap(({ id }) => (value.includes(id) ? [id] : []))
+      : value
+  return <ValueInput field={as} value={shown} label={label} save={(next) => save(kept(field, next))} />
+}
+function DayInput({
+  field,
+  value,
+  label,
+  save,
+}: Pick<EndProps, 'value' | 'label' | 'save'> & { readonly field: Field }): ReactNode {
+  const said = saidIn(value),
+    hasTime = said.key === 'time' || (field.kind === 'date' && field.time)
+  const { id, name, order } = field
+  return (
+    <>
+      <select
+        className="ao-input"
+        aria-label={label}
+        value={said.key}
+        onChange={(event) => save(whenValue({ ...said, key: event.currentTarget.value as WhenKey }, value))}
+      >
+        <option value="date">Exact date</option>
+        {hasTime ? <option value="time">Exact date and time</option> : null}
+        {whenGroups.map(({ name, keys }) => (
+          <optgroup key={name} label={name}>
+            {keys.map(([key, says]) => (
+              <option key={key} value={key}>
+                {says}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {said.key === 'date' || said.key === 'time' ? (
+        <ValueInput
+          field={{ id, name, order, kind: 'date', time: said.key === 'time' }}
+          value={value}
+          label={`${label}: the date`}
+          save={(next) => save(kept(field, next))}
+        />
+      ) : isCounted(said.key) ? (
+        <ValueInput
+          field={{ id, name, order, kind: 'number', format: 'plain', decimals: 0, symbol: '' }}
+          value={said.days}
+          label={`${label}: how many days`}
+          save={(next) => save(whenValue({ key: said.key, days: Number(next) }))}
+        />
+      ) : null}
+    </>
+  )
+}
+function RecordsInput({
+  base,
+  field,
+  value,
+  label,
+  save,
+}: Omit<EndProps, 'test' | 'field'> & { readonly field: FieldOf<'link'> }): ReactNode {
+  const [isOpen, setOpen] = useState(false)
+  const target = base.tables[field.table],
+    ids: readonly string[] = Array.isArray(value) ? value : [],
+    there = ids.filter((id) => target?.records[id] !== undefined),
+    names = target === undefined ? [] : there.map((id) => nameOf(base, target, id))
+  const close = () => setOpen(false)
+  return (
+    <span className="at-anchor at-pick">
+      <button
+        type="button"
+        className="ao-input"
+        aria-haspopup="dialog"
+        aria-label={label}
+        onClick={() => setOpen(true)}
+      >
+        <span className={names.length === 0 ? 'ao-quiet' : 'at-cut'}>
+          {names.length > 0 ? names.join(', ') : ids.length > 0 ? 'A deleted record' : 'Choose records'}
+        </span>
+      </button>
+      {isOpen ? (
+        <Popup says={field.name} close={close}>
+          <Picker
+            base={base}
+            field={field}
+            value={there}
+            pick={(next) => save(next.length === 0 ? undefined : [...next])}
+            done={close}
+          />
+        </Popup>
+      ) : null}
+    </span>
+  )
+}
+function RuleRow({
+  base,
   table,
-  fields = fieldsOf(table),
+  fields,
   rule,
   change,
   remove,
 }: {
+  readonly base: Base
   readonly table: Table
-  readonly fields?: readonly Field[]
+  readonly fields: readonly Field[]
   readonly rule: Rule
   readonly change: (rule: Rule) => void
   readonly remove: () => void
 }): ReactNode {
   const field = table.fields[rule.field]
-  const { test } = rule
+  const { test, value, to } = rule
+  const tests = field === undefined ? [] : testsFor(field)
+  const setEnds = (value: Rule['value'], to: Rule['value']) =>
+    change({
+      field: rule.field,
+      test,
+      ...(value === undefined ? {} : { value }),
+      ...(to === undefined ? {} : { to }),
+    })
   return (
-    <div className="at-rule">
+    <div className="at-rule" role="group" aria-label={field === undefined ? 'A rule' : `Rule about ${field.name}`}>
       <select
         className="ao-input"
         aria-label="Field"
         value={rule.field}
         onChange={(event) => {
-          const next = table.fields[event.currentTarget.value],
-            [first] = next === undefined ? [] : testsFor(next)
-          if (next !== undefined && first !== undefined)
-            change({ field: next.id, test: first, ...(next.kind === 'checkbox' ? { value: true } : {}) })
+          const next = table.fields[event.currentTarget.value]
+          if (next !== undefined) change(freshRule(next))
         }}
       >
+        {field === undefined ? <option value={rule.field}>A deleted field</option> : null}
         {fields.map(({ id, name }) => (
           <option key={id} value={id}>
             {name}
@@ -63,59 +199,75 @@ export function RuleRow({
             className="ao-input"
             aria-label="Test"
             value={test}
-            onChange={(event) => {
-              const next = event.currentTarget.value as Rule['test'],
-                isSame = valueField(field, next).kind === valueField(field, test).kind
-              change({
-                field: field.id,
-                test: next,
-                ...(isSame && rule.value !== undefined ? { value: rule.value } : {}),
-              })
-            }}
+            onChange={(event) => change(withTest(field, rule, event.currentTarget.value as Rule['test']))}
           >
-            {testsFor(field).map((one) => (
+            {/* An agent can choose a test that is not offered here. */}
+            {(tests.includes(test) ? tests : [...tests, test]).map((one) => (
               <option key={one} value={one}>
                 {testName(field, one)}
               </option>
             ))}
           </select>
-          {test === 'empty' || test === 'filled' ? (
-            <span />
-          ) : (
-            <span title={isDay(field) ? 'A date such as 2026-01-31, or today, today+7, today-30' : undefined}>
-              <ValueInput
-                field={valueField(field, test)}
-                value={rule.value}
-                label={`Value of ${field.name}`}
-                save={(value) => {
-                  const next = kept(field, value)
-                  change({ field: field.id, test, ...(next === undefined ? {} : { value: next }) })
-                }}
+          <span className="at-rule-value">
+            {shapeOf(field, test) === 'none' ? null : (
+              <EndInput
+                base={base}
+                field={field}
+                test={test}
+                value={value}
+                label={test === 'between' ? `${field.name} from` : `Value of ${field.name}`}
+                save={(next) => setEnds(next, to)}
               />
-            </span>
-          )}
+            )}
+            {test !== 'between' ? null : (
+              <>
+                <span>and</span>
+                <EndInput
+                  base={base}
+                  field={field}
+                  test={test}
+                  value={to}
+                  label={`${field.name} up to`}
+                  save={(next) => setEnds(value, next)}
+                />
+              </>
+            )}
+          </span>
         </>
       )}
       <IconPress icon="close" says="Remove this rule" onPress={remove} />
     </div>
   )
 }
+const replaced = <Item,>(list: readonly Item[], at: number, next: Item | undefined): readonly Item[] =>
+  list.flatMap((one, index) => (index !== at ? [one] : next === undefined ? [] : [next]))
+/** Edits a filter: rules, and groups of rules inside it. */
 export function Rules({
+  base,
   table,
+  fields = fieldsOf(table),
   filter = { match: 'all', rules: [] },
   change,
+  level = 1,
 }: {
+  readonly base: Base
   readonly table: Table
+  /** What a rule can be about. */
+  readonly fields?: readonly Field[]
   readonly filter?: Filter | undefined
   readonly change: (filter: Filter) => void
+  readonly level?: number
 }): ReactNode {
-  const [first] = fieldsOf(table)
-  const { match, rules } = filter
+  const [first] = fields
+  const { match, rules, groups = [] } = filter
+  const set = (rules: readonly Rule[], inner: readonly Filter[]) =>
+    change({ match, rules, ...(inner.length === 0 ? {} : { groups: inner }) })
+  const setGroup = (at: number, next: Filter | undefined) => set(rules, replaced(groups, at, next))
   return (
     <div className="at-rules">
-      {rules.length < 2 ? null : (
+      {rules.length + groups.length < 2 ? null : (
         <label className="ao-row">
-          <span>Records that pass</span>
+          <span>Match</span>
           <select
             className="ao-input"
             value={match}
@@ -130,20 +282,47 @@ export function Rules({
         <RuleRow
           // Rules have no names of their own, and only change in place.
           key={`${at} ${rule.field}`}
+          base={base}
           table={table}
+          fields={fields}
           rule={rule}
-          change={(next) => change({ ...filter, rules: rules.map((one, index) => (index === at ? next : one)) })}
-          remove={() => change({ ...filter, rules: rules.filter((_, index) => index !== at) })}
+          change={(next) => set(replaced(rules, at, next), groups)}
+          remove={() => set(replaced(rules, at, undefined), groups)}
         />
       ))}
+      {groups.map((group, at) => (
+        <div
+          key={at}
+          className="at-rule-group"
+          role="group"
+          aria-label={`Group ${at + 1} of rules, level ${level + 1}`}
+        >
+          <Rules
+            base={base}
+            table={table}
+            fields={fields}
+            filter={group}
+            level={level + 1}
+            // A group goes with its last rule.
+            change={(next) => setGroup(at, next.rules.length + (next.groups?.length ?? 0) === 0 ? undefined : next)}
+          />
+          <IconPress icon="close" says="Remove this group" onPress={() => setGroup(at, undefined)} />
+        </div>
+      ))}
       {first === undefined ? null : (
-        <Press
-          icon="plus"
-          says="Add a rule"
-          onPress={() =>
-            change({ ...filter, rules: [...rules, { field: first.id, test: testsFor(first)[0] ?? 'is' }] })
-          }
-        />
+        <div className="ao-sides">
+          <Press icon="plus" says="Add a rule" onPress={() => set([...rules, freshRule(first)], groups)} />
+          {level === mostLevels ? null : (
+            <Press
+              icon="group"
+              says="Add a group"
+              onPress={() =>
+                // A group that matched the same way would change nothing.
+                set(rules, [...groups, { match: match === 'all' ? 'any' : 'all', rules: [freshRule(first)] }])
+              }
+            />
+          )}
+        </div>
       )}
     </div>
   )

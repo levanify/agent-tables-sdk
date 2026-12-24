@@ -1,22 +1,31 @@
 import {
+  aboutContent,
   type Base,
+  carryOut,
+  cleanName,
   due,
-  editsOf,
   emptyBase,
+  type HeldFile,
   idsFrom,
+  isPicture,
   isRefusal,
+  type KnownPerson,
   type Me,
   type Put,
+  passesAll,
   type RawEdit,
   type Refusal,
+  refuse,
   request,
+  sizeText,
   undoOf,
 } from '@agent-tables/engine'
-import { type BaseHost, type BaseView, newId } from './host.ts'
+import { type BaseHost, type BaseView, type FileHome, newId } from './host.ts'
 
+const mostInFile = 25_000_000
 const nobody: Me = { id: 'p_me', name: 'You' }
 
-/** A base without a server, for a page that keeps it somewhere itself. */
+/** A base without a server, for a page that keeps it somewhere itself. The content of files goes with the page. */
 export class MemoryBase implements BaseHost {
   readonly #me: Me
   readonly #title: string
@@ -32,9 +41,17 @@ export class MemoryBase implements BaseHost {
     base = emptyBase,
     title = 'Base',
     me = nobody,
+    people = [me],
     changed = () => undefined,
-  }: { base?: Base; title?: string; me?: Me; changed?: (base: Base) => void } = {}) {
-    this.#base = base
+  }: {
+    base?: Base
+    title?: string
+    me?: Me
+    /** Who can be put in a person field. */
+    people?: readonly KnownPerson[]
+    changed?: (base: Base) => void
+  } = {}) {
+    this.#base = { ...base, people: Object.fromEntries(people.map((person) => [person.id, person])) }
     this.#title = title
     this.#me = me
     this.#changed = changed
@@ -45,6 +62,7 @@ export class MemoryBase implements BaseHost {
     return () => this.#listeners.delete(listener)
   }
   readonly view = (): BaseView => this.#view
+  readonly loadPeople = async (): Promise<void> => undefined
   #look(): BaseView {
     return {
       id: 'a_memory',
@@ -74,33 +92,63 @@ export class MemoryBase implements BaseHost {
     this.#notices = this.#notices.filter(({ id }) => id !== notice)
     this.#tell()
   }
-  #try(base: Base, edits: readonly RawEdit[], byName: string) {
-    const context = { id: idsFrom(newId()), by: this.#me.id, byName, isOwner: true, now: new Date().toISOString() }
-    return request(base, edits, context, 'owner')
+  readonly #addresses = new Map<string, string>()
+  readonly files: FileHome = {
+    add: async (file) => {
+      const name = cleanName(file.name)
+      if (file.size === 0) return refuse('invalid', `${name} is empty`)
+      if (file.size > mostInFile) return refuse('too_large', `${name} is larger than ${sizeText(mostInFile)}`)
+      const content = await file.arrayBuffer(),
+        held: HeldFile = { id: `x_${newId()}`, name, size: file.size, ...aboutContent(new Uint8Array(content), name) }
+      // The address belongs to this site, so what is no picture gets a type that nothing can run in.
+      const type = isPicture(held) ? held.type : 'application/octet-stream'
+      this.#addresses.set(held.id, URL.createObjectURL(new Blob([content], { type })))
+      return held
+    },
+    address: ({ id }) => this.#addresses.get(id),
+  }
+  #context(byName: string) {
+    return { id: idsFrom(newId()), by: this.#me.id, byName, isOwner: true, now: new Date().toISOString() }
   }
   readonly edit = (edits: readonly RawEdit[]): Refusal | undefined => {
     const before = this.#base,
-      done = this.#try(before, edits, this.#me.name)
+      done = request(before, edits, this.#context(this.#me.name), 'owner')
     if (isRefusal(done)) return done
     let { base } = done
     const puts = [...done.puts]
     // Workflows run here too, but nothing is sent anywhere without a server.
     for (const one of due(before, base, { puts, via: 'web' })) {
-      const ran = this.#try(base, editsOf(base, one), one.workflow.name)
-      if (isRefusal(ran)) continue
+      const ran = carryOut(base, one, this.#context(one.workflow.name))
       base = ran.base
       puts.push(...ran.puts)
     }
+    this.#did(puts, base)
+    return undefined
+  }
+  #did(puts: readonly Put[], base: Base): void {
     this.#done = [...this.#done, puts]
     this.#undone = []
     this.#keep(base)
-    return undefined
+  }
+  readonly press = async (id: string, records: readonly string[]): Promise<void> => {
+    const workflow = this.#base.workflows[id],
+      table = this.#base.tables[workflow?.table ?? '']
+    if (workflow === undefined || table === undefined) throw new Error('This workflow is gone')
+    const isRight = (record: string) => {
+      const row = table.records[record]
+      return row !== undefined && passesAll(this.#base, table, row, workflow.filter)
+    }
+    if (!records.every(isRight)) throw new Error(`Not every record passes the rules of ${workflow.name}`)
+    const { base, puts, problem } = carryOut(this.#base, { workflow, records }, this.#context(workflow.name))
+    if (problem !== undefined) throw new Error(problem)
+    if (puts.length > 0) this.#did(puts, base)
   }
   #keep(base: Base): void {
     this.#base = base
     this.#revision++
     this.#tell()
-    this.#changed(base)
+    const { people: _people, ...saved } = base
+    this.#changed(saved)
   }
   readonly undo = async (): Promise<void> => this.#step('undo')
   readonly redo = async (): Promise<void> => this.#step('redo')

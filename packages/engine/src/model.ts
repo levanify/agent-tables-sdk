@@ -11,28 +11,52 @@ export const widgetId = id('g')
 export const workflowId = id('w')
 export const commentId = id('c')
 export const optionId = id('o')
+export const fileId = id('x')
+export const stepId = id('s')
+export const templateId = id('e')
 export const name = z.string().trim().min(1).max(200)
 const order = z.number()
 
 export const colors = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const
 export const color = z.enum(colors)
+export type Color = z.output<typeof color>
 export const option = z.object({ id: optionId, name, color }).readonly()
 export type Option = z.output<typeof option>
 export const hows = ['count', 'sum', 'average', 'min', 'max', 'list'] as const
 export const how = z.enum(hows)
 export type How = z.output<typeof how>
+/** A rollup can take together more than a dashboard does. */
+export const rollupHows = [...hows, 'median', 'range', 'unique', 'filled', 'all', 'any', 'joined'] as const
+export const rollupHow = z.enum(rollupHows)
+export type RollupHow = z.output<typeof rollupHow>
 export const numberFormat = z.enum(['plain', 'percent', 'money'])
+export const ratingIcons = ['star', 'heart', 'dot', 'flag'] as const
+export const barcodes = ['qr', 'code128', 'code39', 'ean13', 'ean8', 'upca'] as const
+export const dateLooks = ['iso', 'local', 'dmy', 'mdy'] as const
 
-const about = { id: fieldId, name, order }
-const simple = <const Kind extends string>(kind: Kind) => z.object({ ...about, kind: z.literal(kind) }).readonly()
+const about = { id: fieldId, name, order, description: z.string().max(2_000).optional() }
+/** What a new record starts with. A date can also be "today+7", and people "me", who is whoever makes the record. */
+const start = { default: z.lazy(() => value).optional() }
+/** No two records may have the same. */
+const sole = { unique: z.boolean().optional() }
+/** Which linked records count. Without it, all of them. */
+const counting = { filter: z.lazy(() => filter).optional() }
+/** The fields whose changes count. Without it, all of them. */
+const watching = { fields: z.array(fieldId).max(200).readonly().optional() }
+const simple = <const Kind extends string, Parts extends z.ZodRawShape = Record<never, never>>(
+  kind: Kind,
+  parts: Parts = {} as Parts,
+) => z.object({ ...about, ...parts, kind: z.literal(kind) }).readonly()
 export const field = z.discriminatedUnion('kind', [
-  simple('text'),
-  simple('long'),
-  simple('email'),
-  simple('url'),
-  simple('phone'),
-  simple('checkbox'),
-  simple('rating'),
+  simple('text', { ...start, ...sole }),
+  /** Rich text is kept as Markdown. */
+  simple('long', { ...start, rich: z.boolean().optional() }),
+  simple('email', { ...start, ...sole }),
+  simple('url', { ...start, ...sole }),
+  simple('phone', { ...start, ...sole }),
+  simple('checkbox', start),
+  /** Out of 5 stars, unless it says otherwise. */
+  simple('rating', { ...start, most: z.int().min(1).max(10).optional(), icon: z.enum(ratingIcons).optional() }),
   z
     .object({
       ...about,
@@ -40,19 +64,64 @@ export const field = z.discriminatedUnion('kind', [
       format: numberFormat,
       decimals: z.int().min(0).max(8),
       symbol: z.string().max(5),
+      /** Thousands are set apart, as in 1,200, unless this is false. */
+      grouped: z.boolean().optional(),
+      /** Shows a percentage as a bar. */
+      bar: z.boolean().optional(),
+      lowest: z.number().optional(),
+      highest: z.number().optional(),
+      ...start,
+      ...sole,
     })
     .readonly(),
-  z.object({ ...about, kind: z.literal('date'), time: z.boolean() }).readonly(),
-  z.object({ ...about, kind: z.literal('choice'), options: z.array(option).max(500).readonly() }).readonly(),
-  z.object({ ...about, kind: z.literal('choices'), options: z.array(option).max(500).readonly() }).readonly(),
+  z
+    .object({
+      ...about,
+      kind: z.literal('date'),
+      time: z.boolean(),
+      /** How people see it. It is kept, and agents read it, as 2026-01-31. */
+      look: z.enum(dateLooks).optional(),
+      /** Hours up to 12 with am and pm. */
+      half: z.boolean().optional(),
+      ...start,
+    })
+    .readonly(),
+  z.object({ ...about, kind: z.literal('choice'), options: z.array(option).max(500).readonly(), ...start }).readonly(),
+  z.object({ ...about, kind: z.literal('choices'), options: z.array(option).max(500).readonly(), ...start }).readonly(),
   // A link shows in both tables. Only one of the two fields holds it, and the other is worked out from that.
-  z.object({ ...about, kind: z.literal('link'), table: tableId, mirror: fieldId, holds: z.boolean() }).readonly(),
-  z.object({ ...about, kind: z.literal('rollup'), link: fieldId, field: fieldId, how }).readonly(),
+  z
+    .object({
+      ...about,
+      kind: z.literal('link'),
+      table: tableId,
+      mirror: fieldId,
+      holds: z.boolean(),
+      /** Takes one record. Records that linked to several before keep them until they are written again. */
+      single: z.boolean().optional(),
+      /** Which records the picker offers. It guides people and is not a check. */
+      filter: z.lazy(() => filter).optional(),
+    })
+    .readonly(),
+  z
+    .object({ ...about, kind: z.literal('rollup'), link: fieldId, field: fieldId, how: rollupHow, ...counting })
+    .readonly(),
+  z.object({ ...about, kind: z.literal('lookup'), link: fieldId, field: fieldId, ...counting }).readonly(),
   // Fields inside a formula are written as {f_...}.
   z.object({ ...about, kind: z.literal('formula'), formula: z.string().max(2_000) }).readonly(),
-  simple('counter'),
+  // Each file is one text in the list, as `packFile` in files.ts writes it.
+  simple('files'),
+  simple('counter', { prefix: z.string().max(20).optional(), digits: z.int().min(1).max(12).optional() }),
   simple('madeAt'),
   simple('madeBy'),
+  /** The IDs of people, also when only one fits. */
+  simple('person', { many: z.boolean(), ...start }),
+  simple('changedAt', watching),
+  simple('changedBy', watching),
+  /** Seconds. */
+  simple('duration', { seconds: z.boolean(), ...start }),
+  simple('barcode', { code: z.enum(barcodes) }),
+  // The address is a formula. A record gets a button only where it comes out as http or https.
+  simple('button', { label: z.string().max(100), address: z.string().max(2_000) }),
 ])
 export type Field = z.output<typeof field>
 export type Kind = Field['kind']
@@ -61,21 +130,36 @@ export const kinds = field.options.map((one) => one.unwrap().shape.kind.value) a
 /** Nobody types into these. They are worked out from the rest. */
 export const isWorkedOut = (field: Field): boolean =>
   field.kind === 'rollup' ||
+  field.kind === 'lookup' ||
   field.kind === 'formula' ||
+  field.kind === 'button' ||
   field.kind === 'counter' ||
   field.kind === 'madeAt' ||
-  field.kind === 'madeBy'
+  field.kind === 'madeBy' ||
+  field.kind === 'changedAt' ||
+  field.kind === 'changedBy'
+/**
+ * Whether a form can ask for it. People outside do not see the records and people that could be picked, and
+ * nobody without an account can put files on this server.
+ */
+export const canAsk = (field: Field): boolean =>
+  !isWorkedOut(field) && field.kind !== 'link' && field.kind !== 'person' && field.kind !== 'files'
 
 export const value = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()).readonly()])
 export type Value = z.output<typeof value>
+const stamp = z.object({ at: z.string(), by: z.string() }).readonly()
 export const record = z
   .object({
     id: recordId,
     order,
     number: z.int(),
     at: z.string(),
+    /** The ID of the person who made it, or the name of the agent, form or workflow. */
     by: z.string(),
     values: z.record(fieldId, value).readonly(),
+    /** The last change of any value, and of each field that a "last changed" field watches. */
+    changed: stamp.optional(),
+    stamps: z.record(fieldId, stamp).readonly().optional(),
   })
   .readonly()
 export type Row = z.output<typeof record>
@@ -92,14 +176,75 @@ export const tests = [
   'anyOf',
   'empty',
   'filled',
+  'noneOf',
+  'allOf',
+  'startsWith',
+  'endsWith',
+  'between',
 ] as const
-export const rule = z.object({ field: fieldId, test: z.enum(tests), value: value.optional() }).readonly()
+export const rule = z
+  .object({
+    field: fieldId,
+    test: z.enum(tests),
+    value: value.optional(),
+    /** The other end of "between". */
+    to: value.optional(),
+  })
+  .readonly()
 export type Rule = z.output<typeof rule>
-export const filter = z.object({ match: z.enum(['all', 'any']), rules: z.array(rule).max(50).readonly() }).readonly()
-export type Filter = z.output<typeof filter>
+/** Rules, and groups that have rules and an "all" or "any" of their own. */
+export interface Filter {
+  readonly match: 'all' | 'any'
+  readonly rules: readonly Rule[]
+  readonly groups?: readonly Filter[] | undefined
+}
+const filterParts = { match: z.enum(['all', 'any']), rules: z.array(rule).max(50).readonly() }
+const withGroups = (group: z.ZodType<Filter>): z.ZodType<Filter> =>
+  z.object({ ...filterParts, groups: z.array(group).max(20).readonly().optional() }).readonly()
+// Three levels: the filter, its groups, and the groups in those.
+export const filter = withGroups(withGroups(z.object(filterParts).readonly()))
 export const sort = z.object({ field: fieldId, down: z.boolean() }).readonly()
 export type Sort = z.output<typeof sort>
-export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery'] as const
+export const rowHeights = ['short', 'medium', 'tall', 'extraTall'] as const
+/** What a column comes to, under the grid and in the headings of its groups. */
+export const summaryKinds = [
+  'empty',
+  'filled',
+  'unique',
+  'percentEmpty',
+  'percentFilled',
+  'percentUnique',
+  'sum',
+  'average',
+  'median',
+  'min',
+  'max',
+  'range',
+  'deviation',
+  'earliest',
+  'latest',
+  'checked',
+  'unchecked',
+  'percentChecked',
+] as const
+export type SummaryKind = (typeof summaryKinds)[number]
+/** The option of a choice field, or conditions where the first that a record passes counts. */
+export const colorBy = z.union([
+  z.object({ field: fieldId }).readonly(),
+  z
+    .object({
+      conditions: z
+        /** With a field, only that cell gets the color. Without one, the whole record. */
+        .array(z.object({ filter, color, field: fieldId.optional() }).readonly())
+        .max(20)
+        .readonly(),
+    })
+    .readonly(),
+])
+export type ColorBy = z.output<typeof colorBy>
+export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery', 'gantt', 'list'] as const
+export const scales = ['day', 'week', 'month', 'quarter', 'year', 'list'] as const
+export type Scale = (typeof scales)[number]
 export const view = z
   .object({
     id: viewId,
@@ -109,15 +254,62 @@ export const view = z
     filter: filter.optional(),
     sorts: z.array(sort).max(10).readonly(),
     hidden: z.array(fieldId).readonly(),
-    /** Grid: the field that makes the groups. Kanban: the choice of each lane. */
+    /** Kanban: the choice of each lane. Grids saved before `groups` have their one group here. */
     group: fieldId.optional(),
     /** Calendar and timeline: the dates that place a record. */
     start: fieldId.optional(),
     end: fieldId.optional(),
+    /** Gallery and kanban: the files whose first picture is on the card. */
+    cover: fieldId.optional(),
     widths: z.record(fieldId, z.number()).readonly(),
+    /** Grid: groups in groups, the outermost first. */
+    groups: z.array(sort).max(3).readonly().optional(),
+    hideEmptyGroups: z.boolean().optional(),
+    rowHeight: z.enum(rowHeights).optional(),
+    colorBy: colorBy.optional(),
+    summaries: z.record(fieldId, z.enum(summaryKinds)).readonly().optional(),
+    /** How many of the first columns stay while the rest scrolls. One, if it is not said. */
+    frozen: z.int().min(0).max(200).optional(),
+    /** Fields in the order of this view. Those that are missing follow in the order of the table. */
+    fieldOrder: z.array(fieldId).readonly().optional(),
+    /** Whose personal view it is. It keeps lists short and is not a secret. */
+    owner: z.string().max(100).optional(),
+    /** Nobody changes the view until it is unlocked. */
+    locked: z.boolean().optional(),
+    /** Calendar, timeline and gantt: how much time it shows when it opens. */
+    scale: z.enum(scales).optional(),
+    /** Kanban: the number that is added up for each lane. */
+    total: fieldId.optional(),
+    /** Gantt: the link of the table to itself with the records that have to end before this one starts. */
+    after: fieldId.optional(),
+    /** Gantt: the number that says how much is done. */
+    progress: fieldId.optional(),
+    /** Gantt: moving a record skips Saturdays and Sundays. */
+    workdays: z.boolean().optional(),
+    /** List: the link of the table to itself with the record that this one stands under. */
+    parent: fieldId.optional(),
+    /** List: the links to the records under each one. The second starts in the table the first leads to. */
+    below: z.array(fieldId).max(2).readonly().optional(),
+    /** Gallery: how large the cards are. */
+    cards: z.enum(['small', 'medium', 'large']).optional(),
   })
   .readonly()
 export type View = z.output<typeof view>
+const filled = z.record(fieldId, value).readonly()
+/** Values that a new record starts with, and records that are made and linked along with it. */
+export const template = z
+  .object({
+    id: templateId,
+    name,
+    order,
+    values: filled,
+    linked: z
+      .array(z.object({ field: fieldId, values: filled }).readonly())
+      .max(50)
+      .readonly(),
+  })
+  .readonly()
+export type Template = z.output<typeof template>
 export const table = z
   .object({
     id: tableId,
@@ -126,6 +318,7 @@ export const table = z
     fields: z.record(fieldId, field).readonly(),
     records: z.record(recordId, record).readonly(),
     views: z.record(viewId, view).readonly(),
+    templates: z.record(templateId, template).readonly().optional(),
   })
   .readonly()
 export type Table = z.output<typeof table>
@@ -136,10 +329,27 @@ export const question = z
     label: z.string().max(300).optional(),
     help: z.string().max(1_000).optional(),
     required: z.boolean(),
-    /** Asked only when the answers so far pass this. */
-    when: rule.optional(),
+    /** Asked only when the answers so far pass this: one rule, or several. */
+    when: z.union([rule, filter]).optional(),
+    /** Not shown. It takes only what the address of the form brings along. */
+    hidden: z.boolean().optional(),
+    /** The options of a choice that can be picked here. All of them without it. */
+    options: z.array(optionId).max(500).readonly().optional(),
+    /** How a choice is shown. */
+    look: z.enum(['list', 'buttons']).optional(),
   })
   .readonly()
+export type Question = z.output<typeof question>
+/** A heading between the questions of a form. The questions after it belong to it. */
+export const section = z
+  .object({
+    heading: z.string().max(300),
+    text: z.string().max(5_000),
+    /** Starts a new page. */
+    page: z.boolean(),
+  })
+  .readonly()
+export type Section = z.output<typeof section>
 export const form = z
   .object({
     id: formId,
@@ -149,45 +359,194 @@ export const form = z
     intro: z.string().max(5_000),
     thanks: z.string().max(1_000),
     open: z.boolean(),
-    questions: z.array(question).max(200).readonly(),
+    questions: z
+      .array(z.union([question, section]))
+      .max(200)
+      .readonly(),
+    cover: color.optional(),
+    /** Where people go after sending. */
+    next: z
+      .url({ protocol: /^https$/ })
+      .max(2_000)
+      .optional(),
+    /** Whether the page after sending offers to send another answer. It does without this. */
+    again: z.boolean().optional(),
+    /** How many answers it takes, ever. */
+    limit: z.int().min(1).max(1_000_000).optional(),
+    /** The moment from which it takes no more answers. */
+    closes: z.iso.datetime().optional(),
   })
   .readonly()
 export type Form = z.output<typeof form>
 
 export const measure = z.object({ how: how.exclude(['list']), field: fieldId.optional() }).readonly()
 export type Measure = z.output<typeof measure>
-export const widget = z
+/** Where a widget stands on a grid of 12 columns, and how many columns and rows it takes. */
+export const place = z.object({ x: z.int(), y: z.int(), w: z.int(), h: z.int() }).readonly()
+export type Place = z.output<typeof place>
+export const periods = ['day', 'week', 'month', 'quarter', 'year'] as const
+export const period = z.enum(periods)
+export type Period = z.output<typeof period>
+/** Bars lie on their side and columns stand up. */
+export const chartKinds = [
+  'number',
+  'bars',
+  'columns',
+  'line',
+  'area',
+  'pie',
+  'donut',
+  'scatter',
+  'pivot',
+  'list',
+] as const
+export const sortedBy = z.enum(['given', 'largest', 'smallest'])
+const everyWidget = { id: widgetId, title: z.string().max(200), wide: z.boolean(), place: place.optional() }
+export const textWidget = z.object({ ...everyWidget, kind: z.literal('text'), text: z.string().max(20_000) }).readonly()
+export type TextWidget = z.output<typeof textWidget>
+export const chartWidget = z
   .object({
-    id: widgetId,
-    title: z.string().max(200),
-    kind: z.enum(['number', 'bars', 'line', 'pie']),
+    ...everyWidget,
+    kind: z.enum(chartKinds),
     table: tableId,
     filter: filter.optional(),
     by: fieldId.optional(),
+    /** A second field that splits each bar, line or row again. */
+    split: fieldId.optional(),
+    /** Bars and columns: the parts of one bar on top of each other instead of side by side. */
+    stacked: z.boolean().optional(),
+    /** Takes the dates of one period together. */
+    every: period.optional(),
+    sort: sortedBy.optional(),
+    /** Shows only the first ones. */
+    top: z.int().min(1).max(200).optional(),
     measure,
-    wide: z.boolean(),
+    /** Scatter: the fields that place a record. */
+    x: fieldId.optional(),
+    y: fieldId.optional(),
+    /** List: the fields shown, and the order. */
+    fields: z.array(fieldId).max(50).readonly().optional(),
+    sorts: z.array(sort).max(10).readonly().optional(),
+    target: z.number().optional(),
+    /** Number: counts only this period of a date field, and says how the one before it was. */
+    compare: z.object({ field: fieldId, every: period }).readonly().optional(),
   })
   .readonly()
+export type ChartWidget = z.output<typeof chartWidget>
+export const widget = z.discriminatedUnion('kind', [textWidget, chartWidget])
 export type Widget = z.output<typeof widget>
 export const dashboard = z
-  .object({ id: dashboardId, name, order, widgets: z.array(widget).max(50).readonly() })
+  .object({
+    id: dashboardId,
+    name,
+    order,
+    widgets: z.array(widget).max(50).readonly(),
+    /** For every widget of a table, on top of its own filter. */
+    filters: z
+      .array(z.object({ table: tableId, filter }).readonly())
+      .max(100)
+      .readonly()
+      .optional(),
+  })
   .readonly()
 export type Dashboard = z.output<typeof dashboard>
 
-/** What a workflow writes: a value, a copy of a field of the record that set it off, or that record itself. */
+/** An earlier step whose records are meant. Without it, the record that set the workflow off. */
+const of = stepId.optional()
+/**
+ * What a workflow writes: a value, a copy of a field, a link to a record, or text with places to fill in.
+ * Those are kept as {f_...}, {s_...} for the number of records of a step, {s_....f_...}, {record},
+ * {hook.a.b} and {comment.text}.
+ */
 export const written = z.union([
   z.object({ value }).readonly(),
-  z.object({ from: fieldId }).readonly(),
-  z.object({ record: z.literal(true) }).readonly(),
+  z.object({ from: fieldId, of }).readonly(),
+  z.object({ record: z.literal(true), of }).readonly(),
+  z.object({ text: z.string().max(10_000) }).readonly(),
 ])
 export type Written = z.output<typeof written>
 const writes = z.record(fieldId, written).readonly()
+export const methods = ['POST', 'PUT', 'PATCH', 'GET', 'DELETE'] as const
+const plainSteps = [
+  z.object({ id: of, kind: z.literal('set'), values: writes }).readonly(),
+  z.object({ id: of, kind: z.literal('add'), table: tableId, values: writes }).readonly(),
+  z
+    .object({
+      id: of,
+      kind: z.literal('send'),
+      url: z.url({ protocol: /^https?$/ }).max(2_000),
+      method: z.enum(methods).optional(),
+      headers: z.record(z.string(), z.string().max(2_000)).readonly().optional(),
+      body: z.string().max(20_000).optional(),
+    })
+    .readonly(),
+  z
+    .object({
+      id: stepId,
+      kind: z.literal('find'),
+      table: tableId,
+      filter: filter.optional(),
+      /** Fields that hold a value of the trigger or of an earlier step. */
+      equals: writes.optional(),
+      sorts: z.array(sort).max(10).readonly(),
+      limit: z.int().min(1).max(1_000),
+    })
+    .readonly(),
+  /** Changes the records of a step, or the ones they link to. */
+  z.object({ id: of, kind: z.literal('change'), of, link: fieldId.optional(), values: writes }).readonly(),
+  z.object({ id: of, kind: z.literal('delete'), of }).readonly(),
+  z.object({ id: of, kind: z.literal('comment'), of, text: z.string().min(1).max(10_000) }).readonly(),
+] as const
+export const plainStep = z.discriminatedUnion('kind', plainSteps)
+export type PlainStep = z.output<typeof plainStep>
+const branch = z.array(plainStep).max(20).readonly()
 export const step = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('set'), values: writes }).readonly(),
-  z.object({ kind: z.literal('add'), table: tableId, values: writes }).readonly(),
-  z.object({ kind: z.literal('send'), url: z.url({ protocol: /^https?$/ }).max(2_000) }).readonly(),
+  ...plainSteps,
+  z
+    .object({
+      id: of,
+      kind: z.literal('if'),
+      of,
+      filter: filter.optional(),
+      /** Compares a text with places to fill in, such as {hook.type}. */
+      text: z.string().max(2_000).optional(),
+      is: z.string().max(2_000).optional(),
+      yes: branch,
+      no: branch,
+    })
+    .readonly(),
+  /** Runs its steps for one record of an earlier step after another. */
+  z.object({ id: of, kind: z.literal('repeat'), of: stepId, steps: branch }).readonly(),
 ])
 export type Step = z.output<typeof step>
+
+const clock = { at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), zone: z.string().min(1).max(60) }
+export const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+export const schedule = z.discriminatedUnion('every', [
+  z.object({ every: z.literal('minutes'), minutes: z.int().min(15).max(1_440) }).readonly(),
+  z.object({ every: z.literal('hour'), minute: z.int().min(0).max(59), zone: clock.zone }).readonly(),
+  z.object({ every: z.literal('day'), ...clock }).readonly(),
+  z.object({ every: z.literal('week'), on: z.array(z.enum(weekdays)).min(1).max(7).readonly(), ...clock }).readonly(),
+  /** A shorter month runs on its last day, so 31 is always the last one. */
+  z.object({ every: z.literal('month'), day: z.int().min(1).max(31), ...clock }).readonly(),
+  z.object({ every: z.literal('once'), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ...clock }).readonly(),
+])
+export type Schedule = z.output<typeof schedule>
+/**
+ * added: a record is new. matches: a record comes to pass the filter. changed: a record is changed.
+ * submitted: somebody sent a form. commented: somebody commented on a record. pressed: somebody runs it by
+ * hand on records. schedule and webhook come without a record.
+ */
+export const whens = [
+  'added',
+  'matches',
+  'submitted',
+  'changed',
+  'commented',
+  'schedule',
+  'webhook',
+  'pressed',
+] as const
 export const workflow = z
   .object({
     id: workflowId,
@@ -195,14 +554,19 @@ export const workflow = z
     order,
     on: z.boolean(),
     table: tableId,
-    /** added: a record is new. matches: a record comes to pass the filter. submitted: somebody sent a form. */
-    when: z.enum(['added', 'matches', 'submitted']),
+    when: z.enum(whens),
     filter: filter.optional(),
+    /** changed: only when one of these is. */
+    fields: z.array(fieldId).max(200).readonly().optional(),
+    schedule: schedule.optional(),
     steps: z.array(step).max(20).readonly(),
   })
   .readonly()
 export type Workflow = z.output<typeof workflow>
 
+export const reactions = ['yes', 'love', 'party', 'laugh', 'looking', 'done'] as const
+export const reaction = z.object({ with: z.enum(reactions), by: z.string(), byName: z.string() }).readonly()
+export type Reaction = z.output<typeof reaction>
 export const comment = z
   .object({
     id: commentId,
@@ -211,8 +575,13 @@ export const comment = z
     by: z.string(),
     byName: z.string(),
     at: z.string(),
+    /** A person who is mentioned is written as <@u_...>, so the name shown is the one they have now. */
     text: z.string().trim().min(1).max(10_000),
     done: z.boolean(),
+    /** The comment that started the thread. */
+    replyTo: commentId.optional(),
+    edited: z.string().optional(),
+    reactions: z.record(z.string(), reaction).readonly().optional(),
   })
   .readonly()
 export type Comment = z.output<typeof comment>
@@ -224,9 +593,18 @@ export const base = z
     dashboards: z.record(dashboardId, dashboard).readonly(),
     workflows: z.record(workflowId, workflow).readonly(),
     comments: z.record(commentId, comment).readonly(),
+    /** Where the base has its day, such as Asia/Singapore. Without it, days are UTC. */
+    zone: z.string().max(60).optional(),
   })
   .readonly()
-export type Base = z.output<typeof base>
+/** Somebody who can open the base, or could once. */
+export interface KnownPerson {
+  readonly id: string
+  readonly name: string
+  readonly gone?: boolean
+}
+/** People come from wherever the base lives. They are not saved with it. */
+export type Base = z.output<typeof base> & { readonly people?: Readonly<Record<string, KnownPerson>> }
 export const emptyBase: Base = { tables: {}, forms: {}, dashboards: {}, workflows: {}, comments: {} }
 
 const lists = new WeakMap<object, readonly unknown[]>()

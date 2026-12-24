@@ -49,6 +49,7 @@ export function Popup({
 /** A button with a popup. Its content gets a function that closes it. */
 export function PopupPress({
   says,
+  label = says,
   icon,
   on,
   shown,
@@ -56,6 +57,8 @@ export function PopupPress({
   children,
 }: {
   readonly says: string
+  /** The full name, for who cannot see where the button is. */
+  readonly label?: string
   readonly icon?: IconName
   readonly on?: boolean
   /** False leaves only the icon. */
@@ -71,7 +74,7 @@ export function PopupPress({
         type="button"
         className="ao-press"
         title={shown === false ? says : undefined}
-        aria-label={shown === false ? says : undefined}
+        aria-label={shown === false || label !== says ? label : undefined}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         data-on={on}

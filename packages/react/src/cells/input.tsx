@@ -1,10 +1,22 @@
-import { type Base, type Cell, type Field, type FieldOf, type Json, nameField, type Table } from '@agent-tables/engine'
-import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import {
+  type Base,
+  type Cell,
+  exactDuration,
+  type Field,
+  type FieldOf,
+  type Json,
+  nameField,
+  peopleHere,
+  personName,
+  type Table,
+} from '@agent-tables/engine'
+import { type KeyboardEvent, type ReactNode, use, useState } from 'react'
 import { Popup } from '../controls/popup.tsx'
 import type { BaseHost } from '../host.ts'
 import { newId } from '../host.ts'
+import { BaseNow } from './base-now.ts'
 import { Picker } from './picker.tsx'
-import { CellShow } from './show.tsx'
+import { CellShow, ratingSigns } from './show.tsx'
 
 export const typeOf = (field: Field): string =>
   field.kind === 'date'
@@ -24,28 +36,32 @@ export const typed = (field: Field, value: Cell): string =>
     ? ''
     : field.kind === 'number' && field.format === 'percent' && typeof value === 'number'
       ? `${Number.parseFloat((value * 100).toPrecision(12))}%`
-      : String(value)
+      : field.kind === 'duration' && typeof value === 'number'
+        ? exactDuration(value)
+        : String(value)
 
 export function Stars({
+  field: { most = 5, icon = 'star' },
   value,
   label,
   pick,
 }: {
+  readonly field: FieldOf<'rating'>
   readonly value: Cell
   readonly label: string
   readonly pick: (stars: number) => void
 }): ReactNode {
   return (
     <span className="at-stars" role="group" aria-label={label}>
-      {[1, 2, 3, 4, 5].map((star) => (
+      {Array.from({ length: most }, (_, at) => at + 1).map((star) => (
         <button
           key={star}
           type="button"
-          aria-label={`${star} of 5`}
+          aria-label={`${star} of ${most}`}
           aria-pressed={Number(value ?? 0) >= star}
           onClick={() => pick(value === star ? 0 : star)}
         >
-          ★
+          {ratingSigns[icon]}
         </button>
       ))}
     </span>
@@ -83,7 +99,9 @@ export function ValueInput({
         />
       )
     case 'rating':
-      return <Stars value={value} label={label} pick={save} />
+      return <Stars field={field} value={value} label={label} pick={save} />
+    case 'person':
+      return <PeopleInput field={field} value={value} label={label} save={save} />
     case 'choice':
       return (
         <select
@@ -119,6 +137,8 @@ export function ValueInput({
         </span>
       )
     }
+    case 'files':
+      return <span className="ao-quiet">Files are added in the record itself</span>
     default: {
       const shared = {
         className: 'ao-input',
@@ -147,15 +167,65 @@ export function ValueInput({
   }
 }
 
+function PeopleInput({
+  field,
+  value,
+  label,
+  save,
+}: {
+  readonly field: FieldOf<'person'>
+  readonly value: Cell
+  readonly label: string
+  readonly save: (value: Json) => void
+}): ReactNode {
+  const base = use(BaseNow),
+    chosen: readonly string[] = Array.isArray(value)
+      ? value
+      : value === undefined || value === ''
+        ? []
+        : [String(value)],
+    here = peopleHere(base),
+    // Who has left can still be taken out.
+    all = [
+      ...here,
+      ...chosen.flatMap((id) => (here.some((one) => one.id === id) ? [] : [{ id, name: personName(base, id) }])),
+    ]
+  if (!field.many)
+    return (
+      <select
+        className="ao-input"
+        aria-label={label}
+        value={chosen[0] ?? ''}
+        onChange={(event) => save(event.currentTarget.value === '' ? [] : [event.currentTarget.value])}
+      >
+        <option value="" />
+        {all.map(({ id, name }) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    )
+  return (
+    <span className="at-ticks" role="group" aria-label={label}>
+      {all.map(({ id, name }) => (
+        <label key={id}>
+          <input
+            type="checkbox"
+            checked={chosen.includes(id)}
+            onChange={(event) =>
+              save(event.currentTarget.checked ? [...chosen, id] : chosen.filter((one) => one !== id))
+            }
+          />
+          {name}
+        </label>
+      ))}
+    </span>
+  )
+}
+
 /** Writes what somebody picked for a choice or link of one record. A new option or record comes in the same step. */
-export function pickFor(
-  host: BaseHost,
-  act: Act,
-  table: Table,
-  record: string,
-  field: FieldOf<'choice' | 'choices' | 'link'>,
-  value: Cell,
-) {
+export function pickFor(host: BaseHost, act: Act, table: Table, record: string, field: Picked, value: Cell) {
   const says = `Change ${field.name}`,
     chosen: readonly string[] = Array.isArray(value) ? value : []
   const write = (next: Json, newOptions = false) => ({
@@ -165,6 +235,9 @@ export function pickFor(
     ...(newOptions ? { newOptions } : {}),
   })
   return {
+    opened: () => {
+      if (field.kind === 'person') void host.loadPeople()
+    },
     pick: (ids: readonly string[]) => act([write(field.kind === 'choice' ? (ids[0] ?? null) : [...ids])], says),
     make: (name: string) => {
       if (field.kind !== 'link') return act([write(field.kind === 'choice' ? name : [...chosen, name], true)], says)
@@ -175,13 +248,14 @@ export function pickFor(
       return act(
         [
           { edit: 'addRecords', table: field.table, records: [{ id, values: { [first.id]: name } }] },
-          write([...chosen, id]),
+          write(field.single === true ? [id] : [...chosen, id]),
         ],
         says,
       )
     },
   }
 }
+type Picked = FieldOf<'choice' | 'choices' | 'link' | 'person'>
 export type Act = (edits: Parameters<BaseHost['edit']>[0], says: string) => boolean
 /** Makes edits and shows why when one is refused. */
 export const actOn =
@@ -202,19 +276,29 @@ export function PickField({
   value,
   pick,
   make,
+  opened,
 }: {
   readonly base: Base
   readonly table: Table
-  readonly field: FieldOf<'choice' | 'choices' | 'link'>
+  readonly field: Picked
   readonly value: Cell
   readonly pick: (ids: readonly string[]) => void
   readonly make: (name: string) => void
+  readonly opened: () => void
 }): ReactNode {
   const [isOpen, setOpen] = useState(false)
   const close = () => setOpen(false)
   return (
     <span className="at-anchor at-pick">
-      <button type="button" className="ao-input" aria-label={`Change ${field.name}`} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="ao-input"
+        aria-label={`Change ${field.name}`}
+        onClick={() => {
+          opened()
+          setOpen(true)
+        }}
+      >
         {value === undefined || field.kind === 'link' ? (
           <span className="ao-quiet">{value === undefined ? 'Choose' : 'Change the links'}</span>
         ) : (

@@ -12,8 +12,9 @@ import {
   type Table,
   type Value,
 } from '../model.ts'
+import { authorOf } from '../people.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
-import type { Json } from '../tree.ts'
+import { type Json, type Put, same } from '../tree.ts'
 import { find, type NewOption, valueIn } from '../values.ts'
 import {
   before,
@@ -28,11 +29,21 @@ import {
   tableIn,
   tableKey,
 } from './edit.ts'
+import { noteChange, startsOf } from './keeping.ts'
 
 export const mostRecords = 50_000
-const values = z.record(z.string(), z.json()).describe('Field names or IDs, each with its value. Null makes it blank')
+export const values = z
+  .record(z.string(), z.json())
+  .describe('Field names or IDs, each with its value. Null makes it blank')
 const newOptions = z.boolean().optional().describe('Make the options of a choice that are not there yet')
-const recordKey = key.describe('The ID of a record, r_...')
+export const recordKey = key.describe('The ID of a record, r_...')
+
+export const commentText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(10_000)
+  .describe('Write <@u_...> to mention a person. record_comments lists them')
 
 /** Options that this edit makes, collected so that each field changes once. */
 function optionMaker(puts: Puts, table: Table, context: Context): NewOption {
@@ -51,7 +62,7 @@ function optionMaker(puts: Puts, table: Table, context: Context): NewOption {
     return made.id
   }
 }
-function read(
+export function read(
   base: Base,
   table: Table,
   given: Readonly<Record<string, Json>>,
@@ -68,7 +79,7 @@ function read(
   return read
 }
 /** The end of a link that holds nothing is written by changing the records at the other end. */
-function linkBack(
+export function linkBack(
   puts: Puts,
   field: FieldOf<'link'>,
   row: string,
@@ -89,13 +100,24 @@ export function writeValues(
   row: Row,
   given: Readonly<Record<string, Json>>,
   make: NewOption | undefined,
+  context: Context,
 ): Refusal | undefined {
-  const all = read(puts.base, table, given, make)
+  const all = read(puts.base, table, given, make),
+    changed: string[] = []
   if (isRefusal(all)) return all
-  for (const [field, value] of all)
-    if (field.kind === 'link' && !field.holds)
-      linkBack(puts, field, row.id, Array.isArray(value) ? value : [], linked(puts.base, field, row))
-    else puts.set(`tables/${table.id}/records/${row.id}/values/${field.id}`, value)
+  for (const [field, value] of all) {
+    if (field.kind === 'link' && !field.holds) {
+      const had = linked(puts.base, field, row),
+        wanted: readonly string[] = Array.isArray(value) ? value : []
+      if (wanted.length !== had.length || wanted.some((id) => !had.includes(id))) changed.push(field.id)
+      linkBack(puts, field, row.id, wanted, had)
+      continue
+    }
+    const at = `tables/${table.id}/records/${row.id}/values/${field.id}`
+    if (!same(puts.now(at), value)) changed.push(field.id)
+    puts.set(at, value)
+  }
+  noteChange(puts, table, row.id, changed, context)
   return undefined
 }
 
@@ -137,7 +159,9 @@ export const recordEdits = [
           ? undefined
           : placeBefore([...rows, ...ids.map((id) => ({ id, order: 0 }))], ids, input.before)
       if (isRefusal(orders)) return orders
-      const end = last(rows)
+      const end = last(rows),
+        starts = startsOf(puts, table, context),
+        by = authorOf(puts.base, context)
       for (const [index, { values }] of input.records.entries()) {
         const all = read(puts.base, table, values, make),
           id = ids[index] ?? ''
@@ -148,12 +172,13 @@ export const recordEdits = [
           if (field.kind === 'link' && !field.holds) linkBack(puts, field, id, value as readonly string[], [])
           else kept[field.id] = value
         }
+        for (const [field, value] of starts) if (!all.some(([{ id }]) => id === field)) kept[field] = value
         puts.set(`tables/${table.id}/records/${id}`, {
           id,
           order: orders?.get(id) ?? end + index,
           number: ++number,
           at: context.now,
-          by: context.byName,
+          by,
           values: kept,
         })
       }
@@ -183,7 +208,7 @@ export const recordEdits = [
       for (const { id, values } of input.records) {
         const row = table.records[id]
         if (row === undefined) return refuse('not_there', `There is no record ${id} in ${table.name}`)
-        const no = writeValues(puts, table, row, values, make)
+        const no = writeValues(puts, table, row, values, make, context)
         if (no !== undefined) return no
       }
       return undefined
@@ -231,12 +256,15 @@ export const recordEdits = [
       role: 'commenter',
       example: { table: 'People', record: 'r_1', text: 'Called today, wants a quote' },
     },
-    { table: tableKey, record: recordKey, text: z.string().trim().min(1).max(10_000) },
+    { table: tableKey, record: recordKey, text: commentText, replyTo: key.optional().describe('A comment to answer') },
     (puts, input, context) => {
       const table = tableIn(puts.base, input.table)
       if (isRefusal(table)) return table
       if (table.records[input.record] === undefined)
         return refuse('not_there', `There is no record ${input.record} in ${table.name}`)
+      const above = input.replyTo === undefined ? undefined : puts.base.comments[input.replyTo]
+      if (input.replyTo !== undefined && (above?.table !== table.id || above.record !== input.record))
+        return refuse('not_there', 'The comment to answer is not on this record')
       const id = context.id('c_')
       const { by, byName, now } = context
       puts.set(`comments/${id}`, {
@@ -248,6 +276,8 @@ export const recordEdits = [
         at: now,
         text: input.text,
         done: false,
+        // Threads are one level deep: an answer to an answer joins the same thread.
+        ...(above === undefined ? {} : { replyTo: above.replyTo ?? above.id }),
       })
       return undefined
     },
@@ -284,3 +314,10 @@ export const recordEdits = [
     },
   ),
 ]
+
+const named = new Map(recordEdits.map((one) => [one.name, one]))
+/** Adding or writing records as one step of a larger edit. */
+export const recordStep =
+  (name: 'addRecords' | 'setValues', input: object, context: Context) =>
+  (now: Base): readonly Put[] | Refusal =>
+    named.get(name)?.run(now, input, context) ?? []

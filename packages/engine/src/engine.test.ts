@@ -11,7 +11,7 @@ import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed } from './testing.ts'
 import { meet } from './tree.ts'
-import { due, editsOf } from './workflows.ts'
+import { carryOut, due } from './workflows.ts'
 
 const shown = (base: Base, table: string, record: string, field: string): string => {
   const of = tableNamed(base, table),
@@ -421,7 +421,7 @@ test('workflows see what came to match, and write with it', () => {
   expect(found).toMatchObject([{ workflow: { name: 'Onboard' }, records: ['r_ada'] }])
   const [first] = found
   if (first === undefined) throw new Error('Nothing is due')
-  const next = made(after, ...editsOf(after, first))
+  const next = carryOut(after, first, { id: idsFrom('onboard'), now: '', ...ann }).base
   expect(shown(next, 'People', 'r_ada', 'Active')).toBe('Yes')
   expect(shown(next, 'People', 'r_ada', 'Tasks')).toBe('Ada')
   expect(describeRecords(next, { table: 'Tasks' }, 0, 5)).toMatchObject({

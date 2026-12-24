@@ -1,6 +1,15 @@
 import { z } from 'zod'
+import { isList } from '../cells.ts'
+import { addsUp } from '../charts.ts'
+import { readWhen } from '../days.ts'
+import { asFilter, keepRules, rulesIn } from '../filters.ts'
+import { hasOptions, isSection } from '../forms.ts'
 import {
   type Base,
+  type ChartWidget,
+  canAsk,
+  chartKinds,
+  color,
   type Dashboard,
   dashboardId,
   type Field,
@@ -12,23 +21,29 @@ import {
   inOrder,
   isWorkedOut,
   name,
+  period,
+  type Question,
   type Rule,
-  type Step,
+  rowHeights,
+  sortedBy,
+  summaryKinds,
   type Table,
   tests,
+  type Value,
   type View,
   value,
   viewId,
   viewKinds,
   type Widget,
   type Workflow,
-  type Written,
   widgetId,
-  workflowId,
 } from '../model.ts'
-import { dayOf } from '../query.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
-import { find, valueIn } from '../values.ts'
+import { summariesFor, summaryIn } from '../summaries.ts'
+import { type Json, same } from '../tree.ts'
+import { dateIn, find, ruleField, valueIn } from '../values.ts'
+import { canBeLane, viewGuess } from '../view-fields.ts'
+import { colorByOf, groupsOf, type ViewSettings } from '../views.ts'
 import {
   before,
   type Context,
@@ -42,48 +57,101 @@ import {
   tableIn,
   tableKey,
 } from './edit.ts'
+import { extrasIn, extrasParts, keptExtras } from './view-extras.ts'
 
 const ruleInput = z.strictObject({
   field: fieldKey,
-  test: z.enum(tests),
-  value: value.optional().describe('Dates can be "today", "today+7" or "today-30"'),
+  test: z
+    .enum(tests)
+    .describe(
+      'anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is "this week", between "last month" and "today"',
+    ),
+  value: value
+    .optional()
+    .describe(
+      'Dates can be 2026-01-31, "today", "tomorrow", "yesterday", "today+7", "today-30", "this week", "last month", "next year", "past 7 days" or "next 7 days". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today',
+    ),
+  to: value.optional().describe('between: the other end'),
 })
-export const filterInput = z.strictObject({
-  match: z.enum(['all', 'any']).default('all'),
-  rules: z.array(ruleInput).max(50),
-})
-export const sortInput = z.strictObject({ field: fieldKey, down: z.boolean().default(false) })
 type RuleInput = z.output<typeof ruleInput>
-
-function ruleIn(base: Base, table: Table, { field: key, test, value }: RuleInput): Rule | Refusal {
-  const field = find('field', table.fields, key)
-  if (isRefusal(field)) return field
-  if (test === 'empty' || test === 'filled' || value === undefined) return { field: field.id, test }
-  if (test === 'contains' || test === 'containsNot') return { field: field.id, test, value: String(value) }
-  if (isWorkedOut(field) || dayOf(value) !== undefined) return { field: field.id, test, value }
-  if (field.kind === 'choice' && Array.isArray(value)) {
-    const ids: string[] = []
-    for (const one of value) {
-      const id = valueIn(base, field, one)
-      if (isRefusal(id)) return id
-      if (typeof id === 'string') ids.push(id)
-    }
-    return { field: field.id, test, value: ids }
-  }
-  const read = field.kind === 'checkbox' && value === false ? false : valueIn(base, field, value as string)
-  return isRefusal(read) ? read : read === null ? { field: field.id, test } : { field: field.id, test, value: read }
+interface FilterInput {
+  readonly match: 'all' | 'any'
+  readonly rules: readonly RuleInput[]
+  readonly groups?: readonly FilterInput[] | undefined
 }
-export function filterIn(base: Base, table: Table, input: z.output<typeof filterInput> | Filter): Filter | Refusal {
-  const rules: Rule[] = []
-  for (const given of input.rules) {
-    const rule = ruleIn(base, table, given as RuleInput)
-    if (isRefusal(rule)) return rule
-    rules.push(rule)
+const filterParts = { match: z.enum(['all', 'any']).default('all'), rules: z.array(ruleInput).max(50).default([]) }
+const withGroups = (group: z.ZodType<FilterInput>): z.ZodType<FilterInput> =>
+  z.strictObject({
+    ...filterParts,
+    groups: z
+      .array(group)
+      .max(20)
+      .optional()
+      .describe('Groups of rules, each with its own all or any. A group can have groups, up to three levels in all'),
+  })
+export const filterInput = withGroups(withGroups(z.strictObject(filterParts)))
+const mostRules = 100
+export const sortInput = z.strictObject({ field: fieldKey, down: z.boolean().default(false) })
+
+/** What rules said before. Options and records that are gone by now may stay in them. Rules about a gone field leave. */
+export type Held = ReadonlySet<unknown>
+export const heldBy = (...filters: readonly (Filter | undefined)[]): Held =>
+  new Set(filters.flatMap(rulesIn).flatMap(({ field, value, to }) => [field, value, to].flat()))
+const isListTest = (test: Rule['test']) => test === 'anyOf' || test === 'noneOf' || test === 'allOf'
+/** One end of a rule as it is kept. Null is blank. */
+function endIn(base: Base, field: Field, test: Rule['test'], given: Value, held: Held): Value | null | Refusal {
+  if (isWorkedOut(field)) return given
+  if (field.kind === 'checkbox' && given === false) return false
+  // A day stays a day where the field has a time, so that it covers all its hours.
+  if (field.kind === 'date' && typeof given === 'string') {
+    const text = given.trim()
+    if (readWhen(text) !== undefined || dateIn(text, false) === text) return text
   }
-  return { match: input.match, rules }
+  const read = (one: Value) => {
+    const found = valueIn(base, field, one as string)
+    return isRefusal(found) && held.has(one) ? one : found
+  }
+  if (field.kind !== 'choice' && !isList(field)) return read(given)
+  const ids = each(Array.isArray(given) ? (given as readonly string[]) : [given], read)
+  if (isRefusal(ids)) return ids
+  const list = [...new Set(ids.flatMap((one) => (one === null ? [] : one)) as string[])]
+  if (list.length === 0) return null
+  return field.kind === 'choice' && !isListTest(test) && !Array.isArray(given) ? (list[0] ?? null) : list
+}
+function ruleIn(base: Base, table: Table, { field: key, test, value, to }: RuleInput, held: Held): Rule | Refusal {
+  const found = find('field', table.fields, key)
+  if (isRefusal(found)) return found
+  const field = ruleField(base, table, found)
+  const about = { field: field.id, test }
+  if (test === 'empty' || test === 'filled' || value === undefined) return about
+  if (test === 'contains' || test === 'containsNot' || test === 'startsWith' || test === 'endsWith')
+    return { ...about, value: String(value) }
+  const from = endIn(base, field, test, value, held),
+    till = test !== 'between' || to === undefined ? null : endIn(base, field, test, to, held)
+  if (isRefusal(from)) return from
+  if (isRefusal(till)) return till
+  return { ...about, ...(from === null ? {} : { value: from }), ...(till === null ? {} : { to: till }) }
+}
+export function filterIn(
+  base: Base,
+  table: Table,
+  input: FilterInput | Filter,
+  held: Held = new Set(),
+): Filter | Refusal {
+  if (rulesIn(input).length > mostRules) return refuse('too_large', `A filter has at most ${mostRules} rules`)
+  const isLeft = ({ field }: RuleInput) => table.fields[field] === undefined && held.has(field)
+  const rules = each(
+      input.rules.filter((one) => !isLeft(one)),
+      (one) => ruleIn(base, table, one, held),
+    ),
+    groups = each(input.groups ?? [], (one) => filterIn(base, table, one, held))
+  if (isRefusal(rules)) return rules
+  if (isRefusal(groups)) return groups
+  const filled = groups.filter((group) => rulesIn(group).length > 0)
+  return { match: input.match, rules, ...(filled.length === 0 ? {} : { groups: filled }) }
 }
 /** Turns each name into an ID, or says which one is wrong. */
-function each<From, To>(list: readonly From[], turn: (one: From) => To | Refusal): readonly To[] | Refusal {
+export function each<From, To>(list: readonly From[], turn: (one: From) => To | Refusal): readonly To[] | Refusal {
   const done: To[] = []
   for (const one of list) {
     const next = turn(one)
@@ -92,7 +160,7 @@ function each<From, To>(list: readonly From[], turn: (one: From) => To | Refusal
   }
   return done
 }
-const idOf = (table: Table) => (key: string) => {
+export const idOf = (table: Table) => (key: string) => {
   const field = find('field', table.fields, key)
   return isRefusal(field) ? field : field.id
 }
@@ -106,89 +174,313 @@ const viewParts = {
   filter: filterInput.nullable().optional(),
   sorts: z.array(sortInput).max(10).optional(),
   hidden: z.array(fieldKey).optional().describe('Fields that are not shown'),
-  group: fieldKey.nullable().optional().describe('grid: makes groups. kanban: the choice field that makes the lanes'),
-  start: fieldKey.nullable().optional().describe('calendar and timeline: the date field'),
-  end: fieldKey.nullable().optional().describe('timeline: the date field where it ends'),
+  group: fieldKey
+    .nullable()
+    .optional()
+    .describe(
+      'kanban: the choice, person or link field that makes the lanes. timeline: makes groups. grid: short for groups with this one field',
+    ),
+  start: fieldKey.nullable().optional().describe('calendar, timeline and gantt: the date field'),
+  end: fieldKey
+    .nullable()
+    .optional()
+    .describe('calendar, timeline and gantt: the date field where it ends. In a gantt, no end is a milestone'),
+  cover: fieldKey.nullable().optional().describe('gallery and kanban: the files field whose first picture is shown'),
   widths: z.record(z.string(), z.number().min(60).max(1_000)).optional(),
+  groups: z.array(sortInput).max(3).optional().describe('grid: groups in groups, the outermost first'),
+  hideEmptyGroups: z.boolean().optional().describe('grid: leave out options that no record has'),
+  rowHeight: z.enum(rowHeights).optional().describe('grid: higher rows show more lines of a text. Short without it'),
+  colorBy: z
+    .union([
+      z.strictObject({ field: fieldKey }),
+      z.strictObject({
+        conditions: z
+          .array(z.strictObject({ filter: filterInput, color, field: fieldKey.optional() }))
+          .min(1)
+          .max(20),
+      }),
+    ])
+    .nullable()
+    .optional()
+    .describe(
+      'Colors records by {"field": a choice field}, or by {"conditions": [{"filter", "color"}]} where the first that passes counts. A condition with a field colors only that cell. Null takes the colors away',
+    ),
+  summaries: z
+    .record(z.string(), z.enum(summaryKinds).nullable())
+    .optional()
+    .describe('grid: fields, each with what stands under its column. Null takes it away, and the rest stay'),
+  frozen: z
+    .int()
+    .min(0)
+    .max(200)
+    .optional()
+    .describe('grid: how many of the first columns stay while the rest scrolls. One without it'),
+  fieldOrder: z
+    .array(fieldKey)
+    .optional()
+    .describe('Fields in the order of this view, after the first field of the table. Missing ones follow'),
+  locked: z.boolean().optional().describe('A locked view takes no change until one with "locked": false'),
+  personal: z
+    .boolean()
+    .optional()
+    .describe(
+      'Only you see it in your list, and only you change it. It is no secret: anyone who has the base can read it',
+    ),
+  ...extrasParts,
 }
 type ViewParts = { readonly [Part in keyof typeof viewParts]?: z.output<(typeof viewParts)[Part]> }
-const isDay = (field: Field) => field.kind === 'date' || field.kind === 'madeAt'
+const isDay = (field: Field) => field.kind === 'date' || field.kind === 'madeAt' || field.kind === 'changedAt'
+const isDated = (kind: View['kind']) => kind === 'calendar' || kind === 'timeline' || kind === 'gantt'
+const fitsLane = (kind: View['kind'], field: Field | undefined) =>
+  kind !== 'kanban' || (field !== undefined && canBeLane(field))
 function viewIn(
   base: Base,
   table: Table,
   about: Pick<View, 'id' | 'name' | 'order' | 'kind'>,
-  { filter, sorts = [], hidden = [], group, start, end, widths = {} }: ViewParts,
+  { filter, sorts = [], hidden = [], group, start, end, cover, widths = {}, ...more }: ViewParts,
+  held?: Held,
 ): View | Refusal {
   const fields = fieldsOf(table),
     toId = idOf(table)
-  const rules = filter === undefined || filter === null ? undefined : filterIn(base, table, filter),
+  const rules = filter === undefined || filter === null ? undefined : filterIn(base, table, filter, held),
     order = sortsIn(table, sorts),
     out = each(hidden, toId),
-    by = group ?? (about.kind === 'kanban' ? fields.find(({ kind }) => kind === 'choice')?.id : undefined),
-    from = start ?? (about.kind === 'calendar' || about.kind === 'timeline' ? fields.find(isDay)?.id : undefined),
-    places = each([by, from, end ?? undefined], (one) => (one === undefined ? '' : toId(one)))
+    by = group ?? (about.kind === 'kanban' ? viewGuess(table, 'kanban').group : undefined),
+    from = start ?? (isDated(about.kind) ? fields.find(isDay)?.id : undefined),
+    places = each([by, from, end ?? undefined, cover ?? undefined], (one) => (one === undefined ? '' : toId(one)))
   if (isRefusal(rules)) return rules
   if (isRefusal(order)) return order
   if (isRefusal(out)) return out
   if (isRefusal(places)) return places
-  const [groupId = '', startId = '', endId = ''] = places
-  if (about.kind === 'kanban' && table.fields[groupId]?.kind !== 'choice')
-    return refuse('invalid', 'A kanban view needs a choice field for its lanes')
+  const [groupId = '', startId = '', endId = '', coverId = ''] = places
+  if (coverId !== '' && table.fields[coverId]?.kind !== 'files')
+    return refuse('invalid', `${table.fields[coverId]?.name} does not hold files, so it cannot be the cover`)
+  if (about.kind === 'kanban' && !fitsLane('kanban', table.fields[groupId]))
+    return refuse('invalid', 'A kanban view needs a choice, person or link field for its lanes')
   for (const id of [startId, endId]) {
     const field = table.fields[id]
     if (field !== undefined && !isDay(field)) return refuse('invalid', `${field.name} is not a date`)
   }
-  if ((about.kind === 'calendar' || about.kind === 'timeline') && startId === '')
-    return refuse('invalid', `A ${about.kind} needs a date field`)
+  if (isDated(about.kind) && startId === '') return refuse('invalid', `A ${about.kind} needs a date field`)
+  const extras = extrasIn(base, table, about.kind, more)
+  if (isRefusal(extras)) return extras
   return {
     ...about,
     sorts: order,
     hidden: out,
     widths: Object.fromEntries(Object.entries(widths).filter(([id]) => table.fields[id] !== undefined)),
-    ...(rules === undefined || rules.rules.length === 0 ? {} : { filter: rules }),
-    ...(groupId === '' ? {} : { group: groupId }),
+    ...(rulesIn(rules).length === 0 ? {} : { filter: rules }),
+    ...(groupId === '' || about.kind === 'grid' ? {} : { group: groupId }),
     ...(startId === '' ? {} : { start: startId }),
     ...(endId === '' ? {} : { end: endId }),
+    ...(coverId === '' ? {} : { cover: coverId }),
+    ...extras,
   }
 }
 
+/** The settings that are given, and for the rest what the old view has, without what a deleted field left behind. */
+function settingsIn(
+  base: Base,
+  table: Table,
+  kind: View['kind'],
+  input: ViewParts,
+  old: ViewSettings = { kind },
+): Omit<ViewSettings, 'kind' | 'group'> | Refusal {
+  const toId = idOf(table),
+    has = (id: string) => table.fields[id] !== undefined,
+    heldColors = old.colorBy !== undefined && 'conditions' in old.colorBy ? old.colorBy.conditions : []
+  const wanted =
+    input.groups ??
+    (kind !== 'grid' || input.group === undefined
+      ? undefined
+      : input.group === null
+        ? []
+        : [{ field: input.group, down: false }])
+  const groups = wanted === undefined ? groupsOf(table, old) : sortsIn(table, wanted),
+    fieldOrder = input.fieldOrder === undefined ? old.fieldOrder?.filter(has) : each(input.fieldOrder, toId),
+    colorBy =
+      input.colorBy === undefined
+        ? colorByOf(table, old)
+        : colorByIn(base, table, input.colorBy, heldBy(...heldColors.map(({ filter }) => filter))),
+    summaries = summariesIn(base, table, input.summaries ?? {}, old)
+  if (isRefusal(groups)) return groups
+  if (isRefusal(fieldOrder)) return fieldOrder
+  if (isRefusal(colorBy)) return colorBy
+  if (isRefusal(summaries)) return summaries
+  if (new Set(groups.map(({ field }) => field)).size < groups.length)
+    return refuse('invalid', 'Group by each field only once')
+  const { hideEmptyGroups, rowHeight, frozen, locked } = { ...old, ...input }
+  return {
+    ...(groups.length === 0 ? {} : { groups }),
+    ...(hideEmptyGroups === true ? { hideEmptyGroups } : {}),
+    ...(rowHeight === undefined ? {} : { rowHeight }),
+    ...(colorBy === undefined ? {} : { colorBy }),
+    ...(Object.keys(summaries).length === 0 ? {} : { summaries }),
+    ...(frozen === undefined ? {} : { frozen }),
+    ...(fieldOrder === undefined || fieldOrder.length === 0 ? {} : { fieldOrder: [...new Set(fieldOrder)] }),
+    ...(locked === true ? { locked } : {}),
+  }
+}
+function colorByIn(
+  base: Base,
+  table: Table,
+  input: NonNullable<ViewParts['colorBy']> | null,
+  held: Held,
+): View['colorBy'] | Refusal {
+  if (input === null) return undefined
+  if ('field' in input) {
+    const field = find('field', table.fields, input.field)
+    if (isRefusal(field)) return field
+    return field.kind === 'choice'
+      ? { field: field.id }
+      : refuse('invalid', `${field.name} has no colors. Take a field with one choice, or conditions`)
+  }
+  const conditions = each(input.conditions, ({ filter: given, color, field: key }) => {
+    const filter = filterIn(base, table, given, held),
+      field = key === undefined ? undefined : idOf(table)(key)
+    if (isRefusal(filter)) return filter
+    if (isRefusal(field)) return field
+    return { filter, color, ...(field === undefined ? {} : { field }) }
+  })
+  return isRefusal(conditions) ? conditions : { conditions }
+}
+function summariesIn(
+  base: Base,
+  table: Table,
+  input: NonNullable<ViewParts['summaries']>,
+  old: ViewSettings,
+): NonNullable<View['summaries']> | Refusal {
+  const summaries = Object.fromEntries(
+    fieldsOf(table).flatMap((field) => {
+      const kind = summaryIn(base, table, old, field)
+      return kind === undefined ? [] : [[field.id, kind]]
+    }),
+  )
+  for (const [key, kind] of Object.entries(input)) {
+    const field = find('field', table.fields, key)
+    if (isRefusal(field)) return field
+    const fitting = summariesFor(base, table, field)
+    if (kind === null) delete summaries[field.id]
+    else if (fitting.includes(kind)) summaries[field.id] = kind
+    else return refuse('invalid', `${field.name} has no ${kind}. It has ${fitting.join(', ')}`)
+  }
+  return summaries
+}
+const lockedView = ({ name }: View): Refusal =>
+  refuse('not_allowed', `The view "${name}" is locked. An editor has to unlock it first`)
+
+/** Refuses to change what is somebody else's. An owner of the base can clear up after people who are gone. */
+const notYours = ({ name, owner }: View, { by, isOwner }: Context): Refusal | undefined =>
+  owner === undefined || owner === by || isOwner
+    ? undefined
+    : refuse('not_allowed', `"${name}" is somebody's personal view. Duplicate it to have your own`)
+const isLastShared = (table: Table, view: View): boolean =>
+  view.owner === undefined && !Object.values(table.views).some((one) => one !== view && one.owner === undefined)
+const lastShared = refuse('invalid', 'A table keeps at least one view for everyone')
+
+/** One of two shapes. What is wrong is said for the shape that was meant. */
+const either = <One extends z.ZodType, Other extends z.ZodType>(one: One, other: Other, ...marks: readonly string[]) =>
+  z.union([one, other], {
+    error: ({ input, errors }) =>
+      errors[typeof input === 'object' && input !== null && marks.some((mark) => mark in input) ? 1 : 0]
+        ?.map(({ path, message }) => (path.length === 0 ? message : `${message} at ${path.join('.')}`))
+        .join('. '),
+  })
 const questionInput = z.strictObject({
   field: fieldKey,
   label: z.string().max(300).optional(),
   help: z.string().max(1_000).optional(),
   required: z.boolean().default(false),
-  when: ruleInput.optional().describe('Ask only when an earlier answer passes this'),
+  when: either(
+    ruleInput,
+    filterInput.refine((filter) => rulesIn(filter).length > 0, { error: 'Needs a rule', abort: true }),
+    'rules',
+    'groups',
+  )
+    .optional()
+    .describe('Ask only when earlier answers pass this: one rule, or {"match": "all", "rules": [...]}'),
+  hidden: z
+    .boolean()
+    .optional()
+    .describe('Never shown. Filled only from the address: ?prefill_Source=ad, by the name or ID of the field'),
+  options: z.array(key).max(500).optional().describe('choice and choices: the only options to offer. All without it'),
+  look: z.enum(['list', 'buttons']).optional().describe('choice and choices: how the options are shown'),
+})
+const sectionInput = z.strictObject({
+  heading: z.string().max(300),
+  text: z.string().max(5_000).default(''),
+  page: z.boolean().default(false).describe('Starts a new page'),
 })
 const formParts = {
   name: name.optional(),
   intro: z.string().max(5_000).optional(),
   thanks: z.string().max(1_000).optional(),
   open: z.boolean().optional().describe('Whether anyone with the link can send it'),
-  questions: z.array(questionInput).max(200).optional().describe('In order. Without it, every field is asked'),
+  questions: z
+    .array(either(questionInput, sectionInput, 'heading'))
+    .max(200)
+    .optional()
+    .describe('Questions and the headings between them, in order. Without it, every field is asked'),
+  cover: color.nullable().optional().describe('The colour of the top of the form'),
+  next: z
+    .url({ protocol: /^https$/, error: 'Give an address that starts with https://' })
+    .max(2_000)
+    .nullable()
+    .optional()
+    .describe('Where people go after sending, https only'),
+  again: z.boolean().optional().describe('Whether to offer sending another answer. It does if left out'),
+  limit: z.int().min(1).max(1_000_000).nullable().optional().describe('How many answers it takes in all'),
+  closes: z.iso
+    .datetime({ offset: true })
+    .nullable()
+    .optional()
+    .describe('When it stops taking answers, such as 2026-01-31T18:00:00Z'),
 }
 type FormParts = { readonly [Part in keyof typeof formParts]?: z.output<(typeof formParts)[Part]> }
-function formIn(base: Base, about: Pick<Form, 'id' | 'order' | 'table' | 'name'>, input: FormParts): Form | Refusal {
+function formIn(
+  base: Base,
+  about: Pick<Form, 'id' | 'order' | 'table' | 'name'>,
+  input: FormParts,
+  held?: Held,
+): Form | Refusal {
   const table = base.tables[about.table]
   if (table === undefined) return refuse('not_there', 'The table of this form is not there')
-  // People outside cannot see the records a link would offer, so links are not asked.
-  const canAsk = (field: Field) => !isWorkedOut(field) && field.kind !== 'link'
   const asked =
     input.questions ??
     fieldsOf(table)
       .filter(canAsk)
       .map(({ id }, at) => ({ field: id, required: at === 0 }))
   const seen: string[] = []
-  const questions = each(asked, ({ field: key, when, ...rest }: z.input<typeof questionInput>) => {
-    const field = find('field', table.fields, key)
+  const questions = each<z.input<typeof questionInput> | z.input<typeof sectionInput>, Item>(asked, (item) => {
+    if ('heading' in item) return { heading: item.heading, text: item.text ?? '', page: item.page ?? false }
+    const { field: key, when, options, ...rest } = item,
+      field = find('field', table.fields, key)
     if (isRefusal(field)) return field
     if (!canAsk(field)) return refuse('invalid', `A form cannot ask for ${field.name}`)
     if (seen.includes(field.id)) return refuse('invalid', `The form asks for ${field.name} twice`)
-    const rule = when === undefined ? undefined : ruleIn(base, table, when as RuleInput)
-    if (isRefusal(rule)) return rule
-    if (rule !== undefined && !seen.includes(rule.field))
+    const rules = when === undefined ? undefined : filterIn(base, table, asFilter(when as Rule | Filter), held)
+    if (isRefusal(rules)) return rules
+    const all = rulesIn(rules)
+    if (all.some((rule) => !seen.includes(rule.field)))
       return refuse('invalid', `${field.name} can only depend on a question before it`)
+    if (!hasOptions(field) && (options ?? rest.look) !== undefined)
+      return refuse('invalid', `${field.name} has no options to choose from`)
+    const offered =
+      options === undefined || !hasOptions(field)
+        ? undefined
+        : each(options, (one) => {
+            const option = find('option', field.options, one)
+            return isRefusal(option) ? option : option.id
+          })
+    if (isRefusal(offered)) return offered
     seen.push(field.id)
-    return { ...rest, required: rest.required ?? false, field: field.id, ...(rule === undefined ? {} : { when: rule }) }
+    return {
+      ...(rest as Pick<Question, 'label' | 'help' | 'hidden' | 'look'>),
+      required: rest.required ?? false,
+      field: field.id,
+      ...whenOf(rules),
+      ...(offered === undefined ? {} : { options: offered }),
+    }
   })
   if (isRefusal(questions)) return questions
   return {
@@ -197,140 +489,210 @@ function formIn(base: Base, about: Pick<Form, 'id' | 'order' | 'table' | 'name'>
     intro: input.intro ?? '',
     thanks: input.thanks ?? 'Thank you. Your answers are in.',
     open: input.open ?? false,
-    questions: questions as Form['questions'],
+    questions,
+    ...(input.cover ? { cover: input.cover } : {}),
+    ...(input.next ? { next: input.next } : {}),
+    ...(input.again === undefined ? {} : { again: input.again }),
+    ...(input.limit ? { limit: input.limit } : {}),
+    ...(input.closes ? { closes: new Date(input.closes).toISOString() } : {}),
   }
 }
+type Item = Form['questions'][number]
+/** A condition as a question keeps it. One rule is kept as just that. */
+function whenOf(filter: Filter | undefined): Pick<Question, 'when'> {
+  const [first, ...others] = rulesIn(filter)
+  return filter === undefined || first === undefined ? {} : { when: others.length === 0 ? first : filter }
+}
+/**
+ * Questions without what they lost: their field, options that were deleted, and conditions on a question that
+ * is gone or now comes later. A condition on a deleted option stays: without it a question nobody was asked
+ * would suddenly be asked.
+ */
+export function mended(base: Base, tableId: string, items: readonly Item[]): readonly Item[] {
+  const table = base.tables[tableId],
+    seen: string[] = []
+  if (table === undefined) return items
+  return items.flatMap((item): readonly Item[] => {
+    const field = isSection(item) ? undefined : table.fields[item.field]
+    if (isSection(item)) return [item]
+    if (field === undefined || !canAsk(field)) return []
+    const { when, options, look, ...rest } = item
+    const left = when === undefined ? undefined : keepRules(asFilter(when), (rule) => seen.includes(rule.field))
+    seen.push(field.id)
+    return [
+      {
+        ...rest,
+        ...whenOf(left),
+        ...(options === undefined || !hasOptions(field)
+          ? {}
+          : { options: options.filter((id) => field.options.some((option) => option.id === id)) }),
+        ...(look === undefined || !hasOptions(field) ? {} : { look }),
+      },
+    ]
+  })
+}
 
+const placeInput = z.strictObject({
+  x: z.int().min(0).max(11),
+  y: z.int().min(0).max(10_000),
+  w: z.int().min(2).max(12),
+  h: z.int().min(2).max(30),
+})
 const widgetInput = z.strictObject({
   id: widgetId.optional(),
   title: z.string().max(200),
-  kind: z.enum(['number', 'bars', 'line', 'pie']),
-  table: tableKey,
+  kind: z
+    .enum([...chartKinds, 'text'])
+    .describe('bars lie on their side, columns stand up. pivot is a table of by against split. list shows records'),
+  table: tableKey.optional().describe('Every kind but text needs one'),
   filter: filterInput.nullable().optional(),
-  by: fieldKey.nullable().optional().describe('The field whose values make the bars, points or slices'),
+  by: fieldKey.nullable().optional().describe('The field whose values make the bars, points, slices or rows'),
+  split: fieldKey
+    .nullable()
+    .optional()
+    .describe('A second field that splits each bar, line or area, makes the columns of a pivot, or colours a scatter'),
+  stacked: z.boolean().optional().describe('bars and columns with a split: on top of each other, not side by side'),
+  every: period.nullable().optional().describe('Takes dates together: a point for each month and so on'),
+  sort: sortedBy.nullable().optional().describe('given keeps the order of the options or dates'),
+  top: z.int().min(1).max(200).nullable().optional().describe('Only the first ones. pie and donut add up the rest'),
   measure: z
     .strictObject({ how: how.exclude(['list']), field: fieldKey.nullable().optional() })
     .default({ how: 'count' }),
+  x: fieldKey.nullable().optional().describe('scatter: a number or date field'),
+  y: fieldKey.nullable().optional().describe('scatter: a number field'),
+  fields: z.array(fieldKey).max(50).optional().describe('list: the fields to show. The first few without it'),
+  sorts: z.array(sortInput).max(10).optional().describe('list: the order'),
+  target: z.number().nullable().optional().describe('number: what it should reach'),
+  compare: z
+    .strictObject({ field: fieldKey, every: period })
+    .nullable()
+    .optional()
+    .describe('number: counts only the current period of this date field, and shows the change from the one before'),
+  text: z.string().max(20_000).optional().describe('text: Markdown'),
   wide: z.boolean().default(false),
+  place: placeInput
+    .nullable()
+    .optional()
+    .describe('Where it stands on a grid of 12 columns, and its size. Widgets move up into free room'),
 })
-function widgetIn(base: Base, input: z.output<typeof widgetInput>, context: Context): Widget | Refusal {
+type WidgetInput = z.output<typeof widgetInput>
+type WidgetPart = Exclude<
+  keyof WidgetInput,
+  'id' | 'title' | 'kind' | 'table' | 'filter' | 'measure' | 'wide' | 'place'
+>
+const split = ['by', 'split', 'stacked', 'every', 'sort', 'top'] as const
+/** What can be set for each kind of widget, besides what they all have. */
+export const widgetParts: Readonly<Record<Widget['kind'], readonly WidgetPart[]>> = {
+  number: ['target', 'compare'],
+  bars: split,
+  columns: split,
+  line: ['by', 'split', 'every'],
+  area: ['by', 'split', 'every'],
+  pie: ['by', 'every', 'sort', 'top'],
+  donut: ['by', 'every', 'sort', 'top'],
+  scatter: ['x', 'y', 'split'],
+  pivot: ['by', 'split', 'every', 'sort', 'top'],
+  list: ['fields', 'sorts', 'top'],
+  text: ['text'],
+}
+const optionalParts = [...new Set(Object.values(widgetParts).flat())].filter((part) => part !== 'by')
+function widgetIn(base: Base, input: WidgetInput, context: Context, held: Held): Widget | Refusal {
+  const { kind, title, wide, measure } = input,
+    said = title === '' ? `The ${kind}` : `"${title}"`
+  const about = { id: input.id ?? context.id('g_'), title, wide, ...(input.place ? { place: input.place } : {}) }
+  for (const part of optionalParts)
+    if (input[part] !== undefined && input[part] !== null && !widgetParts[kind].includes(part))
+      return refuse('invalid', `${said} is a ${kind}, which has no "${part}"`)
+  if (kind === 'text') return { ...about, kind, text: input.text ?? '' }
+  if (input.table === undefined) return refuse('invalid', `${said} needs a table`)
   const table = tableIn(base, input.table)
   if (isRefusal(table)) return table
-  const toId = idOf(table),
-    filter = input.filter === undefined || input.filter === null ? undefined : filterIn(base, table, input.filter),
-    by = input.by === undefined || input.by === null ? undefined : toId(input.by),
-    of = input.measure.field === undefined || input.measure.field === null ? undefined : toId(input.measure.field)
+  const named = each([input.by, input.split, input.x, input.y, measure.field, input.compare?.field], (one) =>
+      one === undefined || one === null ? undefined : find('field', table.fields, one),
+    ),
+    filter =
+      input.filter === undefined || input.filter === null ? undefined : filterIn(base, table, input.filter, held),
+    fields = input.fields === undefined ? undefined : each(input.fields, idOf(table)),
+    sorts = input.sorts === undefined ? undefined : sortsIn(table, input.sorts)
+  if (isRefusal(named)) return named
   if (isRefusal(filter)) return filter
-  if (isRefusal(by)) return by
-  if (isRefusal(of)) return of
-  if (input.kind !== 'number' && by === undefined)
-    return refuse('invalid', `"${input.title}" needs a field to split by`)
-  if (input.measure.how !== 'count' && of === undefined)
-    return refuse('invalid', `"${input.title}" needs a field to take the ${input.measure.how} of`)
-  return {
-    id: input.id ?? context.id('g_'),
-    title: input.title,
-    kind: input.kind,
-    table: table.id,
-    ...(filter === undefined ? {} : { filter }),
-    ...(by === undefined ? {} : { by }),
-    measure: { how: input.measure.how, ...(of === undefined ? {} : { field: of }) },
-    wide: input.wide,
-  }
-}
-
-const writtenInput = z
-  .union([
-    z.strictObject({ value: z.json() }),
-    z.strictObject({ from: fieldKey }),
-    z.strictObject({ record: z.literal(true) }),
-    value,
-  ])
-  .describe(
-    'A value, {"from": field} to copy a field of the record that set this off, or {"record": true} to link to it',
-  )
-const writesInput = z.record(z.string(), writtenInput)
-const stepInput = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('set'), values: writesInput }),
-  z.strictObject({ kind: z.literal('add'), table: tableKey, values: writesInput }),
-  z.strictObject({ kind: z.literal('send'), url: z.url({ protocol: /^https?$/ }).max(2_000) }),
-])
-const workflowParts = {
-  name: name.optional(),
-  on: z.boolean().optional(),
-  when: z
-    .enum(['added', 'matches', 'submitted'])
-    .optional()
-    .describe('added: a record is new. matches: a record comes to pass the filter. submitted: a form is sent'),
-  filter: filterInput.nullable().optional(),
-  steps: z
-    .array(stepInput)
-    .max(20)
-    .optional()
-    .describe('set: write fields of the record. add: make a record. send: post the record as JSON to an address'),
-}
-type WorkflowParts = { readonly [Part in keyof typeof workflowParts]?: z.output<(typeof workflowParts)[Part]> }
-function writesIn(
-  base: Base,
-  source: Table,
-  target: Table,
-  given: z.output<typeof writesInput>,
-): Readonly<Record<string, Written>> | Refusal {
-  const writes: Record<string, Written> = {}
-  for (const [key, input] of Object.entries(given)) {
-    const field = find('field', target.fields, key)
-    if (isRefusal(field)) return field
-    if (isWorkedOut(field)) return refuse('invalid', `${field.name} is worked out by itself and cannot be written`)
-    if (typeof input === 'object' && !Array.isArray(input) && 'from' in input) {
-      const from = idOf(source)(input.from)
-      if (isRefusal(from)) return from
-      writes[field.id] = { from }
-    } else if (typeof input === 'object' && 'record' in input) {
-      if (field.kind !== 'link' || field.table !== source.id)
-        return refuse('invalid', `${field.name} does not link to ${source.name}`)
-      writes[field.id] = { record: true }
-    } else {
-      const wanted = typeof input === 'object' && 'value' in input ? input.value : (input as z.output<typeof value>)
-      const day = dayOf(wanted)
-      const read = day !== undefined && field.kind === 'date' ? String(wanted) : valueIn(base, field, wanted)
-      if (isRefusal(read)) return read
-      writes[field.id] = { value: read ?? '' }
-    }
-  }
-  return writes
-}
-function workflowIn(
-  base: Base,
-  about: Pick<Workflow, 'id' | 'order' | 'table' | 'name'>,
-  input: WorkflowParts,
-): Workflow | Refusal {
-  const table = base.tables[about.table]
-  if (table === undefined) return refuse('not_there', 'The table of this workflow is not there')
-  const filter = input.filter === undefined || input.filter === null ? undefined : filterIn(base, table, input.filter)
-  if (isRefusal(filter)) return filter
-  const when = input.when ?? 'added'
-  if (when === 'matches' && (filter?.rules.length ?? 0) === 0)
-    return refuse('invalid', 'Say in the filter what a record has to match')
-  const steps = each<z.output<typeof stepInput>, Step>(input.steps ?? [], (step) => {
-    if (step.kind === 'send') return step
-    const target = step.kind === 'set' ? table : tableIn(base, step.table)
-    if (isRefusal(target)) return target
-    const values = writesIn(base, table, target, step.values)
-    if (isRefusal(values)) return values
-    return step.kind === 'set' ? { kind: 'set', values } : { kind: 'add', table: target.id, values }
-  })
-  if (isRefusal(steps)) return steps
+  if (isRefusal(fields)) return fields
+  if (isRefusal(sorts)) return sorts
+  const [by, second, x, y, of, date] = named
+  if (widgetParts[kind].includes('by') && by === undefined)
+    return refuse('invalid', `${said} needs a field to split by`)
+  if (kind === 'scatter' && (x === undefined || y === undefined))
+    return refuse('invalid', `${said} needs an x and a y field`)
+  if (measure.how !== 'count' && of === undefined)
+    return refuse('invalid', `${said} needs a field to take the ${measure.how} of`)
+  if (date !== undefined && !isDay(date)) return refuse('invalid', `${date.name} is not a date`)
+  if (second !== undefined && second.id === by?.id) return refuse('invalid', `${said} is split by ${second.name} twice`)
+  const isStacked = input.stacked === true || (kind === 'area' && second !== undefined)
+  if (isStacked && !addsUp(measure as ChartWidget['measure']))
+    return refuse('invalid', `${said} cannot stack the ${measure.how}, because only counts and sums add up`)
   return {
     ...about,
-    name: input.name ?? about.name,
-    on: input.on ?? true,
-    when,
-    ...(filter === undefined || filter.rules.length === 0 ? {} : { filter }),
-    steps,
+    kind,
+    table: table.id,
+    ...(rulesIn(filter).length === 0 ? {} : { filter }),
+    ...(by === undefined ? {} : { by: by.id }),
+    ...(second === undefined ? {} : { split: second.id }),
+    ...(input.stacked === undefined ? {} : { stacked: input.stacked }),
+    ...(input.every ? { every: input.every } : {}),
+    ...(input.sort ? { sort: input.sort } : {}),
+    ...(input.top ? { top: input.top } : {}),
+    measure: { how: measure.how, ...(of === undefined ? {} : { field: of.id }) },
+    ...(x === undefined ? {} : { x: x.id }),
+    ...(y === undefined ? {} : { y: y.id }),
+    ...(fields === undefined ? {} : { fields }),
+    ...(sorts === undefined ? {} : { sorts }),
+    ...(input.target === undefined || input.target === null ? {} : { target: input.target }),
+    ...(date === undefined || !input.compare ? {} : { compare: { field: date.id, every: input.compare.every } }),
   }
 }
+/** A widget sent back as it was stays, even when a field it needs is gone. Only its place may differ. */
+function widgetsIn(base: Base, inputs: readonly WidgetInput[], old: readonly Widget[], context: Context) {
+  const held = heldBy(...old.map((one) => (one.kind === 'text' ? undefined : one.filter)))
+  const widgets = each(inputs, (input) => {
+    const { place: _to, ...now } = input,
+      was = old.find(({ id }) => id === input.id)
+    if (was !== undefined) {
+      const { place: _from, ...before } = was
+      if (same(now as unknown as Json, before as unknown as Json))
+        return input.place ? { ...before, place: input.place } : before
+    }
+    return widgetIn(base, input, context, held)
+  })
+  if (isRefusal(widgets)) return widgets
+  return new Set(widgets.map(({ id }) => id)).size === widgets.length
+    ? widgets
+    : refuse('invalid', 'Two widgets have the same ID')
+}
+const dashboardFilters = z
+  .array(z.strictObject({ table: tableKey, filter: filterInput }))
+  .max(100)
+  .optional()
+  .describe('Filters for all widgets of a table at once')
+/** One filter for each table. Those of a table that is gone go too. */
+function wideFiltersIn(base: Base, given: z.output<typeof dashboardFilters>, old: Dashboard['filters'] = []) {
+  const held = heldBy(...old.map(({ filter }) => filter))
+  const filters =
+    given === undefined
+      ? old.filter(({ table }) => base.tables[table] !== undefined)
+      : each(given, (one) => {
+          const table = tableIn(base, one.table)
+          if (isRefusal(table)) return table
+          const filter = filterIn(base, table, one.filter, held)
+          return isRefusal(filter) ? filter : { table: table.id, filter }
+        })
+  if (isRefusal(filters)) return filters
+  if (new Set(filters.map(({ table }) => table)).size !== filters.length)
+    return refuse('invalid', 'Give one filter for each table')
+  const kept = filters.filter(({ filter }) => rulesIn(filter).length > 0)
+  return kept.length === 0 ? {} : { filters: kept }
+}
 
-const deleting = (thing: 'form' | 'dashboard' | 'workflow') =>
+export const deleting = (thing: 'form' | 'dashboard' | 'workflow') =>
   edit(
     {
       name: `delete${thing[0]?.toUpperCase()}${thing.slice(1)}`,
@@ -354,7 +716,7 @@ export const screenEdits = [
   edit(
     {
       name: 'addView',
-      says: 'Add a way to look at a table: a grid, kanban, calendar, timeline or gallery',
+      says: 'Add a way to look at a table: a grid, kanban, calendar, timeline, gallery, gantt or list',
       example: { table: 'People', name: 'Pipeline', kind: 'kanban', group: 'Stage' },
     },
     { id: ownId, table: tableKey, name, kind: z.enum(viewKinds).default('grid'), ...viewParts },
@@ -365,67 +727,134 @@ export const screenEdits = [
       if (views.length >= 100) return refuse('too_large', 'A table has at most 100 views')
       const id = idFor(given, viewId, 'v_', table.views, context)
       if (isRefusal(id)) return id
-      const view = viewIn(puts.base, table, { id, name, kind, order: last(views) }, input)
+      // A new gallery shows pictures at once. Null leaves them out.
+      const cover = kind === 'gallery' ? fieldsOf(table).find((field) => field.kind === 'files')?.id : undefined
+      const view = viewIn(
+        puts.base,
+        table,
+        { id, name, kind, order: last(views) },
+        {
+          cover,
+          ...viewGuess(table, kind),
+          ...(input.below ? { parent: null } : input.parent ? { below: null } : {}),
+          ...input,
+        },
+      )
       if (isRefusal(view)) return view
-      puts.set(`tables/${table.id}/views/${id}`, view)
+      const settings = settingsIn(puts.base, table, kind, input)
+      if (isRefusal(settings)) return settings
+      puts.set(`tables/${table.id}/views/${id}`, {
+        ...view,
+        ...settings,
+        ...(input.personal === true ? { owner: context.by } : {}),
+      })
       return undefined
     },
   ),
   edit(
     {
       name: 'changeView',
-      says: 'Rename, move, filter, sort or set up a view. What is not named stays as it is',
+      says: 'Rename, move, filter, sort, set up, lock or unlock a view. What is not named stays as it is',
       example: {
         table: 'People',
         view: 'All records',
         filter: { match: 'all', rules: [{ field: 'Stage', test: 'is', value: 'Lead' }] },
         sorts: [{ field: 'Name', down: false }],
+        groups: [{ field: 'Stage', down: false }],
+        rowHeight: 'medium',
+        colorBy: { field: 'Stage' },
+        summaries: { Name: 'filled' },
       },
     },
     { table: tableKey, view: key, name: name.optional(), before, ...viewParts },
-    (puts, { table: tableName, view: viewName, name, before: target, ...input }) => {
+    (puts, { table: tableName, view: viewName, name, before: target, personal, ...input }, context) => {
       const table = tableIn(puts.base, tableName)
       if (isRefusal(table)) return table
       const old = find('view', table.views, viewName)
       if (isRefusal(old)) return old
+      const no = notYours(old, context)
+      if (no !== undefined) return no
+      if (old.locked === true && input.locked !== false) return lockedView(old)
+      if (personal === true && isLastShared(table, old)) return lastShared
+      const owner = personal === undefined ? old.owner : personal ? (old.owner ?? context.by) : undefined
       const orders = target === undefined ? undefined : placeBefore(inOrder(table.views), [old.id], target)
       if (isRefusal(orders)) return orders
       for (const [id, order] of orders ?? []) if (id !== old.id) puts.set(`tables/${table.id}/views/${id}/order`, order)
-      const { id, kind, filter, sorts, group, start, end } = old,
+      const { id, kind, filter, sorts, group, start, end, cover } = old,
         // What a deleted field left behind goes with the next change.
         has = (field: string) => table.fields[field] !== undefined
-      const rules = filter?.rules.filter((rule) => has(rule.field)) ?? []
       const kept = {
-        ...(rules.length === 0
-          ? {}
-          : { filter: { match: filter?.match ?? ('all' as const), rules: rules as RuleInput[] } }),
+        ...(filter === undefined ? {} : { filter }),
         sorts: sorts.filter((sort) => has(sort.field)),
         hidden: old.hidden.filter(has),
         widths: old.widths,
-        ...(group !== undefined && has(group) ? { group } : {}),
+        ...(group !== undefined && has(group) && fitsLane(kind, table.fields[group]) ? { group } : {}),
         ...(start !== undefined && has(start) ? { start } : {}),
         ...(end !== undefined && has(end) ? { end } : {}),
+        ...(cover !== undefined && table.fields[cover]?.kind === 'files' ? { cover } : {}),
+        ...keptExtras(puts.base, table, old, input),
       }
       const view = viewIn(
         puts.base,
         table,
         { id, kind, name: name ?? old.name, order: orders?.get(id) ?? old.order },
         { ...kept, ...input },
+        heldBy(filter),
       )
       if (isRefusal(view)) return view
-      puts.set(`tables/${table.id}/views/${id}`, view)
+      const settings = settingsIn(puts.base, table, kind, input, old)
+      if (isRefusal(settings)) return settings
+      puts.set(`tables/${table.id}/views/${id}`, { ...view, ...settings, ...(owner === undefined ? {} : { owner }) })
+      return undefined
+    },
+  ),
+  edit(
+    {
+      name: 'duplicateView',
+      says: 'Make a copy of a view with all its settings. The copy is not locked',
+      example: { table: 'People', view: 'Pipeline', name: 'My pipeline' },
+    },
+    { id: ownId, table: tableKey, view: key, name: name.optional() },
+    (puts, { id: given, table: tableName, view: viewName, name }, context) => {
+      const table = tableIn(puts.base, tableName)
+      if (isRefusal(table)) return table
+      const old = find('view', table.views, viewName)
+      if (isRefusal(old)) return old
+      const views = inOrder(table.views)
+      if (views.length >= 100) return refuse('too_large', 'A table has at most 100 views')
+      const id = idFor(given, viewId, 'v_', table.views, context)
+      if (isRefusal(id)) return id
+      const orders = placeBefore(views, [id], views[views.indexOf(old) + 1]?.id ?? null)
+      if (isRefusal(orders)) return orders
+      for (const [one, order] of orders) if (one !== id) puts.set(`tables/${table.id}/views/${one}/order`, order)
+      const names = new Set(views.map(({ name }) => name.toLowerCase())),
+        wanted = `${old.name.slice(0, 180)} copy`
+      let free = wanted
+      for (let count = 2; names.has(free.toLowerCase()); count++) free = `${wanted} ${count}`
+      const { locked: _locked, ...copy } = old
+      puts.set(`tables/${table.id}/views/${id}`, {
+        ...copy,
+        ...(old.owner === undefined ? {} : { owner: context.by }),
+        id,
+        name: name ?? free,
+        order: orders.get(id) ?? last(views),
+      })
       return undefined
     },
   ),
   edit(
     { name: 'deleteView', says: 'Delete a view. Its records stay', example: { table: 'People', view: 'Pipeline' } },
     { table: tableKey, view: key },
-    (puts, input) => {
+    (puts, input, context) => {
       const table = tableIn(puts.base, input.table)
       if (isRefusal(table)) return table
       const view = find('view', table.views, input.view)
       if (isRefusal(view)) return view
+      const no = notYours(view, context)
+      if (no !== undefined) return no
+      if (view.locked === true) return lockedView(view)
       if (Object.keys(table.views).length === 1) return refuse('invalid', 'A table keeps at least one view')
+      if (isLastShared(table, view)) return lastShared
       puts.set(`tables/${table.id}/views/${view.id}`, null)
       return undefined
     },
@@ -462,13 +891,10 @@ export const screenEdits = [
     (puts, { form: formName, ...input }) => {
       const old = find('form', puts.base.forms, formName)
       if (isRefusal(old)) return old
-      const fields = puts.base.tables[old.table]?.fields ?? {}
-      const questions = old.questions
-        .filter((question) => fields[question.field] !== undefined)
-        .map(({ when, ...question }) =>
-          when === undefined || fields[when.field] === undefined ? question : { ...question, when },
-        ) as FormParts['questions']
-      const form = formIn(puts.base, old, { ...old, questions, ...input })
+      const questions = mended(puts.base, old.table, old.questions) as unknown as FormParts['questions'],
+        held = heldBy(...old.questions.map((item) => (isSection(item) || !item.when ? undefined : asFilter(item.when))))
+      const { id, order, table, name } = old,
+        form = formIn(puts.base, { id, order, table, name }, { ...old, questions, ...input }, held)
       if (isRefusal(form)) return form
       puts.set(`forms/${old.id}`, form)
       return undefined
@@ -481,85 +907,47 @@ export const screenEdits = [
       says: 'Make a dashboard of numbers and charts',
       example: {
         name: 'Overview',
-        widgets: [{ title: 'People by stage', kind: 'bars', table: 'People', by: 'Stage', measure: { how: 'count' } }],
+        widgets: [
+          { title: 'People by stage', kind: 'bars', table: 'People', by: 'Stage', measure: { how: 'count' } },
+          { title: 'Deals', kind: 'number', table: 'People', measure: { how: 'sum', field: 'Deal' }, target: 5000 },
+        ],
       },
     },
-    { id: ownId, name, widgets: z.array(widgetInput).max(50).default([]) },
-    (puts, { id: given, name, widgets: input }, context) => {
+    { id: ownId, name, widgets: z.array(widgetInput).max(50).default([]), filters: dashboardFilters },
+    (puts, { id: given, name, widgets: input, filters: wide }, context) => {
       const id = idFor(given, dashboardId, 'd_', puts.base.dashboards, context)
       if (isRefusal(id)) return id
-      const widgets = each(input, (one) => widgetIn(puts.base, one, context))
+      const widgets = widgetsIn(puts.base, input, [], context),
+        filters = wideFiltersIn(puts.base, wide)
       if (isRefusal(widgets)) return widgets
-      puts.set(`dashboards/${id}`, { id, name, order: last(inOrder(puts.base.dashboards)), widgets })
+      if (isRefusal(filters)) return filters
+      puts.set(`dashboards/${id}`, { id, name, order: last(inOrder(puts.base.dashboards)), widgets, ...filters })
       return undefined
     },
   ),
   edit(
     {
       name: 'changeDashboard',
-      says: 'Rename a dashboard or replace its widgets with a new list',
+      says: 'Rename a dashboard, filter it, or replace its widgets with a new list. A widget keeps its ID when sent with it',
       example: { dashboard: 'Overview', widgets: [{ title: 'People', kind: 'number', table: 'People' }] },
     },
-    { dashboard: key, name: name.optional(), widgets: z.array(widgetInput).max(50).optional() },
-    (puts, { dashboard, name, widgets: input }, context) => {
+    {
+      dashboard: key,
+      name: name.optional(),
+      widgets: z.array(widgetInput).max(50).optional(),
+      filters: dashboardFilters,
+    },
+    (puts, { dashboard, name, widgets: input, filters: wide }, context) => {
       const old = find('dashboard', puts.base.dashboards, dashboard)
       if (isRefusal(old)) return old
-      const widgets = input === undefined ? old.widgets : each(input, (one) => widgetIn(puts.base, one, context))
+      const widgets = input === undefined ? old.widgets : widgetsIn(puts.base, input, old.widgets, context),
+        filters = wideFiltersIn(puts.base, wide, old.filters)
       if (isRefusal(widgets)) return widgets
-      if (new Set(widgets.map(({ id }) => id)).size !== widgets.length)
-        return refuse('invalid', 'Two widgets have the same ID')
-      puts.set(`dashboards/${old.id}`, { ...old, name: name ?? old.name, widgets })
+      if (isRefusal(filters)) return filters
+      const { filters: _filters, ...kept } = old
+      puts.set(`dashboards/${old.id}`, { ...kept, name: name ?? old.name, widgets, ...filters })
       return undefined
     },
   ),
   deleting('dashboard'),
-  edit(
-    {
-      name: 'addWorkflow',
-      says: 'Make something happen by itself when a record is added, comes to match a filter, or a form is sent',
-      example: {
-        name: 'Plan a call with new leads',
-        table: 'People',
-        when: 'matches',
-        filter: { match: 'all', rules: [{ field: 'Stage', test: 'is', value: 'Lead' }] },
-        steps: [{ kind: 'add', table: 'Tasks', values: { Name: 'Call', Person: { record: true } } }],
-      },
-    },
-    { id: ownId, table: tableKey, ...workflowParts, name },
-    (puts, { id: given, table: tableName, ...input }, context) => {
-      const table = tableIn(puts.base, tableName)
-      if (isRefusal(table)) return table
-      const id = idFor(given, workflowId, 'w_', puts.base.workflows, context)
-      if (isRefusal(id)) return id
-      const about = { id, table: table.id, name: input.name, order: last(inOrder(puts.base.workflows)) }
-      const workflow = workflowIn(puts.base, about, input)
-      if (isRefusal(workflow)) return workflow
-      puts.set(`workflows/${id}`, workflow)
-      return undefined
-    },
-  ),
-  edit(
-    {
-      name: 'changeWorkflow',
-      says: 'Change a workflow, or turn it on or off. What is not named stays as it is',
-      example: { workflow: 'Plan a call with new leads', on: false },
-    },
-    { workflow: key, ...workflowParts },
-    (puts, { workflow: workflowName, ...input }) => {
-      const old = find('workflow', puts.base.workflows, workflowName)
-      if (isRefusal(old)) return old
-      // Turning it off must work even when a field it needs is gone.
-      if (input.on === false && Object.keys(input).length === 1) {
-        puts.set(`workflows/${old.id}/on`, false)
-        return undefined
-      }
-      const { id, table, name, order, on, when, filter, steps } = old,
-        kept = { on, when, filter, steps } as unknown as WorkflowParts
-      const workflow = workflowIn(puts.base, { id, table, name, order }, { ...kept, ...input })
-      if (isRefusal(workflow)) return workflow
-      puts.set(`workflows/${old.id}`, workflow)
-      return undefined
-    },
-  ),
-  deleting('workflow'),
 ]

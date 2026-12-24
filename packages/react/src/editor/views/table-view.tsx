@@ -1,16 +1,22 @@
-import { atLeast, inOrder, query, type Table, type View, viewKinds, writeCsv } from '@agent-tables/engine'
-import { type ComponentType, type ReactNode, useDeferredValue, useState } from 'react'
+import { atLeast, fieldsOf, inOrder, query, type Table, type View, viewKinds, wordsIn } from '@agent-tables/engine'
+import { type ComponentType, type ReactNode, useDeferredValue, useRef, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
-import { Confirm, Dialog } from '../../controls/dialog.tsx'
+import { Confirm } from '../../controls/dialog.tsx'
 import type { IconName } from '../../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
-import { saveFile } from '../save-file.ts'
+import { ExchangeMenu } from '../dialogs/exchange-menu.tsx'
+import { NameDialog } from '../dialogs/name-dialog.tsx'
+import { changeView } from '../fields.ts'
 import { Calendar } from './calendar.tsx'
+import { foundIn } from './find.ts'
 import { Gallery } from './gallery.tsx'
+import { Gantt } from './gantt.tsx'
 import { Grid, type ViewProps } from './grid.tsx'
 import { Kanban } from './kanban.tsx'
+import { List } from './list.tsx'
+import { RecordTools } from './record-tools.tsx'
 import { Timeline } from './timeline.tsx'
 import { Toolbar } from './toolbar.tsx'
 
@@ -22,15 +28,17 @@ const screens: Readonly<
   calendar: { icon: 'calendar', name: 'Calendar', Show: Calendar },
   timeline: { icon: 'timeline', name: 'Timeline', Show: Timeline },
   gallery: { icon: 'gallery', name: 'Gallery', Show: Gallery },
+  gantt: { icon: 'gantt', name: 'Gantt', Show: Gantt },
+  list: { icon: 'bullets', name: 'List', Show: List },
 }
 export function TableView({
   host,
   act,
-  now: { base, role },
+  now: { base, role, title, me },
   table,
   viewId,
   pickView,
-  open,
+  open: openAmong,
 }: {
   readonly host: BaseHost
   readonly act: Act
@@ -38,17 +46,32 @@ export function TableView({
   readonly table: Table
   readonly viewId: string | undefined
   readonly pickView: (view: string) => void
-  readonly open: (record: string) => void
+  /** Opens a record of a table, with the ones it is shown among. */
+  readonly open: (record: string, among: readonly string[] | undefined, table: string) => void
 }): ReactNode {
   const [search, setSearch] = useState(''),
+    [hides, setHides] = useState(true),
     [dialog, setDialog] = useState<'rename' | 'delete'>()
-  const words = useDeferredValue(search)
-  const views = inOrder(table.views),
+  const words = useDeferredValue(search),
+    step = useRef<(way: 1 | -1) => void>(null)
+  const views = inOrder(table.views).filter(({ owner }) => owner === undefined || owner === me.id),
     view = views.find(({ id }) => id === viewId) ?? views[0]
-  const rows = view === undefined ? [] : query(base, table, { filter: view.filter, sorts: view.sorts, search: words })
+  const isGrid = view?.kind === 'grid'
+  const rows =
+    view === undefined
+      ? []
+      : query(base, table, { filter: view.filter, sorts: view.sorts, search: hides || !isGrid ? words : '' })
+  const sought = wordsIn(words),
+    // Found here, so that scrolling the grid does not look for them again.
+    found = foundIn(base, table, rows, isGrid ? fieldsOf(table) : [], sought)
   if (view === undefined) return null
+  const isOnlyShared = view.owner === undefined && views.filter(({ owner }) => owner === undefined).length === 1
   const mayEdit = atLeast(role, 'editor'),
     { Show } = screens[view.kind]
+  const open = (record: string, of = table.id) => {
+    const among = rows.map(({ id }) => id)
+    openAmong(record, of !== table.id ? undefined : among.includes(record) ? among : [...among, record], of)
+  }
   const add = (kind: View['kind']) => {
     const id = `v_${newId()}`,
       names = new Set(views.map(({ name }) => name)),
@@ -64,7 +87,7 @@ export function TableView({
           <Press
             key={one.id}
             icon={screens[one.kind].icon}
-            says={one.name}
+            says={one.owner === undefined ? one.name : `${one.name} (only you)`}
             on={one === view}
             onPress={() => pickView(one.id)}
           />
@@ -77,15 +100,48 @@ export function TableView({
                   <MenuItem
                     icon="settings"
                     says="Rename view"
+                    off={view.locked === true}
                     onPress={() => {
                       close()
                       setDialog('rename')
                     }}
                   />
                   <MenuItem
+                    icon="duplicate"
+                    says="Duplicate view"
+                    onPress={() => {
+                      close()
+                      const id = `v_${newId()}`
+                      if (
+                        act([{ edit: 'duplicateView', id, table: table.id, view: view.id }], `Duplicate ${view.name}`)
+                      )
+                        pickView(id)
+                    }}
+                  />
+                  <MenuItem
+                    icon={view.locked === true ? 'unlock' : 'lock'}
+                    says={view.locked === true ? 'Unlock view' : 'Lock view'}
+                    onPress={() => {
+                      close()
+                      act(
+                        [changeView(table, view, { locked: view.locked !== true })],
+                        view.locked === true ? 'Unlock a view' : 'Lock a view',
+                      )
+                    }}
+                  />
+                  <MenuItem
+                    icon="settings"
+                    says={view.owner === undefined ? 'Make it only mine' : 'Share it with everyone'}
+                    off={view.locked === true || isOnlyShared}
+                    onPress={() => {
+                      close()
+                      act([changeView(table, view, { personal: view.owner === undefined })], 'Change whose view it is')
+                    }}
+                  />
+                  <MenuItem
                     icon="bin"
                     says="Delete view"
-                    off={views.length === 1}
+                    off={isOnlyShared || view.locked === true}
                     onPress={() => {
                       close()
                       setDialog('delete')
@@ -116,12 +172,26 @@ export function TableView({
       </div>
       <Toolbar
         act={act}
+        base={base}
         table={table}
         view={view}
         search={search}
         setSearch={setSearch}
-        exportCsv={() => saveFile(`${table.name}.csv`, 'text/csv', writeCsv(base, table, rows))}
+        findNext={isGrid ? (way) => step.current?.(way) : undefined}
+        exchange={
+          <ExchangeMenu
+            host={host}
+            act={act}
+            base={base}
+            title={title}
+            table={table}
+            view={view}
+            rows={rows}
+            mayEdit={mayEdit}
+          />
+        }
         mayEdit={mayEdit}
+        more={mayEdit ? <RecordTools act={act} base={base} table={table} view={view} rows={rows} open={open} /> : null}
       />
       <Show
         key={view.id}
@@ -133,6 +203,7 @@ export function TableView({
         rows={rows}
         mayEdit={mayEdit}
         open={open}
+        find={{ words: sought, found, hides, setHides, step }}
       />
       {dialog === 'rename' ? (
         <NameDialog
@@ -152,38 +223,5 @@ export function TableView({
         />
       ) : null}
     </>
-  )
-}
-export function NameDialog({
-  title,
-  name,
-  save,
-  close,
-}: {
-  readonly title: string
-  readonly name: string
-  readonly save: (name: string) => boolean
-  readonly close: () => void
-}): ReactNode {
-  const [next, setNext] = useState(name)
-  return (
-    <Dialog
-      title={title}
-      close={close}
-      done={() => {
-        if (next.trim() !== '' && (next.trim() === name || save(next.trim()))) close()
-      }}
-    >
-      <label className="ao-field">
-        Name
-        <input
-          className="ao-input"
-          autoFocus
-          maxLength={200}
-          value={next}
-          onChange={(event) => setNext(event.currentTarget.value)}
-        />
-      </label>
-    </Dialog>
   )
 }

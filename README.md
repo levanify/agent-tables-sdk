@@ -9,19 +9,21 @@ same records change as it happens, and the history says who did what.
 
 ![A kanban view of projects, with their companies, budgets and dates](docs/images/base.jpg)
 
-- **Records.** 17 kinds of field, among them choices, dates, ratings, formulas, links between tables
-  and rollups over those links.
-- **Views.** Grid, kanban, calendar, timeline and gallery, each with its own filters, sorting, groups
-  and hidden fields.
+- **Records.** 25 kinds of field, among them choices, dates, people, files, formulas, links between
+  tables and rollups over those links.
+- **Views.** Grid, kanban, calendar, timeline, gantt, gallery and list, each with its own filters,
+  sorting, groups, colors and hidden fields. Keep a view to yourself, or lock it.
 - **Forms.** Share a link and every answer becomes a record. Questions can depend on earlier answers.
-- **Dashboards.** Numbers, bars, lines and pies that follow the records.
-- **Workflows.** When a record is made, changed or sent through a form: change it, add another, or send
-  it to another system.
+- **Dashboards.** Numbers, charts, pivot tables and lists that follow the records. Press a bar to see
+  what is in it.
+- **Workflows.** When a record changes, a form comes in, a schedule is due, another program calls or you
+  press a button: find, change, add, delete and comment on records, or send them to another system. Try one
+  on a record first, without saving anything.
 - **Agents as colleagues.** An MCP server and a plain HTTP API do the same things. Agents use names, such
   as "Projects" and "Stage", and can only open what their person can.
 - **Nothing gets lost.** Every change is kept. Undo takes back your own change and leaves other
   people's alone. If two edits clash, the later one is told why instead of overwriting.
-- **CSV in and out.**
+- **CSV and Excel in and out**, and a whole base as one JSON file.
 
 ## Try it
 
@@ -71,11 +73,21 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 | `GET /v1/bases/:base` | Its tables, fields, views, forms, dashboards and workflows |
 | `GET /v1/bases/:base/records` | Records of a table or view, filtered, sorted and searched |
 | `GET /v1/bases/:base/summary` | Counts, sums and averages, by group |
-| `GET /v1/edits` | Every edit there is, with an example of each |
+| `GET /v1/edits`, `GET /v1/functions` | Every edit and every formula function, with examples |
 | `POST /v1/bases/:base/edits` | Make a batch of edits, all or none |
+| `POST /v1/bases/:base/files`, `GET /v1/bases/:base/files/:file` | Add a file to a record, read a file |
 | `POST /v1/bases/:base/undo` | Take back one change |
-| `GET /v1/bases/:base/history` | Who changed what |
+| `GET /v1/bases/:base/history`, `.../record-history` | Who changed what, in the base or in one record |
+| `GET /v1/bases/:base/trash`, `POST /v1/bases/:base/trash` | Deleted records, bring them back |
+| `GET /v1/bases/:base/comments` | Comments on a record |
+| `GET /v1/bases/:base/duplicates` | Records that have the same values |
+| `GET /v1/bases/:base/replace`, `POST /v1/bases/:base/replace` | See what a replacement would change, make it |
+| `POST /v1/bases/:base/workflows/try`, `.../run`, `GET .../runs` | Try a workflow, run it, see what it did |
+| `POST /v1/bases/:base/workflows/webhook`, `.../secrets` | The address that sets one off, keys for what it sends |
 | `POST /v1/bases/:base/import`, `GET /v1/bases/:base/csv` | CSV in and out |
+| `POST /v1/bases/:base/import-excel`, `GET /v1/bases/:base/excel` | Excel in and out |
+| `POST /v1/bases/:base/import-records` | Rows into a table that is there, with a preview |
+| `POST /v1/bases/import`, `GET /v1/bases/:base/file` | A whole base as JSON |
 
 `GET /v1/openapi.json` describes all of it for code generators.
 
@@ -110,6 +122,8 @@ else reach the server: the first one needs no invitation, and all later ones do.
 | `PORT`, `HOST` | Where it listens. 4500 and 127.0.0.1, or 0.0.0.0 in Docker |
 | `DATABASE` | The SQLite file |
 | `SEND_TO` | Hosts that workflows may send records to, such as `hooks.example.com,localhost:9000`. None by default |
+| `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
+| `MAX_BASE_FILES_MB` | How much the files of one base may take, with those its history keeps. 1000 by default |
 
 A base is held in memory while it is open. With 40,000 records in one, an edit takes about 7 ms and a
 search with sorting about 45 ms on a laptop.
@@ -118,8 +132,9 @@ search with sorting about 45 ms on a laptop.
 
 This is version 0.1 and has not had production use.
 
-Not there yet: attachments, fields for people, workflows on a schedule, filters inside filters, signing
-in with Google or Entra ID, OAuth for agents, and more than one server for the same bases.
+Not there yet: permissions for single records or fields, signing in with Google or Entra ID, OAuth for
+agents, and more than one server for the same bases. [The parity map](docs/parity.md) compares it with
+Airtable, Univer and others.
 
 ## How it is built
 

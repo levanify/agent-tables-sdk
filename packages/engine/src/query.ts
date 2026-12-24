@@ -1,4 +1,8 @@
-import { type Cell, cell, gather, numberText, textOf } from './cells.ts'
+// biome-ignore lint/suspicious/noImportCycles: a filter reads cells, and a rollup counts the records that pass a filter.
+import { type Cell, cell, gather, isList, numberText, textOf } from './cells.ts'
+import { dayOf, daysOf } from './days.ts'
+import { exactDuration } from './durations.ts'
+import { rulesIn } from './filters.ts'
 import {
   type Base,
   type Field,
@@ -9,17 +13,13 @@ import {
   recordsOf,
   type Sort,
   type Table,
+  type Value,
 } from './model.ts'
 
+export { dayOf }
+
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
-/** Today, or a number of days from it: "today", "today+7", "today-30". */
-export function dayOf(value: unknown): string | undefined {
-  const found = typeof value === 'string' ? /^today(?:\s*([+-])\s*(\d{1,5}))?$/i.exec(value.trim()) : null
-  if (found === null) return undefined
-  const days = Number(found[2] ?? 0) * (found[1] === '-' ? -1 : 1)
-  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
-}
-const isDate = (field: Field) => field.kind === 'date' || field.kind === 'madeAt'
+const isDate = (field: Field) => field.kind === 'date' || field.kind === 'madeAt' || field.kind === 'changedAt'
 function order(field: Field, a: Cell, b: Cell): number {
   if (typeof a === 'number' && typeof b === 'number') return a - b
   if (field.kind === 'choice') {
@@ -29,7 +29,16 @@ function order(field: Field, a: Cell, b: Cell): number {
   if (isDate(field)) return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0
   return collator.compare(String(a), String(b))
 }
-export function passes(base: Base, table: Table, row: Row, { field: id, test, value: wanted }: Rule): boolean {
+const isSaid = (value: Rule['value']): value is Value =>
+  value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)
+/** Less than 0 is before what the rule names, 0 is in it, more is after it. A day covers all its hours. */
+function placed({ zone }: Base, field: Field, now: Value, wanted: Value): number {
+  if (!isDate(field)) return order(field, now, wanted)
+  const { from, to } = daysOf(wanted, zone) ?? { from: String(wanted), to: String(wanted) },
+    have = from.length === 10 ? String(now).slice(0, 10) : String(now)
+  return have < from ? -1 : have > to ? 1 : 0
+}
+function passes(base: Base, table: Table, row: Row, { field: id, test, value: wanted, to }: Rule): boolean {
   const field = table.fields[id]
   if (field === undefined) return true
   const now = cell(base, table, row, field)
@@ -40,29 +49,33 @@ export function passes(base: Base, table: Table, row: Row, { field: id, test, va
   if (test === 'empty') return now === undefined
   if (test === 'filled') return now !== undefined
   // A rule that is not finished yet lets everything pass.
-  if (wanted === undefined || wanted === '' || (Array.isArray(wanted) && wanted.length === 0)) return true
-  if (test === 'contains' || test === 'containsNot') {
-    const has = textOf(base, field, now, table).toLowerCase().includes(String(wanted).toLowerCase())
-    return has === (test === 'contains')
+  if (!isSaid(wanted) || (test === 'between' && !isSaid(to))) return true
+  if (test === 'contains' || test === 'containsNot' || test === 'startsWith' || test === 'endsWith') {
+    const text = textOf(base, field, now, table).toLowerCase(),
+      part = String(wanted).toLowerCase()
+    if (test === 'startsWith') return text.startsWith(part)
+    if (test === 'endsWith') return text.endsWith(part)
+    return text.includes(part) === (test === 'contains')
   }
-  const list = Array.isArray(wanted) ? wanted : undefined
-  if (test === 'anyOf') {
-    const any = list ?? [String(wanted)]
-    return Array.isArray(now) ? now.some((one) => any.includes(one)) : now !== undefined && any.includes(String(now))
+  const list: readonly string[] = Array.isArray(wanted) ? wanted : [String(wanted)]
+  if (test === 'anyOf' || test === 'noneOf' || test === 'allOf') {
+    const mine: readonly string[] = Array.isArray(now) ? now : now === undefined ? [] : [String(now)]
+    if (test === 'allOf') return list.every((one) => mine.includes(one))
+    return mine.some((one) => list.includes(one)) === (test === 'anyOf')
   }
-  if (Array.isArray(now)) {
-    const all = list ?? [String(wanted)]
-    return (now.length === all.length && all.every((one) => now.includes(one))) === (test === 'is')
-  }
-  const target = (isDate(field) ? dayOf(wanted) : undefined) ?? wanted
-  // A day covers all its hours.
-  const have = isDate(field) && String(target).length === 10 && now !== undefined ? String(now).slice(0, 10) : now
+  if (Array.isArray(now))
+    return (now.length === list.length && list.every((one) => now.includes(one))) === (test === 'is')
   if (test === 'is' || test === 'isNot') {
-    const equal = typeof have === 'string' ? have.toLowerCase() === String(target).toLowerCase() : have === target
+    const equal =
+      isDate(field) && now !== undefined
+        ? placed(base, field, now, wanted) === 0
+        : typeof now === 'string'
+          ? now.toLowerCase() === String(wanted).toLowerCase()
+          : now === wanted
     return equal === (test === 'is')
   }
-  if (have === undefined) return false
-  const compared = order(field, have, target as Cell)
+  if (now === undefined) return false
+  const compared = placed(base, field, now, wanted)
   switch (test) {
     case 'more':
       return compared > 0
@@ -72,32 +85,40 @@ export function passes(base: Base, table: Table, row: Row, { field: id, test, va
       return compared >= 0
     case 'atMost':
       return compared <= 0
+    case 'between':
+      return compared >= 0 && isSaid(to) && placed(base, field, now, to) <= 0
   }
 }
 export function passesAll(base: Base, table: Table, row: Row, filter: Filter | undefined): boolean {
-  if (filter === undefined || filter.rules.length === 0) return true
-  return filter.match === 'all'
-    ? filter.rules.every((rule) => passes(base, table, row, rule))
-    : filter.rules.some((rule) => passes(base, table, row, rule))
+  if (filter === undefined) return true
+  const { match, rules } = filter,
+    // An empty group says nothing, so it neither lets a record in nor keeps it out.
+    inner = filter.groups?.filter((group) => rulesIn(group).length > 0) ?? []
+  if (rules.length === 0 && inner.length === 0) return true
+  return match === 'all'
+    ? rules.every((rule) => passes(base, table, row, rule)) && inner.every((one) => passesAll(base, table, row, one))
+    : rules.some((rule) => passes(base, table, row, rule)) || inner.some((one) => passesAll(base, table, row, one))
 }
 
+/** What to look for, out of what somebody typed in a search box. */
+export const wordsIn = (search: string): string => search.trim().toLowerCase()
+/** Whether a cell has these words in it, as it is shown. */
+export const hasWords = (base: Base, table: Table, row: Row, field: Field, words: string): boolean =>
+  textOf(base, field, cell(base, table, row, field), table)
+    .toLowerCase()
+    .includes(words)
 export interface Query {
   readonly filter?: Filter | undefined
   readonly sorts?: readonly Sort[]
   readonly search?: string | undefined
 }
 export function query(base: Base, table: Table, { filter, sorts = [], search = '' }: Query): readonly Row[] {
-  const words = search.trim().toLowerCase(),
+  const words = wordsIn(search),
     fields = Object.values(table.fields)
   const found = recordsOf(table).filter(
     (row) =>
       passesAll(base, table, row, filter) &&
-      (words === '' ||
-        fields.some((field) =>
-          textOf(base, field, cell(base, table, row, field), table)
-            .toLowerCase()
-            .includes(words),
-        )),
+      (words === '' || fields.some((field) => hasWords(base, table, row, field, words))),
   )
   const by = sorts.flatMap(({ field: id, down }) => {
     const field = table.fields[id]
@@ -108,7 +129,7 @@ export function query(base: Base, table: Table, { filter, sorts = [], search = '
     row,
     keys: by.map(({ field }) => {
       const value = cell(base, table, row, field)
-      return field.kind === 'link' || field.kind === 'choices' ? textOf(base, field, value) || undefined : value
+      return isList(field) ? textOf(base, field, value, table) || undefined : value
     }),
   }))
   keyed.sort((a, b) => {
@@ -135,41 +156,63 @@ export interface Group {
   readonly rows: readonly Row[]
 }
 /** Splits records by a field. A record with several options or links is in each of those groups. */
-export function groups(base: Base, table: Table, rows: readonly Row[], field: Field): readonly Group[] {
-  const found = new Map<string, { name: string; rows: Row[] }>()
-  const start = (key: string, name: string) => {
-    const group = { name, rows: [] as Row[] }
+export function groups(base: Base, table: Table, rows: readonly Row[], field: Field, down = false): readonly Group[] {
+  const found = new Map<string, { readonly key: string; readonly name: string; value: Cell; rows: Row[] }>()
+  const start = (key: string, name: string, value: Cell) => {
+    const group = { key, name, value, rows: [] as Row[] }
     found.set(key, group)
     return group
   }
-  if (field.kind === 'choice' || field.kind === 'choices') for (const { id, name } of field.options) start(id, name)
-  const sorted =
-    field.kind === 'choice' || field.kind === 'choices'
-      ? rows
-      : [...rows].sort((a, b) => {
-          const left = cell(base, table, a, field),
-            right = cell(base, table, b, field)
-          return left === undefined || right === undefined
-            ? Number(left === undefined) - Number(right === undefined)
-            : order(field, left, right)
-        })
-  for (const row of sorted) {
+  const hasOptions = field.kind === 'choice' || field.kind === 'choices'
+  if (hasOptions) for (const { id, name } of field.options) start(id, name, id)
+  for (const row of rows) {
     const value = cell(base, table, row, field)
-    for (const one of Array.isArray(value) ? (value as readonly string[]) : [value]) {
+    // A lookup can have the same value twice.
+    for (const one of Array.isArray(value) ? new Set(value as readonly string[]) : [value]) {
       const isDay = isDate(field) && one !== undefined,
         key = one === undefined ? '' : isDay ? String(one).slice(0, 10) : String(one)
-      const name =
-        one === undefined ? '' : isDay ? key : textOf(base, field, Array.isArray(value) ? [String(one)] : one, table)
-      const group = found.get(key) ?? start(key, name)
+      const group =
+        found.get(key) ??
+        start(
+          key,
+          one === undefined ? '' : isDay ? key : textOf(base, field, Array.isArray(value) ? [String(one)] : one, table),
+          isDay ? key : one,
+        )
       group.rows.push(row)
     }
   }
-  const blank = found.get('')
-  if (blank !== undefined) {
-    found.delete('')
-    found.set('', blank)
-  }
-  return [...found].map(([key, { name, rows }]) => ({ key, name, rows }))
+  const blank = found.get(''),
+    filled = [...found.values()].filter((group) => group !== blank)
+  // Records and people come in the order of their names, not of their IDs.
+  if (field.kind === 'link' || field.kind === 'person') filled.sort((a, b) => collator.compare(a.name, b.name))
+  else if (!hasOptions) filled.sort((a, b) => order(field, a.value, b.value))
+  if (down) filled.reverse()
+  // Blanks come last both ways.
+  return (blank === undefined ? filled : [...filled, blank]).map(({ key, name, rows }) => ({ key, name, rows }))
+}
+export interface Branch extends Group {
+  readonly field: Field
+  /** The keys of the groups down to this one, as one text that no other group has. */
+  readonly path: string
+  readonly inside: readonly Branch[]
+}
+/** Groups in groups. Options that no record has show only on the outside, and only if they are wanted. */
+export function branches(
+  base: Base,
+  table: Table,
+  rows: readonly Row[],
+  [first, ...rest]: readonly Sort[],
+  withEmpty = false,
+  above = '',
+): readonly Branch[] {
+  const field = first === undefined ? undefined : table.fields[first.field]
+  if (first === undefined || field === undefined) return []
+  return groups(base, table, rows, field, first.down)
+    .filter((group) => withEmpty || group.rows.length > 0)
+    .map((group) => {
+      const path = `${above}${group.key.length}:${group.key}`
+      return { ...group, field, path, inside: branches(base, table, group.rows, rest, false, path) }
+    })
 }
 /** Counts records, or adds up one of their fields. */
 export function measured(base: Base, table: Table, rows: readonly Row[], { how, field: id }: Measure): number | string {
@@ -188,5 +231,7 @@ export function measuredText(table: Table, { how, field: id }: Measure, value: n
     ? value
     : how !== 'count' && field?.kind === 'number'
       ? numberText(value, field)
-      : String(Number.parseFloat(value.toFixed(2)))
+      : how !== 'count' && field?.kind === 'duration'
+        ? exactDuration(value)
+        : String(Number.parseFloat(value.toFixed(2)))
 }

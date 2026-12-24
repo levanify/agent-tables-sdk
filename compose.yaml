@@ -4,6 +4,8 @@
 # For other people to reach it, put ORIGIN=https://tables.example.com in `.env` and a proxy that ends
 # TLS in front.
 #
+# MAX_FILE_MB and MAX_BASE_FILES_MB say how large a file, and all files of a base, may be.
+#
 # SEND_TO=hooks.example.com lets workflows send records to that host. They can send nowhere without it.
 services:
   server:
@@ -13,6 +15,8 @@ services:
     environment:
       ORIGIN: ${ORIGIN:-http://localhost:${PORT:-4500}}
       SEND_TO: ${SEND_TO:-}
+      MAX_FILE_MB: ${MAX_FILE_MB:-}
+      MAX_BASE_FILES_MB: ${MAX_BASE_FILES_MB:-}
     volumes: ["data:/data"]
     stop_grace_period: 30s
     restart: unless-stopped

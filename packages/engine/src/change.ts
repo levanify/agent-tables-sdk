@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { editNamed } from './edits/all.ts'
 import type { Context } from './edits/edit.ts'
+import { repeated, tooManyLinks } from './edits/limits.ts'
 import type { Base } from './model.ts'
 import { atLeast, isRefusal, type Refusal, type Role, refuse } from './refusal.ts'
-import { apply, inverse, type Put, put } from './tree.ts'
+import { apply, inverse, type Put, put, withoutOldStamps } from './tree.ts'
 
 export const rawEdit = z.looseObject({ edit: z.string().max(60) })
 export interface RawEdit {
@@ -67,14 +68,16 @@ export function request(base: Base, edits: readonly RawEdit[], context: Context,
     puts.push(...made)
     now = next
   }
+  const no = repeated(now, puts) ?? tooManyLinks(now, puts)
+  if (no !== undefined) return no
   return puts.length === 0 ? refuse('no_change', 'That changes nothing') : { base: now, puts }
 }
 export function undoOf(base: Base, { puts }: Pick<Change, 'puts'>): Done | Refusal {
-  const back = inverse(puts),
+  const back = inverse(withoutOldStamps(base, puts)),
     next = apply(base, back)
   return isRefusal(next)
     ? refuse('changed_since', 'Somebody changed this afterwards, so it can no longer be undone')
-    : { base: next, puts: back }
+    : (repeated(next, back) ?? { base: next, puts: back })
 }
 /** Several changes as one that has the same result. */
 export function together(changes: readonly Pick<Change, 'puts'>[]): readonly Put[] {

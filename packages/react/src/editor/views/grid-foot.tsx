@@ -10,6 +10,7 @@ export function GridFoot({
   rows,
   fields,
   remove,
+  more,
 }: {
   readonly base: Base
   readonly table: Table
@@ -17,13 +18,17 @@ export function GridFoot({
   readonly rows: readonly Row[]
   readonly fields: readonly Field[]
   readonly remove: (() => void) | undefined
+  /** What else can be done with the rows that are chosen. */
+  readonly more?: ReactNode
 }): ReactNode {
   const numbers =
     rows.length * fields.length > mostAdded
       ? []
       : rows
           .flatMap((row) =>
-            fields.filter(({ kind }) => kind !== 'counter').map((field) => cell(base, table, row, field)),
+            fields
+              .filter(({ kind }) => kind !== 'counter' && kind !== 'duration')
+              .map((field) => cell(base, table, row, field)),
           )
           .filter((value) => typeof value === 'number')
   const sum = numbers.reduce((total, value) => total + value, 0)
@@ -39,6 +44,7 @@ export function GridFoot({
         </span>
       )}
       <span className="ao-spread" />
+      {more}
       {remove === undefined ? null : (
         <Press
           icon="bin"

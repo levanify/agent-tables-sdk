@@ -1,39 +1,120 @@
+import { threadsOf } from './comments.ts'
+import { given } from './edits/field-options.ts'
 import { filterIn, sortsIn } from './edits/screens.ts'
 import { formulaShown } from './edits/tables.ts'
+import { fitting, templatesOf } from './edits/templates.ts'
+import { describeExtras } from './edits/view-extras.ts'
+import { hasOptions, isSection } from './forms.ts'
+import { afterStep, isMixed, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
 import {
   type Base,
+  type ChartWidget,
   type Field,
   type Filter,
   fieldsOf,
   inOrder,
   type Measure,
+  type PlainStep,
+  type Question,
   type Rule,
   type Sort,
+  type Step,
   type Table,
+  type Template,
+  type Value,
   type Written,
 } from './model.ts'
+import { authorName, peopleHere, personName } from './people.ts'
 import { groups, measured, query } from './query.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
-import { find, readable } from './values.ts'
+import { summaryIn } from './summaries.ts'
+import type { Json } from './tree.ts'
+import { find, readable, ruleField } from './values.ts'
+import { colorByOf, fieldsIn, groupsOf, type ViewSettings } from './views.ts'
 
 const nameIn = (table: Table | undefined, field: string | undefined): string | undefined =>
   field === undefined ? undefined : table?.fields[field]?.name
-function describeField(base: Base, table: Table, field: Field) {
+/** A field with everything that can be set about it. */
+const describeField = (base: Base, table: Table, field: Field) => ({
+  ...describeKind(base, table, field),
+  ...(field.description === undefined ? {} : { description: field.description }),
+  ...('default' in field && field.default !== undefined
+    ? { default: describeDefault(base, field, field.default) }
+    : {}),
+  ...('unique' in field && field.unique === true ? { unique: true } : {}),
+})
+function describeDefault(base: Base, field: Field, value: Value) {
+  const names = (list: readonly string[]) =>
+    field.kind === 'person'
+      ? list.map((id) => (id === 'me' ? 'me' : { id, name: personName(base, id) }))
+      : field.kind === 'choice' || field.kind === 'choices'
+        ? list.flatMap((id) => field.options.find((option) => option.id === id)?.name ?? [])
+        : list
+  return Array.isArray(value) ? names(value) : field.kind === 'choice' ? names([String(value)])[0] : value
+}
+/** The linked table is where the fields of the filter are. */
+function describeKind(base: Base, table: Table, field: Field) {
   const { id, name, kind } = field
   switch (field.kind) {
+    case 'long':
+      return { id, name, kind, ...(field.rich === true ? { rich: true } : {}) }
+    case 'rating':
+      return { id, name, kind, most: field.most ?? 5, icon: field.icon ?? 'star' }
+    case 'counter':
+      return { id, name, kind, ...given({ prefix: field.prefix, digits: field.digits }) }
+    case 'person':
+      return { id, name, kind, many: field.many }
+    case 'duration':
+      return { id, name, kind, seconds: field.seconds }
+    case 'barcode':
+      return { id, name, kind, code: field.code }
+    case 'button':
+      return { id, name, kind, label: field.label, address: formulaShown(table, { formula: field.address }) }
+    case 'changedAt':
+    case 'changedBy':
+      return {
+        id,
+        name,
+        kind,
+        ...(field.fields === undefined ? {} : { fields: field.fields.flatMap((one) => nameIn(table, one) ?? []) }),
+      }
     case 'choice':
     case 'choices':
       return { id, name, kind, options: field.options.map((option) => option.name) }
     case 'number':
-      return { id, name, kind, format: field.format, decimals: field.decimals }
+      return {
+        id,
+        name,
+        kind,
+        format: field.format,
+        decimals: field.decimals,
+        ...(field.format === 'money' ? { symbol: field.symbol } : {}),
+        ...given({ grouped: field.grouped, bar: field.bar, lowest: field.lowest, highest: field.highest }),
+      }
     case 'date':
-      return { id, name, kind, time: field.time }
+      return { id, name, kind, time: field.time, ...given({ look: field.look, half: field.half }) }
     case 'link':
-      return { id, name, kind, table: base.tables[field.table]?.name }
+      return {
+        id,
+        name,
+        kind,
+        table: base.tables[field.table]?.name,
+        ...given({ single: field.single }),
+        ...describeFilter(base, base.tables[field.table], field.filter),
+      }
+    case 'lookup':
     case 'rollup': {
       const link = table.fields[field.link],
         target = link?.kind === 'link' ? base.tables[link.table] : undefined
-      return { id, name, kind, link: link?.name, field: nameIn(target, field.field), how: field.how }
+      return {
+        id,
+        name,
+        kind,
+        link: link?.name,
+        field: nameIn(target, field.field),
+        ...(field.kind === 'rollup' ? { how: field.how } : {}),
+        ...describeFilter(base, target, field.filter),
+      }
     }
     case 'formula':
       return { id, name, kind, formula: formulaShown(table, field) }
@@ -41,23 +122,103 @@ function describeField(base: Base, table: Table, field: Field) {
       return { id, name, kind }
   }
 }
-function describeRule(table: Table | undefined, { field: id, test, value }: Rule) {
-  const field = table?.fields[id],
+function describeRule(base: Base, table: Table | undefined, { field: id, test, value, to }: Rule) {
+  const found = table?.fields[id],
+    field = table === undefined || found === undefined ? undefined : ruleField(base, table, found),
     shown =
-      field?.kind === 'choice' || field?.kind === 'choices'
-        ? (Array.isArray(value) ? value : [value]).map(
-            (one) => field.options.find((option) => option.id === one)?.name ?? one,
-          )
-        : undefined
+      field?.kind === 'person'
+        ? (Array.isArray(value) ? value : [value]).map((one) => nameToFind(base, one))
+        : field?.kind === 'choice' || field?.kind === 'choices'
+          ? (Array.isArray(value) ? value : [value]).map(
+              (one) => field.options.find((option) => option.id === one)?.name ?? one,
+            )
+          : undefined
   const said = shown === undefined || test === 'contains' ? value : Array.isArray(value) ? shown : shown[0]
-  return { field: field === undefined ? id : field.name, test, ...(said === undefined ? {} : { value: said }) }
+  return {
+    field: field === undefined ? id : field.name,
+    test,
+    ...(said === undefined ? {} : { value: said }),
+    ...(to === undefined ? {} : { to }),
+  }
 }
-const describeFilter = (table: Table | undefined, filter: Filter | undefined) =>
-  filter === undefined
-    ? {}
-    : { filter: { match: filter.match, rules: filter.rules.map((rule) => describeRule(table, rule)) } }
+/** A name if it finds only this person, and the ID if not. */
+const nameToFind = (base: Base, id: Json | undefined): Json | undefined => {
+  const same = peopleHere(base).filter(({ name }) => name === personName(base, String(id)))
+  return same.length === 1 ? same[0]?.name : id
+}
+const describeRules = (base: Base, table: Table | undefined, { match, rules, groups }: Filter): object => ({
+  match,
+  rules: rules.map((rule) => describeRule(base, table, rule)),
+  ...(groups === undefined ? {} : { groups: groups.map((group) => describeRules(base, table, group)) }),
+})
+const describeFilter = (base: Base, table: Table | undefined, filter: Filter | undefined) =>
+  filter === undefined ? {} : { filter: describeRules(base, table, filter) }
+function describeSettings(base: Base, table: Table, view: ViewSettings) {
+  const { hideEmptyGroups, rowHeight, summaries, frozen, fieldOrder, locked } = view,
+    by = groupsOf(table, view),
+    colors = colorByOf(table, view)
+  const sums = Object.keys(summaries ?? {}).flatMap((id) => {
+    const field = table.fields[id],
+      kind = field === undefined ? undefined : summaryIn(base, table, view, field)
+    return field === undefined || kind === undefined ? [] : [[field.name, kind] as const]
+  })
+  return {
+    ...(by.length === 0 ? {} : { groups: by.map(({ field, down }) => ({ field: nameIn(table, field), down })) }),
+    ...(hideEmptyGroups === undefined ? {} : { hideEmptyGroups }),
+    ...(rowHeight === undefined ? {} : { rowHeight }),
+    ...(colors === undefined
+      ? {}
+      : {
+          colorBy:
+            'field' in colors
+              ? { field: nameIn(table, colors.field) }
+              : {
+                  conditions: colors.conditions.map(({ filter, color, field }) => ({
+                    ...describeFilter(base, table, filter),
+                    color,
+                    ...(field === undefined ? {} : { field: nameIn(table, field) }),
+                  })),
+                },
+        }),
+    ...(sums.length === 0 ? {} : { summaries: Object.fromEntries(sums) }),
+    ...(frozen === undefined ? {} : { frozen }),
+    ...(fieldOrder === undefined ? {} : { fieldOrder: fieldOrder.flatMap((one) => nameIn(table, one) ?? []) }),
+    ...(locked === undefined ? {} : { locked }),
+  }
+}
+function describeQuestion(base: Base, table: Table | undefined, { field: id, when, options, ...rest }: Question) {
+  const field = table?.fields[id]
+  return {
+    field: field?.name,
+    ...rest,
+    ...(options === undefined || field === undefined || !hasOptions(field)
+      ? {}
+      : { options: field.options.filter((option) => options.includes(option.id)).map(({ name }) => name) }),
+    ...(when === undefined
+      ? {}
+      : { when: 'rules' in when ? describeFilter(base, table, when).filter : describeRule(base, table, when) }),
+  }
+}
+function describeWidget(base: Base, widget: ChartWidget) {
+  const { table: tableId, filter, by, split, x, y, fields, sorts, compare, measure, ...rest } = widget,
+    table = base.tables[tableId],
+    named = Object.entries({ by, split, x, y }).flatMap(([part, id]) =>
+      id === undefined ? [] : [[part, nameIn(table, id)] as const],
+    )
+  return {
+    ...rest,
+    table: table?.name,
+    ...describeFilter(base, table, filter),
+    ...Object.fromEntries(named),
+    ...(fields === undefined ? {} : { fields: fields.flatMap((one) => nameIn(table, one) ?? []) }),
+    ...(sorts === undefined ? {} : { sorts: sorts.map(({ field, down }) => ({ field: nameIn(table, field), down })) }),
+    ...(compare === undefined ? {} : { compare: { field: nameIn(table, compare.field), every: compare.every } }),
+    measure: { how: measure.how, ...(measure.field === undefined ? {} : { field: nameIn(table, measure.field) }) },
+  }
+}
 const describeWritten = (
-  table: Table | undefined,
+  base: Base,
+  scope: Scope,
   values: Readonly<Record<string, Written>>,
   target: Table | undefined,
 ) =>
@@ -65,82 +226,176 @@ const describeWritten = (
     Object.entries(values).map(([id, written]) => [
       nameIn(target, id) ?? id,
       'from' in written
-        ? { from: nameIn(table, written.from) ?? written.from }
-        : 'record' in written
-          ? written
-          : (describeRule(target, { field: id, test: 'is', value: written.value }).value ?? null),
+        ? { ...written, from: nameIn(sourceOf(scope, written.of), written.from) ?? written.from }
+        : 'text' in written
+          ? { text: mixedShown(scope, written.text) }
+          : 'record' in written
+            ? written
+            : typeof written.value === 'string' && isMixed(written.value)
+              ? written
+              : (describeRule(base, target, { field: id, test: 'is', value: written.value }).value ?? null),
     ]),
   )
+/** The steps of a workflow in names, each seeing the ones before it. */
+function describeSteps(base: Base, start: Scope, steps: readonly (Step | PlainStep)[]): readonly object[] {
+  let scope = start
+  return steps.map((step) => {
+    const said = describeStep(base, scope, step)
+    scope = afterStep(base, scope, step)
+    return said
+  })
+}
+function describeStep(base: Base, scope: Scope, step: Step | PlainStep): object {
+  switch (step.kind) {
+    case 'set':
+      return { ...step, values: describeWritten(base, scope, step.values, scope.table) }
+    case 'add': {
+      const target = base.tables[step.table]
+      return { ...step, table: target?.name ?? step.table, values: describeWritten(base, scope, step.values, target) }
+    }
+    case 'find': {
+      const table = base.tables[step.table],
+        { equals, sorts, filter, ...rest } = step
+      return {
+        ...rest,
+        table: table?.name ?? step.table,
+        ...describeFilter(base, table, filter),
+        ...(equals === undefined ? {} : { equals: describeWritten(base, scope, equals, table) }),
+        ...(sorts.length === 0
+          ? {}
+          : { sorts: sorts.map(({ field, down }) => ({ field: nameIn(table, field) ?? field, down })) }),
+      }
+    }
+    case 'change': {
+      const source = sourceOf(scope, step.of),
+        link = step.link === undefined ? undefined : source?.fields[step.link],
+        target = step.link === undefined ? source : link?.kind === 'link' ? base.tables[link.table] : undefined
+      return {
+        ...step,
+        ...(step.link === undefined ? {} : { link: link?.name ?? step.link }),
+        values: describeWritten(base, scope, step.values, target),
+      }
+    }
+    case 'delete':
+      return step
+    case 'comment':
+      return { ...step, text: mixedShown(scope, step.text) }
+    case 'send':
+      return {
+        ...step,
+        url: mixedShown(scope, step.url),
+        ...(step.headers === undefined
+          ? {}
+          : {
+              headers: Object.fromEntries(
+                Object.entries(step.headers).map(([name, text]) => [name, mixedShown(scope, text)]),
+              ),
+            }),
+        ...(step.body === undefined ? {} : { body: mixedShown(scope, step.body) }),
+      }
+    case 'if': {
+      const { filter, text, is, ...rest } = step
+      return {
+        ...rest,
+        ...describeFilter(base, sourceOf(scope, step.of), filter),
+        ...(text === undefined ? {} : { text: mixedShown(scope, text), is: mixedShown(scope, is ?? '') }),
+        yes: describeSteps(base, scope, step.yes),
+        no: describeSteps(base, scope, step.no),
+      }
+    }
+    case 'repeat':
+      return { ...step, steps: describeSteps(base, scope, step.steps) }
+  }
+}
+
+const describeValues = (base: Base, table: Table, values: Template['values']) =>
+  Object.fromEntries(
+    fitting(base, table, values).map(([field, value]) => [
+      field.name,
+      describeRule(base, table, { field: field.id, test: 'is', value }).value,
+    ]),
+  )
+const describeTemplates = (base: Base, table: Table) => {
+  const templates = templatesOf(table).map(({ id, name, values, linked }) => ({
+    id,
+    name,
+    values: describeValues(base, table, values),
+    linked: linked.flatMap(({ field: link, values }) => {
+      const field = table.fields[link],
+        target = field?.kind === 'link' ? base.tables[field.table] : undefined
+      return field === undefined || target === undefined
+        ? []
+        : [{ field: field.name, values: describeValues(base, target, values) }]
+    }),
+  }))
+  return templates.length === 0 ? {} : { templates }
+}
 
 /** Everything about a base but its records, in names an agent can write back. */
 export function describeBase(base: Base) {
   return {
+    /** Who can be put in a person field. */
+    ...(base.people === undefined ? {} : { people: peopleHere(base).map(({ id, name }) => ({ id, name })) }),
+    ...(base.zone === undefined ? {} : { timeZone: base.zone }),
     tables: inOrder(base.tables).map((table) => ({
       id: table.id,
       name: table.name,
       records: Object.keys(table.records).length,
       fields: fieldsOf(table).map((field) => describeField(base, table, field)),
-      views: inOrder(table.views).map(({ id, name, kind, filter, sorts, hidden, group, start, end }) => ({
-        id,
-        name,
-        kind,
-        ...describeFilter(table, filter),
-        ...(sorts.length === 0
-          ? {}
-          : { sorts: sorts.map(({ field, down }) => ({ field: nameIn(table, field), down })) }),
-        ...(hidden.length === 0 ? {} : { hidden: hidden.flatMap((one) => nameIn(table, one) ?? []) }),
-        ...(group === undefined ? {} : { group: nameIn(table, group) }),
-        ...(start === undefined ? {} : { start: nameIn(table, start) }),
-        ...(end === undefined ? {} : { end: nameIn(table, end) }),
-      })),
+      views: inOrder(table.views).map(
+        ({ id, name, kind, filter, sorts, hidden, group, start, end, cover, owner, ...settings }) => ({
+          id,
+          name,
+          kind,
+          ...describeFilter(base, table, filter),
+          ...(sorts.length === 0
+            ? {}
+            : { sorts: sorts.map(({ field, down }) => ({ field: nameIn(table, field), down })) }),
+          ...(hidden.length === 0 ? {} : { hidden: hidden.flatMap((one) => nameIn(table, one) ?? []) }),
+          ...(group === undefined || kind === 'grid' ? {} : { group: nameIn(table, group) }),
+          ...(start === undefined ? {} : { start: nameIn(table, start) }),
+          ...(end === undefined ? {} : { end: nameIn(table, end) }),
+          ...(cover === undefined ? {} : { cover: nameIn(table, cover) }),
+          ...describeSettings(base, table, { ...settings, kind, group }),
+          ...describeExtras(base, table, settings),
+          ...(owner === undefined ? {} : { personalViewOf: authorName(base, owner) }),
+        }),
+      ),
+      ...describeTemplates(base, table),
     })),
-    forms: inOrder(base.forms).map(({ id, name, table, open, questions }) => ({
+    forms: inOrder(base.forms).map(({ id, name, table, order: _order, questions, ...rest }) => ({
       id,
       name,
       table: base.tables[table]?.name,
-      open,
-      questions: questions.map(({ field, label, required, when }) => ({
-        field: nameIn(base.tables[table], field),
-        ...(label === undefined ? {} : { label }),
-        required,
-        ...(when === undefined ? {} : { when: describeRule(base.tables[table], when) }),
-      })),
+      ...rest,
+      questions: questions.map((item) => (isSection(item) ? item : describeQuestion(base, base.tables[table], item))),
     })),
-    dashboards: inOrder(base.dashboards).map(({ id, name, widgets }) => ({
+    dashboards: inOrder(base.dashboards).map(({ id, name, widgets, filters }) => ({
       id,
       name,
-      widgets: widgets.map(({ table: tableId, by, measure, filter, ...rest }) => {
-        const table = base.tables[tableId]
-        return {
-          ...rest,
-          table: table?.name,
-          ...describeFilter(table, filter),
-          ...(by === undefined ? {} : { by: nameIn(table, by) }),
-          measure: {
-            how: measure.how,
-            ...(measure.field === undefined ? {} : { field: nameIn(table, measure.field) }),
-          },
-        }
-      }),
+      ...(filters === undefined
+        ? {}
+        : {
+            filters: filters.map(({ table, filter }) => ({
+              table: base.tables[table]?.name ?? table,
+              ...describeFilter(base, base.tables[table], filter),
+            })),
+          }),
+      widgets: widgets.map((widget) => (widget.kind === 'text' ? widget : describeWidget(base, widget))),
     })),
-    workflows: inOrder(base.workflows).map(({ id, name, on, table: tableId, when, filter, steps }) => {
-      const table = base.tables[tableId]
+    workflows: inOrder(base.workflows).map((workflow) => {
+      const { id, name, on, when, filter, fields, schedule, steps } = workflow,
+        table = base.tables[workflow.table]
       return {
         id,
         name,
         on,
         table: table?.name,
         when,
-        ...describeFilter(table, filter),
-        steps: steps.map((step) => {
-          if (step.kind === 'send') return step
-          const target = step.kind === 'set' ? table : base.tables[step.table]
-          return {
-            kind: step.kind,
-            ...(step.kind === 'set' ? {} : { table: target?.name }),
-            values: describeWritten(table, step.values, target),
-          }
-        }),
+        ...describeFilter(base, table, filter),
+        ...(fields === undefined ? {} : { fields: fields.map((one) => nameIn(table, one) ?? one) }),
+        ...(schedule === undefined ? {} : { schedule }),
+        steps: describeSteps(base, scopeOf(base, workflow), steps),
       }
     }),
   }
@@ -181,7 +436,9 @@ export function describeRecords(
   const found = findRecords(base, ask)
   if (isRefusal(found)) return found
   const { table, view, rows } = found
-  let fields = fieldsOf(table).filter(({ id }) => view?.hidden.includes(id) !== true)
+  let fields = (view === undefined ? fieldsOf(table) : fieldsIn(table, view)).filter(
+    ({ id }) => view?.hidden.includes(id) !== true,
+  )
   if (ask.fields !== undefined) {
     const named: Field[] = []
     for (const name of ask.fields) {
@@ -199,7 +456,7 @@ export function describeRecords(
         return value === null ? [] : [[field.name, value]]
       }),
     ),
-    comments: Object.values(base.comments).filter((one) => one.record === id && !one.done).length || undefined,
+    comments: threadsOf(base, table.id, id).filter(({ done }) => !done).length || undefined,
   }))
   return { records, count: rows.length, ...(after + limit < rows.length ? { next: after + limit } : {}) }
 }

@@ -1,0 +1,59 @@
+import { useSyncExternalStore } from 'react'
+
+interface Answer<T> {
+  readonly value?: T
+  readonly error?: string
+}
+/** Something the page reads from the server. Everybody who shows it sees the newest answer. */
+export class Resource<T> {
+  readonly #load: () => Promise<T>
+  readonly #listeners = new Set<() => void>()
+  #now: Answer<T> = {}
+  #turn = 0
+  constructor(load: () => Promise<T>) {
+    this.#load = load
+  }
+  readonly read = () => this.#now
+  readonly subscribe = (listener: () => void): (() => void) => {
+    const isFirst = this.#listeners.size === 0
+    this.#listeners.add(listener)
+    if (isFirst) void this.refresh()
+    return () => this.#listeners.delete(listener)
+  }
+  readonly refresh = async (): Promise<void> => {
+    const turn = ++this.#turn
+    let next: Answer<T>
+    try {
+      next = { value: await this.#load() }
+    } catch (error) {
+      next = { ...this.#now, error: messageOf(error) }
+    }
+    if (turn !== this.#turn) return
+    this.#now = next
+    for (const listener of this.#listeners) listener()
+  }
+}
+export const useResource = <T>(resource: Resource<T>) => useSyncExternalStore(resource.subscribe, resource.read)
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong')
+/** A long list that is read a part at a time. Reading it again reads as many parts as are shown. */
+export function paged<Item>(
+  load: (after: number | undefined) => Promise<{ readonly items: readonly Item[]; readonly next?: number | undefined }>,
+) {
+  let parts = 1
+  const all = new Resource(async () => {
+    const items: Item[] = []
+    let next: number | undefined
+    for (let part = 0; part < parts; part++) {
+      const got = await load(next)
+      items.push(...got.items)
+      next = got.next
+      if (next === undefined) break
+    }
+    return { items, hasMore: next !== undefined }
+  })
+  const more = (): Promise<void> => {
+    parts++
+    return all.refresh()
+  }
+  return { all, more }
+}

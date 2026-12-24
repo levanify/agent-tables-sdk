@@ -1,4 +1,4 @@
-import { isRefusal, type LiveEvent, type Refusal, roles, sentChange, sentUndo } from '@agent-tables/engine'
+import { isRefusal, type LiveEvent, type Refusal, roles, sentChange, sentUndo, sizeText } from '@agent-tables/engine'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -7,8 +7,9 @@ import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import { apiFor } from './api.ts'
 import type { Automation } from './automation.ts'
-import type { Bases } from './bases.ts'
+import { type Bases, trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
+import { headersFor } from './files.ts'
 import type { Rooms } from './live.ts'
 import { handleMcp } from './mcp.ts'
 import type { Actor, People } from './people.ts'
@@ -19,6 +20,8 @@ export interface Parts {
   readonly bases: Bases
   readonly rooms: Rooms
   readonly automation: Automation
+  /** In bytes. */
+  readonly mostInFile: number
   /** The address people open, such as https://tables.example.com. */
   readonly origin: string
 }
@@ -29,10 +32,24 @@ const name = z.string().trim().min(1).max(120),
   title = z.string().trim().min(1).max(200),
   email = z.email().max(200),
   password = z.string().min(10, 'Use a password of at least 10 characters').max(200)
+const secretHeader = z.object({
+  host: z.string().max(300),
+  name: z.string().max(100),
+  value: z.string().max(4_000).nullable(),
+})
 const revision = z.coerce.number().int().nonnegative()
 
+/** Headers hold no letters beyond ASCII, so the name comes percent-encoded. */
+function nameSent(text = ''): string {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
 export function createApp(parts: Parts): Hono<Env> {
-  const { people, bases, rooms, automation, origin } = parts
+  const { people, bases, rooms, automation, mostInFile, origin } = parts
   const app = new Hono<Env>()
   const secure = origin.startsWith('https:')
   const answer = (c: Context, result: object | undefined | Refusal) =>
@@ -53,7 +70,9 @@ export function createApp(parts: Parts): Hono<Env> {
     if (error instanceof z.ZodError)
       return c.json({ refused: 'invalid', message: error.issues[0]?.message ?? 'Check what you sent' }, 400)
     if (error instanceof SyntaxError) return c.json({ refused: 'invalid', message: 'Send JSON' }, 400)
-    console.error(`${c.req.method} ${new URL(c.req.url).pathname} failed:`, error)
+    // The address of a webhook has its secret in it.
+    const path = new URL(c.req.url).pathname.replace(/^(\/v1\/hooks\/[^/]*\/[^/]*\/).*/, '$1...')
+    console.error(`${c.req.method} ${path} failed:`, error)
     return c.json({ refused: 'broken', message: 'Something went wrong here. Try again' }, 500)
   })
   app.use(
@@ -63,14 +82,37 @@ export function createApp(parts: Parts): Hono<Env> {
       strictTransportSecurity: secure,
     }),
   )
-  app.use(
+  const most = (megabytes: number) =>
     bodyLimit({
-      maxSize: 12 * 1024 * 1024,
+      maxSize: megabytes * 1024 * 1024,
       onError: (c) => c.json({ refused: 'too_large', message: 'Send less at a time' }, 413),
-    }),
+    })
+  const usual = most(12),
+    wholeBase = most(100)
+  // Files may be larger. Their own route checks who is sending before it reads anything.
+  app.use((c, next) =>
+    /^\/api\/bases\/[^/]+\/files$/.test(c.req.path)
+      ? next()
+      : (c.req.path === '/api/bases/import' ? wholeBase : usual)(c, next),
   )
   app.get('/healthz', (c) => c.text('ok'))
   app.all('/mcp', (c) => handleMcp(parts, c.req.raw))
+  // What sets off a workflow from outside. The secret is in the address, or in a header where the caller can set one.
+  app.post(
+    '/v1/hooks/:base/:workflow/:secret?',
+    bodyLimit({
+      maxSize: 256 * 1024,
+      onError: (c) => c.json({ refused: 'too_large', message: 'A webhook takes at most 256 kB' }, 413),
+    }),
+    async (c) => {
+      const { base, workflow, secret } = c.req.param()
+      const given = secret ?? /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1] ?? '',
+        no = automation.opens(base, workflow, given)
+      if (no !== undefined) return answer(c, no)
+      const text = await c.req.text()
+      return answer(c, automation.call(base, workflow, z.json().parse(text.trim() === '' ? {} : JSON.parse(text))))
+    },
+  )
   app.route('/v1', apiFor(parts))
   // A page on another site can make a browser send the cookie. It cannot make it send our Origin.
   app.use('/api/*', async (c, next) => {
@@ -90,6 +132,7 @@ export function createApp(parts: Parts): Hono<Env> {
       person: actor?.person ?? null,
       isNew: people.isEmpty,
       sendTo: actor === undefined ? [] : automation.sendTo,
+      mostInFile,
     })
   })
   app.post('/api/sign-up', async (c) => {
@@ -133,10 +176,20 @@ export function createApp(parts: Parts): Hono<Env> {
     const made = bases.create(c.get('actor'), (await body(c, z.object({ title }))).title)
     return answer(c, isRefusal(made) ? made : { id: made })
   })
+  app.post('/api/bases/import', async (c) => {
+    const made = bases.createFrom(c.get('actor'), await c.req.json())
+    return answer(c, isRefusal(made) ? made : { id: made })
+  })
   app.get('/api/bases/:id', (c) => {
     const role = bases.access(c.get('actor'), id(c))
     if (isRefusal(role)) return answer(c, role)
-    return c.json({ title: bases.title(id(c)), role, ...bases.read(id(c)) })
+    const { base, revision } = bases.read(id(c)),
+      { people: _people, ...saved } = base
+    return c.json({ title: bases.title(id(c)), role, base: saved, revision })
+  })
+  app.get('/api/bases/:id/people', (c) => {
+    const role = bases.access(c.get('actor'), id(c))
+    return answer(c, isRefusal(role) ? role : { people: bases.people(id(c)) })
   })
   app.patch('/api/bases/:id', async (c) =>
     answer(c, bases.rename(c.get('actor'), id(c), (await body(c, z.object({ title }))).title)),
@@ -179,6 +232,24 @@ export function createApp(parts: Parts): Hono<Env> {
     if (isRefusal(role)) return answer(c, role)
     return c.json({ changes: bases.history(id(c), before === undefined ? undefined : revision.parse(before)) })
   })
+  app.get('/api/bases/:id/tables/:table/records/:record/history', (c) => {
+    const before = c.req.query('before')
+    return answer(
+      c,
+      bases.recordHistory(c.get('actor'), id(c), {
+        table: c.req.param('table'),
+        record: c.req.param('record'),
+        before: before === undefined ? undefined : revision.parse(before),
+      }),
+    )
+  })
+  app.get('/api/bases/:id/trash', (c) =>
+    answer(c, bases.trash(c.get('actor'), id(c), revision.parse(c.req.query('after') ?? 0))),
+  )
+  app.post('/api/bases/:id/trash', async (c) => {
+    const sent = sentUndo.omit({ undoes: true }).extend({ items: trashItems })
+    return answer(c, bases.bringBackFromTrash(c.get('actor'), id(c), await body(c, sent)))
+  })
   app.post('/api/bases/:id/restore', async (c) => {
     const asked = await body(c, z.object({ revision, changeId: z.string().min(8).max(100) }))
     const change = bases.restore(c.get('actor'), id(c), asked.revision, asked.changeId)
@@ -187,6 +258,22 @@ export function createApp(parts: Parts): Hono<Env> {
   app.get('/api/bases/:id/runs', (c) => {
     const role = bases.access(c.get('actor'), id(c))
     return answer(c, isRefusal(role) ? role : { runs: automation.runs(id(c)) })
+  })
+  app.post('/api/bases/:id/press', async (c) => {
+    const asked = await body(c, z.object({ workflow: z.string(), records: z.array(z.string()).max(1_000) }))
+    return answer(c, automation.press(c.get('actor'), id(c), asked.workflow, asked.records))
+  })
+  app.post('/api/bases/:id/webhooks', async (c) => {
+    const { workflow } = await body(c, z.object({ workflow: z.string() }))
+    return answer(c, automation.makeWebhook(c.get('actor'), id(c), workflow, origin))
+  })
+  app.get('/api/bases/:id/secrets', (c) => {
+    const role = bases.access(c.get('actor'), id(c))
+    return answer(c, isRefusal(role) ? role : automation.secrets(id(c)))
+  })
+  app.post('/api/bases/:id/secrets', async (c) => {
+    const asked = await body(c, secretHeader)
+    return answer(c, automation.setSecret(c.get('actor'), id(c), asked.host, asked.name, asked.value))
   })
   app.get('/api/bases/:id/tables/:table/csv', (c) => {
     const role = bases.access(c.get('actor'), id(c))
@@ -198,6 +285,37 @@ export function createApp(parts: Parts): Hono<Env> {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="table.csv"',
     })
+  })
+  app.post(
+    '/api/bases/:id/files',
+    async (c, next) => {
+      const role = bases.access(c.get('actor'), id(c), 'editor')
+      return isRefusal(role) ? answer(c, role) : next()
+    },
+    bodyLimit({
+      maxSize: mostInFile,
+      onError: (c) => c.json({ refused: 'too_large', message: `A file takes at most ${sizeText(mostInFile)}` }, 413),
+    }),
+    async (c) => {
+      const file = bases.addFile(
+        c.get('actor'),
+        id(c),
+        nameSent(c.req.header('X-File-Name')),
+        new Uint8Array(await c.req.arrayBuffer()),
+      )
+      return answer(c, isRefusal(file) ? file : { file })
+    },
+  )
+  app.get('/api/bases/:id/files/:file', (c) => {
+    const kept = bases.readFile(c.get('actor'), id(c), c.req.param('file'))
+    if (isRefusal(kept)) return answer(c, kept)
+    // A record may call the file something else than it was called when it was added.
+    const headers = {
+        ...headersFor(kept.file, c.req.query('name') ?? kept.file.name, c.req.query('download') !== undefined),
+        ETag: `"${kept.hash}"`,
+      },
+      isKnown = c.req.header('If-None-Match')?.includes(headers.ETag) === true
+    return isKnown ? c.body(null, 304, headers) : c.body(kept.content(), 200, headers)
   })
   app.get('/api/bases/:id/live', (c) => {
     const actor = c.get('actor'),

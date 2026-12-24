@@ -1,4 +1,14 @@
-import { type Base, type Cell, type FieldOf, nameOf, type Option, recordsOf } from '@agent-tables/engine'
+import {
+  type Base,
+  type Cell,
+  type FieldOf,
+  nameOf,
+  type Option,
+  passesAll,
+  peopleHere,
+  personName,
+  recordsOf,
+} from '@agent-tables/engine'
 import { type ReactNode, useDeferredValue, useState } from 'react'
 import { Icon } from '../controls/icon.tsx'
 import { Chip } from './show.tsx'
@@ -9,7 +19,7 @@ interface Item {
   readonly name: string
   readonly color?: Option['color']
 }
-/** The list for a choice or a link: search, tick, or make a new one. */
+/** The list for a choice, a link or a person: search, tick, or make a new one. */
 export function Picker({
   base,
   field,
@@ -20,7 +30,7 @@ export function Picker({
   start = '',
 }: {
   readonly base: Base
-  readonly field: FieldOf<'choice' | 'choices' | 'link'>
+  readonly field: FieldOf<'choice' | 'choices' | 'link' | 'person'>
   readonly value: Cell
   readonly pick: (ids: readonly string[]) => void
   /** Makes a new option or record with this name and picks it. */
@@ -32,15 +42,21 @@ export function Picker({
     [at, setAt] = useState(0)
   const words = useDeferredValue(search).trim().toLowerCase()
   const chosen: readonly string[] = Array.isArray(value) ? value : value === undefined ? [] : [String(value)]
+  const takesOne =
+    field.kind === 'choice' ||
+    (field.kind === 'person' && !field.many) ||
+    (field.kind === 'link' && field.single === true)
   const items: readonly Item[] =
     field.kind === 'link'
-      ? recordItems(base, field, words)
-      : field.options.filter(({ name }) => name.toLowerCase().includes(words))
+      ? recordItems(base, field, words, chosen)
+      : field.kind === 'person'
+        ? personItems(base, words, chosen)
+        : field.options.filter(({ name }) => name.toLowerCase().includes(words))
   const shown = items.slice(0, mostShown),
     isKnown = words === '' || items.some(({ name }) => name.toLowerCase() === words)
-  const canMake = make !== undefined && !isKnown
+  const canMake = make !== undefined && field.kind !== 'person' && !isKnown
   const press = (id: string) => {
-    if (field.kind === 'choice') {
+    if (takesOne) {
       pick(chosen.includes(id) ? [] : [id])
       done()
     } else pick(chosen.includes(id) ? chosen.filter((one) => one !== id) : [...chosen, id])
@@ -48,14 +64,14 @@ export function Picker({
   const add = () => {
     make?.(search.trim())
     setSearch('')
-    if (field.kind === 'choice') done()
+    if (takesOne) done()
   }
   return (
     <div className="at-picker">
       <input
         className="ao-input"
         aria-label={`Find in ${field.name}`}
-        placeholder={make === undefined ? 'Find' : 'Find or create'}
+        placeholder={make === undefined || field.kind === 'person' ? 'Find' : 'Find or create'}
         data-start
         value={search}
         onChange={(event) => {
@@ -74,12 +90,7 @@ export function Picker({
           event.preventDefault()
         }}
       />
-      <div
-        className="at-picker-list"
-        role="listbox"
-        aria-label={field.name}
-        aria-multiselectable={field.kind !== 'choice'}
-      >
+      <div className="at-picker-list" role="listbox" aria-label={field.name} aria-multiselectable={!takesOne}>
         {shown.map((item, index) => (
           <button
             key={item.id}
@@ -110,10 +121,20 @@ export function Picker({
     </div>
   )
 }
-function recordItems(base: Base, field: FieldOf<'link'>, words: string): readonly Item[] {
+/** Everybody who has the base, and who was picked before and has left, so they can be taken out. */
+const personItems = (base: Base, words: string, chosen: readonly string[]): readonly Item[] =>
+  [
+    ...peopleHere(base),
+    ...chosen
+      .filter((id) => peopleHere(base).every((one) => one.id !== id))
+      .map((id) => ({ id, name: personName(base, id) })),
+  ].filter(({ name }) => name.toLowerCase().includes(words))
+/** What is linked already is always there, also when the field no longer offers it. */
+function recordItems(base: Base, field: FieldOf<'link'>, words: string, chosen: readonly string[]): readonly Item[] {
   const target = base.tables[field.table]
   if (target === undefined) return []
   return recordsOf(target)
+    .filter((row) => chosen.includes(row.id) || passesAll(base, target, row, field.filter))
     .map(({ id }) => ({ id, name: nameOf(base, target, id) }))
     .filter(({ name }) => name.toLowerCase().includes(words))
 }

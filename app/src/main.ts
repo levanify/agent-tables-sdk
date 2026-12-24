@@ -16,9 +16,19 @@ const sendTo = (process.env['SEND_TO'] ?? '')
   .split(',')
   .map((one) => one.trim())
   .filter((one) => one !== '')
+/** A size in megabytes. SQLite cannot hold a content of a gigabyte, so one file stays well below that. */
+function megabytes(setting: string, usual: number, most: number): number {
+  const size = Number(process.env[setting] || usual)
+  if (!(size > 0 && size <= most)) throw new Error(`${setting} has to be a number from 1 to ${most}, in megabytes`)
+  return Math.round(size * 1_000_000)
+}
+const fileLimits = {
+  file: megabytes('MAX_FILE_MB', 25, 500),
+  base: megabytes('MAX_BASE_FILES_MB', 1_000, 1_000_000),
+}
 
 mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo })
+const { app, close } = createTables({ database, origin, sendTo, fileLimits })
 
 const policy =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"

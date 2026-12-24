@@ -1,18 +1,40 @@
 import {
   edits as allEdits,
+  canReplace,
   describeBase,
   describeRecords,
+  duplicates,
+  type Field,
+  fieldsOf,
+  fileOfBase,
+  filesIn,
+  filesNamed,
   filterInput,
+  find,
+  findRecords,
+  formulaFunctions,
   hows,
+  isPicture,
   isRefusal,
+  packFile,
+  patternLimit,
+  peopleHere,
   type RawEdit,
   type Refusal,
+  refuse,
+  replaced,
+  replacingEdits,
+  sizeText,
   sortInput,
   summary,
+  type Table,
   tableFromCsv,
+  threadsOf,
 } from '@agent-tables/engine'
 import { z } from 'zod'
+import { trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
+import { excelOf, planImport, tablesFromExcel } from './exchange.ts'
 import type { Parts } from './http.ts'
 import type { Actor } from './people.ts'
 import { newId } from './tokens.ts'
@@ -41,6 +63,7 @@ function action<Shape extends z.ZodRawShape>(
 const base = z.string().describe('The ID of a base, a_...')
 const revision = z.int().nonnegative()
 const title = z.string().trim().min(1).max(200)
+const workflow = z.string().describe('The ID or name of a workflow')
 const changeId = z
   .string()
   .min(8)
@@ -54,6 +77,46 @@ const ask = {
   filter: filterInput.optional(),
   search: z.string().max(200).optional().describe('Text to look for in any field'),
 }
+/** What fits into a request beside the rest of it, as base64 is a third longer. In bytes. */
+const mostForAgents = 8_000_000
+const record = z.string().describe('The ID of a record, r_...')
+const replacing = {
+  ...ask,
+  fields: z
+    .array(z.string())
+    .min(1)
+    .max(200)
+    .optional()
+    .describe('Only these. All text, numbers, dates and choices if left out'),
+  find: z.string().min(1).max(1_000),
+  replace: z.string().max(10_000),
+  matchCase: z.boolean().default(false),
+  whole: z.boolean().default(false).describe('Only cells that hold nothing else'),
+}
+function fieldsNamed(table: Table, names: readonly string[]): readonly Field[] | Refusal {
+  const fields: Field[] = []
+  for (const name of names) {
+    const field = find('field', table.fields, name)
+    if (isRefusal(field)) return field
+    fields.push(field)
+  }
+  return fields
+}
+function wouldReplace(
+  bases: Parts['bases'],
+  { base, fields: names, ...asked }: z.output<z.ZodObject<typeof replacing>>,
+) {
+  const now = bases.read(base),
+    found = findRecords(now.base, asked)
+  if (isRefusal(found)) return found
+  const { table, rows } = found,
+    fields = names === undefined ? fieldsOf(table).filter(canReplace) : fieldsNamed(table, names)
+  if (isRefusal(fields)) return fields
+  const wrong = fields.find((field) => !canReplace(field))
+  if (wrong !== undefined) return refuse('invalid', `${wrong.name} holds no text to replace`)
+  return { table, revision: now.revision, all: replaced(now.base, table, rows, fields, asked) }
+}
+const excel = z.string().min(1).max(11_000_000).describe('An .xlsx file, its bytes in base64')
 /** Edits of one agent do not clash with each other, however far apart they are. */
 const sessionOf = (actor: Actor) => `agent ${actor.person.id} ${actor.shownAs}`
 
@@ -170,6 +233,17 @@ export const actions: readonly Action[] = [
   ),
   action(
     {
+      name: 'list_functions',
+      says: 'The functions a formula field can use, each with an example and what it gives. Fields go in braces: {Price}.',
+      reads: true,
+      method: 'GET',
+      path: '/functions',
+    },
+    {},
+    () => ({ functions: formulaFunctions, patterns: patternLimit }),
+  ),
+  action(
+    {
       name: 'edit_base',
       says: 'Make a batch of edits, completely or not at all. The reply has the new revision and the IDs that were made.',
       reads: false,
@@ -225,6 +299,183 @@ export const actions: readonly Action[] = [
   ),
   action(
     {
+      name: 'add_file',
+      says: 'Add a file to a files field of a record, after the files it has. To rename, reorder, copy or remove files, write the list of a field with edit_base, each file as read_records gave it.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/files',
+    },
+    {
+      base,
+      table: ask.table,
+      record: z.string().describe('The ID of a record, r_...'),
+      field: z.string().describe('The ID or name of a files field'),
+      name: z.string().min(1).max(300).describe('What the file is called, such as contract.pdf'),
+      content: z
+        .string()
+        .min(1)
+        .describe(`The content as base64, at most ${sizeText(mostForAgents)} of it`),
+      changeId,
+    },
+    ({ bases }, actor, { base, table: tableName, record, field: fieldName, name, content, changeId }) => {
+      const may = bases.access(actor, base, 'editor')
+      if (isRefusal(may)) return may
+      const now = bases.read(base),
+        table = find('table', now.base.tables, tableName)
+      if (isRefusal(table)) return table
+      const field = find('field', table.fields, fieldName),
+        row = table.records[record]
+      if (isRefusal(field)) return field
+      if (field.kind !== 'files') return refuse('invalid', `${field.name} does not hold files`)
+      if (row === undefined) return refuse('not_there', `There is no record ${record} in ${table.name}`)
+      const bytes = bytesIn(content)
+      if (isRefusal(bytes)) return bytes
+      const file = bases.addFile(actor, base, name, bytes)
+      if (isRefusal(file)) return file
+      const files = [...filesIn(row.values[field.id]), file].map(packFile),
+        edits = [{ edit: 'setValues', table: table.id, records: [{ id: record, values: { [field.id]: files } }] }]
+      const change = bases.edit(actor, base, {
+        changeId: changeId ?? newId(''),
+        says: `Add the file ${file.name}`.slice(0, 300),
+        edits,
+        baseRevision: now.revision,
+        session: sessionOf(actor),
+      })
+      // Sent a second time, the change is the one from before, with the file it added then.
+      return isRefusal(change)
+        ? change
+        : {
+            revision: change.revision,
+            change: change.id,
+            file: filesNamed(change.puts.map(({ after }) => after)).at(-1),
+          }
+    },
+  ),
+  action(
+    {
+      name: 'import_excel',
+      says: 'Make a table from each sheet of an .xlsx file, with headings in the first row. Formulas come in as their last result.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/import-excel',
+    },
+    { base, excel, sheet: z.string().optional().describe('Only the sheet with this name'), changeId },
+    async ({ bases }, actor, { base, excel, sheet, changeId }) => {
+      const may = bases.access(actor, base, 'editor')
+      if (isRefusal(may)) return may
+      const now = bases.read(base),
+        edits = await tablesFromExcel(now.base, excel, sheet)
+      return isRefusal(edits) ? edits : save(bases, actor, base, now.revision, edits, 'Import from Excel', changeId)
+    },
+  ),
+  action(
+    {
+      name: 'import_records',
+      says: 'Bring rows of CSV or Excel into a table that is there already: add them, or change the records that match. Look first with preview.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/import-records',
+    },
+    {
+      base,
+      table: ask.table,
+      csv: z.string().min(1).max(10_000_000).optional().describe('Text with headings in the first line'),
+      excel: excel.optional(),
+      sheet: z.string().optional().describe('The sheet to take, if the Excel file has several'),
+      columns: z
+        .record(z.string(), z.string().nullable())
+        .optional()
+        .describe(
+          'Headings and the field each goes to. Null leaves one out. The others go to the field of the same name',
+        ),
+      match: z
+        .string()
+        .optional()
+        .describe(
+          'A field. A row whose value in it is in the table already changes that record, and blanks leave it as it is',
+        ),
+      preview: z.boolean().default(false).describe('Say what would happen, and change nothing'),
+      changeId,
+    },
+    async ({ bases }, actor, { base, preview, changeId, ...asked }) => {
+      const may = bases.access(actor, base, preview ? 'viewer' : 'editor')
+      if (isRefusal(may)) return may
+      const now = bases.read(base),
+        planned = await planImport(now.base, asked)
+      if (isRefusal(planned)) return planned
+      const { edits, problems, ...counts } = planned.plan,
+        said = { ...counts, leftOut: planned.leftOut, problems: problems.slice(0, 50), problemCount: problems.length }
+      if (preview || edits.length === 0) return said
+      const saved = save(bases, actor, base, now.revision, edits, `Import into ${asked.table}`.slice(0, 300), changeId)
+      return isRefusal(saved) ? saved : { ...said, ...saved }
+    },
+  ),
+  action(
+    {
+      name: 'read_file',
+      says: 'The content of a file that read_records shows: as text if it is text, else as base64.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/files/:file',
+    },
+    { base, file: z.string().describe('The ID of a file, x_...') },
+    ({ bases }, actor, { base, file: id }) => {
+      const kept = bases.readFile(actor, base, id)
+      if (isRefusal(kept)) return kept
+      const { file } = kept
+      if (file.size > mostForAgents)
+        return refuse('too_large', `${file.name} is larger than ${sizeText(mostForAgents)}. A person can download it`)
+      const content = kept.content(),
+        text = isPicture(file) ? undefined : textIn(content)
+      return { file, ...(text === undefined ? { content: Buffer.from(content).toString('base64') } : { text }) }
+    },
+  ),
+  action(
+    {
+      name: 'export_excel',
+      says: 'An .xlsx file, its bytes in base64: one table as a view shows it, a whole table, or every table with a sheet for each.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/excel',
+    },
+    { base, table: ask.table.optional(), view: ask.view },
+    async ({ bases }, actor, { base, table, view }) => {
+      const role = bases.access(actor, base)
+      if (isRefusal(role)) return role
+      const excel = await excelOf(bases.read(base).base, table, view)
+      return isRefusal(excel) ? excel : { excel }
+    },
+  ),
+  action(
+    {
+      name: 'export_base',
+      says: 'The whole base as a file for import_base. Without comments, names of people and the addresses workflows send to.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/file',
+    },
+    { base },
+    ({ bases }, actor, { base }) => {
+      const role = bases.access(actor, base)
+      return isRefusal(role) ? role : { file: fileOfBase(bases.title(base), bases.read(base).base) }
+    },
+  ),
+  action(
+    {
+      name: 'import_base',
+      says: 'Make a new base from a file of export_base. Its forms are closed and its workflows are off.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/import',
+    },
+    { file: z.record(z.string(), z.unknown()).describe('"file" of export_base'), title: title.optional() },
+    ({ bases, origin }, actor, { file, title }) => {
+      const made = bases.createFrom(actor, file, title)
+      return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
+    },
+  ),
+  action(
+    {
       name: 'undo_change',
       says: 'Take back one change of this person or their agents. It is refused if others have built on it.',
       reads: false,
@@ -255,8 +506,264 @@ export const actions: readonly Action[] = [
       return isRefusal(role) ? role : { changes: bases.history(base, before) }
     },
   ),
+  action(
+    {
+      name: 'try_workflow',
+      says: 'What a workflow would do, step by step, for one record or with some JSON. Nothing is saved or sent. It can be off.',
+      reads: true,
+      method: 'POST',
+      path: '/bases/:base/workflows/try',
+    },
+    {
+      base,
+      workflow,
+      record: z.string().optional().describe('The ID of a record, r_..., unless it runs on a schedule or webhook'),
+      data: z.json().optional().describe('What a webhook would bring'),
+    },
+    ({ automation }, actor, { base, workflow, record, data }) => automation.tryOut(actor, base, workflow, record, data),
+  ),
+  action(
+    {
+      name: 'run_workflow',
+      says: 'Run a workflow with "when": "pressed" on some records, as a person does with a button. The reply says what each step did.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/workflows/run',
+    },
+    { base, workflow, records: z.array(z.string()).min(1).max(1_000).describe('IDs of records, r_...') },
+    ({ automation }, actor, { base, workflow, records }) => automation.press(actor, base, workflow, records),
+  ),
+  action(
+    {
+      name: 'workflow_runs',
+      says: 'What workflows did lately, newest first: each step, how long it took in milliseconds, what went wrong and what still waits to be sent.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/workflows/runs',
+    },
+    { base, workflow: workflow.optional() },
+    ({ bases, automation }, actor, { base, workflow }) => {
+      const role = bases.access(actor, base)
+      if (isRefusal(role)) return role
+      const one = workflow === undefined ? undefined : find('workflow', bases.read(base).base.workflows, workflow)
+      if (isRefusal(one)) return one
+      return { runs: automation.runs(base).filter((run) => one === undefined || run.workflow === one.id) }
+    },
+  ),
+  action(
+    {
+      name: 'record_history',
+      says: 'Who changed which field of one record, from what to what, newest first. For a link it gives what was taken out and what was put in.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/record-history',
+    },
+    {
+      base,
+      table: ask.table,
+      record,
+      before: revision.optional().describe('Only changes before this revision: "next" of the reply before'),
+      limit: z.int().min(1).max(200).default(50),
+    },
+    ({ bases }, actor, { base, ...asked }) => bases.recordHistory(actor, base, asked),
+  ),
+  action(
+    {
+      name: 'read_trash',
+      says: 'Tables, records, fields and views that were deleted in the last 30 days, with who and when. Pass item on to bring_back.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/trash',
+    },
+    { base, after: z.int().nonnegative().default(0), limit: z.int().min(1).max(1_000).default(100) },
+    ({ bases }, actor, { base, after, limit }) => bases.trash(actor, base, after, limit),
+  ),
+  action(
+    {
+      name: 'bring_back',
+      says: 'Put things from the trash back where they were, with their values and links. The reply says what is missing because it is gone itself.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/trash',
+    },
+    { base, items: trashItems.describe('From read_trash'), changeId },
+    ({ bases }, actor, { base, items, changeId }) => {
+      const back = bases.bringBackFromTrash(actor, base, {
+        items,
+        changeId: changeId ?? newId(''),
+        session: sessionOf(actor),
+      })
+      return isRefusal(back) ? back : { revision: back.change.revision, change: back.change.id, missing: back.missing }
+    },
+  ),
+  action(
+    {
+      name: 'record_comments',
+      says: 'The comments on a record in threads, and the people of this base. In a comment, <@u_...> is a person who is mentioned. Write with the edits addComment, changeComment, reactToComment, setCommentDone and deleteComment.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/comments',
+    },
+    { base, table: ask.table, record },
+    ({ bases }, actor, { base, table: name, record }) => {
+      const role = bases.access(actor, base)
+      if (isRefusal(role)) return role
+      const now = bases.read(base).base,
+        table = find('table', now.tables, name)
+      if (isRefusal(table)) return table
+      if (table.records[record] === undefined)
+        return refuse('not_there', `There is no record ${record} in ${table.name}`)
+      return {
+        threads: threadsOf(now, table.id, record).map(({ done, comments }) => ({
+          done,
+          comments: comments.map(({ id, by, byName, at, edited, text, reactions = {} }) => ({
+            id,
+            by,
+            byName,
+            at,
+            ...(edited === undefined ? {} : { edited }),
+            text,
+            reactions: Object.values(reactions).map(({ with: word, byName }) => ({ with: word, byName })),
+          })),
+        })),
+        people: peopleHere(now).map(({ id, name }) => ({ id, name })),
+      }
+    },
+  ),
+  action(
+    {
+      name: 'make_webhook',
+      says: 'A new address that sets off a workflow with "when": "webhook". Other programs POST JSON to it. It holds a secret and is shown this once; the one before stops working.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/workflows/webhook',
+    },
+    { base, workflow },
+    ({ automation, origin }, actor, { base, workflow }) => automation.makeWebhook(actor, base, workflow, origin),
+  ),
+  action(
+    {
+      name: 'set_secret_header',
+      says: 'Keep a header with a key or password, such as Authorization, for everything the workflows of this base send to one host. Nobody can read it again.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/workflows/secrets',
+    },
+    {
+      base,
+      host: z.string().max(300).describe('With its port if the address has one, such as hooks.example.com'),
+      name: z.string().max(100).describe('The name of the header'),
+      value: z.string().max(4_000).nullable().describe('Null takes it away'),
+    },
+    ({ automation }, actor, { base, host, name, value }) => {
+      const no = automation.setSecret(actor, base, host, name, value)
+      return no ?? automation.secrets(base)
+    },
+  ),
+  action(
+    {
+      name: 'find_duplicates',
+      says: 'Groups of records with the same values in all of the fields you name. Make one of each group with the edit mergeRecords.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/duplicates',
+    },
+    {
+      ...ask,
+      fields: z.array(z.string()).min(1).max(10),
+      loose: z.boolean().default(false).describe('Leave out case and spaces'),
+      after: z.int().nonnegative().default(0).describe('How many groups to skip: "next" of the reply before'),
+      limit: z.int().min(1).max(500).default(50),
+    },
+    ({ bases }, actor, { base, fields: names, loose, after, limit, ...asked }) => {
+      const role = bases.access(actor, base)
+      if (isRefusal(role)) return role
+      const now = bases.read(base),
+        found = findRecords(now.base, asked)
+      if (isRefusal(found)) return found
+      const fields = fieldsNamed(found.table, names)
+      if (isRefusal(fields)) return fields
+      const all = duplicates(now.base, found.table, found.rows, fields, loose)
+      return {
+        revision: now.revision,
+        groups: all.slice(after, after + limit).map((group) => group.map(({ id }) => id)),
+        count: all.length,
+        ...(after + limit < all.length ? { next: after + limit } : {}),
+      }
+    },
+  ),
+  action(
+    {
+      name: 'preview_replace',
+      says: 'What replace_text would change, without changing it. Cells with a problem would stay as they are.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/replace',
+    },
+    { ...replacing, after: z.int().nonnegative().default(0), limit: z.int().min(1).max(1_000).default(100) },
+    ({ bases }, actor, { after, limit, ...asked }) => {
+      const role = bases.access(actor, asked.base)
+      if (isRefusal(role)) return role
+      const found = wouldReplace(bases, asked)
+      if (isRefusal(found)) return found
+      const { table, revision, all } = found
+      return {
+        revision,
+        changes: all
+          .slice(after, after + limit)
+          .map(({ value: _value, field, ...one }) => ({ ...one, field: table.fields[field]?.name })),
+        count: all.length,
+        ...(after + limit < all.length ? { next: after + limit } : {}),
+      }
+    },
+  ),
+  action(
+    {
+      name: 'replace_text',
+      says: 'Find text in the records of a table, a view or a filter, and replace it. Look at preview_replace first.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/replace',
+    },
+    { ...replacing, revision: revision.describe('From preview_replace'), changeId },
+    ({ bases }, actor, { revision, changeId, ...asked }) => {
+      const may = bases.access(actor, asked.base, 'editor')
+      if (isRefusal(may)) return may
+      const found = wouldReplace(bases, asked)
+      if (isRefusal(found)) return found
+      const edits = replacingEdits(found.table.id, found.all)
+      if (edits.length === 0) return refuse('no_change', 'There is nothing to replace')
+      const says = `Replace "${asked.find.slice(0, 80)}" with "${asked.replace.slice(0, 80)}"`,
+        done = save(bases, actor, asked.base, revision, edits, says, changeId)
+      return isRefusal(done)
+        ? done
+        : {
+            ...done,
+            replaced: found.all.filter(({ problem }) => problem === undefined).length,
+            left: found.all.filter(({ problem }) => problem !== undefined).length,
+          }
+    },
+  ),
 ]
 
+function bytesIn(base64: string): Uint8Array | Refusal {
+  const text = base64.replaceAll(/\s/g, ''),
+    bytes = Buffer.from(text, 'base64'),
+    plain = (one: string) => one.replace(/=+$/, '')
+  // Letters that are not base64 are skipped without a word, so the same bytes have to give the same text.
+  if (plain(bytes.toString('base64')) !== plain(text)) return refuse('invalid', 'The content is not base64')
+  return bytes.length > mostForAgents
+    ? refuse('too_large', `An agent can add at most ${sizeText(mostForAgents)} at a time`)
+    : bytes
+}
+function textIn(content: Uint8Array): string | undefined {
+  if (content.includes(0)) return undefined
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(content)
+  } catch {
+    return undefined
+  }
+}
 function save(
   bases: Parts['bases'],
   actor: Actor,

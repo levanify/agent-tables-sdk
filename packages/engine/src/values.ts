@@ -1,5 +1,8 @@
-import { cell, nameOf } from './cells.ts'
+import { type Cell, cell, isList, lookedUp, lookOf, nameOf, numberText } from './cells.ts'
+import { exactDuration, secondsIn } from './durations.ts'
+import { filesIn, mostInCell, packedFiles } from './files.ts'
 import { type Base, type Field, type FieldOf, isWorkedOut, nameField, type Table, type Value } from './model.ts'
+import { peopleHere, personName } from './people.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import type { Json } from './tree.ts'
 
@@ -48,11 +51,14 @@ function numberIn(input: Json, field: FieldOf<'number'>): number | undefined {
   const number = Number(text)
   return Number.isFinite(number) ? (percent ? number / 100 : number) : undefined
 }
+/** Records and people can also be written the way they are read, as {"id": ..., "name": ...}. */
 const listIn = (input: Json): readonly string[] | undefined => {
-  if (typeof input === 'string') return [input]
-  if (!Array.isArray(input)) return undefined
-  return input.every((item) => typeof item === 'string') ? input : undefined
+  if (!Array.isArray(input) && typeof input !== 'string' && !isNamed(input)) return undefined
+  const list = (Array.isArray(input) ? input : [input]).map((item) => (isNamed(item) ? item.id : item))
+  return list.every((item) => typeof item === 'string') ? list : undefined
 }
+const isNamed = (input: Json): input is { readonly id: string } =>
+  typeof input === 'object' && input !== null && 'id' in input && typeof input.id === 'string'
 
 /** Finds the option by ID or name. The caller may offer to make the ones that are missing. */
 export type NewOption = (field: FieldOf<'choice' | 'choices'>, name: string) => string | undefined
@@ -81,6 +87,22 @@ function recordIn(base: Base, target: Table, text: string): string | Refusal {
       : `More than one record in ${target.name} is called "${text}". Use the ID`,
   )
 }
+/** Finds somebody by ID, or by name among those who have this base. Who has left stays in what is there already. */
+function personIn(base: Base, field: Field, text: string): string | Refusal {
+  if (base.people !== undefined && Object.hasOwn(base.people, text)) return text
+  const here = peopleHere(base),
+    [only, other] = here.filter(({ name }) => named(name) === named(text))
+  if (only !== undefined && other === undefined) return only.id
+  if (other !== undefined) return refuse('invalid', `More than one person here is called "${text}". Use the ID`)
+  const names = here.slice(0, 30).map(({ name }) => `"${name}"`)
+  return refuse(
+    'not_there',
+    `Nobody called "${text}" has this base, so ${field.name} cannot name them${names.length === 0 ? '' : `. There are ${names.join(', ')}`}`,
+  )
+}
+/** Several names in one text, unless the whole text is one of them. */
+const splitUnless = (input: Json, isOne: (text: string) => boolean): readonly string[] | undefined =>
+  typeof input === 'string' && !isOne(input) ? input.split(',').filter((part) => part.trim() !== '') : listIn(input)
 
 /** Turns what a person or an agent wrote into what the field keeps. Null is blank. */
 export function valueIn(base: Base, field: Field, input: Json, make?: NewOption): Value | null | Refusal {
@@ -89,15 +111,38 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
   const no = (needs: string) =>
     refuse('invalid', `${field.name} needs ${needs}, not ${JSON.stringify(input).slice(0, 100)}`)
   switch (field.kind) {
-    case 'number':
-      return numberIn(input, field) ?? no('a number')
+    case 'number': {
+      const { lowest, highest } = field,
+        number = numberIn(input, field)
+      const shown = (limit: number) => numberText(limit, field)
+      if (number === undefined) return no('a number')
+      if (lowest !== undefined && number < lowest)
+        return no(highest === undefined ? `${shown(lowest)} or more` : `${shown(lowest)} to ${shown(highest)}`)
+      if (highest !== undefined && number > highest)
+        return no(lowest === undefined ? `${shown(highest)} or less` : `${shown(lowest)} to ${shown(highest)}`)
+      return number
+    }
     case 'rating': {
-      const stars = Number(input)
+      const stars = Number(input),
+        most = field.most ?? 5
       return stars === 0
         ? null
-        : Number.isInteger(stars) && stars >= 1 && stars <= 5
+        : Number.isInteger(stars) && stars >= 1 && stars <= most
           ? stars
-          : no('a number from 1 to 5')
+          : no(`a number from 1 to ${most}`)
+    }
+    case 'duration':
+      return secondsIn(input, field.seconds) ?? no('a length of time such as 1:30, 90m or 1h 30m')
+    case 'person': {
+      const list = splitUnless(input, (text) => !isRefusal(personIn(base, field, text)))
+      if (list === undefined) return no('a list of people')
+      const ids: string[] = []
+      for (const text of list) {
+        const id = personIn(base, field, text)
+        if (isRefusal(id)) return id
+        if (!ids.includes(id)) ids.push(id)
+      }
+      return ids.length > 1 && !field.many ? no('one person') : ids
     }
     case 'checkbox': {
       const text = named(String(input))
@@ -114,10 +159,9 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
     case 'choice':
       return typeof input === 'string' ? optionIn(field, input, make) : no('one option')
     case 'choices': {
-      const list =
-        typeof input === 'string' && !field.options.some(({ id, name }) => id === input || named(name) === named(input))
-          ? input.split(',').filter((part) => part.trim() !== '')
-          : listIn(input)
+      const list = splitUnless(input, (text) =>
+        field.options.some(({ id, name }) => id === text || named(name) === named(text)),
+      )
       if (list === undefined) return no('a list of options')
       const ids: string[] = []
       for (const text of list) {
@@ -138,6 +182,12 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
         if (!ids.includes(id)) ids.push(id)
       }
       return ids
+    }
+    case 'files': {
+      const files = packedFiles(input)
+      return files !== undefined && files.length > mostInCell
+        ? refuse('too_large', `${field.name} holds at most ${mostInCell} files`)
+        : (files ?? no('a list of files, each as it was read'))
     }
     default: {
       const text =
@@ -160,11 +210,25 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
 export function readable(base: Base, table: Table, id: string, field: Field): Json {
   const row = table.records[id]
   if (row === undefined) return null
-  const value = cell(base, table, row, field)
+  return said(base, table, field, cell(base, table, row, field))
+}
+function said(base: Base, table: Table | undefined, field: Field, value: Cell): Json {
   if (value === undefined) return null
+  if (field.kind === 'lookup' && table !== undefined) {
+    const { look, table: from, cells } = lookedUp(base, field, value, table)
+    if (look.kind === 'lookup') return value
+    return cells.flatMap((one) => {
+      const read = said(base, from, look, one)
+      return isList(look) && Array.isArray(read) ? read : [read]
+    })
+  }
+  if (field.kind === 'person')
+    return Array.isArray(value) ? value.map((to: string) => ({ id: to, name: personName(base, to) })) : null
+  if (typeof value === 'number' && lookOf(base, field, table).field.kind === 'duration') return exactDuration(value)
   if (field.kind === 'choice') return field.options.find((option) => option.id === value)?.name ?? null
   if (field.kind === 'choices')
     return field.options.flatMap((option) => (Array.isArray(value) && value.includes(option.id) ? [option.name] : []))
+  if (field.kind === 'files') return filesIn(value) as unknown as Json
   if (field.kind === 'link') {
     const target = base.tables[field.table]
     return target === undefined || !Array.isArray(value)
@@ -172,4 +236,16 @@ export function readable(base: Base, table: Table, id: string, field: Field): Js
       : value.map((to: string) => ({ id: to, name: nameOf(base, target, to) }))
   }
   return value
+}
+
+/** How the value of a rule about this field is read: any number of people or options, and for a lookup what it takes. */
+export function ruleField(base: Base, table: Table, field: Field): Field {
+  const look = field.kind === 'lookup' ? lookOf(base, field, table).field : field
+  const about = { id: field.id, name: field.name, order: field.order }
+  if (look.kind === 'person') return { ...look, ...about, many: true }
+  // A rule can ask for more than the field takes.
+  if (look.kind === 'number') return { ...look, ...about, lowest: undefined, highest: undefined }
+  return field.kind === 'lookup' && look.kind === 'choice'
+    ? { ...look, ...about, kind: 'choices' }
+    : { ...look, ...about }
 }

@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useRef,
 } from 'react'
+import { FilesCell } from '../../cells/files-input.tsx'
 import { type Act, pickFor, Stars, typed, typeOf } from '../../cells/input.tsx'
 import { Picker } from '../../cells/picker.tsx'
 import { CellShow, isRight } from '../../cells/show.tsx'
@@ -40,8 +41,12 @@ export function GridCell({
   readonly writing: Writing | undefined
 }): ReactNode {
   const value = cell(base, table, row, field)
+  if (field.kind === 'files')
+    return (
+      <FilesCell host={host} act={act} table={table} row={row} field={field} value={value} close={writing?.close} />
+    )
   if (writing !== undefined) {
-    if (field.kind === 'choice' || field.kind === 'choices' || field.kind === 'link')
+    if (field.kind === 'choice' || field.kind === 'choices' || field.kind === 'link' || field.kind === 'person')
       return (
         <>
           <CellShow base={base} table={table} field={field} value={value} />
@@ -58,7 +63,7 @@ export function GridCell({
         </>
       )
     if (field.kind === 'rating')
-      return <Stars value={value} label={field.name} pick={(stars) => writing.save(stars, 'stay')} />
+      return <Stars field={field} value={value} label={field.name} pick={(stars) => writing.save(stars, 'stay')} />
     return <TextWriting field={field} value={value} writing={writing} />
   }
   return (

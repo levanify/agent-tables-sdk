@@ -1,5 +1,6 @@
-import { cell, textOf } from './cells.ts'
+import { cell, lookOf, textOf } from './cells.ts'
 import type { RawEdit } from './change.ts'
+import { exactDuration } from './durations.ts'
 import { type Base, type Field, fieldsOf, type Kind, type Row, type Table } from './model.ts'
 import { type Refusal, refuse } from './refusal.ts'
 import { dateIn } from './values.ts'
@@ -53,33 +54,73 @@ export function guessKind(values: readonly string[]): Kind {
   const different = new Set(filled.map((value) => value.toLowerCase())).size
   return different <= 12 && filled.length >= different * 3 ? 'choice' : 'text'
 }
-const batch = 1_000
-/** The edits that make a new table from text, with the headings in the first line. */
-export function tableFromCsv(name: string, id: string, text: string): readonly RawEdit[] | Refusal {
-  const [headings, ...rows] = readCsv(text)
-  if (headings === undefined) return refuse('invalid', 'There is nothing in this file')
-  if (headings.length > 100) return refuse('too_large', 'A file can have at most 100 columns')
+export const batch = 1_000
+export const mostColumns = 100
+/** A cell of a file. A spreadsheet knows numbers and checks, a text file has only text. Dates are text. */
+export type Input = string | number | boolean
+/** The headings of a file as names for fields: never blank, and each one once. */
+export function headingsOf(first: readonly Input[], columns: number): readonly string[] {
   const names: string[] = []
-  for (const [at, heading] of headings.entries()) {
-    const wanted = heading.trim().slice(0, 180) || `Column ${at + 1}`
+  for (let at = 0; at < columns; at++) {
+    const wanted =
+      String(first[at] ?? '')
+        .trim()
+        .slice(0, 180) || `Column ${at + 1}`
     let name = wanted
     for (let count = 2; names.some((one) => one.toLowerCase() === name.toLowerCase()); count++)
       name = `${wanted} ${count}`
     names.push(name)
   }
-  const fields = names.map((name, at) => {
-    const values = rows.map((row) => row[at] ?? ''),
-      guessed = guessKind(values),
-      kind: Kind = at === 0 && guessed !== 'number' ? 'text' : guessed
-    if (kind === 'number') {
-      const decimals = Math.max(0, ...values.slice(0, 5_000).map((value) => value.split('.')[1]?.trim().length ?? 0))
-      return { name, kind, decimals: Math.min(8, decimals) }
-    }
-    return kind === 'date' ? { name, kind, time: values.some((value) => value.trim().length > 10) } : { name, kind }
-  })
+  return names
+}
+/** The settings of a new field that fits a column. */
+export function fieldFor(name: string, column: readonly Input[], isTyped: boolean, isFirst: boolean) {
+  const values = column.map(String),
+    filled = column.filter((value) => value !== '')
+  const all = (type: 'number' | 'boolean') => filled.length > 0 && filled.every((value) => typeof value === type)
+  let guessed: Kind = guessKind(values)
+  if (all('number')) guessed = 'number'
+  else if (all('boolean')) guessed = 'checkbox'
+  // In a spreadsheet, digits that somebody kept as text are a code.
+  else if (isTyped && guessed === 'number') guessed = 'text'
+  const kind: Kind = isFirst && guessed !== 'number' ? 'text' : guessed
+  if (kind === 'number') {
+    const decimals = values
+      .slice(0, 5_000)
+      .reduce((most, value) => Math.max(most, value.split('.')[1]?.trim().length ?? 0), 0)
+    return { name, kind, decimals: Math.min(8, decimals) }
+  }
+  return kind === 'date' ? { name, kind, time: values.some((value) => value.trim().length > 10) } : { name, kind }
+}
+/** The edits that make a new table from text, with the headings in the first line. */
+export const tableFromCsv = (name: string, id: string, text: string): readonly RawEdit[] | Refusal =>
+  tableFromRows(name, id, readCsv(text), false)
+export function tableFromRows(
+  name: string,
+  id: string,
+  [headings, ...rows]: readonly (readonly Input[])[],
+  isTyped: boolean,
+): readonly RawEdit[] | Refusal {
+  if (headings === undefined) return refuse('invalid', 'There is nothing in this file')
+  // A spreadsheet may have values under a heading that is blank.
+  const columns = isTyped ? rows.reduce((most, row) => Math.max(most, row.length), headings.length) : headings.length
+  if (columns > mostColumns) return refuse('too_large', `A file can have at most ${mostColumns} columns`)
+  const names = headingsOf(headings, columns)
+  const fields = names.map((name, at) =>
+    fieldFor(
+      name,
+      rows.map((row) => row[at] ?? ''),
+      isTyped,
+      at === 0,
+    ),
+  )
   const records = rows.map((row) => ({
     values: Object.fromEntries(
-      names.flatMap((name, at) => (row[at] === undefined || row[at] === '' ? [] : [[name, row[at]]])),
+      fields.flatMap(({ name, kind }, at) => {
+        const value = row[at] ?? ''
+        // An option can look like a number, but it is found by its name.
+        return value === '' ? [] : [[name, kind === 'number' || kind === 'checkbox' ? value : String(value)]]
+      }),
     ),
   }))
   const edits: RawEdit[] = [{ edit: 'addTable', id, name, fields }]
@@ -96,9 +137,15 @@ const texts: readonly Kind[] = [
   'choice',
   'choices',
   'link',
+  'files',
   'formula',
   'rollup',
   'madeBy',
+  'person',
+  'changedBy',
+  'lookup',
+  'barcode',
+  'counter',
 ]
 function quoted(field: Field, text: string): string {
   // A spreadsheet would run text that starts like this as a formula.
@@ -117,8 +164,16 @@ export function writeCsv(
     fields
       .map((field) => {
         const value = cell(base, table, row, field)
-        // Numbers go out as they are, so another program can read them.
-        return quoted(field, typeof value === 'number' ? String(value) : textOf(base, field, value, table))
+        // Numbers go out as they are, so another program can read them. A length of time reads as 1:30.
+        const isPlain = typeof value === 'number' && !(field.kind === 'counter' && field.prefix !== undefined)
+        return quoted(
+          field,
+          !isPlain
+            ? textOf(base, field, value, table)
+            : lookOf(base, field, table).field.kind === 'duration'
+              ? exactDuration(value)
+              : String(value),
+        )
       })
       .join(','),
   )

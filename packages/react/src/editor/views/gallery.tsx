@@ -10,7 +10,7 @@ export function Gallery({ act, base, table, view, rows, mayEdit, open }: ViewPro
   const [count, setCount] = useState(atOnce)
   return (
     <div className="at-scroll">
-      <div className="at-gallery">
+      <div className="at-gallery" data-size={view.cards}>
         {rows.slice(0, count).map((row) => (
           <Card key={row.id} base={base} table={table} view={view} row={row} mayDrag={false} open={open} />
         ))}
@@ -27,7 +27,7 @@ export function Gallery({ act, base, table, view, rows, mayEdit, open }: ViewPro
               const id = `r_${newId()}`
               if (
                 act(
-                  [{ edit: 'addRecords', table: table.id, records: [{ id, values: startValues(table, view) }] }],
+                  [{ edit: 'addRecords', table: table.id, records: [{ id, values: startValues(table, view, base) }] }],
                   'Add a record',
                 )
               )

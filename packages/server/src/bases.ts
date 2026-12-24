@@ -2,28 +2,40 @@ import {
   apply,
   atLeast,
   type Base,
+  baseFromFile,
   base as baseShape,
+  broughtBack,
   type Change,
   type Done,
   emptyBase,
+  find,
   idsFrom,
   isRefusal,
+  type KnownPerson,
   type LiveEvent,
   meet,
+  mentionsIn,
   type Put,
   type RawEdit,
+  type RecordChange,
   type Refusal,
   type Role,
   readChange,
+  recordChange,
   refuse,
   request,
   roles,
+  type Table,
+  trashName,
   undoOf,
+  wasAt,
 } from '@agent-tables/engine'
 import { z } from 'zod'
+import type { Files } from './files.ts'
 import type { Actor } from './people.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
+import { Trail } from './trail.ts'
 
 interface Held {
   readonly base: Base
@@ -41,6 +53,15 @@ interface Said {
   readonly says: string
   readonly undoes?: string
 }
+/** The places in the trash that somebody wants back. */
+export const trashItems = z.array(z.string().max(200)).min(1).max(1_000)
+export interface RecordAsked {
+  readonly table: string
+  readonly record: string
+  /** Only changes before this revision. */
+  readonly before?: number | undefined
+  readonly limit?: number | undefined
+}
 type Listener = (base: string, event: LiveEvent, only?: string) => void
 /** Told after a change is saved, with the base before and after it. */
 type Watcher = (base: string, change: Change, before: Base, after: Base) => void
@@ -51,15 +72,20 @@ const openAtOnce = 50
 const mostRecords = 100_000
 const role = z.enum(roles)
 const notThere = () => refuse('not_there', 'There is no such base, or you have no access to it')
-const bytesOf = (base: Base): Uint8Array => new TextEncoder().encode(JSON.stringify(base))
+/** People are looked up each time, so their names are not saved with the base. */
+const bytesOf = ({ people: _people, ...base }: Base): Uint8Array => new TextEncoder().encode(JSON.stringify(base))
 
 export class Bases {
   readonly #store: Store
+  readonly #files: Files
+  readonly #trail: Trail
   readonly #open = new Map<string, Held>()
   readonly #listeners = new Set<Listener>()
   #watcher: Watcher | undefined
-  constructor(store: Store) {
+  constructor(store: Store, files: Files) {
     this.#store = store
+    this.#files = files
+    this.#trail = new Trail(store)
   }
   readonly listen = (listener: Listener): void => {
     this.#listeners.add(listener)
@@ -113,16 +139,29 @@ export class Bases {
     })
     return id
   }
+  /** Makes a base from a file that some server exported. */
+  createFrom(actor: Actor, file: unknown, title?: string): string | Refusal {
+    const { id, name } = actor.person,
+      read = baseFromFile(file, actor.shownAs === name ? id : actor.shownAs)
+    return isRefusal(read) ? read : this.create(actor, title ?? read.title, read.base)
+  }
   /** A copy starts quiet: its forms are closed, its workflows are off and nobody has commented. */
   duplicate(actor: Actor, base: string, title: string): string | Refusal {
     const may = this.access(actor, base)
     if (isRefusal(may)) return may
     const from = this.read(base).base
-    return this.create(actor, title, {
+    const start: Base = {
       ...from,
       comments: {},
       forms: Object.fromEntries(Object.entries(from.forms).map(([id, form]) => [id, { ...form, open: false }])),
       workflows: Object.fromEntries(Object.entries(from.workflows).map(([id, one]) => [id, { ...one, on: false }])),
+    }
+    return this.#store.together(() => {
+      const copy = this.create(actor, title, start)
+      if (isRefusal(copy)) return copy
+      this.#files.share(base, copy, start)
+      for (const { id } of this.people(base)) if (id !== actor.person.id) this.#noteLeft(copy, id)
+      return copy
     })
   }
   rename(actor: Actor, base: string, title: string): Refusal | undefined {
@@ -168,6 +207,27 @@ export class Bases {
         role: role.parse(row['role']),
       }))
   }
+  /**
+   * Everybody this base can name: who has it, and who had it once. The editor, the edits and the agents all get
+   * people from here, so another source of people replaces only this.
+   */
+  people(base: string): readonly KnownPerson[] {
+    return this.#store
+      .all(
+        `SELECT p.id, p.name, m.person IS NULL AS gone FROM people p LEFT JOIN members m ON m.person = p.id AND m.base = ?
+         WHERE m.person IS NOT NULL OR p.id IN (SELECT person FROM left_people WHERE base = ?) ORDER BY p.name, p.id`,
+        base,
+        base,
+      )
+      .map((row) => ({
+        id: String(row['id']),
+        name: String(row['name']),
+        ...(row['gone'] === 1 ? { gone: true } : {}),
+      }))
+  }
+  #noteLeft(base: string, person: string): void {
+    this.#store.run('INSERT OR IGNORE INTO left_people VALUES (?, ?)', base, person)
+  }
   /** Gives, changes or takes away somebody's access. A base always keeps an owner. */
   setMember(actor: Actor, base: string, person: string, next: Role | undefined): Refusal | undefined {
     return this.#store.together(() => {
@@ -177,8 +237,10 @@ export class Bases {
       const owners = this.members(base).filter((member) => member.role === 'owner')
       if (next !== 'owner' && owners.length === 1 && owners[0]?.id === person)
         return refuse('invalid', 'Make somebody else an owner first')
-      if (next === undefined) this.#store.run('DELETE FROM members WHERE base = ? AND person = ?', base, person)
-      else this.#store.run('INSERT OR REPLACE INTO members VALUES (?, ?, ?)', base, person, next)
+      if (next === undefined) {
+        if (this.#store.run('DELETE FROM members WHERE base = ? AND person = ?', base, person) > 0)
+          this.#noteLeft(base, person)
+      } else this.#store.run('INSERT OR REPLACE INTO members VALUES (?, ?, ?)', base, person, next)
       const title = this.title(base)
       this.#tell(
         base,
@@ -192,8 +254,30 @@ export class Bases {
     return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.['title'])
   }
 
+  /** Keeps a file for this base. A change can then put it in a record. */
+  addFile(actor: Actor, base: string, name: string, content: Uint8Array) {
+    const may = this.access(actor, base, 'editor')
+    return isRefusal(may) ? may : this.#files.add(base, name, content)
+  }
+  /** A file belongs to one base, and only people who can open that base get it. */
+  readFile(actor: Actor, base: string, id: string) {
+    const may = this.access(actor, base)
+    if (isRefusal(may)) return may
+    const kept = this.#files.find(base, id)
+    if (kept === undefined) return refuse('not_there', 'There is no such file in this base')
+    return { ...kept, content: () => this.#files.content(kept) }
+  }
+
   /** Callers have checked access. */
   read(base: string): Held {
+    const held = this.#held(base),
+      people = Object.fromEntries(this.people(base).map((person) => [person.id, person]))
+    // The same base as long as nothing changes, because what is worked out from it is kept by base.
+    return JSON.stringify(held.base.people) === JSON.stringify(people)
+      ? held
+      : this.#keep(base, { ...held, base: { ...held.base, people } })
+  }
+  #held(base: string): Held {
     const known = this.#open.get(base)
     if (known !== undefined) return this.#keep(base, known)
     const row = this.#store.one('SELECT snapshot, snapshot_at FROM bases WHERE id = ?', base)
@@ -259,6 +343,8 @@ export class Bases {
       }
       const done = request(now, sent.edits, context, may)
       if (isRefusal(done)) return done
+      const nobody = this.#strangers(base, now, done)
+      if (nobody !== undefined) return refuse('not_there', `There is no ${nobody} in this base to mention`)
       const met = this.changesAfter(base, sent.baseRevision).find(
         (change) => change.session !== sent.session && meet(done.puts, change.puts),
       )
@@ -280,6 +366,84 @@ export class Bases {
         return refuse('not_allowed', `You are ${may} of this base, and this needs editor`)
       return undoOf(now, change)
     })
+  }
+  /** Somebody mentioned in a new or changed comment who is not a member. Those who have left may stay in old text. */
+  #strangers(base: string, before: Base, { base: after, puts }: Done): string | undefined {
+    const comments = new Set(puts.flatMap(({ at }) => (at.startsWith('comments/') ? [at.split('/')[1] ?? ''] : [])))
+    return [...comments]
+      .flatMap((id) => {
+        const old = mentionsIn(before.comments[id]?.text ?? '')
+        return mentionsIn(after.comments[id]?.text ?? '').filter((person) => !old.includes(person))
+      })
+      .find((person) => this.roleOf(base, person) === undefined)
+  }
+  /** What changed in one record, newest first. `next` is for the changes before these. */
+  recordHistory(
+    actor: Actor,
+    base: string,
+    { table: name, record, before, limit = 50 }: RecordAsked,
+  ): { readonly changes: readonly RecordChange[]; readonly next?: number } | Refusal {
+    const may = this.access(actor, base)
+    if (isRefusal(may)) return may
+    const { base: now, revision } = this.read(base),
+      table = find('table', now.tables, name)
+    if (isRefusal(table)) return table
+    const found = this.#trail.changesOf(base, revision, table.id, record, before, limit),
+      changes = found.flatMap((change) => recordChange(now, table, record, change) ?? [])
+    if (changes.length === 0 && before === undefined && table.records[record] === undefined)
+      return refuse('not_there', `There is no record ${record} in ${table.name}`)
+    const last = found.at(-1)
+    return {
+      changes,
+      ...(found.length < limit || last === undefined ? {} : { next: last.revision }),
+    }
+  }
+  /** What was deleted in the last 30 days and is still gone, newest first. */
+  trash(actor: Actor, base: string, after = 0, limit = 100) {
+    const may = this.access(actor, base)
+    if (isRefusal(may)) return may
+    const { base: now, revision } = this.read(base),
+      all = this.#trail.gone(base, revision).filter(({ place }) => isGone(now, place)),
+      read = this.#trail.reader(base)
+    const items = all.slice(after, after + limit).map(({ place, revision, at }) => {
+      const { byName, puts } = read(revision),
+        home = place.split('/').slice(0, 2).join('/'),
+        table = all.find((one) => one.place === home && one.place !== place)
+      const of =
+        table === undefined
+          ? undefined
+          : ((wasAt(read(table.revision).puts, home) as unknown as Table | null) ?? undefined)
+      return { item: place, ...trashName(now, { place, puts }, of), byName, at }
+    })
+    return { items, count: all.length, ...(after + limit < all.length ? { next: after + limit } : {}) }
+  }
+  /** Puts things from the trash back, as one new change that can be undone. It sets off no workflows. */
+  bringBackFromTrash(
+    actor: Actor,
+    base: string,
+    { items, changeId, session }: { items: readonly string[]; changeId: string; session: string },
+  ): { readonly change: Change; readonly missing: readonly string[] } | Refusal {
+    let missing: readonly string[] = []
+    const change = this.#as(
+      actor,
+      base,
+      { changeId, session, says: 'Bring back from the trash', undoes: 'trash' },
+      ({ base: now, revision }, may) => {
+        if (!atLeast(may, 'editor')) return refuse('not_allowed', 'Only editors can bring things back')
+        const wanted = new Set(items),
+          read = this.#trail.reader(base)
+        const found = this.#trail.gone(base, revision).filter(({ place }) => wanted.has(place))
+        if (found.length < wanted.size)
+          return refuse('not_there', 'That is not in the trash. It keeps things for 30 days')
+        const done = broughtBack(
+          now,
+          found.map(({ place, revision }) => ({ place, puts: read(revision).puts })),
+        )
+        if (!isRefusal(done)) missing = done.missing
+        return done
+      },
+    )
+    return isRefusal(change) ? change : { change, missing }
   }
   /** Puts the base back as it was, as one new change that can be undone. */
   restore(actor: Actor, base: string, revision: number, changeId: string): Change | Refusal {
@@ -329,6 +493,8 @@ export class Bases {
       if (isRefusal(made)) return made
       const count = Object.values(made.base.tables).reduce((sum, table) => sum + Object.keys(table.records).length, 0)
       if (count > mostRecords) return refuse('too_large', `A base holds at most ${mostRecords} records`)
+      const wrong = this.#files.allow(base, made.puts)
+      if (wrong !== undefined) return wrong
       const change: Change = {
         id: newId('h_'),
         revision: held.revision + 1,
@@ -367,5 +533,10 @@ export class Bases {
     }
     return done.change
   }
+}
+const isGone = (base: Base, place: string): boolean => {
+  const [, table = '', part, id = ''] = place.split('/'),
+    now = base.tables[table]
+  return (part === undefined ? now : now?.[part as 'records' | 'fields' | 'views'][id]) === undefined
 }
 const changeIn = (row: Readonly<Record<string, unknown>>): Change => readChange(JSON.parse(String(row['content'])))

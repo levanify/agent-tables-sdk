@@ -1,0 +1,90 @@
+import {
+  type Base,
+  fieldsIn,
+  fileOfBase,
+  nameField,
+  type Row,
+  type Table,
+  type View,
+  writeBaseExcel,
+  writeCsv,
+  writeExcel,
+} from '@agent-tables/engine'
+import { type ReactNode, useState } from 'react'
+import type { Act } from '../../cells/input.tsx'
+import { MenuItem, PopupPress } from '../../controls/popup.tsx'
+import { Press } from '../../controls/press.tsx'
+import type { BaseHost } from '../../host.ts'
+import { saveFile } from '../save-file.ts'
+import { ImportDialog } from './import-dialog.tsx'
+
+const excelType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+/** Files out of a view, a table or the whole base, and rows of a file into the table. */
+export function ExchangeMenu({
+  host,
+  act,
+  base,
+  title,
+  table,
+  view,
+  rows,
+  mayEdit,
+}: {
+  readonly host: BaseHost
+  readonly act: Act
+  readonly base: Base
+  readonly title: string
+  readonly table: Table
+  readonly view: View
+  readonly rows: readonly Row[]
+  readonly mayEdit: boolean
+}): ReactNode {
+  const [isImporting, setImporting] = useState(false)
+  const fields = fieldsIn(table, view).filter((field) => field === nameField(table) || !view.hidden.includes(field.id))
+  const saved = (name: string, bytes: Promise<Uint8Array<ArrayBuffer>>) =>
+    void bytes.then(
+      (file) => saveFile(name, excelType, file),
+      () => host.say('The file could not be made'),
+    )
+  return (
+    <>
+      <PopupPress icon="download" says="Export">
+        {(close) => {
+          const item = (does: () => void) => () => {
+            close()
+            does()
+          }
+          return (
+            <div className="at-menu">
+              <MenuItem
+                icon="table"
+                says="This view as CSV"
+                onPress={item(() => saveFile(`${table.name}.csv`, 'text/csv', writeCsv(base, table, rows, fields)))}
+              />
+              <MenuItem
+                icon="table"
+                says="This view as Excel"
+                onPress={item(() => saved(`${table.name}.xlsx`, writeExcel(base, [{ table, rows, fields }])))}
+              />
+              <MenuItem
+                icon="duplicate"
+                says="All tables as Excel"
+                onPress={item(() => saved(`${title}.xlsx`, writeBaseExcel(base)))}
+              />
+              <MenuItem
+                icon="file"
+                says="The whole base as a file"
+                onPress={item(() =>
+                  saveFile(`${title}.json`, 'application/json', JSON.stringify(fileOfBase(title, base))),
+                )}
+              />
+              <span className="ao-quiet">The base file has no comments and no names of people.</span>
+            </div>
+          )
+        }}
+      </PopupPress>
+      {!mayEdit ? null : <Press icon="upload" says="Import" onPress={() => setImporting(true)} />}
+      {isImporting ? <ImportDialog act={act} base={base} table={table} close={() => setImporting(false)} /> : null}
+    </>
+  )
+}

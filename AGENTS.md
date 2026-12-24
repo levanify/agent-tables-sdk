@@ -12,7 +12,7 @@ pnpm check    # lint, types and tests: run this before you finish
 | --- | --- |
 | A kind of field | `packages/engine/src/model.ts` and `values.ts`, then `packages/react/src/cells` |
 | An edit | `packages/engine/src/edits`, listed in `packages/engine/src/edits/all.ts` |
-| A function for formulas | `packages/engine/src/formula.ts` |
+| A function for formulas | `packages/engine/src/functions` |
 | Something an agent or a program can do | `packages/server/src/actions.ts`. MCP, HTTP and OpenAPI are made from that list |
 | Something only a person can do in the browser | `packages/server/src/http.ts` |
 | A view | `packages/react/src/editor/views` |

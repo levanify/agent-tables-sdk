@@ -1,4 +1,4 @@
-import { Press } from '@agent-tables/react'
+import { ChooseFiles, Press } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
 import { AgentKeys } from './agent-keys.tsx'
 import { Form, useAction, Wrong, when } from './parts.tsx'
@@ -6,6 +6,13 @@ import { Resource, useResource } from './resource.ts'
 import { ask, type Bases, list, made, nothing, type Person } from './server.ts'
 
 const bases = new Resource<Bases>(() => ask('GET', '/api/bases', list))
+function jsonIn(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error('Choose a base file: the one that Export gives as "The whole base as a file"')
+  }
+}
 export const openBase = (id: string): void => {
   location.hash = id
 }
@@ -46,6 +53,18 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
           <button type="submit" className="ao-press" data-look="main" disabled={action.busy}>
             Create base
           </button>
+          <ChooseFiles
+            says="Import a base"
+            accept=".json,application/json"
+            off={action.busy}
+            onFiles={([file]) => {
+              if (file !== undefined)
+                void action.run(async () => {
+                  const text = await file.text()
+                  openBase((await ask('POST', '/api/bases/import', made, jsonIn(text))).id)
+                })
+            }}
+          />
         </span>
       </Form>
       <Wrong error={action.error ?? error} />

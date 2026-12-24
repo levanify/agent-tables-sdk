@@ -1,15 +1,35 @@
-import { atLeast, cell, type Field, fieldsOf, isWorkedOut, nameOf, type Row, type Table } from '@agent-tables/engine'
+import {
+  atLeast,
+  authorName,
+  cell,
+  type Field,
+  fieldsOf,
+  isWorkedOut,
+  nameField,
+  nameOf,
+  type Row,
+  recordsOf,
+  type Table,
+} from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { addFiles, FilesField, takesFiles } from '../cells/files-input.tsx'
 import { type Act, PickField, pickFor, ValueInput } from '../cells/input.tsx'
+import { RichField } from '../cells/rich.tsx'
 import { CellShow } from '../cells/show.tsx'
 import { Icon } from '../controls/icon.tsx'
-import { IconPress, Press } from '../controls/press.tsx'
-import type { BaseHost, BaseView } from '../host.ts'
+import { MenuItem, PopupPress } from '../controls/popup.tsx'
+import { IconPress } from '../controls/press.tsx'
+import { type BaseHost, type BaseView, newId } from '../host.ts'
+import { Comments } from './comments.tsx'
+import { NameDialog } from './dialogs/name-dialog.tsx'
+import { RecordHistory } from './record-history.tsx'
 import { kindIcons } from './views/kind-icons.ts'
 
 export interface Opened {
   readonly table: string
   readonly record: string
+  /** The records it is shown among, in their order. All of the table if left out. */
+  readonly among?: readonly string[]
 }
 export function RecordPanel({
   host,
@@ -30,7 +50,14 @@ export function RecordPanel({
     table = base.tables[opened.table],
     row = table?.records[opened.record]
   if (table === undefined || row === undefined) return null
-  const mayEdit = atLeast(role, 'editor')
+  const mayEdit = atLeast(role, 'editor'),
+    forFiles = mayEdit ? fieldsOf(table).find(({ kind }) => kind === 'files') : undefined
+  const among = (opened.among ?? recordsOf(table).map(({ id }) => id)).filter((id) => table.records[id] !== undefined),
+    at = among.indexOf(row.id)
+  const goTo = (record: string | undefined) => {
+    if (record !== undefined) open({ ...opened, record })
+  }
+  const last = among.length - 1
   return (
     <aside
       className="ao-panel at-record"
@@ -38,28 +65,39 @@ export function RecordPanel({
       onKeyDown={(event) => {
         if (event.key === 'Escape') close()
       }}
+      // Files that miss their field go in the first one that holds files.
+      {...takesFiles(
+        forFiles === undefined
+          ? undefined
+          : (files) => void addFiles({ host, act, table, row, field: forFiles }, files),
+      )}
     >
       <div className="ao-panel-head">
+        <IconPress icon="up" says="Previous record" off={at < 1} onPress={() => goTo(among[at - 1])} />
+        <IconPress icon="down" says="Next record" off={at < 0 || at === last} onPress={() => goTo(among[at + 1])} />
         <span className="at-cut">{nameOf(base, table, row.id)}</span>
         <span className="ao-spread" />
-        {!mayEdit ? null : (
-          <IconPress
-            icon="bin"
-            says="Delete this record"
-            onPress={() => {
-              if (act([{ edit: 'deleteRecords', table: table.id, records: [row.id] }], 'Delete a record')) close()
-            }}
-          />
-        )}
+        <PanelMenu
+          key={row.id}
+          act={act}
+          view={view}
+          table={table}
+          row={row}
+          address={host.recordAddress?.(table.id, row.id)}
+          say={host.say}
+          copied={(record) => open({ ...opened, record, among: among.toSpliced(at + 1, 0, record) })}
+          deleted={close}
+        />
         <IconPress icon="close" says="Close" onPress={close} />
       </div>
-      <div className="ao-panel-part">
+      <div key={row.id} className="ao-panel-part">
         {fieldsOf(table).map((field) => (
           <div key={field.id} className="ao-field">
             <span className="at-field-name">
               <Icon name={kindIcons[field.kind]} />
               {field.name}
             </span>
+            {field.description === undefined ? null : <span className="ao-quiet">{field.description}</span>}
             <FieldOfRecord
               host={host}
               act={act}
@@ -73,10 +111,14 @@ export function RecordPanel({
           </div>
         ))}
         <p className="ao-quiet">
-          Made by {row.by} on {new Date(row.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          Made by {authorName(base, row.by)} on{' '}
+          {new Date(row.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
         </p>
       </div>
-      <Comments act={act} view={view} table={table} row={row} />
+      <Comments key={`comments ${row.id}`} act={act} view={view} table={table} row={row} />
+      {host.recordHistory === undefined ? null : (
+        <RecordHistory key={`history ${row.id}`} load={host.recordHistory} view={view} table={table} row={row} />
+      )}
     </aside>
   )
 }
@@ -130,13 +172,15 @@ function FieldOfRecord({
       </>
     )
   }
+  if (field.kind === 'files')
+    return <FilesField host={host} act={act} table={table} row={row} field={field} mayEdit={mayEdit} />
   if (!mayEdit || isWorkedOut(field))
     return (
       <span className="at-read">
-        <CellShow base={base} table={table} field={field} value={value} />
+        <CellShow base={base} table={table} field={field} value={value} isOpen />
       </span>
     )
-  if (field.kind === 'choice' || field.kind === 'choices')
+  if (field.kind === 'choice' || field.kind === 'choices' || field.kind === 'person')
     return (
       <PickField
         base={base}
@@ -146,7 +190,7 @@ function FieldOfRecord({
         {...pickFor(host, act, table, row.id, field, value)}
       />
     )
-  return (
+  const input = (
     <ValueInput
       field={field}
       value={value}
@@ -158,79 +202,95 @@ function FieldOfRecord({
       }
     />
   )
+  return field.kind === 'long' && field.rich === true ? (
+    <RichField text={String(value ?? '')} name={field.name}>
+      {input}
+    </RichField>
+  ) : (
+    input
+  )
 }
-function Comments({
+function PanelMenu({
   act,
-  view: { base, role, me },
+  view: { base, role },
   table,
   row,
+  address,
+  say,
+  copied,
+  deleted,
 }: {
   readonly act: Act
   readonly view: BaseView
   readonly table: Table
   readonly row: Row
+  readonly address: string | undefined
+  readonly say: (message: string) => void
+  readonly copied: (record: string) => void
+  readonly deleted: () => void
 }): ReactNode {
-  const [text, setText] = useState('')
-  const mayComment = atLeast(role, 'commenter')
-  const comments = Object.values(base.comments)
-    .filter((one) => one.table === table.id && one.record === row.id)
-    .sort((a, b) => (a.at < b.at ? -1 : 1))
-  const send = () => {
-    if (text.trim() !== '' && act([{ edit: 'addComment', table: table.id, record: row.id, text }], 'Comment'))
-      setText('')
+  const [isNaming, setNaming] = useState(false),
+    [hasLink, setLink] = useState(false)
+  const mayEdit = atLeast(role, 'editor')
+  const saveTemplate = (name: string): boolean => {
+    const own = nameField(table)
+    const values = Object.fromEntries(
+      fieldsOf(table).flatMap((field) => {
+        const value = isWorkedOut(field) || field === own ? undefined : cell(base, table, row, field)
+        return value === undefined ? [] : [[field.id, value]]
+      }),
+    )
+    return act([{ edit: 'addTemplate', table: table.id, name, values }], `Add the template ${name}`)
   }
-  if (comments.length === 0 && !mayComment) return null
   return (
-    <section className="ao-panel-part" aria-label="Comments">
-      <h3 className="ao-panel-title">Comments</h3>
-      {comments.map((comment) => (
-        <div key={comment.id} className="ao-thread" data-open={comment.done ? 'no' : 'yes'}>
-          <div className="ao-row">
-            <b>{comment.byName}</b>
-            <span className="ao-quiet">
-              {new Date(comment.at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
-            </span>
-          </div>
-          <p>{comment.text}</p>
-          {!mayComment ? null : (
-            <div className="ao-row">
-              <Press
-                says={comment.done ? 'Open again' : 'Done'}
-                onPress={() =>
-                  act(
-                    [{ edit: 'setCommentDone', comment: comment.id, done: !comment.done }],
-                    comment.done ? 'Open a comment' : 'Finish a comment',
-                  )
-                }
-              />
-              {comment.by !== me.id && role !== 'owner' ? null : (
-                <Press
-                  says="Delete"
-                  onPress={() => act([{ edit: 'deleteComment', comment: comment.id }], 'Delete a comment')}
-                />
-              )}
-            </div>
-          )}
-        </div>
-      ))}
-      {!mayComment ? null : (
-        <div className="ao-writing">
-          <textarea
-            className="ao-input"
-            rows={2}
-            aria-label="Write a comment"
-            placeholder="Write a comment"
-            value={text}
-            onChange={(event) => setText(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send()
-            }}
-          />
-          <div className="ao-panel-buttons">
-            <Press says="Comment" look="main" off={text.trim() === ''} onPress={send} />
-          </div>
-        </div>
+    <>
+      {address === undefined ? null : (
+        <IconPress
+          icon={hasLink ? 'check' : 'link'}
+          says={hasLink ? 'Link copied' : 'Copy a link to this record'}
+          onPress={() =>
+            void navigator.clipboard.writeText(address).then(
+              () => setLink(true),
+              () => say(`This browser does not let the page copy. The link is ${address}`),
+            )
+          }
+        />
       )}
-    </section>
+      {!mayEdit ? null : (
+        <PopupPress icon="more" says="Menu of this record" shown={false}>
+          {(close) => {
+            const run = (work: () => void) => () => {
+              close()
+              work()
+            }
+            return (
+              <div className="at-menu">
+                <MenuItem
+                  icon="duplicate"
+                  says="Duplicate"
+                  onPress={run(() => {
+                    const id = `r_${newId()}`,
+                      edit = { edit: 'duplicateRecords', table: table.id, records: [{ id: row.id, as: id }] }
+                    if (act([edit], 'Duplicate a record')) copied(id)
+                  })}
+                />
+                <MenuItem icon="plus" says="Save as a template" onPress={run(() => setNaming(true))} />
+                <MenuItem
+                  icon="bin"
+                  says="Delete"
+                  onPress={run(() => {
+                    if (act([{ edit: 'deleteRecords', table: table.id, records: [row.id] }], 'Delete a record'))
+                      deleted()
+                  })}
+                />
+              </div>
+            )
+          }}
+        </PopupPress>
+      )}
+      {isNaming ? (
+        <NameDialog title="Save as a template" name="" close={() => setNaming(false)} save={saveTemplate} />
+      ) : null}
+    </>
   )
 }

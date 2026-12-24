@@ -1,5 +1,5 @@
 import type { OpenForm } from '@agent-tables/engine'
-import { FormPage, LiveBase } from '@agent-tables/react'
+import { FormPage, LiveBase, type Opened } from '@agent-tables/react'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { BasePage } from './base-page.tsx'
@@ -11,21 +11,27 @@ import { SignIn } from './sign-in.tsx'
 type Shown =
   | { readonly at: 'door'; readonly isNew: boolean; readonly invite: string | null }
   | { readonly at: 'home'; readonly person: NonNullable<Me['person']> }
-  | { readonly at: 'base'; readonly base: LiveBase }
-  | { readonly at: 'form'; readonly address: string; readonly form: OpenForm }
+  | { readonly at: 'base'; readonly base: LiveBase; readonly start: Opened | undefined }
+  | { readonly at: 'form'; readonly address: string; readonly given: string; readonly form: OpenForm }
   | { readonly at: 'nowhere'; readonly why: string }
 
 let open: LiveBase | undefined
 
 /** Works out what to show from who is signed in and the address. */
 async function look(): Promise<Shown> {
+  const [id = '', table, record] = location.hash.slice(1).split('/')
+  // A link to another record of the base that is open leaves it open.
+  if (open !== undefined && open.view().closed === undefined && open.view().id === id)
+    return { at: 'base', base: open, start: startIn(open, table, record) }
   open?.close()
   open = undefined
-  const form = /^#form\/([^/]+)\/([^/]+)$/.exec(location.hash)
+  // Answers to start with can stand at the end of the address, or where other sites put them.
+  const form = /^#form\/([^/]+)\/([^/?]+)(?:\?(.*))?$/.exec(location.hash)
   if (form !== null) {
-    const address = `/api/forms/${form[1]}/${form[2]}`
+    const address = `/api/forms/${form[1]}/${form[2]}`,
+      given = `${location.search.slice(1)}&${form[3] ?? ''}`
     try {
-      return { at: 'form', address, form: (await ask('GET', address, openForm)) as OpenForm }
+      return { at: 'form', address, given, form: (await ask('GET', address, openForm)) as OpenForm }
     } catch (error) {
       return { at: 'nowhere', why: messageOf(error) }
     }
@@ -41,15 +47,21 @@ async function look(): Promise<Shown> {
     )
     if (joined !== undefined) history.replaceState(null, '', `/#${joined.base}`)
   }
-  const id = location.hash.slice(1)
   if (id === '') return { at: 'home', person }
   try {
     const base = await LiveBase.open(id)
     open = base
-    return { at: 'base', base }
+    return { at: 'base', base, start: startIn(base, table, record) }
   } catch (error) {
     return { at: 'nowhere', why: messageOf(error) }
   }
+}
+/** The record that the address asks for. */
+function startIn(base: LiveBase, table = '', record = ''): Opened | undefined {
+  if (record === '') return undefined
+  if (base.view().base.tables[table]?.records[record] !== undefined) return { table, record }
+  base.say('The record in this link is not in the base. It may have been deleted')
+  return undefined
 }
 const shown = new Resource<Shown>(look)
 addEventListener('hashchange', () => void shown.refresh())
@@ -79,13 +91,15 @@ export function App(): ReactNode {
         <Home me={value.person} signOut={() => void ask('POST', '/api/sign-out', nothing, {}).then(again, again)} />
       )
     case 'base':
-      return <BasePage key={value.base.view().id} base={value.base} />
+      return <BasePage key={`${value.base.view().id} ${value.start?.record}`} base={value.base} start={value.start} />
     case 'form':
       return (
         <main>
           <FormPage
-            key={value.address}
+            key={`${value.address}?${value.given}`}
             open={value.form}
+            address={value.given}
+            go={(next) => location.assign(next)}
             send={(answers) => ask('POST', value.address, nothing, { answers }).then(() => undefined, messageOf)}
           />
         </main>

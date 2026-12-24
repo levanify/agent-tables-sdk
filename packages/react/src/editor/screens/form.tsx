@@ -1,24 +1,28 @@
 import {
   atLeast,
-  type Field,
+  canAsk,
+  colors,
   type Form,
   fieldsOf,
   isRefusal,
-  isWorkedOut,
+  isSection,
+  mended,
   openForm,
-  type Rule,
   submission,
-  type Table,
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
-import { IconPress, Press } from '../../controls/press.tsx'
+import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
-import { RuleRow } from '../dialogs/rules.tsx'
-import { testsFor } from '../fields.ts'
 import { FormPage } from '../form-page.tsx'
+import { QuestionEditor, SectionEditor } from './question.tsx'
+import { Text } from './text.tsx'
 
-type Question = Form['questions'][number]
+export { Text }
+
+type Item = Form['questions'][number]
+/** Settings are taken away with null. */
+type Parts = { readonly [Part in keyof Form]?: Form[Part] | null | undefined }
 export function FormScreen({
   host,
   act,
@@ -35,24 +39,24 @@ export function FormScreen({
     mayEdit = atLeast(role, 'editor'),
     address = host.formAddress?.(form.id)
   if (table === undefined) return <p className="ao-empty">The table of this form is gone.</p>
-  const change = (parts: Partial<Form>, says = 'Change a form') =>
-    act([{ edit: 'changeForm', form: form.id, ...parts }], says)
-  const setQuestion = (at: number, next: Question) =>
-    change({ questions: form.questions.map((one, index) => (index === at ? next : one)) })
+  const change = (parts: Parts, says = 'Change a form') => act([{ edit: 'changeForm', form: form.id, ...parts }], says)
+  // Moving or removing a question can leave a condition behind that no longer holds.
+  const setItems = (items: readonly Item[]) => change({ questions: mended(base, form.table, items) })
+  const items = mended(base, form.table, form.questions)
   // The preview works on a form that is closed as well.
   const preview = openForm({ ...base, forms: { [form.id]: { ...form, open: true } } }, form.id)
   const unasked = fieldsOf(table).filter(
-    (field) =>
-      !isWorkedOut(field) && field.kind !== 'link' && !form.questions.some((question) => question.field === field.id),
+    (field) => canAsk(field) && !items.some((item) => !isSection(item) && item.field === field.id),
   )
+  const isOver = form.closes !== undefined && Date.parse(form.closes) <= Date.now()
   return (
     <div className="at-split">
       {!mayEdit ? null : (
         <div className="at-builder">
           <section className="ao-panel-part">
             <div className="ao-row">
-              <span className="ao-said" data-kind={form.open ? 'good' : undefined}>
-                {form.open ? 'Open to anyone with the link' : 'Closed'}
+              <span className="ao-said" data-kind={form.open ? (isOver ? 'warn' : 'good') : undefined}>
+                {!form.open ? 'Closed' : isOver ? 'Past its closing date' : 'Open to anyone with the link'}
               </span>
               <Press
                 says={form.open ? 'Close form' : 'Open form'}
@@ -84,43 +88,51 @@ export function FormScreen({
             <p className="ao-quiet">Every answer becomes a record in {table.name}.</p>
             <Text says="Title" value={form.name} save={(name) => name !== '' && change({ name })} />
             <Text says="Introduction" value={form.intro} rows={2} save={(intro) => change({ intro })} />
-            <Text says="Shown after sending" value={form.thanks} rows={2} save={(thanks) => change({ thanks })} />
+            <div className="ao-field" role="group" aria-label="Color of the top">
+              Color of the top
+              <span className="at-covers">
+                {colors.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className="ao-colour"
+                    data-color={color}
+                    title={color}
+                    aria-label={color}
+                    aria-pressed={form.cover === color}
+                    onClick={() => change({ cover: form.cover === color ? null : color })}
+                  />
+                ))}
+              </span>
+            </div>
           </section>
           <section className="ao-panel-part">
             <h3 className="ao-panel-title">Questions</h3>
-            {form.questions.map((question, at) => {
-              const field = table.fields[question.field]
+            {items.map((item, at) => {
+              const field = isSection(item) ? undefined : table.fields[item.field]
+              const set = (next: Item) => setItems(items.map((one, index) => (index === at ? next : one)))
+              const move = (to: number) => () => {
+                const next = [...items]
+                next.splice(to, 0, ...next.splice(at, 1))
+                setItems(next)
+              }
+              const shared = {
+                remove: () => setItems(items.filter((one) => one !== item)),
+                up: at === 0 ? undefined : move(at - 1),
+                down: at === items.length - 1 ? undefined : move(at + 1),
+              }
+              if (isSection(item))
+                return <SectionEditor key={`section ${at}`} section={item} change={set} {...shared} />
               return field === undefined ? null : (
                 <QuestionEditor
-                  key={question.field}
+                  key={item.field}
+                  base={base}
                   table={table}
                   field={field}
-                  question={question}
-                  before={form.questions.slice(0, at).flatMap((one) => table.fields[one.field] ?? [])}
-                  change={(next) => setQuestion(at, next)}
-                  remove={() =>
-                    change({
-                      questions: form.questions
-                        .filter((one) => one !== question)
-                        .map((one) => without(one, question.field)),
-                    })
-                  }
-                  up={
-                    at === 0
-                      ? undefined
-                      : () => {
-                          const next = [...form.questions]
-                          next.splice(at - 1, 0, ...next.splice(at, 1))
-                          // A question can only depend on one that comes before it.
-                          change({
-                            questions: next.map((one, index) =>
-                              index === at - 1 && one.when?.field === next[at]?.field
-                                ? without(one, one.when?.field)
-                                : one,
-                            ),
-                          })
-                        }
-                  }
+                  question={item}
+                  before={items.slice(0, at).flatMap((one) => (isSection(one) ? [] : (table.fields[one.field] ?? [])))}
+                  change={set}
+                  {...shared}
                 />
               )
             })}
@@ -129,9 +141,7 @@ export function FormScreen({
                 className="ao-input"
                 aria-label="Add a question"
                 value=""
-                onChange={(event) =>
-                  change({ questions: [...form.questions, { field: event.currentTarget.value, required: false }] })
-                }
+                onChange={(event) => setItems([...items, { field: event.currentTarget.value, required: false }])}
               >
                 <option value="">Add a question for…</option>
                 {unasked.map(({ id, name }) => (
@@ -141,18 +151,79 @@ export function FormScreen({
                 ))}
               </select>
             )}
+            <div>
+              <Press
+                icon="plus"
+                says="Add a section"
+                onPress={() => setItems([...items, { heading: 'New section', text: '', page: false }])}
+              />
+            </div>
+            {address === undefined ? null : (
+              <p className="ao-quiet">
+                The address can bring answers along, by the name of a field:{' '}
+                <code>
+                  {address.includes('?') ? '&' : '?'}prefill_{encodeURIComponent(anExample(table.fields, items))}=…
+                </code>
+              </p>
+            )}
+          </section>
+          <section className="ao-panel-part">
+            <h3 className="ao-panel-title">After sending</h3>
+            <Text says="Shown after sending" value={form.thanks} rows={2} save={(thanks) => change({ thanks })} />
+            <label className="at-tick">
+              <input
+                type="checkbox"
+                checked={form.again !== false}
+                onChange={(event) => change({ again: event.currentTarget.checked })}
+              />
+              Offer to send another answer
+            </label>
+            <Text
+              says="Then go to"
+              value={form.next ?? ''}
+              placeholder="https://"
+              save={(next) => change({ next: next === '' ? null : next })}
+            />
+            {form.next === undefined ? null : (
+              <p className="ao-said" data-kind="warn">
+                After sending, people leave for {new URL(form.next).host}: {form.next}
+              </p>
+            )}
+          </section>
+          <section className="ao-panel-part">
+            <h3 className="ao-panel-title">When it ends</h3>
+            <label className="ao-field">
+              Closes at
+              <input
+                key={form.closes ?? ''}
+                className="ao-input"
+                type="datetime-local"
+                defaultValue={form.closes === undefined ? '' : localTime(form.closes)}
+                onBlur={(event) => {
+                  const { value } = event.currentTarget
+                  if (value === (form.closes === undefined ? '' : localTime(form.closes))) return
+                  change({ closes: value === '' ? null : new Date(value).toISOString() })
+                }}
+              />
+            </label>
+            <Text
+              says="Most answers it takes"
+              value={form.limit === undefined ? '' : String(form.limit)}
+              placeholder="No limit"
+              save={(limit) => change({ limit: limit === '' ? null : Number(limit) })}
+            />
           </section>
         </div>
       )}
       <div className="at-scroll at-preview">
+        <p className="ao-quiet at-preview-said">Preview. Nothing you send here is saved.</p>
         {isRefusal(preview) ? null : (
           <FormPage
             key={form.id}
             open={preview}
             send={async (answers) => {
-              if (!mayEdit) return 'You can only look at this base'
               const edit = submission(preview, answers)
-              return isRefusal(edit) ? edit.message : host.edit([edit], `Form: ${form.name}`)?.message
+              return isRefusal(edit) ? edit.message : undefined
             }}
           />
         )}
@@ -160,107 +231,11 @@ export function FormScreen({
     </div>
   )
 }
-function without({ when, ...question }: Question, field: string | undefined): Question {
-  return when === undefined || when.field === field ? question : { ...question, when }
-}
-function QuestionEditor({
-  table,
-  field,
-  question,
-  before,
-  change,
-  remove,
-  up,
-}: {
-  readonly table: Table
-  readonly field: Field
-  readonly question: Question
-  readonly before: readonly Field[]
-  readonly change: (question: Question) => void
-  readonly remove: () => void
-  readonly up: (() => void) | undefined
-}): ReactNode {
-  const { when, ...plain } = question,
-    [first] = before
-  return (
-    <div className="ao-thread">
-      <div className="ao-row">
-        <b className="at-cut">{field.name}</b>
-        <IconPress icon="up" says="Move up" off={up === undefined} onPress={() => up?.()} />
-        <IconPress icon="close" says="Remove the question" onPress={remove} />
-      </div>
-      <Text
-        says="Question"
-        value={question.label ?? ''}
-        placeholder={field.name}
-        save={(label) => change({ ...question, label })}
-      />
-      <Text says="Help" value={question.help ?? ''} save={(help) => change({ ...question, help })} />
-      <label className="at-tick">
-        <input
-          type="checkbox"
-          checked={question.required}
-          onChange={(event) => change({ ...question, required: event.currentTarget.checked })}
-        />
-        Needed
-      </label>
-      {when !== undefined ? (
-        <div className="ao-field">
-          Ask only when
-          <RuleRow
-            table={table}
-            fields={before}
-            rule={when}
-            change={(next: Rule) => change({ ...plain, when: next })}
-            remove={() => change(plain)}
-          />
-        </div>
-      ) : first === undefined ? null : (
-        <div>
-          <Press
-            says="Ask only when…"
-            onPress={() =>
-              change({
-                ...plain,
-                when: {
-                  field: first.id,
-                  test: testsFor(first)[0] ?? 'is',
-                  ...(first.kind === 'checkbox' ? { value: true } : {}),
-                },
-              })
-            }
-          />
-        </div>
-      )}
-    </div>
-  )
-}
-export function Text({
-  says,
-  value,
-  save,
-  rows,
-  placeholder,
-}: {
-  readonly says: string
-  readonly value: string
-  readonly save: (text: string) => unknown
-  readonly rows?: number
-  readonly placeholder?: string
-}): ReactNode {
-  const shared = {
-    className: 'ao-input',
-    placeholder,
-    defaultValue: value,
-    onBlur: (event: { currentTarget: { value: string } }) => {
-      const next = event.currentTarget.value.trim()
-      if (next !== value) save(next)
-    },
-  }
-  return (
-    <label className="ao-field">
-      {says}
-      {rows === undefined ? <input key={value} {...shared} /> : <textarea key={value} rows={rows} {...shared} />}
-    </label>
-  )
+/** The name of the first field that is asked, as an example. */
+const anExample = (fields: Readonly<Record<string, { readonly name: string }>>, items: readonly Item[]): string =>
+  items.flatMap((item) => (isSection(item) ? [] : (fields[item.field]?.name ?? [])))[0] ?? 'Name'
+/** A moment as the box for a date and time has it: where the person is, to the minute. */
+function localTime(moment: string): string {
+  const date = new Date(moment)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }

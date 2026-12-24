@@ -1,11 +1,16 @@
 import {
+  type Base,
+  daysOf,
   type Field,
+  type Filter,
+  fieldsIn,
   isWorkedOut,
   type Json,
   type Kind,
   type RawEdit,
   type Rule,
   type Table,
+  type Value,
   type View,
 } from '@agent-tables/engine'
 
@@ -22,11 +27,19 @@ export const kindNames: Readonly<Record<Kind, string>> = {
   url: 'Web address',
   phone: 'Phone',
   link: 'Link to records',
+  files: 'Files',
   rollup: 'Rollup of a link',
   formula: 'Formula',
   counter: 'Number of the record',
   madeAt: 'Made at',
   madeBy: 'Made by',
+  person: 'Person',
+  changedAt: 'Last changed at',
+  changedBy: 'Last changed by',
+  duration: 'Length of time',
+  barcode: 'Barcode',
+  button: 'Button',
+  lookup: 'Lookup of a link',
 }
 export const testNames: Readonly<Record<Rule['test'], string>> = {
   is: 'is',
@@ -40,6 +53,17 @@ export const testNames: Readonly<Record<Rule['test'], string>> = {
   anyOf: 'is any of',
   empty: 'is blank',
   filled: 'is not blank',
+  noneOf: 'is none of',
+  allOf: 'has all of',
+  startsWith: 'starts with',
+  endsWith: 'ends with',
+  between: 'is between',
+}
+const lists: Partial<Readonly<Record<Rule['test'], string>>> = {
+  is: 'is exactly',
+  isNot: 'is not exactly',
+  anyOf: 'has any of',
+  noneOf: 'has none of',
 }
 const dates: Partial<Readonly<Record<Rule['test'], string>>> = {
   more: 'is after',
@@ -47,39 +71,129 @@ const dates: Partial<Readonly<Record<Rule['test'], string>>> = {
   atLeast: 'is on or after',
   atMost: 'is on or before',
 }
-export const isDay = (field: Field): boolean => field.kind === 'date' || field.kind === 'madeAt'
+export const isDay = (field: Field): boolean =>
+  field.kind === 'date' || field.kind === 'madeAt' || field.kind === 'changedAt'
 export const testName = (field: Field, test: Rule['test']): string =>
-  (isDay(field) ? dates[test] : undefined) ?? testNames[test]
+  (isDay(field)
+    ? dates[test]
+    : field.kind === 'choices' || field.kind === 'link' || field.kind === 'person'
+      ? lists[test]
+      : undefined) ?? testNames[test]
 export function testsFor(field: Field): readonly Rule['test'][] {
   switch (field.kind) {
     case 'checkbox':
       return ['is']
     case 'choice':
-      return ['is', 'isNot', 'empty', 'filled']
+      return ['is', 'isNot', 'anyOf', 'noneOf', 'empty', 'filled']
     case 'choices':
-      return ['anyOf', 'is', 'isNot', 'empty', 'filled']
+      return ['anyOf', 'allOf', 'noneOf', 'is', 'isNot', 'empty', 'filled']
+    case 'person':
+      return ['anyOf', 'noneOf', 'is', 'isNot', 'empty', 'filled']
     case 'link':
+      return ['contains', 'containsNot', 'anyOf', 'allOf', 'noneOf', 'is', 'isNot', 'empty', 'filled']
+    case 'files':
+    case 'lookup':
+    case 'button':
       return ['contains', 'containsNot', 'empty', 'filled']
     case 'number':
     case 'rating':
     case 'counter':
     case 'date':
     case 'madeAt':
-      return ['is', 'isNot', 'more', 'less', 'atLeast', 'atMost', 'empty', 'filled']
+    case 'changedAt':
+    case 'duration':
+      return ['is', 'isNot', 'more', 'less', 'atLeast', 'atMost', 'between', 'empty', 'filled']
+    case 'rollup':
+      return isYesOrNo(field) ? ['is', 'empty', 'filled'] : testsForText(field)
     default:
-      return ['contains', 'containsNot', 'is', 'isNot', 'more', 'less', 'empty', 'filled']
+      return testsForText(field)
   }
 }
+const testsForText = (field: Field): readonly Rule['test'][] => [
+  'contains',
+  'containsNot',
+  'startsWith',
+  'endsWith',
+  'is',
+  'isNot',
+  'more',
+  'less',
+  // Only what is worked out can hold numbers here.
+  ...(field.kind === 'formula' || field.kind === 'rollup' ? (['between'] as const) : []),
+  'empty',
+  'filled',
+]
+/** A rollup that says whether all or any of the linked records are ticked. */
+const isYesOrNo = (field: Field): boolean =>
+  field.kind === 'checkbox' || (field.kind === 'rollup' && (field.how === 'all' || field.how === 'any'))
+/** A new rule about a field, for somebody to finish. */
+export const freshRule = (field: Field): Rule => ({
+  field: field.id,
+  test: testsFor(field)[0] ?? 'is',
+  ...(isYesOrNo(field) ? { value: true } : {}),
+})
+/** What the value of a rule is: words, one thing the field holds, or several. */
+export function shapeOf(field: Field, test: Rule['test']): 'none' | 'words' | 'one' | 'several' {
+  if (test === 'empty' || test === 'filled') return 'none'
+  if (test === 'contains' || test === 'containsNot' || test === 'startsWith' || test === 'endsWith') return 'words'
+  if (test === 'anyOf' || test === 'noneOf' || test === 'allOf' || ['choices', 'link', 'person'].includes(field.kind))
+    return 'several'
+  return 'one'
+}
+/** The rule with another test. What was written stays where it still makes sense. */
+export function withTest(field: Field, { test: before, value, to }: Rule, test: Rule['test']): Rule {
+  const was = shapeOf(field, before),
+    next = shapeOf(field, test),
+    // Text is written the same way for every test.
+    isText = !['choice', 'choices', 'link', 'person'].includes(field.kind) && was !== 'none' && next !== 'none'
+  const kept =
+    was === next || isText
+      ? value
+      : was === 'one' && next === 'several' && typeof value === 'string'
+        ? [value]
+        : was === 'several' && next === 'one' && Array.isArray(value)
+          ? (value as readonly string[])[0]
+          : undefined
+  return {
+    field: field.id,
+    test,
+    ...(kept === undefined ? {} : { value: kept }),
+    ...(test === 'between' && to !== undefined ? { to } : {}),
+  }
+}
+/** The rules a record has to pass whatever else it passes. One of several ways in is not among them. */
+const needed = ({ match, rules, groups = [] }: Filter): readonly Rule[] =>
+  match === 'all' || rules.length + groups.length < 2 ? [...rules, ...groups.flatMap(needed)] : []
+function startValue(base: Base, field: Field, test: Rule['test'], value: Value): Json | undefined {
+  if (field.kind === 'choice' || field.kind === 'choices' || field.kind === 'link' || field.kind === 'person') {
+    if (test !== 'is' && test !== 'anyOf' && test !== 'allOf') return undefined
+    const isThere = (id: string) =>
+      field.kind === 'link'
+        ? base.tables[field.table]?.records[id] !== undefined
+        : field.kind === 'person'
+          ? base.people?.[id] !== undefined
+          : field.options.some((option) => option.id === id)
+    const ids = (Array.isArray(value) ? (value as readonly string[]) : [String(value)]).filter(isThere)
+    if (field.kind === 'choice') return ids[0]
+    const isOne =
+      test === 'anyOf' || (field.kind === 'link' && field.single) || (field.kind === 'person' && !field.many)
+    return ids.length === 0 ? undefined : isOne ? ids.slice(0, 1) : ids
+  }
+  if (test !== 'is') return undefined
+  const days = isDay(field) ? daysOf(value, base.zone) : undefined
+  return days === undefined ? (value as Json) : days.from === days.to ? days.from : undefined
+}
 /** What a new record needs so that it shows in this view. */
-export function startValues(table: Table, view: View): Record<string, Json> {
+export function startValues(table: Table, view: View, base: Base): Record<string, Json> {
   const values: Record<string, Json> = {}
-  if (view.filter !== undefined && (view.filter.match === 'all' || view.filter.rules.length === 1))
-    for (const { field: id, test, value } of view.filter.rules) {
-      const field = table.fields[id]
-      if (field === undefined || isWorkedOut(field) || value === undefined) continue
-      if (test === 'is' && !(isDay(field) && String(value).startsWith('today'))) values[id] = value as Json
-      if (test === 'anyOf' && Array.isArray(value)) values[id] = value.slice(0, 1)
-    }
+  for (const { field: id, test, value } of view.filter === undefined ? [] : needed(view.filter)) {
+    const field = table.fields[id]
+    if (field === undefined || isWorkedOut(field) || value === undefined) continue
+    const start = startValue(base, field, test, value),
+      before = values[id]
+    if (start !== undefined)
+      values[id] = Array.isArray(start) && Array.isArray(before) ? [...new Set([...before, ...start])] : start
+  }
   return values
 }
 export const changeView = (table: Table, view: View, parts: Readonly<Record<string, unknown>>): RawEdit => ({
@@ -88,6 +202,14 @@ export const changeView = (table: Table, view: View, parts: Readonly<Record<stri
   view: view.id,
   ...parts,
 })
+/** The fields of a view with one of them put before another, or last. The first field of the table stays first. */
+export function orderWith(table: Table, view: View, field: string, before: string | null): readonly string[] {
+  const rest = fieldsIn(table, view)
+      .map(({ id }) => id)
+      .filter((id) => id !== field),
+    at = before === null ? rest.length : rest.indexOf(before)
+  return [...rest.slice(0, at), field, ...rest.slice(at)]
+}
 /** A click on a link or button inside a card is not a click on the card. */
 export const isOnControl = (target: EventTarget): boolean =>
   target instanceof Element && target.closest('a, button, input, select, textarea, [popover]') !== null

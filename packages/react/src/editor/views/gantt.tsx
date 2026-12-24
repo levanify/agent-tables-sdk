@@ -1,0 +1,158 @@
+import { cell, colorsIn, type FieldOf, nameOf, planOf, type Row, type Tie, wouldLoop } from '@agent-tables/engine'
+import { type ReactNode, useState } from 'react'
+import { Picker } from '../../cells/picker.tsx'
+import { PopupPress } from '../../controls/popup.tsx'
+import { Press } from '../../controls/press.tsx'
+import { AddDated } from './add-dated.tsx'
+import { dayNumber } from './days.ts'
+import type { ViewProps } from './grid.tsx'
+import { type Axis, AxisDays, AxisHead, TimeBar, useAxis } from './time-axis.tsx'
+import { useTimeDrag } from './use-time-drag.ts'
+
+const atOnce = 200,
+  rowHeight = 34
+/** A plan: a bar for each record, and an arrow from what has to end first to what waits for it. */
+export function Gantt({ host, act, base, table, view, rows, mayEdit, open }: ViewProps): ReactNode {
+  const axis = useAxis(view),
+    [count, setCount] = useState(atOnce),
+    [showsPath, showPath] = useState(false)
+  const { from, to, setFrom } = axis
+  const drag = useTimeDrag({
+    act,
+    table,
+    view,
+    rows,
+    mayEdit,
+    moved: ({ start, end }) => {
+      const day = dayNumber(start ?? end ?? '')
+      if (day < from || day >= to) setFrom(day)
+    },
+  })
+  if (table.fields[view.start ?? ''] === undefined)
+    return <p className="ao-empty">A gantt needs a date field. Add one, and pick it above.</p>
+  const { tasks, ties } = planOf(base, table, view, drag.rows),
+    shown = tasks.slice(0, count),
+    after = table.fields[view.after ?? ''],
+    colorOf = colorsIn(base, table, view),
+    loops = new Set(ties.flatMap(({ from, to, isLoop }) => (isLoop ? [from, to] : []))).size,
+    early = ties.filter(({ isLate, isLoop }) => isLate && !isLoop).length
+  const wait = (link: FieldOf<'link'>, row: Row, on: readonly string[]) => {
+    const now = cell(base, table, row, link),
+      had: readonly string[] = Array.isArray(now) ? now : [],
+      loop = on.find((id) => !had.includes(id) && wouldLoop(base, table, link, row.id, id))
+    if (loop === undefined)
+      act(
+        [{ edit: 'setValues', table: table.id, records: [{ id: row.id, values: { [link.id]: on } }] }],
+        'Change what it waits for',
+      )
+    else {
+      const names = [nameOf(base, table, loop), nameOf(base, table, row.id)]
+      host.say(`${names[0]} already waits for ${loop === row.id ? 'itself' : names[1]}, so neither could ever start`)
+    }
+  }
+  return (
+    <div className="at-timeline" data-screen>
+      <AxisHead axis={axis}>
+        <span className="ao-quiet">
+          {tasks.length === rows.length ? `${rows.length} records` : `${rows.length - tasks.length} without a date`}
+        </span>
+        {loops === 0 ? null : <span className="ao-said" data-kind="bad">{`${loops} records wait for each other`}</span>}
+        {early === 0 ? null : (
+          <span className="ao-said" data-kind="warn">{`${early} start${early === 1 ? 's' : ''} too early`}</span>
+        )}
+        {ties.length === 0 ? null : <Press says="Critical path" on={showsPath} onPress={() => showPath(!showsPath)} />}
+      </AxisHead>
+      <div className="at-scroll">
+        <div className="at-time" style={{ width: axis.width }}>
+          <AxisDays axis={axis} hasWeekends />
+          <div className="at-time-rows">
+            <Arrows axis={axis} ties={ties} tasks={shown} showsPath={showsPath} />
+            {shown.map(({ row, first, last, isMilestone, isCritical, done }) => {
+              const name = nameOf(base, table, row.id)
+              return (
+                <div key={row.id} className="at-time-row">
+                  <span className="at-time-name">
+                    <button type="button" className="ao-press at-cut" onClick={() => open(row.id)}>
+                      {name}
+                    </button>
+                    {!mayEdit || after?.kind !== 'link' ? null : (
+                      <PopupPress icon="link" says={`What ${name} waits for`} shown={false}>
+                        {(close) => (
+                          <>
+                            <span className="ao-quiet">{name} starts after</span>
+                            <Picker
+                              base={base}
+                              field={after}
+                              value={cell(base, table, table.records[row.id] ?? row, after)}
+                              pick={(ids) => wait(after, row, ids)}
+                              done={close}
+                            />
+                          </>
+                        )}
+                      </PopupPress>
+                    )}
+                  </span>
+                  <TimeBar
+                    axis={axis}
+                    drag={drag}
+                    row={row}
+                    name={name}
+                    color={colorOf(row)}
+                    first={first}
+                    last={last}
+                    isMilestone={isMilestone}
+                    isCritical={showsPath && isCritical}
+                    done={done}
+                    open={open}
+                  />
+                </div>
+              )
+            })}
+          </div>
+          <div className="at-time-foot">
+            {tasks.length <= count ? null : (
+              <Press says={`Show more (${tasks.length - count})`} onPress={() => setCount(count + atOnce)} />
+            )}
+            <AddDated act={act} base={base} table={table} view={view} mayEdit={mayEdit} open={open} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+/** The names of the bars say who waits for whom only by their arrows, so the popup of each row says it in words. */
+function Arrows({
+  axis,
+  ties,
+  tasks,
+  showsPath,
+}: {
+  readonly axis: Axis
+  readonly ties: readonly Tie[]
+  readonly tasks: ReturnType<typeof planOf>['tasks']
+  readonly showsPath: boolean
+}): ReactNode {
+  const places = new Map(tasks.map((task, line) => [task.row.id, { task, y: line * rowHeight + rowHeight / 2 }]))
+  return (
+    <svg className="at-arrows" width={axis.width} height={tasks.length * rowHeight} aria-hidden="true">
+      {ties.map(({ from, to, isLoop, isLate }) => {
+        const a = places.get(from),
+          b = places.get(to)
+        if (a === undefined || b === undefined || a === b) return null
+        const x = a.task.isMilestone ? axis.at(a.task.first + 0.5) + 9 : axis.at(a.task.last + 1) - 2,
+          end = b.task.isMilestone ? axis.at(b.task.first + 0.5) - 9 : axis.at(b.task.first),
+          // Between the two rows there is room to go back, when the second bar starts too early.
+          middle = b.y > a.y ? b.y - rowHeight / 2 : b.y + rowHeight / 2
+        const line =
+          end - x >= 14 ? `M${x} ${a.y}h7V${b.y}H${end - 5}` : `M${x} ${a.y}h7V${middle}H${end - 10}V${b.y}H${end - 5}`
+        const isOnPath = showsPath && a.task.isCritical && b.task.isCritical && !isLoop
+        return (
+          <g key={`${from} ${to}`} data-kind={isLoop ? 'loop' : isLate ? 'late' : isOnPath ? 'critical' : undefined}>
+            <path d={line} />
+            <path className="at-arrow-head" d={`M${end - 6} ${b.y - 4}l6 4-6 4z`} />
+          </g>
+        )
+      })}
+    </svg>
+  )
+}

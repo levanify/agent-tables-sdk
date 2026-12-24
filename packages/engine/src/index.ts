@@ -1,4 +1,17 @@
-export { type Cell, cell, nameOf, numberText, optionsIn, textOf } from './cells.ts'
+export { type BaseFile, baseFromFile, fileOfBase } from './base-file.ts'
+export {
+  type Cell,
+  cell,
+  counterText,
+  isList,
+  lookedUp,
+  lookOf,
+  nameOf,
+  numberText,
+  optionsIn,
+  safeAddress,
+  textOf,
+} from './cells.ts'
 export {
   type Change,
   type Done,
@@ -10,19 +23,102 @@ export {
   together,
   undoOf,
 } from './change.ts'
-export { guessKind, readCsv, tableFromCsv, writeCsv } from './csv.ts'
+export {
+  addsUp,
+  type ChartData,
+  chartOf,
+  type Dot,
+  dotsOf,
+  type Figure,
+  figureOf,
+  type Mark,
+  mostSeries,
+  otherKey,
+  type Point,
+  rowsOf,
+  type Series,
+} from './charts.ts'
+export { commentParts, mentionsIn, type Thread, threadsOf, withMentions } from './comments.ts'
+export { fieldFor, guessKind, headingsOf, type Input, readCsv, tableFromCsv, writeCsv } from './csv.ts'
+export { daysOf, readWhen } from './days.ts'
 export { type Ask, describeBase, describeRecords, findRecords, summary } from './describe.ts'
+export { durationText, exactDuration, secondsIn } from './durations.ts'
 export { edits } from './edits/all.ts'
+export { fieldTakes } from './edits/field-options.ts'
 export { mostRecords } from './edits/records.ts'
-export { filterInput, sortInput } from './edits/screens.ts'
+export { filterInput, mended, sortInput, widgetParts } from './edits/screens.ts'
 export { formulaShown } from './edits/tables.ts'
-export { type Answers, asked, type OpenForm, openForm, submission } from './forms.ts'
-export { functionNames } from './formula.ts'
+export { fitting, templatesOf } from './edits/templates.ts'
+export { headerName } from './edits/workflows.ts'
+export { readExcel, type Sheet, tablesFromSheets, writeBaseExcel, writeExcel } from './excel.ts'
+export {
+  aboutContent,
+  cleanName,
+  filesIn,
+  filesNamed,
+  type HeldFile,
+  heldFile,
+  isPicture,
+  mostInCell,
+  packFile,
+  sizeText,
+} from './files.ts'
+export { asFilter, keepRules, rulesIn } from './filters.ts'
+export {
+  type Answers,
+  type Asked,
+  asked,
+  type Block,
+  endOf,
+  hasOptions,
+  isSection,
+  type OpenForm,
+  openForm,
+  prefilled,
+  submission,
+} from './forms.ts'
+export { type FormulaFunction, formulaFunctions, patternLimit } from './functions/all.ts'
+export { type Column, columnMade, columnsFor, type Imported, importInto, type Problem } from './import.ts'
+export { columns, nudged, type Placed, placesOf, sizeOf, withPlace } from './layout.ts'
 export { type LiveEvent, liveEvent, type PersonHere, sentChange, sentUndo } from './live.ts'
 export { LocalCopy, type Me, type Waiting } from './local-copy.ts'
+export { duplicates, matcher } from './matches.ts'
+export { afterStep, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
 export * from './model.ts'
-export { type Group, groups, measured, measuredText, passesAll, type Query, query } from './query.ts'
+export { mostLevels, type Outlined, outlineOf } from './outline.ts'
+export { authorName, hasStranger, peopleHere, personName } from './people.ts'
+export { dayNumber, type Plan, planOf, type Task, type Tie, wouldLoop } from './plan.ts'
+export {
+  type Branch,
+  branches,
+  type Group,
+  groups,
+  hasWords,
+  measured,
+  measuredText,
+  passesAll,
+  type Query,
+  query,
+  wordsIn,
+} from './query.ts'
 export { atLeast, isRefusal, type Reason, Refusal, type Role, refuse, roles } from './refusal.ts'
+export { canReplace, type Replaced, type Replacing, replaced, replacingEdits, settingEdits } from './replace.ts'
+export { isZone, nextAfter } from './schedule.ts'
+export { summariesFor, summaryIn, summaryOf, summaryText } from './summaries.ts'
+export { type FieldChange, isAbout, type RecordChange, recordChange, touchedIn } from './trail.ts'
+export { type BroughtBack, broughtBack, type Gone, goneIn, type InTrash, trashName, wasAt } from './trash.ts'
 export { apply, type Json, meet, type Put } from './tree.ts'
-export { find, readable, valueIn } from './values.ts'
-export { type Due, due, editsOf, messagesOf } from './workflows.ts'
+export { find, readable, ruleField, valueIn } from './values.ts'
+export { canBeLane, canBeProgress, isNumeric, isOwnLink, scalesOf } from './view-fields.ts'
+export { colorsIn, fieldsIn, groupsOf } from './views.ts'
+export {
+  carryOut,
+  type Due,
+  due,
+  type Message,
+  type Outcome,
+  type Ran,
+  type Shown,
+  type Tried,
+  tryOut,
+} from './workflows.ts'

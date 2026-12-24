@@ -1,0 +1,199 @@
+import type { Color, Row, Scale, View } from '@agent-tables/engine'
+import { type ReactNode, useRef, useState } from 'react'
+import { IconPress, Press } from '../../controls/press.tsx'
+import { addMonths, monthStart, said, today, weekday } from './days.ts'
+import { dragKeys, type TimeDrag } from './use-time-drag.ts'
+
+/** The names of the rows stand left of the time. */
+export const nameWidth = 200
+type AxisScale = Exclude<Scale, 'list'>
+/** `wide` is one day in pixels, `before` the days that show before today, `step` how many months the arrows go. */
+const scales: Readonly<
+  Record<
+    AxisScale,
+    {
+      readonly says: string
+      readonly wide: number
+      readonly months: number
+      readonly step: number
+      readonly before: number
+    }
+  >
+> = {
+  day: { says: 'Days', wide: 56, months: 2, step: 1, before: 3 },
+  week: { says: 'Weeks', wide: 28, months: 3, step: 1, before: 9 },
+  month: { says: 'Months', wide: 10, months: 8, step: 1, before: 31 },
+  quarter: { says: 'Quarters', wide: 4, months: 24, step: 3, before: 90 },
+  year: { says: 'Years', wide: 1.2, months: 72, step: 12, before: 365 },
+}
+export interface Axis {
+  readonly scale: AxisScale
+  readonly setScale: (scale: AxisScale) => void
+  readonly from: number
+  readonly to: number
+  /** Without a day, it goes back to today. */
+  readonly setFrom: (day: number | undefined) => void
+  readonly wide: number
+  readonly width: number
+  /** Where a day begins, in pixels from the left of the row. */
+  readonly at: (day: number) => number
+}
+export function useAxis(view: View): Axis {
+  const [picked, setScale] = useState<AxisScale>()
+  const scale = picked ?? (view.scale === undefined || view.scale === 'list' ? 'month' : view.scale),
+    { wide, months, before } = scales[scale]
+  const [first, setFrom] = useState<number>()
+  const from = first ?? today() - before,
+    to = addMonths(from, months)
+  return {
+    scale,
+    setScale,
+    from,
+    to,
+    setFrom,
+    wide,
+    width: nameWidth + (to - from) * wide,
+    at: (day) => nameWidth + (day - from) * wide,
+  }
+}
+export function AxisHead({ axis, children }: { readonly axis: Axis; readonly children: ReactNode }): ReactNode {
+  const { scale, setScale, from, setFrom } = axis,
+    { step } = scales[scale],
+    head = useRef<HTMLDivElement>(null)
+  return (
+    <div ref={head} className="ao-row at-calendar-head">
+      {children}
+      {(Object.keys(scales) as AxisScale[]).map((one) => (
+        <Press key={one} says={scales[one].says} on={one === scale} onPress={() => setScale(one)} />
+      ))}
+      <Press
+        says="Today"
+        onPress={() => {
+          setFrom(undefined)
+          head.current?.parentElement?.querySelector('.at-scroll')?.scrollTo({ left: 0 })
+        }}
+      />
+      <IconPress icon="left" says="Earlier" onPress={() => setFrom(addMonths(from, -step))} />
+      <IconPress icon="right" says="Later" onPress={() => setFrom(addMonths(from, step))} />
+    </div>
+  )
+}
+/** The days on top, the lines down from them, and today. Its parent holds the rows. */
+export function AxisDays({ axis, hasWeekends }: { readonly axis: Axis; readonly hasWeekends?: boolean }): ReactNode {
+  const { scale, from, to, wide, at } = axis,
+    now = today()
+  const months: number[] = []
+  for (let month = monthStart(from); month < to; month = addMonths(month, 1)) months.push(month)
+  const isLong = scale === 'quarter' || scale === 'year',
+    isFirst = (month: number, every: number) => new Date(month * 86_400_000).getUTCMonth() % every === 0
+  const starts = months.filter((month) => month >= from),
+    /** The first one begins before the edge. It shows if its name fits before the next. */
+    named = isLong ? months.filter((month) => month === months[0] || isFirst(month, 12)) : months,
+    tops = named.filter((month, index) => month >= from || at(named[index + 1] ?? to) - nameWidth > 110),
+    days = Array.from({ length: to - from }, (_, index) => from + index)
+  const marks =
+    scale === 'year'
+      ? starts.filter((month) => isFirst(month, 3))
+      : scale === 'quarter'
+        ? starts
+        : scale === 'day'
+          ? days
+          : days.filter((day) => weekday(day) === 0)
+  return (
+    <>
+      {!hasWeekends || isLong ? null : (
+        <i
+          className="at-weekends"
+          style={{
+            left: nameWidth,
+            width: (to - from) * wide,
+            backgroundSize: `${7 * wide}px 100%`,
+            backgroundPositionX: -weekday(from) * wide,
+          }}
+        />
+      )}
+      <div className="at-time-head">
+        {tops.map((month) => (
+          <span key={month} style={{ left: Math.max(nameWidth, at(month)) }}>
+            {said(month, isLong ? { year: 'numeric' } : { month: 'long', year: 'numeric' })}
+          </span>
+        ))}
+        {marks.map((day) => (
+          <span key={day} className="at-monday" style={{ left: at(day) }}>
+            {said(
+              day,
+              isLong ? { month: 'short' } : scale === 'day' ? { weekday: 'short', day: 'numeric' } : { day: 'numeric' },
+            )}
+          </span>
+        ))}
+      </div>
+      {(scale === 'year' ? starts.filter((month) => isFirst(month, 12)) : starts).map((month) => (
+        <i key={month} className="at-time-line" style={{ left: at(month) }} />
+      ))}
+      {now < from || now >= to ? null : <i className="at-time-now" style={{ left: at(now + 0.5) }} />}
+    </>
+  )
+}
+
+/** One record on the axis, in a timeline and in a gantt. */
+export function TimeBar({
+  axis: { from, to, wide, at },
+  drag,
+  row,
+  name,
+  color,
+  first,
+  last,
+  top,
+  open,
+  isMilestone = false,
+  isCritical = false,
+  done,
+}: {
+  readonly axis: Axis
+  readonly drag: TimeDrag
+  readonly row: Row
+  readonly name: string
+  readonly color: Color | undefined
+  readonly first: number
+  readonly last: number
+  /** Pixels from the top, where several share a row. */
+  readonly top?: number
+  readonly open: (record: string) => void
+  readonly isMilestone?: boolean
+  readonly isCritical?: boolean
+  readonly done?: number | undefined
+}): ReactNode {
+  if (last < from || first >= to) return null
+  const left = at(Math.max(first, from)),
+    width = isMilestone ? 18 : Math.max(6, at(Math.min(last + 1, to)) - left - 2),
+    mayPull = drag.mayStretch && !isMilestone,
+    medium = { dateStyle: 'medium' } as const,
+    when = first === last ? said(first, medium) : `${said(first, medium)} to ${said(last, medium)}`,
+    share = done === undefined ? '' : `, ${Math.round(done * 100)}% done`
+  return (
+    <button
+      type="button"
+      className="at-bar"
+      data-color={color}
+      data-record={row.id}
+      data-milestone={isMilestone || undefined}
+      data-critical={isCritical || undefined}
+      style={{ left: isMilestone ? at(first + 0.5) - 9 : left, width, ...(top === undefined ? {} : { top }) }}
+      title={`${name}\n${when}${share}`}
+      aria-label={`${name}, ${isMilestone ? 'milestone, ' : ''}${when}${share}${isCritical ? ', on the critical path' : ''}`}
+      aria-description={drag.mayMove ? dragKeys : undefined}
+      {...drag.hold(
+        row,
+        (event) => (event.clientX / wide) * 1_440,
+        { side: 1_440, grain: 1_440 },
+        () => open(row.id),
+      )}
+    >
+      {done === undefined || isMilestone ? null : <i className="at-bar-done" style={{ width: `${done * 100}%` }} />}
+      {mayPull && first >= from && width > 24 ? <i data-part="start" /> : null}
+      {width > 60 ? <span className="at-bar-name">{name}</span> : null}
+      {mayPull && last < to && width > 12 ? <i data-part="end" /> : null}
+    </button>
+  )
+}

@@ -2,134 +2,272 @@ import {
   atLeast,
   type Base,
   type Dashboard,
-  fieldsOf,
   inOrder,
-  type Measure,
-  type Table,
+  nudged,
+  type Place,
+  type Placed,
+  placesOf,
+  type Row,
+  rulesIn,
   type Widget,
+  withPlace,
 } from '@agent-tables/engine'
-import { type ReactNode, useState } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
-import { Dialog } from '../../controls/dialog.tsx'
+import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
+import { Press } from '../../controls/press.tsx'
 import type { BaseView } from '../../host.ts'
 import { Rules } from '../dialogs/rules.tsx'
-import { isDay } from '../fields.ts'
-import { Chart, canMeasure, Numbers, pointsOf } from './chart.tsx'
+import { Chart } from './chart.tsx'
+import { type OpenRecord, RecordsDialog } from './record-list.tsx'
+import { type Draft, draftOf, type FinishedWidget, WidgetDialog } from './widget-dialog.tsx'
 
-type Draft = Omit<Widget, 'id'> & { readonly id?: string }
-const kindNames: Readonly<Record<Widget['kind'], string>> = {
-  number: 'Number',
-  bars: 'Bars',
-  line: 'Line',
-  pie: 'Ring',
+type Way = 'move' | 'size'
+interface Drag {
+  readonly id: string
+  readonly way: Way
+  readonly from: { readonly x: number; readonly y: number }
+  /** Pixels for one column and one row. */
+  readonly unit: { readonly x: number; readonly y: number }
+  readonly start: Place
+  readonly place: Place
+}
+const gap = 14
+const rowHeight = 52
+const styleOf = ({ x, y, w, h }: Place) =>
+  ({ '--x': x + 1, '--y': y + 1, '--w': w, '--h': h }) as unknown as CSSProperties
+/** What an arrow key does to a place. */
+const steps: Readonly<Record<string, readonly [across: number, down: number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
 }
 
 export function DashboardScreen({
   act,
   now: { base, role },
   dashboard,
+  open,
 }: {
   readonly act: Act
   readonly now: BaseView
   readonly dashboard: Dashboard
+  readonly open: OpenRecord
 }): ReactNode {
   const [editing, edit] = useState<Draft>(),
-    [asNumbers, showNumbers] = useState<readonly string[]>([])
+    [asNumbers, showNumbers] = useState<readonly string[]>([]),
+    [drag, setDrag] = useState<Drag>(),
+    [own, filterForMe] = useState<Dashboard['filters']>(),
+    [shown, show] = useState<{ readonly title: string; readonly table: string; readonly rows: readonly Row[] }>(),
+    [said, say] = useState('')
   const mayEdit = atLeast(role, 'editor'),
     { widgets } = dashboard,
+    filters = own ?? dashboard.filters,
     [table] = inOrder(base.tables)
-  const save = (next: readonly Draft[], says: string) =>
+  const placed = placesOf(widgets),
+    now = drag === undefined ? placed : withPlace(placed, drag.id, drag.place),
+    placeOf = new Map(now.map(({ id, place }) => [id, place]))
+  const save = (next: readonly (Widget | FinishedWidget)[], says: string) =>
     act([{ edit: 'changeDashboard', dashboard: dashboard.id, widgets: next }], says)
+  /** Every widget gets its place, so that none of them moves when another one goes. */
+  const settle = (next: readonly Placed[]) => {
+    const places = new Map(next.map(({ id, place }) => [id, place]))
+    save(
+      widgets.map((widget) => {
+        const place = places.get(widget.id)
+        return place === undefined ? widget : { ...widget, place }
+      }),
+      'Arrange a dashboard',
+    )
+  }
+  const grab = (id: string, way: Way) => (event: PointerEvent<HTMLElement>) => {
+    const grid = event.currentTarget.closest('.at-dashboard'),
+      start = placeOf.get(id)
+    if (grid === null || start === undefined || event.button !== 0) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    // The grid has the same room on both sides as between its columns.
+    const unit = { x: (grid.clientWidth - gap) / 12, y: rowHeight + gap }
+    setDrag({ id, way, from: { x: event.clientX, y: event.clientY }, unit, start, place: start })
+  }
+  const pull = (event: PointerEvent<HTMLElement>) => {
+    if (drag === undefined) return
+    const { way, from, unit, start } = drag,
+      across = Math.round((event.clientX - from.x) / unit.x),
+      down = Math.round((event.clientY - from.y) / unit.y)
+    const place =
+      way === 'move'
+        ? { ...start, x: Math.max(0, start.x + across), y: Math.max(0, start.y + down) }
+        : { ...start, w: Math.max(2, Math.min(12 - start.x, start.w + across)), h: Math.max(2, start.h + down) }
+    if (Object.entries(place).some(([side, value]) => drag.place[side as keyof Place] !== value))
+      setDrag({ ...drag, place })
+  }
+  const drop = () => {
+    if (drag !== undefined && drag.place !== drag.start) settle(now)
+    setDrag(undefined)
+  }
+  const handle = (widget: Widget, way: Way) => {
+    const name = widget.title || 'the text'
+    return (
+      <button
+        type="button"
+        className="at-handle"
+        data-way={way}
+        title={way === 'move' ? 'Drag to move' : 'Drag to resize'}
+        aria-label={way === 'move' ? `Move ${name} with the arrow keys` : `Resize ${name} with the arrow keys`}
+        onPointerDown={grab(widget.id, way)}
+        onPointerMove={pull}
+        onPointerUp={drop}
+        onPointerCancel={() => setDrag(undefined)}
+        onKeyDown={(event) => {
+          const step = steps[event.key]
+          if (event.key === 'Escape') setDrag(undefined)
+          if (step === undefined) return
+          event.preventDefault()
+          const [across, down] = step,
+            next = nudged(placed, widget.id, way === 'move' ? { x: across, y: down } : { w: across, h: down }),
+            place = next.find(({ id }) => id === widget.id)?.place
+          if (next !== placed) settle(next)
+          if (place !== undefined)
+            say(
+              way === 'move'
+                ? `${name}: column ${place.x + 1}, row ${place.y + 1}`
+                : `${name}: ${place.w} columns wide, ${place.h} rows high`,
+            )
+        }}
+      />
+    )
+  }
+  const menu = (widget: Widget) => (
+    <PopupPress icon="more" says={`Menu of ${widget.title || 'the text'}`} shown={false}>
+      {(close) => {
+        const run = (work: () => void) => () => {
+          close()
+          work()
+        }
+        const isNumbers = asNumbers.includes(widget.id)
+        return (
+          <div className="at-menu">
+            {!hasChart(widget) ? null : (
+              <MenuItem
+                icon={isNumbers ? 'chart' : 'table'}
+                says={isNumbers ? 'Show the chart' : 'Show the numbers'}
+                onPress={run(() =>
+                  showNumbers(isNumbers ? asNumbers.filter((id) => id !== widget.id) : [...asNumbers, widget.id]),
+                )}
+              />
+            )}
+            {!mayEdit ? null : (
+              <>
+                <MenuItem icon="settings" says="Change" onPress={run(() => edit(draftOf(base, widget)))} />
+                <MenuItem
+                  icon="duplicate"
+                  says="Duplicate"
+                  onPress={run(() => {
+                    const { id: _id, place: _place, ...copy } = widget
+                    save([...widgets, copy as FinishedWidget], 'Duplicate a chart')
+                  })}
+                />
+                <MenuItem
+                  icon="bin"
+                  says="Remove"
+                  onPress={run(() =>
+                    save(
+                      widgets.filter((one) => one !== widget),
+                      'Remove a chart',
+                    ),
+                  )}
+                />
+              </>
+            )}
+          </div>
+        )
+      }}
+    </PopupPress>
+  )
+  const known = new Map(widgets.map((widget) => [widget.id, widget])),
+    of = shown === undefined ? undefined : base.tables[shown.table]
   return (
-    <div className="at-scroll">
-      <div className="at-dashboard">
-        {widgets.map((widget, at) => {
-          const of = base.tables[widget.table],
-            isNumbers = asNumbers.includes(widget.id)
-          return (
-            <section
-              key={widget.id}
-              className="at-widget"
-              data-wide={widget.wide}
-              data-kind={widget.kind}
-              aria-label={widget.title}
-            >
-              <header>
-                <h3 className="at-cut">{widget.title}</h3>
-                <PopupPress icon="more" says={`Menu of ${widget.title}`} shown={false}>
-                  {(close) => {
-                    const run = (work: () => void) => () => {
-                      close()
-                      work()
-                    }
-                    const move = (to: number) =>
-                      run(() => {
-                        const next = [...widgets]
-                        next.splice(to, 0, ...next.splice(at, 1))
-                        save(next, 'Move a chart')
-                      })
-                    return (
-                      <div className="at-menu">
-                        {widget.kind === 'number' ? null : (
-                          <MenuItem
-                            icon={isNumbers ? 'chart' : 'table'}
-                            says={isNumbers ? 'Show the chart' : 'Show the numbers'}
-                            onPress={run(() =>
-                              showNumbers(
-                                isNumbers ? asNumbers.filter((id) => id !== widget.id) : [...asNumbers, widget.id],
-                              ),
-                            )}
-                          />
-                        )}
-                        {!mayEdit ? null : (
-                          <>
-                            <MenuItem icon="settings" says="Change" onPress={run(() => edit(widget))} />
-                            <MenuItem icon="left" says="Move back" off={at === 0} onPress={move(at - 1)} />
-                            <MenuItem
-                              icon="right"
-                              says="Move on"
-                              off={at === widgets.length - 1}
-                              onPress={move(at + 1)}
-                            />
-                            <MenuItem
-                              icon="bin"
-                              says="Remove"
-                              onPress={run(() =>
-                                save(
-                                  widgets.filter((one) => one !== widget),
-                                  'Remove a chart',
-                                ),
-                              )}
-                            />
-                          </>
-                        )}
-                      </div>
-                    )
-                  }}
-                </PopupPress>
-              </header>
-              {of === undefined ? (
-                <p className="ao-empty">The table of this chart is gone.</p>
-              ) : isNumbers ? (
-                <Numbers points={pointsOf(base, of, widget).points} />
-              ) : (
-                <Chart base={base} table={of} widget={widget} />
-              )}
-            </section>
-          )
-        })}
-        {!mayEdit || table === undefined ? null : (
+    <>
+      <FilterBar
+        base={base}
+        dashboard={dashboard}
+        filters={filters}
+        isOwn={own !== undefined}
+        change={filterForMe}
+        save={
+          mayEdit
+            ? () => {
+                const next = filters?.filter((one) => base.tables[one.table] !== undefined) ?? []
+                if (act([{ edit: 'changeDashboard', dashboard: dashboard.id, filters: next }], 'Filter a dashboard'))
+                  filterForMe(undefined)
+              }
+            : undefined
+        }
+      />
+      <div className="at-scroll at-dashboard-box">
+        <div className="at-dashboard" data-moving={drag !== undefined}>
+          {/* In the order they are read, which stays the same while one is dragged. */}
+          {placed.map(({ id }) => {
+            const widget = known.get(id),
+              place = placeOf.get(id)
+            if (widget === undefined || place === undefined) return null
+            const from = widget.kind === 'text' ? undefined : base.tables[widget.table]
+            return (
+              <section
+                key={id}
+                className="at-widget"
+                data-kind={widget.kind}
+                data-dragged={drag?.id === id}
+                aria-label={widget.title || 'Text'}
+                style={styleOf(place)}
+              >
+                <header>
+                  {mayEdit ? handle(widget, 'move') : null}
+                  <h3 className="at-cut">{widget.title}</h3>
+                  {widget.kind === 'text' && !mayEdit ? null : menu(widget)}
+                </header>
+                <div className="at-widget-body">
+                  {widget.kind === 'text' ? (
+                    <Markdown text={widget.text} />
+                  ) : from === undefined ? (
+                    <p className="ao-empty">The table of this chart is gone.</p>
+                  ) : (
+                    <Chart
+                      base={base}
+                      table={from}
+                      widget={widget}
+                      filters={filters}
+                      asNumbers={asNumbers.includes(id)}
+                      open={(title, rows) => show({ title, table: from.id, rows })}
+                      openRecord={open}
+                    />
+                  )}
+                </div>
+                {mayEdit ? handle(widget, 'size') : null}
+              </section>
+            )
+          })}
+        </div>
+        {!mayEdit ? null : (
           <button
             type="button"
             className="ao-drop-files at-new-widget"
             onClick={() =>
-              edit({ title: `${table.name}`, kind: 'number', table: table.id, measure: { how: 'count' }, wide: false })
+              edit(
+                table === undefined
+                  ? { title: '', kind: 'text', measure: { how: 'count' } }
+                  : { title: table.name, kind: 'number', table: table.id, measure: { how: 'count' } },
+              )
             }
           >
-            <b>Add a number or chart</b>
+            <b>Add a number, chart, list or text</b>
           </button>
         )}
+        <p className="at-unseen" role="status">
+          {said}
+        </p>
       </div>
       {editing === undefined ? null : (
         <WidgetDialog
@@ -144,182 +282,62 @@ export function DashboardScreen({
           }
         />
       )}
-    </div>
-  )
-}
-function WidgetDialog({
-  base,
-  start,
-  save,
-  close,
-}: {
-  readonly base: Base
-  readonly start: Draft
-  readonly save: (widget: Draft) => boolean
-  readonly close: () => void
-}): ReactNode {
-  const [draft, setDraft] = useState(start),
-    [problem, setProblem] = useState<string>()
-  const table = base.tables[draft.table]
-  const change = (parts: Partial<Draft>) => setDraft({ ...draft, ...parts })
-  const finish = () => {
-    if (draft.title.trim() === '') return setProblem('Give it a title')
-    if (draft.kind !== 'number' && draft.by === undefined) return setProblem('Choose the field to split by')
-    if (draft.measure.how !== 'count' && draft.measure.field === undefined)
-      return setProblem('Choose the field to add up')
-    const { by, ...rest } = draft
-    return save(draft.kind === 'number' || by === undefined ? rest : draft) ? close() : undefined
-  }
-  return (
-    <Dialog
-      title={start.id === undefined ? 'New number or chart' : 'Change'}
-      close={close}
-      done={finish}
-      problem={problem}
-      wide
-    >
-      <label className="ao-field">
-        Title
-        <input
-          className="ao-input"
-          autoFocus
-          maxLength={200}
-          value={draft.title}
-          onChange={(event) => change({ title: event.currentTarget.value })}
-        />
-      </label>
-      <div className="ao-pair">
-        <label className="ao-field">
-          Shown as
-          <select
-            className="ao-input"
-            value={draft.kind}
-            onChange={(event) => change({ kind: event.currentTarget.value as Widget['kind'] })}
-          >
-            {Object.entries(kindNames).map(([kind, name]) => (
-              <option key={kind} value={kind}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="ao-field">
-          Records of
-          <select
-            className="ao-input"
-            value={draft.table}
-            onChange={(event) => {
-              const { by: _by, filter: _filter, ...rest } = draft
-              setDraft({ ...rest, table: event.currentTarget.value, measure: { how: 'count' } })
-            }}
-          >
-            {inOrder(base.tables).map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {table === undefined ? null : (
-        <>
-          <MeasureInput base={base} table={table} measure={draft.measure} change={(measure) => change({ measure })} />
-          {draft.kind === 'number' ? null : (
-            <label className="ao-field">
-              {draft.kind === 'line' ? 'Along' : 'Split by'}
-              <select
-                className="ao-input"
-                value={draft.by ?? ''}
-                onChange={(event) => change({ by: event.currentTarget.value })}
-              >
-                <option value="" disabled>
-                  Choose a field
-                </option>
-                {fieldsOf(table)
-                  .filter(
-                    (field) =>
-                      draft.kind !== 'line' || isDay(field) || field.kind === 'number' || field.kind === 'choice',
-                  )
-                  .map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          <div className="ao-field">
-            Only records that pass
-            <Rules table={table} filter={draft.filter} change={(filter) => change({ filter })} />
-          </div>
-          <label className="at-tick">
-            <input
-              type="checkbox"
-              checked={draft.wide}
-              onChange={(event) => change({ wide: event.currentTarget.checked })}
-            />
-            Twice as wide
-          </label>
-        </>
+      {shown === undefined || of === undefined ? null : (
+        <RecordsDialog {...shown} base={base} table={of} open={open} close={() => show(undefined)} />
       )}
-    </Dialog>
+    </>
   )
 }
-const howNames: Readonly<Record<Measure['how'], string>> = {
-  count: 'How many records',
-  sum: 'Sum of',
-  average: 'Average of',
-  min: 'Smallest',
-  max: 'Largest',
-}
-function MeasureInput({
+const hasChart = ({ kind }: Widget): boolean =>
+  kind !== 'number' && kind !== 'text' && kind !== 'list' && kind !== 'pivot'
+
+/** Filters for all charts of a table. They hold for the person alone until an editor saves them. */
+function FilterBar({
   base,
-  table,
-  measure,
+  dashboard,
+  filters = [],
+  isOwn,
   change,
+  save,
 }: {
   readonly base: Base
-  readonly table: Table
-  readonly measure: Measure
-  readonly change: (measure: Measure) => void
+  readonly dashboard: Dashboard
+  readonly filters: Dashboard['filters']
+  readonly isOwn: boolean
+  readonly change: (filters: Dashboard['filters']) => void
+  readonly save: (() => void) | undefined
 }): ReactNode {
-  const fields = fieldsOf(table).filter((field) => canMeasure(base, table, field) || field.id === measure.field)
+  const used = new Set(dashboard.widgets.flatMap((widget) => (widget.kind === 'text' ? [] : [widget.table]))),
+    tables = inOrder(base.tables).filter(({ id }) => used.has(id)),
+    count = filters.reduce((sum, { filter }) => sum + rulesIn(filter).length, 0)
+  if (tables.length === 0) return null
   return (
-    <div className="ao-pair">
-      <label className="ao-field">
-        Measure
-        <select
-          className="ao-input"
-          value={measure.how}
-          onChange={(event) => {
-            const how = event.currentTarget.value as Measure['how'],
-              field = measure.field ?? fields[0]?.id
-            change(how === 'count' || field === undefined ? { how } : { how, field })
-          }}
-        >
-          {Object.entries(howNames).map(([how, name]) => (
-            <option key={how} value={how}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {measure.how === 'count' ? null : (
-        <label className="ao-field">
-          Field
-          <select
-            className="ao-input"
-            value={measure.field ?? ''}
-            onChange={(event) => change({ ...measure, field: event.currentTarget.value })}
-          >
-            {fields.length > 0 ? null : <option value="">This table has no numbers</option>}
-            {fields.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
+    <div className="at-tools">
+      <PopupPress icon="filter" says={count === 0 ? 'Filter' : `Filter (${count})`} on={count > 0} wide>
+        {() => (
+          <div className="at-wide-filters">
+            {tables.map((table) => (
+              <section key={table.id} className="ao-field" aria-label={`Filter ${table.name}`}>
+                {table.name}
+                <Rules
+                  base={base}
+                  table={table}
+                  filter={filters.find((one) => one.table === table.id)?.filter}
+                  change={(filter) =>
+                    change([...filters.filter((one) => one.table !== table.id), { table: table.id, filter }])
+                  }
+                />
+              </section>
             ))}
-          </select>
-        </label>
+          </div>
+        )}
+      </PopupPress>
+      {!isOwn ? null : (
+        <>
+          <span className="ao-quiet">Only you see this filter.</span>
+          {save === undefined ? null : <Press says="Save for everyone" look="plain" onPress={save} />}
+          <Press says="Take it back" onPress={() => change(undefined)} />
+        </>
       )}
     </div>
   )
