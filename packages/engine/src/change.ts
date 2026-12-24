@@ -5,6 +5,7 @@ import type { Context } from './edits/edit.ts'
 import { repeated, tooManyLinks } from './edits/limits.ts'
 import type { Base } from './model.ts'
 import { atLeast, isRefusal, type Refusal, type Role, refuse } from './refusal.ts'
+import { syncedProblem } from './synced.ts'
 import { apply, inverse, type Put, put, withoutOldStamps } from './tree.ts'
 
 export const rawEdit = z.looseObject({ edit: z.string().max(60) })
@@ -18,7 +19,7 @@ export const change = z.object({
   changeId: z.string(),
   by: z.string(),
   byName: z.string(),
-  via: z.enum(['web', 'agent', 'form', 'workflow', 'ai']),
+  via: z.enum(['web', 'agent', 'form', 'workflow', 'ai', 'sync']),
   /** The page, key or program it came from. */
   session: z.string(),
   at: z.string(),
@@ -62,7 +63,8 @@ export function step(
   const edit = editNamed.get(name)
   if (edit === undefined) return refuse('invalid', `There is no edit called ${name}`)
   if (!atLeast(role, edit.role)) return refuse('not_allowed', `You are ${role} here, and ${name} needs ${edit.role}`)
-  return edit.run(base, input, context)
+  const made = edit.run(base, input, context)
+  return isRefusal(made) ? made : (syncedProblem(base, made) ?? made)
 }
 export const whichOf = (edits: readonly RawEdit[], index: number): string =>
   edits.length === 1 ? '' : `Edit ${index + 1} of ${edits.length}: `
@@ -82,7 +84,12 @@ export function request(base: Base, edits: readonly RawEdit[], context: Context,
   if (no !== undefined) return no
   return puts.length === 0 ? refuse('no_change', 'That changes nothing') : { base: now, puts }
 }
-export function undoOf(base: Base, { puts }: Pick<Change, 'puts'>): Done | Refusal {
+export function undoOf(base: Base, change: Pick<Change, 'puts'>): Done | Refusal {
+  const done = takenBack(base, change)
+  return isRefusal(done) ? done : (syncedProblem(base, done.puts) ?? done)
+}
+/** The same for going back to an earlier version, which also passes what came from elsewhere. */
+export function takenBack(base: Base, { puts }: Pick<Change, 'puts'>): Done | Refusal {
   const back = inverse(withoutOldStamps(base, puts)),
     next = apply(base, back)
   return isRefusal(next)

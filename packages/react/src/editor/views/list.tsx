@@ -57,12 +57,12 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
   const childOf = ({ table: from, row, level }: Outlined) => {
     if (!mayEdit) return undefined
     if (parent?.kind === 'link')
-      return level === mostLevels || !mayWrite(table, parent)
+      return level === mostLevels || table.source !== undefined || !mayWrite(table, parent)
         ? undefined
         : { to: table, values: { [parent.id]: [row.id] } }
     const link = from.fields[view.below?.[level - 1] ?? ''],
       to = link?.kind === 'link' ? base.tables[link.table] : undefined
-    return link?.kind !== 'link' || to === undefined || !mayWrite(from, link)
+    return link?.kind !== 'link' || to === undefined || to.source !== undefined || !mayWrite(from, link)
       ? undefined
       : { to, values: { [link.mirror]: [row.id] } }
   }
@@ -147,7 +147,7 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
         {lines.length <= count ? null : (
           <Press look="plain" says={`Show more (${lines.length - count})`} onPress={() => setCount(count + atOnce)} />
         )}
-        {!mayEdit ? null : (
+        {!mayEdit || table.source !== undefined ? null : (
           <Press
             icon="plus"
             says="Add a record"

@@ -117,6 +117,7 @@ function Placed({
     // Until somebody moves the map, it shows everything.
     look = kept ?? fitted(pins, size),
     whole = worldSize(look.zoom),
+    mayAdd = mayMove && table.source === undefined,
     // Groups change at every half step, and not all the time while somebody zooms.
     found = clusters(pins, Math.floor(look.zoom * 2) / 2)
   const isIn = ({ x, y }: Flat) =>
@@ -233,7 +234,7 @@ function Placed({
     if (held.isMoving) {
       if (held.pin !== undefined) write(held.pin, spot)
       setDragged(undefined)
-    } else if (mayMove && isOnMap) add(onEarth(spot))
+    } else if (mayAdd && isOnMap) add(onEarth(spot))
   }
   const pressKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
@@ -342,7 +343,7 @@ function Placed({
           <IconPress icon="plus" says="Zoom in" onPress={() => setLook(zoomed(look, look.zoom + 1))} />
           <IconPress icon="minus" says="Zoom out" onPress={() => setLook(zoomed(look, look.zoom - 1))} />
           <Press says="Show all" onPress={() => setLook(undefined)} />
-          {mayMove ? <Press icon="pin" says="Add in the middle" onPress={() => add(onEarth(look))} /> : null}
+          {mayAdd ? <Press icon="pin" says="Add in the middle" onPress={() => add(onEarth(look))} /> : null}
         </div>
       </section>
       {without.length === 0 ? null : (

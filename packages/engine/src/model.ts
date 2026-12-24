@@ -36,7 +36,14 @@ export const ratingIcons = ['star', 'heart', 'dot', 'flag'] as const
 export const barcodes = ['qr', 'code128', 'code39', 'ean13', 'ean8', 'upca'] as const
 export const dateLooks = ['iso', 'local', 'dmy', 'mdy'] as const
 
-const about = { id: fieldId, name, order, description: z.string().max(2_000).optional() }
+const about = {
+  id: fieldId,
+  name,
+  order,
+  description: z.string().max(2_000).optional(),
+  /** Filled by the source of the table, so nobody here writes it. */
+  synced: z.literal(true).optional(),
+}
 /** What a new record starts with. A date can also be "today+7", and people "me", who is whoever makes the record. */
 const start = { default: z.lazy(() => value).optional() }
 /** No two records may have the same. */
@@ -173,6 +180,8 @@ export const isWorkedOut = (field: Field): boolean =>
   field.kind === 'madeBy' ||
   field.kind === 'changedAt' ||
   field.kind === 'changedBy'
+/** Whether people, agents and workflows write its values. */
+export const canType = (field: Field): boolean => !isWorkedOut(field) && field.synced !== true
 /** A field that shows what other records have. */
 export type Taking = FieldOf<'rollup' | 'lookup' | 'match'>
 export const takesFrom = (field: Field): field is Taking =>
@@ -290,7 +299,7 @@ export const colorBy = z.union([
     .readonly(),
 ])
 export type ColorBy = z.output<typeof colorBy>
-export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery', 'gantt', 'list', 'map'] as const
+export const viewKinds = ['grid', 'kanban', 'calendar', 'timeline', 'gallery', 'gantt', 'list', 'chart', 'map'] as const
 export const scales = ['day', 'week', 'month', 'quarter', 'year', 'list'] as const
 export type Scale = (typeof scales)[number]
 /** What happens to the records that wait for one that moves: nothing, only what is needed, or the gap stays. */
@@ -349,6 +358,8 @@ export const view = z
     below: z.array(fieldId).max(2).readonly().optional(),
     /** Gallery: how large the cards are. */
     cards: z.enum(['small', 'medium', 'large']).optional(),
+    /** Chart: what is drawn from the records of the view. */
+    chart: z.lazy(() => viewChart).optional(),
     /** Map: the location that places a record. */
     place: fieldId.optional(),
   })
@@ -398,6 +409,17 @@ export const access = z
   })
   .readonly()
 export type Access = z.output<typeof access>
+/** What fills a table from elsewhere. Where that is exactly, and on whose behalf, only the server knows. */
+export const source = z
+  .object({
+    kind: z.enum(['view', 'csv']),
+    /** What it is called: a base with its table and view, or a host. */
+    name: z.string().max(1_000),
+    /** Records that are gone there stay here. */
+    keeps: z.boolean().optional(),
+  })
+  .readonly()
+export type Source = z.output<typeof source>
 const planned = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 /** A plan as it was once: the first and last day of each record, from the two fields it was read from. */
 export const baseline = z
@@ -422,6 +444,7 @@ export const table = z
     views: z.record(viewId, view).readonly(),
     templates: z.record(templateId, template).readonly().optional(),
     access: access.optional(),
+    source: source.optional(),
     baselines: z.record(baselineId, baseline).readonly().optional(),
   })
   .readonly()
@@ -516,6 +539,14 @@ export const chartKinds = [
   'scatter',
   'pivot',
   'list',
+  'radar',
+  'funnel',
+  'treemap',
+  'sankey',
+  'gauge',
+  'heatmap',
+  'waterfall',
+  'combined',
 ] as const
 export const sortedBy = z.enum(['given', 'largest', 'smallest'])
 const everyWidget = { id: widgetId, title: z.string().max(200), wide: z.boolean(), place: place.optional() }
@@ -529,37 +560,144 @@ export const textWidget = z
   })
   .readonly()
 export type TextWidget = z.output<typeof textWidget>
+const chartParts = {
+  by: fieldId.optional(),
+  /** A second field that splits each bar, line or row again. */
+  split: fieldId.optional(),
+  /** Bars and columns: the parts of one bar on top of each other instead of side by side. */
+  stacked: z.boolean().optional(),
+  /** Takes the dates of one period together. */
+  every: period.optional(),
+  sort: sortedBy.optional(),
+  /** Shows only the first ones. */
+  top: z.int().min(1).max(200).optional(),
+  measure,
+  /** Combined: what the line shows, over the columns of the measure. */
+  line: measure.optional(),
+  /** Scatter: the fields that place a record. */
+  x: fieldId.optional(),
+  y: fieldId.optional(),
+  target: z.number().optional(),
+  /** Number: counts only this period of a date field, and says how the one before it was. */
+  compare: z.object({ field: fieldId, every: period }).readonly().optional(),
+}
+/** A chart of the records of a view. A list of them is a view of its own. */
+export const viewChart = z.object({ kind: z.enum(chartKinds).exclude(['list']), ...chartParts }).readonly()
+export type ViewChart = z.output<typeof viewChart>
+/**
+ * Only what belongs to the record that is chosen in a review of the same page: the record itself, or those
+ * whose link leads to it. What a form or a button adds gets that link.
+ */
+const follows = z.object({ widget: widgetId, link: fieldId.optional() }).readonly().optional()
 export const chartWidget = z
   .object({
     ...everyWidget,
     kind: z.enum(chartKinds),
     table: tableId,
     filter: filter.optional(),
-    by: fieldId.optional(),
-    /** A second field that splits each bar, line or row again. */
-    split: fieldId.optional(),
-    /** Bars and columns: the parts of one bar on top of each other instead of side by side. */
-    stacked: z.boolean().optional(),
-    /** Takes the dates of one period together. */
-    every: period.optional(),
-    sort: sortedBy.optional(),
-    /** Shows only the first ones. */
-    top: z.int().min(1).max(200).optional(),
-    measure,
-    /** Scatter: the fields that place a record. */
-    x: fieldId.optional(),
-    y: fieldId.optional(),
+    ...chartParts,
     /** List: the fields shown, and the order. */
     fields: z.array(fieldId).max(50).readonly().optional(),
     sorts: z.array(sort).max(10).readonly().optional(),
-    target: z.number().optional(),
-    /** Number: counts only this period of a date field, and says how the one before it was. */
-    compare: z.object({ field: fieldId, every: period }).readonly().optional(),
+    follows,
   })
   .readonly()
 export type ChartWidget = z.output<typeof chartWidget>
-export const widget = z.discriminatedUnion('kind', [textWidget, chartWidget])
+/** The top of a page: its title in large letters on a color. */
+export const headerWidget = z
+  .object({
+    ...everyWidget,
+    kind: z.literal('header'),
+    text: z.string().max(2_000).optional(),
+    color: color.optional(),
+  })
+  .readonly()
+export type HeaderWidget = z.output<typeof headerWidget>
+/** What a button does. A workflow runs for the record it follows, or once for the page. */
+export const deed = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('run'), workflow: workflowId }).readonly(),
+  z.object({ kind: z.literal('open'), address: z.url({ protocol: /^https?$/ }).max(2_000) }).readonly(),
+  z.object({ kind: z.literal('page'), page: dashboardId }).readonly(),
+  z.object({ kind: z.literal('add'), table: tableId, values: filled }).readonly(),
+])
+export type Deed = z.output<typeof deed>
+/** Its title is what it says. */
+export const buttonWidget = z
+  .object({ ...everyWidget, kind: z.literal('button'), text: z.string().max(2_000).optional(), does: deed, follows })
+  .readonly()
+export type ButtonWidget = z.output<typeof buttonWidget>
+/** Records on the left, and the chosen one on the right with what can be done about it. */
+export const reviewWidget = z
+  .object({
+    ...everyWidget,
+    kind: z.literal('review'),
+    table: tableId,
+    filter: filter.optional(),
+    sorts: z.array(sort).max(10).readonly().optional(),
+    fields: z
+      .array(z.object({ field: fieldId, edits: z.boolean() }).readonly())
+      .max(100)
+      .readonly(),
+    /** Each one sets some fields of the chosen record, such as Approve. */
+    buttons: z
+      .array(z.object({ label: z.string().min(1).max(60), color: color.optional(), values: filled }).readonly())
+      .max(10)
+      .readonly()
+      .optional(),
+    comments: z.boolean().optional(),
+    follows,
+  })
+  .readonly()
+export type ReviewWidget = z.output<typeof reviewWidget>
+/** Adds a record without leaving the page. */
+export const formWidget = z
+  .object({
+    ...everyWidget,
+    kind: z.literal('form'),
+    table: tableId,
+    fields: z
+      .array(z.object({ field: fieldId, label: z.string().max(300).optional(), required: z.boolean() }).readonly())
+      .max(100)
+      .readonly(),
+    /** What every record gets besides the answers. */
+    values: filled.optional(),
+    /** What the button says. */
+    button: z.string().min(1).max(60).optional(),
+    follows,
+  })
+  .readonly()
+export type FormWidget = z.output<typeof formWidget>
+export const widget = z.discriminatedUnion('kind', [
+  textWidget,
+  chartWidget,
+  headerWidget,
+  buttonWidget,
+  reviewWidget,
+  formWidget,
+])
 export type Widget = z.output<typeof widget>
+export const isChart = (widget: Widget): widget is ChartWidget => 'measure' in widget
+export const pageIcons = [
+  'chart',
+  'table',
+  'form',
+  'play',
+  'people',
+  'calendar',
+  'star',
+  'mail',
+  'kanban',
+  'gallery',
+  'settings',
+  'check',
+  'warning',
+  'robot',
+  'file',
+  'clock',
+  'link',
+  'comment',
+  'bullets',
+] as const
 export const dashboard = z
   .object({
     id: dashboardId,
@@ -572,9 +710,25 @@ export const dashboard = z
       .max(100)
       .readonly()
       .optional(),
+    icon: z.enum(pageIcons).optional(),
+    /** Pages of one group stand together under its name. */
+    group: z.string().trim().min(1).max(60).optional(),
+    /** The lowest role it is for. It keeps lists short and is no permission: the page is in the base all the same. */
+    role: z.enum(roles).optional(),
   })
   .readonly()
 export type Dashboard = z.output<typeof dashboard>
+/** The pages of the base as an app of their own, without tables and building tools. */
+export const appLook = z
+  .object({
+    /** The name of the base without it. */
+    name: name.optional(),
+    color: color.optional(),
+    /** Whether people below editor see the app when they open the base. */
+    opens: z.boolean().optional(),
+  })
+  .readonly()
+export type AppLook = z.output<typeof appLook>
 
 /** An earlier step whose records are meant. Without it, the record that set the workflow off. */
 const of = stepId.optional()
@@ -777,6 +931,7 @@ export const base = z
     comments: z.record(commentId, comment).readonly(),
     /** Where the base has its day, such as Asia/Singapore. Without it, days are UTC. */
     zone: z.string().max(60).optional(),
+    app: appLook.optional(),
   })
   .readonly()
 /** Somebody who can open the base, or could once. */

@@ -12,6 +12,9 @@ import type { Mail } from './mail.ts'
 import type { MapTiles } from './maps.ts'
 import { People } from './people.ts'
 import { openStore } from './store.ts'
+import { Syncs } from './syncs.ts'
+import { newToken } from './tokens.ts'
+import { ViewLinks } from './view-links.ts'
 
 export type { Ai, Answer, Ask } from './asks.ts'
 export { type ClaudeSettings, claude, usualModel } from './claude.ts'
@@ -33,6 +36,11 @@ export interface Settings {
    * `smtpMail` makes one. Without it, there are none.
    */
   readonly mail?: Mail | undefined
+  /**
+   * What addresses of shared views are made with. Keep it outside the database, and keep it the same: with another
+   * one, links still work, but an address can no longer be copied again. A new one each time if left out.
+   */
+  readonly secret?: string
   /** How many proxies stand in front, so that it knows visitors apart. None if left out. */
   readonly proxies?: number
   /** What writes AI fields, such as `claude({ key })`. Without it, everything else works. */
@@ -55,6 +63,7 @@ export function createTables(settings: Settings) {
     ai,
     aiPerDay,
     maps,
+    secret = newToken(),
     clock = realClock,
   } = settings
   const store = openStore(database),
@@ -65,6 +74,8 @@ export function createTables(settings: Settings) {
     inbox = new Inbox(store, bases, clock, new URL(origin).origin, mail),
     automation = new Automation(store, bases, sendTo, clock, mail),
     forms = new Forms(store, bases, files, automation, clock),
+    links = new ViewLinks({ store, bases, files, clock }, { key: secret, origin: new URL(origin).origin, maps }),
+    syncs = new Syncs({ store, bases, people, files, clock }, (base, url) => automation.readFrom(base, url)),
     rooms = new Rooms(bases, inbox),
     aiFields = new AiFields({ store, bases, clock, tell: (base) => rooms.tell(base, { kind: 'ai' }) }, ai, aiPerDay)
   return {
@@ -76,6 +87,8 @@ export function createTables(settings: Settings) {
       inbox,
       forms,
       aiFields,
+      links,
+      syncs,
       mostInFile: files.limits.file,
       proxies,
       maps,
@@ -84,6 +97,7 @@ export function createTables(settings: Settings) {
     close: () => {
       inbox.close()
       forms.close()
+      syncs.close()
       automation.close()
       aiFields.close()
       store.close()

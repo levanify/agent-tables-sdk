@@ -26,7 +26,8 @@ export interface Plan {
   readonly ties: readonly Tie[]
 }
 
-function doneOf(field: Field, value: Cell): number | undefined {
+/** How much of a task is done, from 0 to 1. */
+export function doneOf(field: Field, value: Cell): number | undefined {
   if (field.kind === 'checkbox') return value === true ? 1 : 0
   if (typeof value !== 'number') return undefined
   // A percentage is kept as 0.5. Any other number is one of a hundred, and a worked-out one can be either.

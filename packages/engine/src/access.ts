@@ -1,4 +1,4 @@
-import { type Access, type Base, type Field, isWorkedOut, type Table } from './model.ts'
+import { type Access, type Base, canType, type Field, type Table } from './model.ts'
 import { atLeast, type Role } from './refusal.ts'
 import { type Json, same } from './tree.ts'
 
@@ -21,7 +21,7 @@ export const mayChange = (base: Base, table: Table, field: Field, role: Role): b
   !(field.kind === 'link' && binds(base.tables[field.table]?.access?.fields?.[field.mirror]?.change, role))
 /** Whether somebody with this role can write in the cells of a field. */
 export const canWrite = (base: Base, table: Table, field: Field, role: Role): boolean =>
-  atLeast(role, 'editor') && !isWorkedOut(field) && mayChange(base, table, field, role)
+  atLeast(role, 'editor') && canType(field) && mayChange(base, table, field, role)
 
 /**
  * Whether two states of a base have the same rules for everything that is in both. Only an owner may change

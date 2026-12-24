@@ -40,10 +40,10 @@ const tellEvery = 1_000
 const lookEvery = 60_000
 export const usualADay = 1_000
 
-/** Marks what AI wrote because of a workflow. It sets off no workflow again, so the two cannot keep each other going. */
-const afterWorkflow = 'ai after a workflow'
+/** Marks what AI wrote because of a workflow or a sync. It sets off no workflow, so they cannot keep each other going. */
+const afterOthers = 'ai after a workflow'
 export const isQuiet = ({ via, session }: Pick<Change, 'via' | 'session'>): boolean =>
-  via === 'workflow' || (via === 'ai' && session === afterWorkflow)
+  via === 'workflow' || via === 'sync' || (via === 'ai' && session === afterOthers)
 
 interface Asker {
   /** The ID of the person it is for, or "ai" where a form or workflow set it off. */
@@ -383,12 +383,14 @@ export class AiFields {
     }
   }
   /** Where the question is about, or nothing if it is no longer wanted. */
-  #placeOf({ base, table: tableId, field: fieldId, record, isByHand }: Waiting): Place | undefined {
-    const now = this.#bases.wholeOpen(base)?.base,
+  #placeOf(waiting: Waiting): Place | undefined {
+    const { base, table: tableId, field: fieldId, record, isByHand } = waiting,
+      now = this.#bases.wholeOpen(base)?.base,
       table = now?.tables[tableId],
       field = table?.fields[fieldId],
       row = table?.records[record]
     if (now === undefined || table === undefined || field === undefined || row === undefined) return undefined
+    if (isByHand && !this.#mayStill(waiting)) return undefined
     const isFree = row.values[field.id] === undefined || isByAi(row, field.id)
     return aiOf(field) === undefined || !(isByHand || isFree) ? undefined : { now, table, field, row }
   }
@@ -396,7 +398,7 @@ export class AiFields {
     const { base, isByHand } = waiting,
       place = this.#placeOf(waiting),
       ai = aiOf(place?.field)
-    if (place === undefined || ai === undefined || (isByHand && !this.#mayStill(waiting))) {
+    if (place === undefined || ai === undefined) {
       this.#done(base, waiting.turn)
       this.#tellSoon(base)
       return
@@ -471,7 +473,7 @@ export class AiFields {
           by,
           byName: `AI for ${name}`,
           via: 'ai',
-          session: isQuiet ? afterWorkflow : 'ai',
+          session: isQuiet ? afterOthers : 'ai',
         } as const
         const says = `AI: ${place.field.name}`,
           edits = [{ edit: 'setValues', table, records: [{ id: record, values: { [field]: value } }] }],

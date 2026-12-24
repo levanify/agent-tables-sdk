@@ -23,6 +23,7 @@ import {
   type Workflow,
 } from './model.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
+import { syncedProblem } from './synced.ts'
 import { apply, inverse, type Json, type Put, valueAt } from './tree.ts'
 
 const inTrash = /^tables\/[^/]+(?:\/(?:records|fields|views)\/[^/]+)?$/
@@ -291,5 +292,5 @@ export function broughtBack(base: Base, items: readonly Gone[]): BroughtBack | R
       }
     }
   // What came back can meet what was written since then.
-  return repeated(now, all) ?? tooManyLinks(now, all) ?? { base: now, puts: all, missing }
+  return syncedProblem(base, all) ?? repeated(now, all) ?? tooManyLinks(now, all) ?? { base: now, puts: all, missing }
 }

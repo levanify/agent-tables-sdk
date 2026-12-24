@@ -1,4 +1,4 @@
-import { canBeLane, isNumeric, measured, measuredText, nameField, type RawEdit } from '@agent-tables/engine'
+import { canBeLane, canType, isNumeric, measured, measuredText, nameField, type RawEdit } from '@agent-tables/engine'
 import { type DragEvent, type KeyboardEvent, type ReactNode, useState } from 'react'
 import { useMayBuild, useMayWrite } from '../../cells/base-now.ts'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
@@ -26,7 +26,8 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
     mayWrite = useMayWrite(),
     mayBuild = useMayBuild()
   const by = table.fields[view.group ?? '']
-  if (by === undefined || !canBeLane(by))
+  // Shown to somebody without an account, people and links are options, and there can be several.
+  if (by === undefined || !(canBeLane(by) || (!mayEdit && by.kind === 'choices')))
     return (
       <p className="ao-empty">
         A kanban needs a field with one choice, people or a link for its lanes. Add one, and pick it above.
@@ -34,8 +35,8 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
     )
   const lanes = lanesOf(base, table, rows, by),
     total = table.fields[view.total ?? ''],
-    // With an order of its own, the view decides where a card goes in its lane.
-    isFree = view.sorts.length === 0,
+    // With an order of its own, the view decides where a card goes in its lane, and so does a source.
+    isFree = view.sorts.length === 0 && table.source === undefined,
     // Moving a card writes in this field.
     mayMove = mayEdit && mayWrite(table, by)
   const put = (record: string, from: string, lane: string, before: string | null | undefined): boolean => {
@@ -93,9 +94,9 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
     named = target === undefined ? undefined : nameField(target),
     // Options belong to how the base is built, and linked records are records like others.
     mayShape = mayEdit && (target === undefined ? mayBuild : named !== undefined && mayWrite(target, named)),
-    mayName = addLane(base, table, by, 'x') !== undefined,
+    mayName = canType(by) && addLane(base, table, by, 'x') !== undefined,
     // People come in the order of their names.
-    mayShift = by.kind !== 'person'
+    mayShift = by.kind !== 'person' && canType(by)
   return (
     <div className="at-lanes" data-screen>
       {lanes.map((lane, index) => {
@@ -131,7 +132,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
             data-shut={isShut || undefined}
             data-over={(over?.lane === key && over.card === undefined) || undefined}
             onDragOver={(event) => {
-              if (!mayEdit) return
+              if (!mayMove) return
               allowDrop(event, 'lane')
               if (!allowDrop(event, 'record')) return
               const next = overIn(event, key)
@@ -228,7 +229,7 @@ export function Kanban({ act, base, table, view, rows, mayEdit, open }: ViewProp
                     onPress={() => setMore({ ...more, [key]: count + atOnce })}
                   />
                 )}
-                {!mayEdit || (key !== '' && !mayMove) ? null : (
+                {!mayEdit || table.source !== undefined || (key !== '' && !mayMove) ? null : (
                   <Press
                     icon="plus"
                     says="Add"

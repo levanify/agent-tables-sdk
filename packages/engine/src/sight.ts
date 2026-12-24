@@ -1,7 +1,20 @@
 import { binds, isLimited } from './access.ts'
 import { aiOf, madeFrom } from './ai.ts'
 import type { Change } from './change.ts'
-import type { Base, Baseline, Comment, Dashboard, Field, Row, Table, Value, View } from './model.ts'
+import {
+  type Base,
+  type Baseline,
+  type Comment,
+  type Dashboard,
+  type Field,
+  isChart,
+  type Row,
+  type Source,
+  type Table,
+  type Value,
+  type View,
+  type Widget,
+} from './model.ts'
 import type { Role } from './refusal.ts'
 import { type Json, type Put, same, valueAt } from './tree.ts'
 
@@ -168,11 +181,11 @@ interface Lens {
 export type HiddenNames = ReadonlyMap<string, string>
 export function hiddenNames(whole: Base, seen: Pick<Base, 'forms' | 'workflows'>): HiddenNames {
   const names = new Map<string, string>()
+  // AI writes for whoever set it off.
   for (const [all, left, says] of [
     [whole.forms, seen.forms, 'A form'],
     [whole.workflows, seen.workflows, 'A workflow'],
   ] as const)
-    // AI writes for whoever set it off.
     for (const { id, name } of Object.values(all))
       if (left[id] === undefined) names.set(name, says).set(`AI for ${name}`, 'AI')
   return names
@@ -280,7 +293,10 @@ export class Sight {
       kept(items, (item) => (rules.restsOnHidden(item) ? undefined : item))
     const forms = again('forms', () => left(whole.forms)),
       workflows = again('workflows', () => left(whole.workflows)),
-      dashboards = again('dashboards', () => kept(whole.dashboards, (one) => dashboardLeft(rules, one))),
+      dashboards =
+        last?.whole.workflows === whole.workflows
+          ? again('dashboards', () => pagesLeft(rules, whole, workflows))
+          : pagesLeft(rules, whole, workflows),
       comments = again('comments', () => kept(whole.comments, (one) => commentLeft(rules, reach, one)))
     const names = hiddenNames(whole, { forms, workflows })
     const lenses = new Map<string, Lens>()
@@ -290,7 +306,10 @@ export class Sight {
         fields = Object.values(table.fields)
       const lens: Lens = {
         seen: reach.get(table.id),
-        fields: out.size === 0 ? undefined : new Set(fields.flatMap(({ id }) => (out.has(id) ? [] : [id]))),
+        fields:
+          out.size === 0 && Object.keys(table.access?.fields ?? {}).every((id) => table.fields[id] !== undefined)
+            ? undefined
+            : new Set(fields.flatMap(({ id }) => (out.has(id) ? [] : [id]))),
         links: fields.flatMap((field) => {
           const seen = field.kind === 'link' && field.holds ? reach.get(field.table) : undefined
           return seen === undefined ? [] : [[field.id, seen] as const]
@@ -311,6 +330,7 @@ export class Sight {
       comments,
       zone: whole.zone,
       people: whole.people,
+      app: whole.app,
     }
     const seen = withParts(whole, parts)
     this.#last = { whole, seen, hidden: { tables: rules.tables, fields: rules.fields, key }, reach, lenses }
@@ -390,6 +410,7 @@ export class Sight {
       records,
       views: isThere ? views : { ...views, ...plainView(table) },
       templates,
+      source: table.source === undefined ? undefined : withoutPlace(table.source),
       baselines,
       access: isWhole ? table.access : locked.length === 0 ? undefined : { fields: Object.fromEntries(locked) },
     })
@@ -419,6 +440,8 @@ export class Sight {
     return kept(table.records, (_row, id) => seenRow(id))
   }
 }
+/** What fills a table can be named after a base or a host that is nobody's business here. */
+const withoutPlace = (source: Source): Source => ({ ...source, name: 'elsewhere' })
 /** A saved plan without the days of records that are not seen. */
 function planLeft(plan: Baseline, { seen }: Lens): Baseline {
   const days = seen === undefined ? plan.days : kept(plan.days, (one, id) => (seen.has(id) ? one : undefined))
@@ -448,18 +471,71 @@ const plainView = ({ id }: Table): Items<View> => {
   const view = `v_${id.slice(2)}`
   return { [view]: { id: view, name: 'All records', order: 1, kind: 'grid', sorts: [], hidden: [], widths: {} } }
 }
-/** Without the widgets that rest on something hidden, or that a hidden filter of the dashboard counts for. */
-function dashboardLeft(rules: Rules, dashboard: Dashboard): Dashboard | undefined {
-  const wide = (dashboard.filters ?? []).filter((one) => rules.restsOnHidden(one)),
-    widgets = dashboard.widgets.filter(
-      (widget) =>
-        widget.kind === 'text' || !(rules.restsOnHidden(widget) || wide.some(({ table }) => table === widget.table)),
+/** The part of a page, without the fields and buttons in it that rest on something hidden. */
+function widgetLeft(rules: Rules, widget: Widget): Widget | undefined {
+  if (widget.kind === 'text' || widget.kind === 'header') return widget
+  const isLeft = (item: object) => !('table' in widget && rules.restsOnHidden(item, widget.table))
+  const some = <Item extends object>(items: readonly Item[]): readonly Item[] =>
+    items.every(isLeft) ? items : items.filter(isLeft)
+  if (widget.kind === 'review') {
+    const { fields, buttons, ...rest } = widget
+    return rules.restsOnHidden(rest)
+      ? undefined
+      : withParts(widget, { ...rest, fields: some(fields), buttons: buttons && some(buttons) } as Required<
+          typeof widget
+        >)
+  }
+  if (widget.kind !== 'list' || widget.fields === undefined) return rules.restsOnHidden(widget) ? undefined : widget
+  const { fields, ...rest } = widget,
+    left = fields.filter((field) => isLeft({ field }))
+  return rules.restsOnHidden(rest) || (left.length === 0 && fields.length > 0)
+    ? undefined
+    : left.length === fields.length
+      ? widget
+      : { ...widget, fields: left }
+}
+/** Without the widgets that rest on something hidden, or that a hidden filter of the page counts for. */
+function pageLeft(rules: Rules, page: Dashboard): Dashboard | undefined {
+  const wide = (page.filters ?? []).filter((one) => rules.restsOnHidden(one))
+  const widgets = page.widgets.flatMap((widget) =>
+    (isChart(widget) || widget.kind === 'review') && wide.some(({ table }) => table === widget.table)
+      ? []
+      : (widgetLeft(rules, widget) ?? []),
+  )
+  const left = withWidgets(page, widgets)
+  if (left === undefined || wide.length === 0) return left
+  const { filters, ...rest } = left,
+    others = filters?.filter((one) => !wide.includes(one)) ?? []
+  return { ...rest, ...(others.length === 0 ? {} : { filters: others }) }
+}
+function withWidgets(page: Dashboard, widgets: Dashboard['widgets']): Dashboard | undefined {
+  if (widgets.length === page.widgets.length && widgets.every((one, at) => one === page.widgets[at])) return page
+  return widgets.length === 0 ? undefined : { ...page, widgets }
+}
+/** The pages, without buttons for a workflow or page that is not left, and without what followed a review that went. */
+function pagesLeft(rules: Rules, { dashboards, workflows }: Base, left: Base['workflows']): Base['dashboards'] {
+  let pages = kept(dashboards, (page) => pageLeft(rules, page))
+  const isGone = (all: Items<object>, now: Items<object>, id: string) => all[id] !== undefined && now[id] === undefined
+  for (let isDone = false; !isDone; ) {
+    const now = pages
+    const stays = (page: Dashboard, widget: Widget): boolean => {
+      if (widget.kind === 'button' && widget.does.kind === 'run' && isGone(workflows, left, widget.does.workflow))
+        return false
+      if (widget.kind === 'button' && widget.does.kind === 'page' && isGone(dashboards, now, widget.does.page))
+        return false
+      const review = 'follows' in widget ? widget.follows?.widget : undefined,
+        has = (one: Dashboard | undefined) => one?.widgets.some(({ id }) => id === review) === true
+      return review === undefined || has(page) || !has(dashboards[page.id])
+    }
+    pages = kept(now, (page) =>
+      withWidgets(
+        page,
+        page.widgets.filter((widget) => stays(page, widget)),
+      ),
     )
-  if (widgets.length === dashboard.widgets.length && wide.length === 0) return dashboard
-  if (widgets.length === 0) return undefined
-  const { filters, ...rest } = dashboard,
-    left = filters?.filter((one) => !wide.includes(one)) ?? []
-  return { ...rest, widgets, ...(left.length === 0 ? {} : { filters: left }) }
+    isDone = pages === now
+  }
+  return pages
 }
 const commentLeft = (rules: Rules, reach: Reach, comment: Comment): Comment | undefined =>
   rules.tables.has(comment.table) || reach.get(comment.table)?.has(comment.record) === false ? undefined : comment

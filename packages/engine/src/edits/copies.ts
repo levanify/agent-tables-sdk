@@ -16,6 +16,7 @@ import {
 } from '../model.ts'
 import { makerOf } from '../people.ts'
 import { isRefusal, refuse } from '../refusal.ts'
+import { withoutMark, withoutSource } from '../synced.ts'
 import { find } from '../values.ts'
 import { copyRule } from './access.ts'
 import { noteAi } from './ai.ts'
@@ -131,9 +132,10 @@ export const copyEdits = [
       const fields: Record<string, Field> = {},
         added = new Map<string, { readonly name: string; readonly order: number; readonly id: string }[]>()
       for (const field of fieldsOf(table)) {
+        const free = withoutMark(field)
         // What it finds in its own table it finds in the copy from then on.
-        if (field.kind === 'match' && field.table === table.id) fields[field.id] = { ...field, table: id }
-        else if (field.kind !== 'link') fields[field.id] = field
+        if (free.kind === 'match' && free.table === table.id) fields[field.id] = { ...free, table: id }
+        else if (field.kind !== 'link') fields[field.id] = free
         else if (field.table === table.id) fields[field.id] = { ...field, table: id }
         else {
           const target = base.tables[field.table],
@@ -177,7 +179,7 @@ export const copyEdits = [
           return [to, { ...rest, id: to, at: context.now, ...makerOf(base, context), values }]
         }),
       )
-      const { baselines: _baselines, ...rest } = table
+      const { baselines: _baselines, ...rest } = withoutSource(table)
       puts.set(`tables/${id}`, {
         ...rest,
         id,
@@ -216,7 +218,7 @@ export const copyEdits = [
       )
       if (isRefusal(orders)) return orders
       for (const [other, order] of orders) if (other !== id) puts.set(`tables/${table.id}/fields/${other}/order`, order)
-      const copy = { ...field, id, name, order: orders.get(id) ?? last(fields) },
+      const copy = { ...withoutMark(field), id, name, order: orders.get(id) ?? last(fields) },
         at = `tables/${table.id}/fields/${id}`
       if (field.kind === 'link') {
         const target = base.tables[field.table],

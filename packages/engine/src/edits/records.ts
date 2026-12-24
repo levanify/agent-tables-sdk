@@ -31,13 +31,11 @@ import {
   placeBefore,
   tableIn,
   tableKey,
+  values,
 } from './edit.ts'
 import { noteChange, startsOf } from './keeping.ts'
 
 export const mostRecords = 50_000
-export const values = z
-  .record(z.string(), z.json())
-  .describe('Field names or IDs, each with its value. Null makes it blank')
 const newOptions = z.boolean().optional().describe('Make the options of a choice that are not there yet')
 export const recordKey = key.describe('The ID of a record, r_...')
 

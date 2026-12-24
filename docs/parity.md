@@ -13,10 +13,8 @@ Lark Base, Notion and SmartSuite. Vendor columns come from the vendors' document
 
 Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 
-1. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
-2. **Custom app pages** with buttons and record review.
-3. **Public links to a view, synced tables, AI fields and scripts.**
-4. More chart kinds and other languages.
+1. Other languages.
+2. A ready-made connection to Google Sheets in workflows, which needs OAuth.
 
 ## Fields
 
@@ -70,8 +68,8 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Locked views | paid | view switch | 4 | yes | |
 | Personal views | paid | ? | 6 | yes, others never get them | |
 | Map | no | no | 3 | yes, land and borders, or tiles of a server you choose | |
-| Chart as a view | no | pivot | 2 | no, only on dashboards | later |
-| Public link to a view | yes | no | 5 | no | decide |
+| Chart as a view | no | pivot | 2 | yes, every chart kind | |
+| Public link to a view | yes | no | 5 | yes | |
 
 ## Records
 
@@ -91,7 +89,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Record templates | paid | no mention | 2 | yes | |
 | Find and merge duplicates | paid | ? | 2 | yes | |
 | Notifications, watching a record | yes | ? | ? | yes | |
-| Print, save as PDF | yes | no | ? | yes, views, records and dashboards | |
+| Print, save as PDF | yes | no | ? | yes, views, records and pages | |
 
 ## Forms
 
@@ -115,8 +113,8 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | Pivot table | paid | yes | 2 | yes | |
 | Dashboard filters, click through to records | yes | table filter | ? | yes | |
 | Free layout | yes | yes | ? | yes | |
-| Radar, funnel, treemap, sankey and similar | no | yes | 2 have some | no | later |
-| Custom app pages with buttons and record review | yes | no | ? | no | later: largest gap we could build |
+| Radar, funnel, treemap, sankey and similar | no | yes | 2 have some | yes, also gauge, heatmap, waterfall and columns with a line | |
+| Custom app pages with buttons and record review | yes | no | ? | yes, also as an app at its own address. No pictures on pages | |
 
 ## Workflows
 
@@ -158,7 +156,7 @@ of the whole base. Rules are for roles, not for single people or groups.
 | Update or add by matching fields | yes | ? | ? | yes | |
 | Webhooks that report changes | yes | no, in-page events | 3 | yes, signed and in order | |
 | MCP that reads and edits bases | yes | no, documentation only | 6 | yes | |
-| Synced tables | paid | no, needs an own agent | 4 | no | decide |
+| Synced tables | paid | no, needs an own agent | 4 | yes | |
 | Extensions | paid, about 35 | plugins in code | ? | in code, 2 come with the app | |
 | Languages of the interface | ? | 19 | ? | English | later |
 | Records in one base | 1,000 free, 50,000 Team, 125,000 Business | ? | ? | 100,000 | |

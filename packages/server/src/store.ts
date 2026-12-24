@@ -57,6 +57,12 @@ const steps = [
    CREATE INDEX change_hooks_base ON change_hooks (base);
    CREATE TABLE reports (id TEXT PRIMARY KEY, hook TEXT NOT NULL REFERENCES change_hooks ON DELETE CASCADE, turn INTEGER NOT NULL, body TEXT NOT NULL, tries INTEGER NOT NULL, next INTEGER NOT NULL, problem TEXT) STRICT;
    CREATE UNIQUE INDEX reports_hook ON reports (hook, turn);`,
+  // Links that show one view to anybody, and what fills tables from elsewhere.
+  `CREATE TABLE view_links (id TEXT PRIMARY KEY, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, in_table TEXT NOT NULL, view TEXT NOT NULL, print TEXT NOT NULL UNIQUE, turn INTEGER NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, created TEXT NOT NULL, ends INTEGER, password TEXT, csv INTEGER NOT NULL) STRICT;
+   CREATE INDEX view_links_base ON view_links (base);
+   CREATE TABLE syncs (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, in_table TEXT NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, source TEXT NOT NULL, source_base TEXT, next INTEGER, updated TEXT, problem TEXT, PRIMARY KEY (base, in_table)) STRICT;
+   CREATE INDEX syncs_next ON syncs (next);
+   CREATE INDEX syncs_source ON syncs (source_base);`,
   // Who added a file. Until it is in a record, only they can read it if not all of the base is theirs to see.
   'ALTER TABLE files ADD COLUMN person TEXT;',
 ]

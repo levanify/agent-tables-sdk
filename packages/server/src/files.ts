@@ -158,11 +158,19 @@ export class Files {
     for (const id of seen.keys()) this.#store.run('UPDATE files SET used = 1 WHERE base = ? AND id = ?', base, id)
     return undefined
   }
-  /** Lets a copy of a base have the files that it names. Those of comments stay behind with them. They share the content. */
-  share(from: string, to: string, base: Base): void {
-    for (const id of new Set(filesNamed(base as unknown as Json).map((file) => file.id)))
+  /** Whether the files of these records, which are in another base, still fit into this one. */
+  hasRoom(to: string, tree: Json): boolean {
+    const more = new Map(filesNamed(tree).map(({ id, size }) => [id, size]))
+    if (more.size === 0) return true
+    for (const id of more.keys()) if (this.find(to, id) !== undefined) more.delete(id)
+    const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', to)?.['held'] ?? 0)
+    return more.values().reduce((sum, size) => sum + size, held) <= this.limits.base
+  }
+  /** Lets another base have the files that these records name. Those of comments stay behind with them. They share the content. */
+  share(from: string, to: string, tree: Base): void {
+    for (const id of new Set(filesNamed(tree as unknown as Json).map((file) => file.id)))
       this.#store.run(
-        'INSERT INTO files (base, id, about, size, hash, added, used) SELECT ?, id, about, size, hash, added, 1 FROM files WHERE base = ? AND id = ?',
+        'INSERT OR IGNORE INTO files (base, id, about, size, hash, added, used) SELECT ?, id, about, size, hash, added, 1 FROM files WHERE base = ? AND id = ?',
         to,
         from,
         id,

@@ -5,7 +5,15 @@ import { describeBase } from './describe.ts'
 import { mended } from './edits/screens.ts'
 import { type Answers, asked, endOf, openForm, prefilled, submission } from './forms.ts'
 import { nudged, placesOf, withPlace } from './layout.ts'
-import { type Base, base as baseShape, type ChartWidget, type Dashboard, type Form, type Place } from './model.ts'
+import {
+  type Base,
+  base as baseShape,
+  type ChartWidget,
+  type Dashboard,
+  type Form,
+  isChart,
+  type Place,
+} from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 
@@ -388,7 +396,7 @@ describe('dashboards', () => {
     }).dashboards.d_1 as Dashboard
     expect(next.widgets).toEqual(kept.map((one) => ({ ...one, place })))
     const table = tableNamed(base, 'People')
-    for (const widget of kept) if (widget.kind !== 'text') chartOf(base, table, widget, rowsOf(base, table, widget))
+    for (const widget of kept) if (isChart(widget)) chartOf(base, table, widget, rowsOf(base, table, widget))
     expect(describeBase(base).dashboards[0]?.widgets).toHaveLength(6)
   })
   test('bases from before open as they were', () => {

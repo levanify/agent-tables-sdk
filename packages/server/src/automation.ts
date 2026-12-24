@@ -12,6 +12,7 @@ import {
   idsFrom,
   isRefusal,
   type Json,
+  needsRecord,
   openForm,
   passesAll,
   type RawEdit,
@@ -139,6 +140,10 @@ export class Automation {
         void this.#afterOthers(String(base), String(id))
       this.#look()
     })
+  }
+  /** Text from an address on one of the hosts that may be sent to. */
+  readFrom(base: string, url: string): Promise<string | Refusal> {
+    return this.#sends.read(base, url)
   }
   close(): void {
     this.#isClosed = true
@@ -332,7 +337,7 @@ export class Automation {
     if (!workflow.on) return refuse('invalid', `${workflow.name} is off. Turn it on first`)
     const table = now.tables[workflow.table],
       chosen = [...new Set(records)]
-    if (chosen.length === 0) return refuse('invalid', 'Choose at least one record')
+    if (chosen.length === 0 && needsRecord(workflow)) return refuse('invalid', 'Choose at least one record')
     if (chosen.length > mostPressed) return refuse('too_large', `Choose at most ${mostPressed} records`)
     for (const id of chosen) {
       const row = recordId.safeParse(id).success ? table?.records[id] : undefined

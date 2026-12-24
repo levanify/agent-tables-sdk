@@ -1,21 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
-import { messageOf } from './resource.ts'
 
-/** Runs one action at a time and keeps what went wrong. */
-export function useAction() {
-  const [state, setState] = useState<{ readonly busy: boolean; readonly error?: string }>({ busy: false })
-  const run = async (work: () => Promise<unknown>): Promise<void> => {
-    if (state.busy) return
-    setState({ busy: true })
-    try {
-      await work()
-      setState({ busy: false })
-    } catch (error) {
-      setState({ busy: false, error: messageOf(error) })
-    }
-  }
-  return { ...state, run }
-}
+export { useAction } from '@agent-tables/react'
+
 export function Form({
   children,
   onSend,

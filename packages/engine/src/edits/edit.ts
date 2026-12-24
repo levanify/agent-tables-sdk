@@ -85,10 +85,23 @@ export function chain(
   return all
 }
 
+/** Turns each name into an ID, or says which one is wrong. */
+export function each<From, To>(list: readonly From[], turn: (one: From) => To | Refusal): readonly To[] | Refusal {
+  const done: To[] = []
+  for (const one of list) {
+    const next = turn(one)
+    if (isRefusal(next)) return next
+    done.push(next)
+  }
+  return done
+}
 export const tableIn = (base: Base, key: string): Table | Refusal => find('table', base.tables, key)
 export const key = z.string().min(1).max(300)
 export const tableKey = key.describe('The ID or name of a table')
 export const fieldKey = key.describe('The ID or name of a field')
+export const values = z
+  .record(z.string(), z.json())
+  .describe('Field names or IDs, each with its value. Null makes it blank')
 export const ownId = z
   .string()
   .max(62)

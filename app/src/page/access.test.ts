@@ -131,7 +131,7 @@ const withView = (base: Base, view: object): Base => {
 
 const building = [
   'Add a table',
-  'Add a dashboard',
+  'Add a page',
   'Add a field',
   'Menu of Jobs',
   'Menu of Name',

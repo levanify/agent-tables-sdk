@@ -36,6 +36,7 @@ import {
   unseenStay,
 } from '@agent-tables/engine'
 import { z } from 'zod'
+import { type Action, action, type Result } from './action.ts'
 import { type OpenBase, trashItems } from './bases.ts'
 import { hookInput } from './change-hooks.ts'
 import { connectionInput } from './connections.ts'
@@ -44,29 +45,9 @@ import { excelOf, planImport, tablesFromExcel } from './exchange.ts'
 import { formPassword } from './forms.ts'
 import type { Parts } from './http.ts'
 import type { Actor } from './people.ts'
+import { shareActions } from './share-actions.ts'
 import { newId } from './tokens.ts'
 import { placeOf } from './watches.ts'
-
-type Result = object | Refusal
-/** One thing an agent can do. The MCP tools, the HTTP API and its description are all made from these. */
-export interface Action {
-  readonly name: string
-  readonly says: string
-  readonly reads: boolean
-  readonly method: 'GET' | 'POST'
-  /** Under /v1. A part such as :base is taken from the input. */
-  readonly path: string
-  readonly input: z.ZodObject
-  readonly run: (parts: Parts, actor: Actor, input: unknown) => Result | Promise<Result>
-}
-function action<Shape extends z.ZodRawShape>(
-  about: Omit<Action, 'input' | 'run'>,
-  shape: Shape,
-  run: (parts: Parts, actor: Actor, input: z.output<z.ZodObject<Shape, z.core.$strict>>) => Result | Promise<Result>,
-): Action {
-  const input = z.strictObject(shape)
-  return { ...about, input, run: (parts, actor, given) => run(parts, actor, input.parse(given)) }
-}
 
 const base = z.string().describe('The ID of a base, a_...')
 const revision = z.int().nonnegative()
@@ -166,7 +147,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'read_base',
-      says: 'The tables with their fields and views, and the forms, dashboards and workflows. Not the records. Pass revision on to edit_base.',
+      says: 'The tables with their fields and views, and the forms, pages (as "dashboards") and workflows. Not the records. Pass revision on to edit_base.',
       reads: true,
       method: 'GET',
       path: '/bases/:base',
@@ -557,12 +538,12 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'run_workflow',
-      says: 'Run a workflow with "when": "pressed" on some records, as a person does with a button. The reply says what each step did.',
+      says: 'Run a workflow with "when": "pressed" on some records, as a person does with a button. One that has nothing to do with a record runs once without any. The reply says what each step did.',
       reads: false,
       method: 'POST',
       path: '/bases/:base/workflows/run',
     },
-    { base, workflow, records: z.array(z.string()).min(1).max(1_000).describe('IDs of records, r_...') },
+    { base, workflow, records: z.array(z.string()).max(1_000).default([]).describe('IDs of records, r_...') },
     ({ automation }, actor, { base, workflow, records }) => automation.press(actor, base, workflow, records),
   ),
   action(
@@ -1010,6 +991,7 @@ export const actions: readonly Action[] = [
           }
     },
   ),
+  ...shareActions,
 ]
 
 function bytesIn(base64: string): Uint8Array | Refusal {

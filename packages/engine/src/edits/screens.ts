@@ -1,12 +1,10 @@
 import { z } from 'zod'
 import { isList } from '../cells.ts'
-import { addsUp } from '../charts.ts'
 import { readWhen } from '../days.ts'
 import { asFilter, keepRules, rulesIn } from '../filters.ts'
 import { hasOptions, isAsked, isSection } from '../forms.ts'
 import {
   type Base,
-  type ChartWidget,
   canAsk,
   chartKinds,
   color,
@@ -18,16 +16,14 @@ import {
   fieldsOf,
   fileKinds,
   formId,
-  how,
   inOrder,
   isWorkedOut,
   mostAsked,
   name,
-  period,
+  pageIcons,
   type Question,
   type Rule,
   rowHeights,
-  sortedBy,
   summaryKinds,
   type Table,
   tests,
@@ -41,26 +37,41 @@ import {
   widgetId,
 } from '../model.ts'
 import { placeIn, pointOf } from '../places.ts'
-import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { isRefusal, type Refusal, refuse, roles } from '../refusal.ts'
 import { summariesFor, summaryIn } from '../summaries.ts'
 import { type Json, same } from '../tree.ts'
 import { dateIn, find, ruleField, valueIn } from '../values.ts'
 import { canBeLane, viewGuess } from '../view-fields.ts'
 import { colorByOf, groupsOf, type ViewSettings } from '../views.ts'
+import { chartIn, chartParts, chartSays, partsOfChart, strangePart } from './chart-parts.ts'
 import {
   before,
   type Context,
+  each,
   edit,
   fieldKey,
   idFor,
   key,
   last,
   ownId,
+  type Puts,
   placeBefore,
   tableIn,
   tableKey,
 } from './edit.ts'
+import {
+  buttonIn,
+  formWidgetIn,
+  namedFields,
+  type PageInput,
+  pageParts,
+  partsOfPage,
+  reviewIn,
+  withFollows,
+} from './page-widgets.ts'
 import { extrasIn, extrasParts, keptExtras } from './view-extras.ts'
+
+export { each }
 
 const ruleInput = z.strictObject({
   field: fieldKey,
@@ -169,16 +180,6 @@ export function filterIn(
   if (isRefusal(groups)) return groups
   const filled = groups.filter((group) => rulesIn(group).length > 0)
   return { match: input.match, rules, ...(filled.length === 0 ? {} : { groups: filled }) }
-}
-/** Turns each name into an ID, or says which one is wrong. */
-export function each<From, To>(list: readonly From[], turn: (one: From) => To | Refusal): readonly To[] | Refusal {
-  const done: To[] = []
-  for (const one of list) {
-    const next = turn(one)
-    if (isRefusal(next)) return next
-    done.push(next)
-  }
-  return done
 }
 export const idOf = (table: Table) => (key: string) => {
   const field = find('field', table.fields, key)
@@ -610,39 +611,22 @@ const widgetInput = z.strictObject({
   id: widgetId.optional(),
   title: z.string().max(200),
   kind: z
-    .enum([...chartKinds, 'text'])
-    .describe('bars lie on their side, columns stand up. pivot is a table of by against split. list shows records'),
-  table: tableKey.optional().describe('Every kind but text needs one'),
+    .enum([...chartKinds, 'text', 'header', 'button', 'review', 'form'])
+    .describe(
+      `${chartSays}. list shows records. header is the top of a page. button does something, form adds a record, and review goes through records one by one`,
+    ),
+  table: tableKey.optional().describe('Every kind but text, header and button needs one'),
   filter: filterInput.nullable().optional(),
-  by: fieldKey.nullable().optional().describe('The field whose values make the bars, points, slices or rows'),
-  split: fieldKey
-    .nullable()
-    .optional()
-    .describe('A second field that splits each bar, line or area, makes the columns of a pivot, or colours a scatter'),
-  stacked: z.boolean().optional().describe('bars and columns with a split: on top of each other, not side by side'),
-  every: period.nullable().optional().describe('Takes dates together: a point for each month and so on'),
-  sort: sortedBy.nullable().optional().describe('given keeps the order of the options or dates'),
-  top: z.int().min(1).max(200).nullable().optional().describe('Only the first ones. pie and donut add up the rest'),
-  measure: z
-    .strictObject({ how: how.exclude(['list']), field: fieldKey.nullable().optional() })
-    .default({ how: 'count' }),
-  x: fieldKey.nullable().optional().describe('scatter: a number or date field'),
-  y: fieldKey.nullable().optional().describe('scatter: a number field'),
-  fields: z.array(fieldKey).max(50).optional().describe('list: the fields to show. The first few without it'),
-  sorts: z.array(sortInput).max(10).optional().describe('list: the order'),
-  target: z.number().nullable().optional().describe('number: what it should reach'),
-  compare: z
-    .strictObject({ field: fieldKey, every: period })
-    .nullable()
-    .optional()
-    .describe('number: counts only the current period of this date field, and shows the change from the one before'),
-  text: z.string().max(20_000).optional().describe('text: Markdown'),
+  ...chartParts,
+  sorts: z.array(sortInput).max(10).optional().describe('list and review: the order'),
+  text: z.string().max(20_000).optional().describe('text: Markdown. header and button: a line below the title'),
   extension: z
     .string()
     .min(1)
     .max(100)
     .optional()
     .describe('text: the ID of an extension of the page that draws this instead. The text shows where it is missing'),
+  ...pageParts,
   wide: z.boolean().default(false),
   place: placeInput
     .nullable()
@@ -654,85 +638,59 @@ type WidgetPart = Exclude<
   keyof WidgetInput,
   'id' | 'title' | 'kind' | 'table' | 'filter' | 'measure' | 'wide' | 'place'
 >
-const split = ['by', 'split', 'stacked', 'every', 'sort', 'top'] as const
 /** What can be set for each kind of widget, besides what they all have. */
 export const widgetParts: Readonly<Record<Widget['kind'], readonly WidgetPart[]>> = {
-  number: ['target', 'compare'],
-  bars: split,
-  columns: split,
-  line: ['by', 'split', 'every'],
-  area: ['by', 'split', 'every'],
-  pie: ['by', 'every', 'sort', 'top'],
-  donut: ['by', 'every', 'sort', 'top'],
-  scatter: ['x', 'y', 'split'],
-  pivot: ['by', 'split', 'every', 'sort', 'top'],
-  list: ['fields', 'sorts', 'top'],
+  ...(Object.fromEntries(
+    Object.entries(partsOfChart).map(([kind, parts]) => [kind, [...parts, 'follows']]),
+  ) as unknown as Record<keyof typeof partsOfChart, readonly WidgetPart[]>),
+  list: ['fields', 'sorts', 'top', 'follows'],
   text: ['text', 'extension'],
+  ...partsOfPage,
 }
-const optionalParts = [...new Set(Object.values(widgetParts).flat())].filter((part) => part !== 'by')
 function widgetIn(base: Base, input: WidgetInput, context: Context, held: Held): Widget | Refusal {
-  const { kind, title, wide, measure } = input,
+  const { id, title, kind, table: tableName, filter: rules, wide, place, measure: _measure, ...parts } = input,
     said = title === '' ? `The ${kind}` : `"${title}"`
-  const about = { id: input.id ?? context.id('g_'), title, wide, ...(input.place ? { place: input.place } : {}) }
-  for (const part of optionalParts)
-    if (input[part] !== undefined && input[part] !== null && !widgetParts[kind].includes(part))
-      return refuse('invalid', `${said} is a ${kind}, which has no "${part}"`)
+  const about = { id: id ?? context.id('g_'), title, wide, ...(place ? { place } : {}) }
+  const strange = strangePart(said, kind, widgetParts[kind], parts)
+  if (strange !== undefined) return strange
+  const { text } = input
   if (kind === 'text')
-    return {
-      ...about,
-      kind,
-      text: input.text ?? '',
-      ...(input.extension === undefined ? {} : { extension: input.extension }),
-    }
-  if (input.table === undefined) return refuse('invalid', `${said} needs a table`)
-  const table = tableIn(base, input.table)
+    return { ...about, kind, text: text ?? '', ...(input.extension ? { extension: input.extension } : {}) }
+  if (kind === 'header')
+    return text !== undefined && text.length > 2_000
+      ? refuse('too_large', 'The text of a header has at most 2000 characters')
+      : { ...about, kind, ...(text ? { text } : {}), ...(input.color ? { color: input.color } : {}) }
+  if (kind === 'button') return buttonIn(base, about, input)
+  if (tableName === undefined) return refuse('invalid', `${said} needs a table`)
+  const table = tableIn(base, tableName)
   if (isRefusal(table)) return table
-  const named = each([input.by, input.split, input.x, input.y, measure.field, input.compare?.field], (one) =>
-      one === undefined || one === null ? undefined : find('field', table.fields, one),
-    ),
-    filter =
-      input.filter === undefined || input.filter === null ? undefined : filterIn(base, table, input.filter, held),
-    fields = input.fields === undefined ? undefined : each(input.fields, idOf(table)),
+  if (kind === 'form') return formWidgetIn(base, table, about, input)
+  const filter = rules === undefined || rules === null ? undefined : filterIn(base, table, rules, held),
     sorts = input.sorts === undefined ? undefined : sortsIn(table, input.sorts)
-  if (isRefusal(named)) return named
   if (isRefusal(filter)) return filter
-  if (isRefusal(fields)) return fields
   if (isRefusal(sorts)) return sorts
-  const [by, second, x, y, of, date] = named
-  if (widgetParts[kind].includes('by') && by === undefined)
-    return refuse('invalid', `${said} needs a field to split by`)
-  if (kind === 'scatter' && (x === undefined || y === undefined))
-    return refuse('invalid', `${said} needs an x and a y field`)
-  if (measure.how !== 'count' && of === undefined)
-    return refuse('invalid', `${said} needs a field to take the ${measure.how} of`)
-  if (date !== undefined && !isDay(date)) return refuse('invalid', `${date.name} is not a date`)
-  if (second !== undefined && second.id === by?.id) return refuse('invalid', `${said} is split by ${second.name} twice`)
-  const isStacked = input.stacked === true || (kind === 'area' && second !== undefined)
-  if (isStacked && !addsUp(measure as ChartWidget['measure']))
-    return refuse('invalid', `${said} cannot stack the ${measure.how}, because only counts and sums add up`)
+  const shown = {
+    ...(rulesIn(filter).length === 0 ? {} : { filter }),
+    ...(sorts === undefined ? {} : { sorts }),
+  }
+  if (kind === 'review') return reviewIn(base, table, about, input, shown)
+  const chart = chartIn(table, kind, input, said),
+    fields = input.fields === undefined ? undefined : namedFields(table, input.fields, 'list', [])
+  if (isRefusal(chart)) return chart
+  if (isRefusal(fields)) return fields
   return {
     ...about,
     kind,
     table: table.id,
-    ...(rulesIn(filter).length === 0 ? {} : { filter }),
-    ...(by === undefined ? {} : { by: by.id }),
-    ...(second === undefined ? {} : { split: second.id }),
-    ...(input.stacked === undefined ? {} : { stacked: input.stacked }),
-    ...(input.every ? { every: input.every } : {}),
-    ...(input.sort ? { sort: input.sort } : {}),
-    ...(input.top ? { top: input.top } : {}),
-    measure: { how: measure.how, ...(of === undefined ? {} : { field: of.id }) },
-    ...(x === undefined ? {} : { x: x.id }),
-    ...(y === undefined ? {} : { y: y.id }),
-    ...(fields === undefined ? {} : { fields }),
-    ...(sorts === undefined ? {} : { sorts }),
-    ...(input.target === undefined || input.target === null ? {} : { target: input.target }),
-    ...(date === undefined || !input.compare ? {} : { compare: { field: date.id, every: input.compare.every } }),
+    ...shown,
+    ...chart,
+    ...(fields === undefined ? {} : { fields: fields.map(({ field }) => field.id) }),
   }
 }
 /** A widget sent back as it was stays, even when a field it needs is gone. Only its place may differ. */
 function widgetsIn(base: Base, inputs: readonly WidgetInput[], old: readonly Widget[], context: Context) {
-  const held = heldBy(...old.map((one) => (one.kind === 'text' ? undefined : one.filter)))
+  const held = heldBy(...old.map((one) => ('filter' in one ? one.filter : undefined))),
+    follows = new Map<string, NonNullable<PageInput['follows']>>()
   const widgets = each(inputs, (input) => {
     const { place: _to, ...now } = input,
       was = old.find(({ id }) => id === input.id)
@@ -741,12 +699,37 @@ function widgetsIn(base: Base, inputs: readonly WidgetInput[], old: readonly Wid
       if (same(now as unknown as Json, before as unknown as Json))
         return input.place ? { ...before, place: input.place } : before
     }
-    return widgetIn(base, input, context, held)
+    const widget = widgetIn(base, input, context, held)
+    if (!isRefusal(widget) && input.follows) follows.set(widget.id, input.follows)
+    return widget
   })
   if (isRefusal(widgets)) return widgets
   return new Set(widgets.map(({ id }) => id)).size === widgets.length
-    ? widgets
+    ? withFollows(base, widgets, follows)
     : refuse('invalid', 'Two widgets have the same ID')
+}
+const pageSettings = {
+  icon: z.enum(pageIcons).nullable().optional(),
+  group: z.string().trim().max(60).nullable().optional().describe('Pages of one group stand together under its name'),
+  role: z
+    .enum(roles)
+    .nullable()
+    .optional()
+    .describe(
+      'The lowest role the page is for. Others do not see it in their list. It is no permission: anyone who has the base can read what is in it',
+    ),
+}
+/** What was set before, with what is given in its place. Null and an empty text take a setting away. */
+const settingsOfPage = (
+  given: { readonly [Part in keyof typeof pageSettings]?: z.output<(typeof pageSettings)[Part]> | undefined },
+  old: Partial<Dashboard> = {},
+): Partial<Dashboard> => {
+  const [icon, group, role] = [
+    given.icon === undefined ? old.icon : given.icon,
+    given.group === undefined ? old.group : given.group,
+    given.role === undefined ? old.role : given.role,
+  ]
+  return { ...(icon ? { icon } : {}), ...(group ? { group } : {}), ...(role ? { role } : {}) }
 }
 const dashboardFilters = z
   .array(z.strictObject({ table: tableKey, filter: filterInput }))
@@ -772,6 +755,18 @@ function wideFiltersIn(base: Base, given: z.output<typeof dashboardFilters>, old
   return kept.length === 0 ? {} : { filters: kept }
 }
 
+/** The place of a page before another one. The others make room if they have to. */
+function orderIn(
+  puts: Puts,
+  pages: readonly Pick<Dashboard, 'id' | 'name' | 'order'>[],
+  id: string,
+  target: string | null = null,
+): number | Refusal {
+  const orders = placeBefore(pages, [id], target)
+  if (isRefusal(orders)) return orders
+  for (const [one, order] of orders) if (one !== id) puts.set(`dashboards/${one}/order`, order)
+  return orders.get(id) ?? pages.find((page) => page.id === id)?.order ?? 1
+}
 export const deleting = (thing: 'form' | 'dashboard' | 'workflow') =>
   edit(
     {
@@ -796,7 +791,7 @@ export const screenEdits = [
   edit(
     {
       name: 'addView',
-      says: 'Add a way to look at a table: a grid, kanban, calendar, timeline, gallery, gantt, list or map',
+      says: 'Add a way to look at a table: a grid, kanban, calendar, timeline, gallery, gantt, list, chart or map',
       example: { table: 'People', name: 'Pipeline', kind: 'kanban', group: 'Stage' },
     },
     { id: ownId, table: tableKey, name, kind: z.enum(viewKinds).default('grid'), ...viewParts },
@@ -884,7 +879,13 @@ export const screenEdits = [
       if (isRefusal(view)) return view
       const settings = settingsIn(puts.base, table, kind, input, old)
       if (isRefusal(settings)) return settings
-      puts.set(`tables/${table.id}/views/${id}`, { ...view, ...settings, ...(owner === undefined ? {} : { owner }) })
+      puts.set(`tables/${table.id}/views/${id}`, {
+        ...view,
+        ...settings,
+        // A chart that lost a field says so until somebody sets it up again.
+        ...(old.chart === undefined || input.chart !== undefined ? {} : { chart: old.chart }),
+        ...(owner === undefined ? {} : { owner }),
+      })
       return undefined
     },
   ),
@@ -984,50 +985,138 @@ export const screenEdits = [
   edit(
     {
       name: 'addDashboard',
-      says: 'Make a dashboard of numbers and charts',
+      says: 'Make a page: a dashboard of numbers and charts, or an app page where people go through records, press buttons and fill in forms. In both, widgets stand on a grid of 12 columns',
       example: {
-        name: 'Overview',
+        name: 'New leads',
+        icon: 'people',
+        group: 'Sales',
         widgets: [
-          { title: 'People by stage', kind: 'bars', table: 'People', by: 'Stage', measure: { how: 'count' } },
-          { title: 'Deals', kind: 'number', table: 'People', measure: { how: 'sum', field: 'Deal' }, target: 5000 },
+          {
+            title: 'Leads',
+            kind: 'review',
+            table: 'People',
+            filter: { rules: [{ field: 'Stage', test: 'is', value: 'Lead' }] },
+            fields: ['Name', { field: 'Deal', edits: true }],
+            buttons: [
+              { label: 'Approve', color: 'green', values: { Stage: 'Customer' } },
+              { label: 'Reject', color: 'red', values: { Stage: 'Lost' } },
+            ],
+            comments: true,
+            place: { x: 0, y: 0, w: 8, h: 10 },
+          },
+          {
+            title: 'Tasks of this lead',
+            kind: 'list',
+            table: 'Tasks',
+            follows: { widget: 'Leads' },
+            place: { x: 8, y: 0, w: 4, h: 5 },
+          },
+          {
+            title: 'Add a task',
+            kind: 'form',
+            table: 'Tasks',
+            fields: [{ field: 'Name', required: true }],
+            follows: { widget: 'Leads' },
+            place: { x: 8, y: 5, w: 4, h: 5 },
+          },
+          { title: 'Deals', kind: 'gauge', table: 'People', measure: { how: 'sum', field: 'Deal' }, target: 5000 },
         ],
       },
     },
-    { id: ownId, name, widgets: z.array(widgetInput).max(50).default([]), filters: dashboardFilters },
-    (puts, { id: given, name, widgets: input, filters: wide }, context) => {
+    {
+      id: ownId,
+      name,
+      widgets: z.array(widgetInput).max(50).default([]),
+      filters: dashboardFilters,
+      ...pageSettings,
+      before,
+    },
+    (puts, { id: given, name, widgets: input, filters: wide, before: target, ...settings }, context) => {
       const id = idFor(given, dashboardId, 'd_', puts.base.dashboards, context)
       if (isRefusal(id)) return id
       const widgets = widgetsIn(puts.base, input, [], context),
         filters = wideFiltersIn(puts.base, wide)
       if (isRefusal(widgets)) return widgets
       if (isRefusal(filters)) return filters
-      puts.set(`dashboards/${id}`, { id, name, order: last(inOrder(puts.base.dashboards)), widgets, ...filters })
+      const pages = inOrder(puts.base.dashboards),
+        order = orderIn(puts, [...pages, { id, name, order: last(pages) }], id, target)
+      if (isRefusal(order)) return order
+      puts.set(`dashboards/${id}`, { id, name, order, widgets, ...filters, ...settingsOfPage(settings) })
       return undefined
     },
   ),
   edit(
     {
       name: 'changeDashboard',
-      says: 'Rename a dashboard, filter it, or replace its widgets with a new list. A widget keeps its ID when sent with it',
-      example: { dashboard: 'Overview', widgets: [{ title: 'People', kind: 'number', table: 'People' }] },
+      says: 'Rename, move, group or filter a page, or replace its widgets with a new list. A widget keeps its ID when sent with it',
+      example: {
+        dashboard: 'Overview',
+        widgets: [
+          { title: 'People', kind: 'number', table: 'People' },
+          {
+            title: 'Send the weekly report',
+            kind: 'button',
+            text: 'Goes to everyone in sales',
+            does: { kind: 'run', workflow: 'Weekly report' },
+          },
+        ],
+      },
     },
     {
       dashboard: key,
       name: name.optional(),
       widgets: z.array(widgetInput).max(50).optional(),
       filters: dashboardFilters,
+      ...pageSettings,
+      before,
     },
-    (puts, { dashboard, name, widgets: input, filters: wide }, context) => {
+    (puts, { dashboard, name, widgets: input, filters: wide, before: target, ...settings }, context) => {
       const old = find('dashboard', puts.base.dashboards, dashboard)
       if (isRefusal(old)) return old
       const widgets = input === undefined ? old.widgets : widgetsIn(puts.base, input, old.widgets, context),
         filters = wideFiltersIn(puts.base, wide, old.filters)
       if (isRefusal(widgets)) return widgets
       if (isRefusal(filters)) return filters
-      const { filters: _filters, ...kept } = old
-      puts.set(`dashboards/${old.id}`, { ...kept, name: name ?? old.name, widgets, ...filters })
+      const order = target === undefined ? old.order : orderIn(puts, inOrder(puts.base.dashboards), old.id, target)
+      if (isRefusal(order)) return order
+      const { filters: _filters, icon: _icon, group: _group, role: _role, ...kept } = old
+      puts.set(`dashboards/${old.id}`, {
+        ...kept,
+        name: name ?? old.name,
+        order,
+        widgets,
+        ...filters,
+        ...settingsOfPage(settings, old),
+      })
       return undefined
     },
   ),
   deleting('dashboard'),
+  edit(
+    {
+      name: 'setApp',
+      says: 'Set how the pages of the base look as an app of their own, at /app/ and the ID of the base: its name, its color, and whether people below editor see the app when they open the base. What is not named stays as it is',
+      example: { name: 'Sales desk', color: 'teal', opens: true },
+    },
+    {
+      name: name.nullable().optional().describe('Null takes the name of the base'),
+      color: color.nullable().optional(),
+      opens: z.boolean().optional(),
+    },
+    (puts, given) => {
+      const old = puts.base.app,
+        next = {
+          name: given.name === undefined ? old?.name : given.name,
+          color: given.color === undefined ? old?.color : given.color,
+          opens: given.opens ?? old?.opens,
+        }
+      const app = {
+        ...(next.name ? { name: next.name } : {}),
+        ...(next.color ? { color: next.color } : {}),
+        ...(next.opens === true ? { opens: true } : {}),
+      }
+      puts.set('app', Object.keys(app).length === 0 ? null : app)
+      return undefined
+    },
+  ),
 ]

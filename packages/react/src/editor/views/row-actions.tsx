@@ -1,5 +1,6 @@
 import type { Base, Row, Table } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
+import { canDraft } from '../../cells/draft.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Press } from '../../controls/press.tsx'
 import { Merge } from '../dialogs/merge.tsx'
@@ -27,14 +28,15 @@ export function RowActions({
   }>()
   // Grouped by several choices, a record can be on the screen more than once.
   const records = [...new Set(rows.map(({ id }) => id))],
+    mayAdd = mayEdit && table.source === undefined,
     close = () => setDialog(undefined)
   return (
     <>
       <Press icon="print" says="Print" onPress={() => setDialog({ does: 'print', records })} />
-      {!mayEdit ? null : (
+      {!mayEdit || canDraft(table).length === 0 ? null : (
         <Press icon="settings" says="Set a field" onPress={() => setDialog({ does: 'set', records })} />
       )}
-      {!mayEdit || records.length > 1_000 ? null : (
+      {!mayAdd || records.length > 1_000 ? null : (
         <Press
           icon="duplicate"
           says="Duplicate"
@@ -46,7 +48,7 @@ export function RowActions({
           }
         />
       )}
-      {!mayEdit || records.length < 2 || records.length > 100 ? null : (
+      {!mayAdd || records.length < 2 || records.length > 100 ? null : (
         <Press icon="group" says="Merge" onPress={() => setDialog({ does: 'merge', records })} />
       )}
       {dialog?.does === 'print' ? (

@@ -244,7 +244,14 @@ test('a widget of an extension is kept in the base, and its text shows where the
     dashboard = base.dashboards['d_1']
   if (dashboard === undefined) throw new Error('No dashboard')
   const now = new MemoryBase({ base }).view(),
-    screen = createElement(DashboardScreen, { act: () => true, now, dashboard, open: nothing })
+    screen = createElement(DashboardScreen, {
+      host: {} as never,
+      goTo: nothing,
+      act: () => true,
+      now,
+      dashboard,
+      open: nothing,
+    })
   const Mood = ({ title, text }: { readonly title: string; readonly text: string }) =>
     createElement('p', null, `${title} drawn from ${text}`)
   expect(show(screen)).toContain('Only with the board')

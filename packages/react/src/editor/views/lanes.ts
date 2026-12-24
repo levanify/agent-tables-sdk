@@ -29,7 +29,7 @@ export function lanesOf(base: Base, table: Table, rows: readonly Row[], by: Fiel
   const found = new Map(groups(base, table, rows, by).map((group) => [group.key, group.rows])),
     target = by.kind === 'link' ? base.tables[by.table] : undefined,
     blank: Lane = { key: '', name: '', rows: found.get('') ?? [] }
-  if (by.kind === 'choice')
+  if (by.kind === 'choice' || by.kind === 'choices')
     return [...by.options.map(({ id, name, color }) => ({ key: id, name, color, rows: found.get(id) ?? [] })), blank]
   if (by.kind === 'person') {
     const here = peopleHere(base),

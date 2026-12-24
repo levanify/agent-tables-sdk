@@ -96,7 +96,9 @@ export function ExchangeMenu({
           )
         }}
       </PopupPress>
-      {!mayEdit ? null : <Press icon="upload" says="Import" onPress={() => setImporting(true)} />}
+      {!mayEdit || table.source !== undefined ? null : (
+        <Press icon="upload" says="Import" onPress={() => setImporting(true)} />
+      )}
       {!isPrinting ? null : (
         <PrintView
           host={host}

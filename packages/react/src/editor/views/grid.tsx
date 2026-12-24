@@ -122,10 +122,12 @@ export function Grid({
     mayBuild = useMayBuild()
 
   const first = nameField(table),
-    mayArrange = isTheirs && view.locked !== true
+    mayArrange = isTheirs && view.locked !== true,
+    // A table that is filled from elsewhere gets and loses its records there.
+    mayAdd = mayEdit && table.source === undefined
   const fields = fieldsIn(table, view).filter((field) => field === first || !view.hidden.includes(field.id)),
     widths = fields.map((field) => (sizing?.field === field.id ? sizing.width : widthOf(view, field)))
-  const { lines, tops, isGrouped, toggle, shutAll } = useLines(base, table, view, rows, mayEdit)
+  const { lines, tops, isGrouped, toggle, shutAll } = useLines(base, table, view, rows, mayAdd)
   const { high, text: textLines } = rowSizes[view.rowHeight ?? 'short'],
     whole = tops.at(-1) ?? 0,
     columns = columnsOf(widths, view.frozen ?? 1, seen.left, seen.width),
@@ -648,7 +650,7 @@ export function Grid({
                   role="rowheader"
                   className="at-edge"
                   style={{ width: edgeWidth }}
-                  draggable={mayEdit && view.sorts.length === 0 && !isGrouped}
+                  draggable={mayAdd && view.sorts.length === 0 && !isGrouped}
                   onDragStart={(event) => event.dataTransfer.setData('application/x-row', line.row.id)}
                   onClick={(event) => {
                     const end = placeAt({ line: lineAt, column: fields.length - 1 }),
@@ -698,7 +700,7 @@ export function Grid({
         rows={pickedRows}
         fields={pickedFields}
         remove={
-          mayEdit && isWhole && pickedRows.length > 0
+          mayAdd && isWhole && pickedRows.length > 0
             ? () => {
                 if (
                   act(
@@ -725,7 +727,7 @@ export function Grid({
                 value={cell(base, table, onlyRow, onlyField)}
               />
             )}
-            {isWhole && pickedRows.length > 0 ? (
+            {isWhole && pickedRows.length > 0 && host.visits === undefined ? (
               <RowActions act={act} base={base} table={table} rows={pickedRows} mayEdit={mayEdit} />
             ) : null}
           </>

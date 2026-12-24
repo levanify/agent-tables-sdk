@@ -102,6 +102,65 @@ export interface TrashItem extends InTrash {
   readonly byName: string
   readonly at: string
 }
+/** A link that shows one view to anybody who has it. */
+export interface ViewLink {
+  readonly id: string
+  readonly table: string
+  readonly view: string
+  /** The names of its table and view. */
+  readonly name: string
+  /** Not there if it cannot be shown again. */
+  readonly address?: string | undefined
+  /** For showing it inside another site. */
+  readonly embed?: string | undefined
+  readonly hasPassword: boolean
+  readonly ends?: string | undefined
+  readonly csv: boolean
+  readonly madeBy: string
+  readonly problem?: string | undefined
+}
+export interface LinkSettings {
+  /** Null takes it away. */
+  readonly password?: string | null
+  readonly ends?: string | null
+  readonly csv?: boolean
+}
+/** The public links of a base. All of these throw with the reason if they do not work. */
+export interface ViewLinks {
+  readonly list: () => Promise<readonly ViewLink[]>
+  readonly add: (table: string, view: string, settings: LinkSettings) => Promise<ViewLink>
+  readonly change: (link: string, settings: LinkSettings & { readonly newAddress?: boolean }) => Promise<ViewLink>
+  readonly remove: (link: string) => Promise<void>
+}
+/** How a table that is filled from elsewhere is doing. */
+export interface SyncState {
+  readonly table: string
+  readonly kind: 'view' | 'csv'
+  readonly keeps: boolean
+  readonly updated: string | null
+  readonly problem: string | null
+  readonly setUpBy?: string | undefined
+  /** How often a CSV address is read. */
+  readonly minutes?: number | undefined
+}
+export interface SyncSource {
+  readonly view?: { readonly base: string; readonly table: string; readonly view: string }
+  readonly csv?: { readonly url: string; readonly match?: string; readonly minutes: number }
+  /** Keeps records that are gone there. */
+  readonly keeps: boolean
+}
+type Named = { readonly id: string; readonly name: string }
+/** Tables that are filled from elsewhere. All of these throw with the reason if they do not work. */
+export interface Syncs {
+  readonly list: () => Promise<readonly SyncState[]>
+  /** The bases to choose from, and the tables and views of one of them. */
+  readonly bases: () => Promise<readonly Named[]>
+  readonly tables: (base: string) => Promise<readonly (Named & { readonly views: readonly Named[] })[]>
+  /** Gives the ID of the new table. */
+  readonly add: (name: string, source: SyncSource) => Promise<string>
+  readonly change: (table: string, parts: { readonly keeps?: boolean; readonly minutes?: number }) => Promise<void>
+  readonly update: (table: string) => Promise<void>
+}
 /** Where a base lives. The editor needs nothing else. */
 export interface BaseHost {
   readonly subscribe: (listener: () => void) => () => void
@@ -117,6 +176,8 @@ export interface BaseHost {
   readonly forget: (notice: string) => void
   /** The address where people fill in a form. Without it, forms cannot be shared from here. */
   readonly formAddress?: (form: string) => string
+  /** The address of the pages as an app of their own. */
+  readonly appAddress?: () => string
   /** The address of a form that other sites can show in a frame. */
   readonly embedAddress?: (form: string) => string
   /** The forms that ask for a password first. Nobody can read a password again. */
@@ -167,6 +228,10 @@ export interface BaseHost {
   }>
   /** Puts things from the trash back, and says what could not come with them. */
   readonly bringBack?: (items: readonly string[]) => Promise<readonly string[]>
+  readonly links?: ViewLinks
+  readonly syncs?: Syncs
+  /** Set where somebody without an account looks at one view. `csv` is where to download it, if they may. */
+  readonly visits?: { readonly csv: string | undefined }
 }
 export const useBase = (host: BaseHost): BaseView => useSyncExternalStore(host.subscribe, host.view, host.view)
 export const newId = (): string => crypto.randomUUID().replaceAll('-', '')

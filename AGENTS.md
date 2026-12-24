@@ -32,7 +32,10 @@ pnpm check    # lint, types and tests: run this before you finish
 - `bases.open` gives a base as its person sees it. What that is stands in `sight.ts` and `access.ts` of the
   engine. Read the whole base only for work that nobody gets to see.
 - An agent acts as its person, never with more rights, and its changes carry its name.
-- A public form shows and takes only its own questions. Workflows and change webhooks send only to hosts in `SEND_TO`.
+- A public form shows and takes only its own questions. Workflows and change webhooks send only to hosts in
+  `SEND_TO`, and synced tables read only from those.
+- A public link shows what `flatView` gives, and nothing else of the base. Whether somebody may share or sync
+  from a base is asked in `passing-on.ts`. Only pages that `mayBeFramed` names can be inside other sites.
 - No `useEffect`. Load data through `app/src/page/resource.ts`.
 - Stored data outlives the code. Add a step to `store.ts` for a new column; never edit an old step.
 - Tests check what a user or an agent can see.

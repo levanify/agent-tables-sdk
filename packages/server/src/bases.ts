@@ -37,9 +37,11 @@ import {
   seenChange,
   seenInHistory,
   type Table,
+  takenBack,
   trashName,
   undoOf,
   wasAt,
+  withoutSources,
 } from '@agent-tables/engine'
 import { z } from 'zod'
 import { type Files, hasFile, notAdded } from './files.ts'
@@ -151,7 +153,7 @@ export class Bases {
     return this.seen(base, actor.person.id) ?? notThere()
   }
   /** The base for something that needs all of it: how it is built, its history or a copy. */
-  #openAll(actor: Actor, base: string, needs: Role, what: string): OpenBase | Refusal {
+  openAll(actor: Actor, base: string, needs: Role, what: string): OpenBase | Refusal {
     const now = this.open(actor, base, needs)
     return !isRefusal(now) && now.limited ? notAll(what) : now
   }
@@ -229,14 +231,15 @@ export class Bases {
       read = baseFromFile(file, actor.shownAs === name ? id : actor.shownAs)
     return isRefusal(read) ? read : this.create(actor, title ?? read.title, read.base)
   }
-  /** A copy starts quiet: its forms are closed, its workflows are off and nobody has commented. */
+  /** A copy starts quiet: its forms are closed, its workflows are off, nothing fills it and nobody has commented. */
   duplicate(actor: Actor, base: string, title: string): string | Refusal {
-    const now = this.#openAll(actor, base, 'viewer', 'you cannot copy it. Ask an owner')
+    const now = this.openAll(actor, base, 'viewer', 'you cannot copy it. Ask an owner')
     if (isRefusal(now)) return now
     const from = now.base
     const start: Base = {
       ...from,
       comments: {},
+      tables: withoutSources(from.tables),
       forms: Object.fromEntries(Object.entries(from.forms).map(([id, form]) => [id, { ...form, open: false }])),
       workflows: Object.fromEntries(Object.entries(from.workflows).map(([id, one]) => [id, { ...one, on: false }])),
     }
@@ -249,11 +252,14 @@ export class Bases {
     })
   }
   rename(actor: Actor, base: string, title: string): Refusal | undefined {
-    const may = this.#openAll(actor, base, 'editor', 'you cannot rename it. Ask an owner')
+    const may = this.openAll(actor, base, 'editor', 'you cannot rename it. Ask an owner')
     if (isRefusal(may)) return may
     this.#store.run('UPDATE bases SET title = ? WHERE id = ?', title, base)
-    for (const { id, role } of this.members(base)) this.#tell(base, this.about(base, role), id)
+    this.#tellMembers(base)
     return undefined
+  }
+  #tellMembers(base: string): void {
+    for (const { id, role } of this.members(base)) this.#tell(base, this.about(base, role), id)
   }
   delete(actor: Actor, base: string): Refusal | undefined {
     const may = this.access(actor, base, 'owner')
@@ -275,6 +281,7 @@ export class Bases {
   bringBack(actor: Actor, base: string): Refusal | undefined {
     if (!this.deleted(actor).some(({ id }) => id === base)) return notThere()
     this.#store.run('UPDATE bases SET deleted = NULL WHERE id = ?', base)
+    this.#tellMembers(base)
     return undefined
   }
 
@@ -423,7 +430,7 @@ export class Bases {
       .map(changeIn)
   }
   history(actor: Actor, base: string, before = Number.MAX_SAFE_INTEGER, limit = 50) {
-    const now = this.#openAll(actor, base, 'viewer', 'you cannot read its history. The history of a record is there')
+    const now = this.openAll(actor, base, 'viewer', 'you cannot read its history. The history of a record is there')
     if (isRefusal(now)) return now
     return this.#store
       .all(
@@ -547,7 +554,7 @@ export class Bases {
   }
   /** What was deleted in the last 30 days and is still gone, newest first. */
   trash(actor: Actor, base: string, after = 0, limit = 100) {
-    const open = this.#openAll(actor, base, 'viewer', 'you cannot look into its trash. Ask an owner')
+    const open = this.openAll(actor, base, 'viewer', 'you cannot look into its trash. Ask an owner')
     if (isRefusal(open)) return open
     const { base: now } = open,
       read = this.#trail.reader(base),
@@ -614,7 +621,7 @@ export class Bases {
       const puts: Put[] = []
       let back = now
       for (const change of [...this.#changesAfter(base, revision)].reverse()) {
-        const done = undoOf(back, change)
+        const done = takenBack(back, change)
         if (isRefusal(done)) return done
         puts.push(...done.puts)
         back = done.base

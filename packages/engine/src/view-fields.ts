@@ -39,13 +39,15 @@ export function viewGuess(
   progress?: string
   parent?: string
   below?: string[]
+  chart?: { kind: 'bars' | 'number'; by?: string; measure: { how: 'count' } }
   place?: string
 } {
   const fields = fieldsOf(table),
     own = fields.find((field) => field.kind === 'link' && field.holds && field.table === table.id)?.id,
     link = fields.find((field) => field.kind === 'link')?.id,
     end = fields.filter((field) => field.kind === 'date')[1]?.id,
-    hidden = fields.slice(mostOnCard + 1).map(({ id }) => id)
+    hidden = fields.slice(mostOnCard + 1).map(({ id }) => id),
+    measure = { how: 'count' } as const
   switch (kind) {
     case 'kanban': {
       const group = (fields.find((field) => field.kind === 'choice') ?? fields.find(canBeLane))?.id
@@ -73,6 +75,12 @@ export function viewGuess(
         hidden: fields.slice(mostOnLine + 1).map(({ id }) => id),
         ...(own !== undefined ? { parent: own } : link !== undefined ? { below: [link] } : {}),
       }
+    case 'chart': {
+      const by = (fields.find((field) => field.kind === 'choice') ?? fields.find(canBeLane) ?? fields[0])?.id
+      return {
+        chart: by === undefined ? { kind: 'number', measure } : { kind: 'bars', by, measure },
+      }
+    }
     default:
       return {}
   }

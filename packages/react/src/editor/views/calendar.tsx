@@ -91,7 +91,7 @@ export function Calendar({
     colorOf,
     nameOf: (row) => nameOf(base, table, row.id),
     open,
-    add: mayEdit && field.kind === 'date' && mayWrite(table, field) ? add : undefined,
+    add: mayEdit && table.source === undefined && field.kind === 'date' && mayWrite(table, field) ? add : undefined,
     paper,
   }
   const months = { month: 'long', year: 'numeric' } as const

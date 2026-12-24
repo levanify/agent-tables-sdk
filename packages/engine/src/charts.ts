@@ -4,10 +4,12 @@ import {
   type ChartWidget,
   type Dashboard,
   type Field,
+  type Measure,
   type Period,
   type Row,
   recordsOf,
   type Table,
+  type ViewChart,
 } from './model.ts'
 import { periodName, shifted, startOf } from './periods.ts'
 import { type Group, groups, measured, measuredText, passesAll, query } from './query.ts'
@@ -40,12 +42,18 @@ export interface ChartData {
 }
 export const otherKey = ' other'
 export const mostSeries = 7
-const mostPeriods = 400
+const mostPeriods = 400,
+  mostTiles = 30,
+  mostNodes = 10,
+  mostSpokes = 12,
+  mostColumns = 24
+/** What is drawn, wherever it stands: on a page or as a view. */
+type Drawn = ChartWidget | ViewChart
 const isDate = (field: Field) => field.kind === 'date' || field.kind === 'madeAt'
 const fieldIn = (table: Table, id: string | undefined): Field | undefined =>
   id === undefined ? undefined : table.fields[id]
 /** Only amounts that add up can stand on top of each other. */
-export const addsUp = ({ how }: ChartWidget['measure']): boolean => how === 'count' || how === 'sum'
+export const addsUp = ({ how }: Measure): boolean => how === 'count' || how === 'sum'
 
 /** The records behind a widget: those that pass its own filter and the one of the whole dashboard. */
 export function rowsOf(
@@ -92,24 +100,30 @@ function withQuiet(all: readonly Group[], every: Period): readonly Group[] {
 }
 
 /** The series of a second field. They come from all records, so a filter does not give one a new colour. */
-function seriesOf(base: Base, table: Table, field: Field, every: Period | undefined): readonly Series[] {
+function seriesOf(
+  base: Base,
+  table: Table,
+  field: Field,
+  every: Period | undefined,
+  most = mostSeries,
+): readonly Series[] {
   const all = groupsBy(base, table, recordsOf(table), field, every).filter(
     ({ rows }) => rows.length > 0 || field.kind === 'choice' || field.kind === 'choices',
   )
   const kept =
-    all.length <= mostSeries
+    all.length <= most
       ? all
-      : [...all].sort((a, b) => b.rows.length - a.rows.length || (a.key < b.key ? -1 : 1)).slice(0, mostSeries)
+      : [...all].sort((a, b) => b.rows.length - a.rows.length || (a.key < b.key ? -1 : 1)).slice(0, most)
   const named = all
     .filter((group) => kept.includes(group))
     .map(({ key, name }, at) => ({ key, name: name || 'Blank', slot: at + 1 }))
-  return named.length === all.length ? named : [...named, { key: otherKey, name: 'Other', slot: mostSeries + 1 }]
+  return named.length === all.length ? named : [...named, { key: otherKey, name: 'Other', slot: most + 1 }]
 }
 function partsOf(
   base: Base,
   table: Table,
   rows: readonly Row[],
-  widget: ChartWidget,
+  widget: Drawn,
   split: Field,
   series: readonly Series[],
 ): readonly Mark[] {
@@ -121,7 +135,7 @@ function partsOf(
     return markOf(base, table, widget, { key, name, rows: own })
   })
 }
-function markOf(base: Base, table: Table, { measure }: ChartWidget, { key, name, rows }: Group): Mark {
+function markOf(base: Base, table: Table, { measure }: Pick<Drawn, 'measure'>, { key, name, rows }: Group): Mark {
   const value = measured(base, table, rows, measure)
   return {
     key,
@@ -132,40 +146,83 @@ function markOf(base: Base, table: Table, { measure }: ChartWidget, { key, name,
   }
 }
 
+/** The kinds whose parts have to add up to the whole, each with the most parts it shows. The rest becomes one. */
+const wholes: Readonly<Partial<Record<Drawn['kind'], number>>> = {
+  pie: mostSeries,
+  donut: mostSeries,
+  treemap: mostTiles,
+  sankey: mostNodes,
+  waterfall: mostTiles,
+}
+/** The kinds that do not run along the time, so a month without records is nothing to see. */
+const timeless: readonly Drawn['kind'][] = ['pie', 'donut', 'treemap', 'sankey', 'funnel', 'radar']
 /** What a chart or pivot table shows. */
-export function chartOf(base: Base, table: Table, widget: ChartWidget, rows: readonly Row[]): ChartData {
+export function chartOf(base: Base, table: Table, widget: Drawn, rows: readonly Row[]): ChartData {
   const by = fieldIn(table, widget.by),
     split = fieldIn(table, widget.split),
     { kind, every, measure, top } = widget
   if (by === undefined) return { points: [], series: [], more: 0, total: undefined }
-  const series = split === undefined ? [] : seriesOf(base, table, split, every),
+  // The columns of a heatmap have no colours of their own, so there can be more of them.
+  const series =
+      split === undefined ? [] : seriesOf(base, table, split, every, kind === 'heatmap' ? mostColumns : mostSeries),
     isTrend = kind === 'line' || kind === 'area',
-    isRound = kind === 'pie' || kind === 'donut'
+    isWhole = wholes[kind] !== undefined
   const point = (group: Group): Point => ({
     ...markOf(base, table, widget, group),
     parts: split === undefined ? [] : partsOf(base, table, group.rows, widget, split, series),
   })
   const found = groupsBy(base, table, rows, by, every),
-    all = isDate(by) && every !== undefined && addsUp(measure) && !isRound ? withQuiet(found, every) : found
+    all =
+      isDate(by) && every !== undefined && addsUp(measure) && !timeless.includes(kind) ? withQuiet(found, every) : found
   const total = point({ key: ' total', name: 'Total', rows })
   // A blank has no place on a line.
   if (isTrend) return { points: all.filter(({ key }) => key !== '').map(point), series, more: 0, total }
   // Options and dates keep their order. Anything else goes from large to small.
   const hasOrder = by.kind === 'choice' || by.kind === 'choices' || isDate(by) || kind === 'pivot',
     sort = widget.sort ?? (hasOrder ? 'given' : 'largest')
-  const points = all.map(point),
+  // Nobody is at a stage that has no name.
+  const points = (kind === 'funnel' ? all.filter(({ key }) => key !== '') : all).map(point),
     sorted =
       sort === 'given'
         ? points
         : [...points].sort((a, b) => (sort === 'largest' ? b.value - a.value : a.value - b.value))
-  const most = isRound ? Math.min(top ?? mostSeries, mostSeries) : (top ?? sorted.length)
-  if (sorted.length <= most || (isRound && top === undefined && sorted.length === most + 1))
+  const limit = wholes[kind] ?? (kind === 'radar' ? mostSpokes : sorted.length),
+    most = Math.min(top ?? limit, limit)
+  if (sorted.length <= most || (isWhole && top === undefined && sorted.length === most + 1))
     return { points: sorted, series, more: 0, total }
   const kept = sorted.slice(0, most)
-  if (!isRound) return { points: kept, series, more: sorted.length - most, total }
+  if (!isWhole) return { points: kept, series, more: sorted.length - most, total }
   // The parts of a whole have to add up to it.
   const rest = sorted.slice(most).flatMap(({ rows }) => rows)
   return { points: [...kept, point({ key: otherKey, name: 'Other', rows: rest })], series, more: 0, total }
+}
+
+/** The second measure of a combined chart, for the points that its columns have. */
+export const lineOf = (base: Base, table: Table, measure: Measure, points: readonly Mark[]): readonly Mark[] =>
+  points.map((point) => markOf(base, table, { measure }, point))
+/** Whether two measures can share one axis. Two scales on one chart would suggest a link that is not there. */
+export function isSameUnit(table: Table, one: Measure, other: Measure): boolean {
+  const unit = ({ how, field: id }: Measure) => {
+    const field = fieldIn(table, id)
+    if (how === 'count' || field === undefined) return 'count'
+    return field.kind === 'number' && field.format !== 'plain'
+      ? `${field.format} ${field.format === 'money' ? field.symbol : ''}`
+      : field.id
+  }
+  return unit(one) === unit(other)
+}
+export interface Tier {
+  readonly from: number
+  readonly to: number
+}
+/** Where each step of a waterfall starts and ends, one on top of the other. */
+export function stepsOf(points: readonly Mark[]): readonly Tier[] {
+  let sum = 0
+  return points.map(({ value }) => {
+    const from = sum
+    sum += value
+    return { from, to: sum }
+  })
 }
 
 export interface Figure {
@@ -182,7 +239,7 @@ export interface Figure {
   }
 }
 /** The one number of a widget, with its target and the period before. */
-export function figureOf(base: Base, table: Table, widget: ChartWidget, rows: readonly Row[], today: string): Figure {
+export function figureOf(base: Base, table: Table, widget: Drawn, rows: readonly Row[], today: string): Figure {
   const { measure, target, compare } = widget,
     of = fieldIn(table, measure.field),
     date = fieldIn(table, compare?.field)
@@ -237,7 +294,7 @@ export interface Dot {
   readonly slot: number
 }
 /** Records placed by two of their fields. Those without both are left out. */
-export function dotsOf(base: Base, table: Table, widget: ChartWidget, rows: readonly Row[]) {
+export function dotsOf(base: Base, table: Table, widget: Drawn, rows: readonly Row[]) {
   const x = fieldIn(table, widget.x),
     y = fieldIn(table, widget.y),
     split = fieldIn(table, widget.split)

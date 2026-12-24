@@ -1,3 +1,5 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import {
   edits as allEdits,
   type Base,
@@ -14,6 +16,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { afterEach, expect, test } from 'vitest'
 import { z } from 'zod'
 import { actions } from './actions.ts'
+import type { Clock } from './clock.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -69,7 +72,7 @@ class Person {
     const sent = { changeId: `undoing-${++turn}`, session: `session-${turn}`, undoes }
     return this.send('POST', `/api/bases/${base}/undo`, sent)
   }
-  /** Gives the next event each time, and ends the line at the end of the test. */
+  /** Gives the next event about the base each time, and ends the line at the end of the test. */
   async live(base: string, after: number): Promise<() => Promise<LiveEvent>> {
     const stop = new AbortController()
     const response = await this.#app.request(`/api/bases/${base}/live?after=${after}`, {
@@ -95,15 +98,31 @@ class Person {
         rest = rest.slice(at + 2)
         if (data === undefined) continue
         this.heard.push(`live: ${data}`)
-        return liveEvent.parse(JSON.parse(data)) as LiveEvent
+        const event = liveEvent.parse(JSON.parse(data)) as LiveEvent
+        if (event.kind !== 'watching' && event.kind !== 'inbox' && event.kind !== 'ai') return event
       }
     }
   }
 }
 
 /** Ann owns a base, and Ben and others have a role in it. */
-async function shared(role: string, edits: readonly (readonly RawEdit[])[]) {
-  const { app, close } = createTables({ database: ':memory:', origin, sendTo: [] })
+async function shared(
+  role: string,
+  edits: readonly (readonly RawEdit[])[],
+  more: Partial<Parameters<typeof createTables>[0]> = {},
+) {
+  // Nothing listens there. What AI is asked shows what it got to read.
+  const asked: string[] = []
+  const { app, close } = createTables({
+    database: ':memory:',
+    origin,
+    sendTo: ['127.0.0.1:1'],
+    ai: async ({ prompt }) => {
+      asked.push(prompt)
+      return { json: { value: 'Written' } }
+    },
+    ...more,
+  })
   closing.push(close)
   const ann = await new Person(app).signUp('ann')
   const base: string = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
@@ -119,17 +138,25 @@ async function shared(role: string, edits: readonly (readonly RawEdit[])[]) {
   /** Ann changes something, which has to work. */
   const change = async (list: readonly RawEdit[], says?: string): Promise<Answer> => {
     const reply = await ann.edit(base, revision, withPeople(list, idOf), says)
-    expect(reply.body.message ?? '', JSON.stringify(list)).toBe('')
+    expect(reply.body.message ?? '').toBe('')
     revision = reply.body.change.revision
     return reply.body.change
   }
   for (const list of edits) await change(list)
+  /** After something else than Ann's edits changed the base. */
+  const catchUp = async () => {
+    revision = (await ann.send('GET', `/api/bases/${base}`)).body.revision
+  }
   const key = async (person: Person) =>
     (await person.send('POST', '/api/keys', { name: 'Helper', edits: true })).body.key as string
-  return { app, ann, ben, base, idOf, change, key, invited, at: () => revision }
+  return { app, ann, ben, base, idOf, change, key, invited, asked, catchUp, at: () => revision }
 }
 const withPeople = (list: readonly RawEdit[], idOf: (name: string) => string): RawEdit[] =>
-  JSON.parse(JSON.stringify(list).replaceAll(/"@(ann|ben)"/g, (_all, name: string) => JSON.stringify(idOf(name))))
+  JSON.parse(
+    JSON.stringify(list)
+      .replaceAll(/"@(ann|ben)"/g, (_all, name: string) => JSON.stringify(idOf(name)))
+      .replaceAll(/<@@(ann|ben)>/g, (_all, name: string) => `<@${idOf(name)}>`),
+  )
 
 async function agent(app: App, key: string) {
   const client = new Client({ name: 'test', version: '1' })
@@ -146,6 +173,8 @@ async function agent(app: App, key: string) {
 
 /** This word is in everything that Ben may not see, and in nothing else. Hidden IDs have it too. */
 const secret = /zebra/i
+/** What is around the word, if it is there. */
+const leakIn = (text: string): string => /.{0,90}zebra.{0,60}/i.exec(text)?.[0] ?? 'nothing'
 const tables: RawEdit[] = [
   {
     edit: 'addTable',
@@ -222,13 +251,123 @@ const screens: RawEdit[] = [
     when: 'pressed',
     steps: [{ kind: 'set', values: { Stage: { value: 'Won' } } }],
   },
+  {
+    edit: 'addWorkflow',
+    id: 'w_zebraPress',
+    table: 'Deals',
+    name: 'Zebra press',
+    on: true,
+    when: 'pressed',
+    steps: [{ kind: 'set', values: { 'Zebra note': { value: 'zebra pressed' } } }],
+  },
+  { edit: 'addForm', id: 'm_open', table: 'Deals', name: 'Ask', open: true, questions: [{ field: 'Name' }] },
+  // Fields that hold or find what is hidden.
+  ...[
+    { id: 'f_from', name: 'From', kind: 'date' },
+    { id: 'f_until', name: 'Until', kind: 'date' },
+    { id: 'f_zebraEnd', name: 'Zebra end', kind: 'date' },
+    { id: 'f_sum', name: 'Sum', kind: 'text', ai: { prompt: 'Sum up {Name}', when: 'hand' } },
+    { id: 'f_zebraSum', name: 'Zebra sum', kind: 'text', ai: { prompt: 'Sum up {Zebra note}', when: 'hand' } },
+  ].map((field) => ({ edit: 'addField', table: 'Deals', field })),
+  ...[
+    {
+      id: 'f_like',
+      name: 'Like',
+      kind: 'match',
+      table: 'Deals',
+      pairs: [{ here: 'Name', there: 'Name' }],
+      field: 'Name',
+    },
+    {
+      id: 'f_zebraLike',
+      name: 'Zebra like',
+      kind: 'match',
+      table: 'Deals',
+      pairs: [{ here: 'Name', there: 'Zebra note' }],
+      field: 'Name',
+    },
+    { id: 'f_zebraDeals', name: 'Zebra deals', kind: 'text', ai: { prompt: 'Tell about {Deal}', when: 'hand' } },
+  ].map((field) => ({ edit: 'addField', table: 'Tasks', field })),
+  { edit: 'addView', id: 'v_plan', table: 'Deals', name: 'Plan', kind: 'gantt', start: 'From', end: 'Until' },
+  {
+    edit: 'addView',
+    id: 'v_zebraPlan',
+    table: 'Deals',
+    name: 'Zebra times',
+    kind: 'gantt',
+    start: 'From',
+    end: 'Zebra end',
+  },
+  { edit: 'addBaseline', table: 'Deals', view: 'Plan', name: 'Agreed' },
+  { edit: 'addBaseline', table: 'Deals', view: 'Zebra times', name: 'Zebra plan' },
+  {
+    edit: 'addView',
+    id: 'v_zebraChart',
+    table: 'Deals',
+    name: 'Zebra chart',
+    kind: 'chart',
+    chart: { kind: 'bars', by: 'Zebra note', measure: { how: 'count' } },
+  },
+  {
+    edit: 'addView',
+    id: 'v_chart',
+    table: 'Deals',
+    name: 'Stages',
+    kind: 'chart',
+    chart: { kind: 'bars', by: 'Stage', measure: { how: 'count' } },
+  },
+  { edit: 'setApp', name: 'Desk', opens: true },
+  {
+    edit: 'addDashboard',
+    id: 'd_zebra',
+    name: 'Zebra page',
+    group: 'Zebras',
+    widgets: [{ title: 'Pay', kind: 'number', table: 'Zebra pay' }],
+  },
+  {
+    edit: 'addDashboard',
+    id: 'd_desk',
+    name: 'Desk',
+    widgets: [
+      {
+        title: 'Deals',
+        kind: 'review',
+        table: 'Deals',
+        fields: ['Name', { field: 'Stage', edits: true }, { field: 'Zebra note', edits: true }],
+        buttons: [
+          { label: 'Win', values: { Stage: 'Won' } },
+          { label: 'Zebra it', values: { 'Zebra note': 'zebra said' } },
+        ],
+      },
+      {
+        title: 'Zebra deals',
+        kind: 'review',
+        table: 'Deals',
+        filter: { rules: [{ field: 'Zebra note', test: 'filled' }] },
+        fields: ['Name'],
+      },
+      { title: 'After the zebra', kind: 'list', table: 'Tasks', follows: { widget: 'Zebra deals' } },
+      { title: 'Tasks', kind: 'list', table: 'Tasks', follows: { widget: 'Deals' }, fields: ['Name', 'Zebra like'] },
+      { title: 'Win it', kind: 'button', does: { kind: 'run', workflow: 'Win it' }, follows: { widget: 'Deals' } },
+      {
+        title: 'Zebra run',
+        kind: 'button',
+        does: { kind: 'run', workflow: 'Zebra press' },
+        follows: { widget: 'Deals' },
+      },
+      { title: 'Zebra go', kind: 'button', does: { kind: 'page', page: 'Zebra page' } },
+      { title: 'Zebra add', kind: 'button', does: { kind: 'add', table: 'Deals', values: { 'Zebra note': 'zebra' } } },
+      { title: 'New deal', kind: 'form', table: 'Deals', fields: ['Name', 'Stage'] },
+      { title: 'New zebra', kind: 'form', table: 'Deals', fields: ['Name', 'Zebra note'] },
+    ],
+  },
 ]
 const rules: RawEdit[] = [
   {
     edit: 'setAccess',
     table: 'Deals',
     records: { below: 'owner', by: ['Who', 'maker'] },
-    fields: { 'Zebra note': { see: 'owner' }, 'Zebra papers': { see: 'owner' } },
+    fields: { 'Zebra note': { see: 'owner' }, 'Zebra papers': { see: 'owner' }, 'Zebra end': { see: 'owner' } },
   },
   { edit: 'setAccess', table: 'Zebra pay', see: 'owner' },
 ]
@@ -237,9 +376,9 @@ const setDeal = (id: string, values: object): RawEdit => ({
   table: 'Deals',
   records: [{ id, values }],
 })
-async function withSecrets() {
-  const all = await shared('editor', [tables, records, screens, rules]),
-    { ann, ben, base, change } = all
+async function withSecrets(more: Parameters<typeof shared>[2] = {}) {
+  const all = await shared('editor', [tables, records, screens, rules], more),
+    { app, ann, ben, base, change, key, catchUp } = all
   const addFile = async (person: Person, text: string) =>
     (await person.send('POST', `/api/bases/${base}/files`, new TextEncoder().encode(text))).body.file
   const hidden = await addFile(ann, 'zebra file'),
@@ -263,11 +402,67 @@ async function withSecrets() {
   )
   await change([{ edit: 'deleteRecords', table: 'Zebra pay', records: ['r_zebraPay'] }], 'Zebra pay is done')
   await change([{ edit: 'addRecords', table: 'Zebra pay', records: [{ id: 'r_zebraPay', values: { Name: 'zebra' } }] }])
+  // What stands beside the base itself.
+  const beside = async (path: string, sent: object): Promise<Answer> => {
+    const { status, body } = await ann.send('POST', path, sent)
+    expect(body.message ?? '', path).toBe('')
+    expect(status).toBe(200)
+    return body
+  }
+  const own = `/api/bases/${base}`,
+    host = '127.0.0.1:1'
+  await beside(`${own}/secrets`, { host, name: 'X-Zebra', value: 'zebra' })
+  await beside(`${own}/connections`, { name: 'Zebra channel', app: 'slack', address: `http://${host}/zebra` })
+  await beside(`${own}/form-passwords`, { form: 'm_zebra', password: 'zebra word' })
+  const hooks = await app.request(`/v1/bases/${base}/change-webhooks`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${await key(ann)}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ address: `http://${host}/zebra` }),
+  })
+  expect(hooks.status).toBe(200)
+  const links = [
+    await beside(`${own}/links`, { table: 'Deals', view: 'v_plain', csv: true }),
+    await beside(`${own}/links`, { table: 'Deals', view: 'v_zebra' }),
+  ]
+  const elsewhere: string = (await beside('/api/bases', { title: 'Zebra office' })).id
+  const stock: RawEdit = {
+    edit: 'addTable',
+    id: 't_zebraStock',
+    name: 'Zebra stock',
+    fields: [{ name: 'Part', kind: 'text' }],
+  }
+  expect((await ann.edit(elsewhere, 0, [stock])).status).toBe(200)
+  const { table: synced } = await beside(`${own}/syncs`, {
+    name: 'Stock',
+    view: { base: elsewhere, table: 'Zebra stock', view: 'All records' },
+  })
+  await catchUp()
+  const said = await addFile(ann, 'zebra picture')
+  const { puts } = await change([
+    {
+      edit: 'addComment',
+      table: 'Deals',
+      record: 'r_zebraTwo',
+      text: 'zebra for <@@ben>',
+      files: [said],
+    },
+    { edit: 'addComment', table: 'Deals', record: 'r_one', text: 'For <@@ben>' },
+  ])
   const expectNothingHeard = () => {
-    for (const one of ben.heard) expect(one).not.toMatch(secret)
+    for (const one of ben.heard) expect(leakIn(one)).toBe('nothing')
     expect(ben.heard.join('')).not.toContain(hidden.id)
   }
-  return { ...all, hidden, shown, addFile, expectNothingHeard }
+  return {
+    ...all,
+    hidden,
+    shown,
+    said,
+    note: String(puts[0].at).slice('comments/'.length),
+    links,
+    synced: String(synced),
+    addFile,
+    expectNothingHeard,
+  }
 }
 /** Without the word itself, for somebody who asks for something hidden by its name or ID gets it back. */
 const withoutAsked = (text: string, asked: unknown): string => {
@@ -290,7 +485,8 @@ const worksForBen: readonly (readonly RawEdit[])[] = [
   [setDeal('r_three', { Who: null })],
 ]
 test('no action gives somebody anything that is hidden from them, whatever they ask for', async () => {
-  const { app, ann, ben, base, key, at, hidden, shown, expectNothingHeard } = await withSecrets()
+  const { app, ann, ben, base, key, at, hidden, shown, said, note, links, synced, expectNothingHeard } =
+    await withSecrets()
   const { changes } = (await ann.send('GET', `/api/bases/${base}/history`)).body
   const { items } = (await ann.send('GET', `/api/bases/${base}/trash`)).body
   expect(changes.length).toBeGreaterThan(5)
@@ -302,16 +498,45 @@ test('no action gives somebody anything that is hidden from them, whatever they 
   /** What to send for each part an action can take. An action with another part it needs has to say here what for. */
   const parts: Readonly<Record<string, readonly unknown[]>> = {
     base: [base],
-    table: ['t_deals', 't_tasks', 't_zebra', 'Zebra pay'],
+    table: ['t_deals', 't_tasks', 't_zebra', 'Zebra pay', synced],
     record: ['r_one', 'r_three', 'r_call', 'r_zebraTwo', 'r_zebraPay'],
     records: [['r_one'], ['r_zebraTwo']],
     ids: [['r_one', 'r_zebraTwo']],
-    view: ['v_plain', 'v_zebra', 'v_zebraMine'],
+    view: [
+      'v_plain',
+      'v_zebra',
+      'v_zebraMine',
+      'v_chart',
+      'v_zebraChart',
+      'v_plan',
+      { base, table: 't_deals', view: 'v_plain' },
+    ],
     workflow: ['w_open', 'w_zebra', 'Zebra flow'],
-    file: [shown.id, hidden.id],
+    file: [shown.id, hidden.id, said.id],
+    form: ['m_open', 'm_zebra', 'Zebra form'],
+    password: ['long enough'],
+    app: ['slack'],
+    address: ['http://127.0.0.1:1/mine'],
+    hook: ['h_1'],
+    link: links.map(({ id }) => id),
+    comment: [note],
+    text: ['Hello'],
+    all: [true],
+    unread: [true],
+    newAddress: [true],
     change: changes.map(({ id }: { id: string }) => id),
     items: items.map(({ item }: { item: string }) => [item]),
-    field: ['f_name', 'f_files', 'f_zebra', 'f_zebraFiles'],
+    field: [
+      'f_name',
+      'f_files',
+      'f_zebra',
+      'f_zebraFiles',
+      'f_sum',
+      'f_zebraSum',
+      'f_zebraDeals',
+      'f_like',
+      'f_zebraLike',
+    ],
     fields: [['Name'], ['f_zebra']],
     by: ['Stage', 'f_zebra'],
     measure: [{ how: 'filled', field: 'f_zebra' }],
@@ -367,7 +592,7 @@ test('no action gives somebody anything that is hidden from them, whatever they 
     for (const given of asked) {
       const answer = await call(name, given)
       if (!answer.includes('"isError":true')) worked++
-      expect(withoutAsked(answer, given), `${name} ${JSON.stringify(given)}`).not.toMatch(secret)
+      expect(leakIn(withoutAsked(answer, given)), `${name} ${JSON.stringify(given)}`).toBe('nothing')
       expect(answer.replaceAll('zebra file', '')).toBe(answer)
       if (!reads) continue
       // The same for programs.
@@ -382,7 +607,7 @@ test('no action gives somebody anything that is hidden from them, whatever they 
           ...(method === 'GET' ? {} : { body: JSON.stringify(given) }),
         },
       )
-      expect(withoutAsked(await response.text(), given), `/v1 ${name}`).not.toMatch(secret)
+      expect(leakIn(withoutAsked(await response.text(), given)), `/v1 ${name}`).toBe('nothing')
     }
     if (name === 'edit_base') expect(worked).toBeGreaterThanOrEqual(worksForBen.length)
   }
@@ -412,7 +637,7 @@ test('no page of the app gets anything that is hidden', async () => {
     expect(paths.length, `Say what ${path} takes`).toBeGreaterThan(0)
     for (const one of paths) {
       const { body } = await ben.send('GET', one)
-      expect(withoutAsked(JSON.stringify(body), one), one).not.toMatch(secret)
+      expect(leakIn(withoutAsked(JSON.stringify(body), one)), one).toBe('nothing')
     }
   }
   const asks: readonly [string, unknown][] = [
@@ -434,7 +659,7 @@ test('no page of the app gets anything that is hidden', async () => {
   for (const [what, sent] of asks) {
     const { status, body } = await ben.send('POST', `/api/bases/${base}/${what}`, sent)
     statuses.push(status)
-    expect(withoutAsked(JSON.stringify(body), sent), what).not.toMatch(secret)
+    expect(leakIn(withoutAsked(JSON.stringify(body), sent)), what).toBe('nothing')
   }
   // Only the button on a record that he sees did something.
   expect(statuses.filter((status) => status === 200)).toHaveLength(1)
@@ -548,7 +773,7 @@ test('what a rule hid stays unsaid when the table is deleted and its rule goes w
   const next = await ben.live(base, 1)
   await next()
   expect(await next()).toMatchObject({ kind: 'anew' })
-  for (const one of ben.heard) expect(withoutAsked(one, item)).not.toMatch(secret)
+  for (const one of ben.heard) expect(leakIn(withoutAsked(one, item))).toBe('nothing')
   expect((await ann.send('GET', `/api/bases/${base}/trash`)).body.items).toHaveLength(1)
   expect(at()).toBe(done.revision)
 })
@@ -579,7 +804,7 @@ test('others do not hear of a personal view, not even an owner', async () => {
   const change = await ann.edit(base, 2, [{ edit: 'changeView', table: 'Tasks', view: 'v_mine', name: 'Seen' }])
   expect(change.status).toBe(404)
   await ann.send('GET', `/api/bases/${base}/trash`)
-  for (const one of ann.heard) expect(one).not.toMatch(secret)
+  for (const one of ann.heard) expect(leakIn(one)).toBe('nothing')
   expect(JSON.stringify((await ben.send('GET', `/api/bases/${base}`)).body)).toMatch(secret)
 })
 
@@ -673,3 +898,232 @@ test.each([1, 2, 3])(
   },
   60_000,
 )
+
+/** Time that a test moves on. What is due then has run when it is done. */
+class TestClock implements Clock {
+  #now = Date.now()
+  readonly #waiting = new Set<{ readonly at: number; readonly wake: () => void }>()
+  readonly now = () => this.#now
+  readonly after = (milliseconds: number, wake: () => void) => {
+    const one = { at: this.#now + milliseconds, wake }
+    this.#waiting.add(one)
+    return () => void this.#waiting.delete(one)
+  }
+  async pass(milliseconds: number): Promise<void> {
+    const end = this.#now + milliseconds
+    for (;;) {
+      const [next] = [...this.#waiting].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)
+      if (next === undefined) break
+      this.#waiting.delete(next)
+      this.#now = Math.max(this.#now, next.at)
+      next.wake()
+      await new Promise((done) => setTimeout(done))
+    }
+    this.#now = end
+  }
+}
+const minute = 60_000
+
+test('people are told only of what they see, when it is written and when it is shown, in the app and by mail', async () => {
+  const mails: { to: string; subject: string; text: string }[] = [],
+    clock = new TestClock(),
+    { ann, ben, base, change, catchUp } = await withSecrets({ clock, mail: async (one) => void mails.push(one) })
+  const told = async (): Promise<Answer[]> => (await ben.send('GET', '/api/inbox')).body.items,
+    watch = (table: string, record: string) => ben.send('POST', `/api/bases/${base}/watch`, { table, record, on: true })
+  // Ann mentioned him at a deal of hers too.
+  expect((await told()).map(({ kind, record }) => `${kind} ${record}`).toSorted()).toEqual([
+    'assigned r_one',
+    'assigned r_three',
+    'mention r_one',
+  ])
+  await ben.send('POST', '/api/inbox/read', {})
+  for (const [table, record] of [
+    ['t_deals', 'r_zebraTwo'],
+    ['t_zebra', 'r_zebraPay'],
+  ] as const) {
+    const refused = await watch(table, record),
+      nowhere = await watch(table, 'r_nowhere')
+    expect(refused.status).toBe(404)
+    expect(refused.body.message.replace(record, '')).toBe(nowhere.body.message.replace('r_nowhere', ''))
+  }
+  expect((await watch('t_deals', 'r_one')).status).toBe(200)
+
+  await change([setDeal('r_one', { 'Zebra note': 'zebra again' })])
+  expect(await told()).toHaveLength(3)
+  // A workflow of hers wrote in it since.
+  await catchUp()
+  await change([setDeal('r_one', { 'Zebra note': 'zebra and again', Name: 'Uno' })])
+  const [changed] = await told()
+  expect(changed).toMatchObject({ kind: 'change', fields: ['Name'], more: 0 })
+  // Being put in a record that somebody then takes away again.
+  await catchUp()
+  await change([setDeal('r_zebraTwo', { Who: '@ben' })])
+  expect((await told()).map(({ record }) => record)).toContain('r_zebraTwo')
+  await catchUp()
+  await change([setDeal('r_zebraTwo', { Who: '@ann' })])
+  expect((await told()).map(({ record }) => record)).not.toContain('r_zebraTwo')
+  await clock.pass(90 * minute)
+  const [mail] = mails.filter(({ to }) => to === 'ben@example.com')
+  expect(mail?.text).toMatch(/Uno/)
+  expect(leakIn(JSON.stringify(mail))).toBe('nothing')
+
+  // A rule that comes later takes away what was told before.
+  await change([{ edit: 'setAccess', table: 'Deals', see: 'owner' }])
+  expect(await told()).toEqual([])
+  const next = await ben.live(base, 0)
+  await next()
+  await change([{ edit: 'setValues', table: 'Tasks', records: [{ id: 'r_call', values: { Name: 'Ring' } }] }])
+  await next()
+  expect(ben.heard.at(-1)).not.toContain('r_one')
+  expect(ben.heard.filter((one) => one.includes('"kind":"watching"')).at(-1)).toContain('"records":[]')
+  // Nobody learns of a rule by being told less.
+  expect((await ann.send('GET', '/api/inbox')).body.items.every(({ who }: { who: string[] }) => who.length > 0)).toBe(
+    true,
+  )
+  const leaks = ben.heard.filter((one) => !one.includes('/watch')).map(leakIn)
+  // That deal was his for a moment, with its name.
+  expect(leaks.filter((one) => one !== 'nothing' && !one.includes('zebra two') && !one.includes('r_zebraTwo'))).toEqual(
+    [],
+  )
+})
+
+test('AI writes only where the person sees all it reads and may write, also when its turn comes later', async () => {
+  const clock = new TestClock(),
+    asked: string[] = []
+  // Each question waits until the test has it answered.
+  const answers: (() => void)[] = []
+  const answer = async () => {
+    await clock.pass(minute)
+    for (const one of answers.splice(0)) one()
+    await clock.pass(minute)
+  }
+  const { ann, ben, base, change, catchUp } = await withSecrets({
+    clock,
+    ai: async ({ prompt }) => {
+      asked.push(prompt)
+      await new Promise<void>((done) => answers.push(done))
+      return { json: { value: 'Written' } }
+    },
+  })
+  const run = (person: Person, field: string, ids: readonly string[], table = 't_deals') =>
+      person.send('POST', `/api/bases/${base}/ai`, { table, field, records: ids }),
+    waits = async (person: Person): Promise<string> =>
+      JSON.stringify((await person.send('GET', `/api/bases/${base}/ai`)).body.fields)
+  for (const [field, id, table] of [
+    ['f_zebraSum', 'r_one', 't_deals'],
+    ['f_zebraDeals', 'r_call', 't_tasks'],
+    ['f_sum', 'r_zebraTwo', 't_deals'],
+  ] as const)
+    expect((await run(ben, field, [id], table)).status).toBe(404)
+  expect((await run(ben, 'f_sum', ['r_one'])).status).toBe(200)
+  expect((await run(ann, 'f_sum', ['r_zebraTwo'])).status).toBe(200)
+  expect((await run(ann, 'f_zebraSum', ['r_one'])).status).toBe(200)
+  expect(JSON.parse(await waits(ben))).toEqual([{ table: 't_deals', field: 'f_sum', waiting: ['r_one'], problems: [] }])
+  expect(await waits(ann)).toMatch(/r_zebraTwo.*f_zebraSum/)
+  await answer()
+  await expect.poll(async () => await waits(ann)).toBe('[]')
+  expect(asked).toHaveLength(3)
+  const { base: seen } = (await ben.send('GET', `/api/bases/${base}`)).body
+  expect(seen.tables.t_deals.records.r_one.values.f_sum).toBe('Written')
+
+  // He asked while he still could.
+  await catchUp()
+  expect((await run(ben, 'f_sum', ['r_three'])).status).toBe(200)
+  await change([{ edit: 'setAccess', table: 'Deals', fields: { Sum: { change: 'owner' } } }])
+  await answer()
+  await expect.poll(async () => await waits(ann)).toBe('[]')
+  const refused = await run(ben, 'f_sum', ['r_three'])
+  expect(refused.status).toBe(403)
+  expect(refused.body.message).toBe('You cannot change Sum. An owner can say who may')
+  expect(
+    (await ben.send('GET', `/api/bases/${base}`)).body.base.tables.t_deals.records.r_three.values.f_sum,
+  ).toBeUndefined()
+})
+
+test('what sends the base somewhere is not for people who see a part of it, also when they set it up before', async () => {
+  const got: string[] = [],
+    service = createServer((request, response) => {
+      request.on('data', (part) => got.push(String(part)))
+      request.on('end', () => response.end('ok'))
+    })
+  await new Promise<void>((done) => service.listen(0, '127.0.0.1', done))
+  closing.push(() => {
+    service.closeAllConnections()
+    service.close()
+  })
+  const host = `127.0.0.1:${(service.address() as AddressInfo).port}`,
+    clock = new TestClock(),
+    { app, ben, base, change, key, ann } = await shared('editor', [tables, records], { clock, sendTo: [host] }),
+    bens = await key(ben)
+  const hook = async (method: string, headers = bens) => {
+    const response = await app.request(`/v1/bases/${base}/change-webhooks`, {
+      method,
+      headers: { Authorization: `Bearer ${headers}`, 'Content-Type': 'application/json' },
+      ...(method === 'GET' ? {} : { body: JSON.stringify({ address: `http://${host}/in` }) }),
+    })
+    return { status: response.status, body: (await response.json()) as Answer }
+  }
+  expect((await hook('POST')).status).toBe(200)
+  await change([setDeal('r_one', { Name: 'Before' })])
+  await clock.pass(1_000)
+  await expect.poll(() => got.length).toBe(1)
+  await change([
+    { edit: 'setAccess', table: 'Zebra pay', see: 'owner' },
+    { edit: 'setAccess', table: 'Deals', fields: { 'Zebra note': { see: 'owner' } } },
+  ])
+  await change([setDeal('r_one', { 'Zebra note': 'zebra later' })])
+  await clock.pass(60 * minute)
+  await new Promise((done) => setTimeout(done, 50))
+  expect(got.join('')).not.toMatch(/zebra later/)
+  expect(await hook('GET')).toEqual({ status: 200, body: { hooks: [] } })
+  expect((await hook('POST')).status).toBe(403)
+  // The owner sees it there, and why it stopped.
+  expect(JSON.stringify((await hook('GET', await key(ann))).body)).toMatch(/"stopped":"[^"]+"/)
+
+  const post = async (path: string, sent: object) => (await ben.send('POST', `/api/bases/${base}/${path}`, sent)).status
+  expect(await post('secrets', { host, name: 'X-Key', value: 'x' })).toBe(403)
+  expect(await post('connections', { name: 'Mine', app: 'slack', address: `http://${host}/x` })).toBe(403)
+  await change([
+    { edit: 'addForm', id: 'm_open', table: 'Deals', name: 'Ask', open: true, questions: [{ field: 'Name' }] },
+  ])
+  expect(await post('form-passwords', { form: 'm_open', password: 'long enough' })).toBe(403)
+})
+
+test('a file in a comment is there for who sees the comment, and somebody who only comments adds files for nothing else', async () => {
+  const { ben, base, said, at, ann, shown } = await withSecrets()
+  const file = async (person: Person, id: string) => (await person.send('GET', `/api/bases/${base}/files/${id}`)).status
+  expect(await file(ann, said.id)).toBe(200)
+  expect(await file(ben, said.id)).toBe(404)
+  const comment = (record: string, files: readonly object[]): RawEdit => ({
+    edit: 'addComment',
+    table: 'Deals',
+    record,
+    text: 'Look',
+    files,
+  })
+  // Naming the file does not open it.
+  expect((await ben.edit(base, at(), [comment('r_one', [said])])).status).not.toBe(200)
+  expect(await file(ben, said.id)).toBe(404)
+  await ann.send('POST', `/api/bases/${base}/members`, { email: 'ben@example.com', role: 'commenter' })
+  const own = (await ben.send('POST', `/api/bases/${base}/files`, new TextEncoder().encode('mine'))).body.file
+  expect((await ben.edit(base, at(), [setDeal('r_one', { Papers: [shown, own] })])).status).toBe(403)
+  expect((await ben.edit(base, at(), [comment('r_zebraTwo', [own])])).status).toBe(404)
+  expect((await ben.edit(base, at(), [comment('r_one', [own])])).status).toBe(200)
+})
+
+test('app pages have only what is left of them, and their buttons work on records that somebody sees', async () => {
+  const { ann, ben, base } = await withSecrets()
+  const { base: seen } = (await ben.send('GET', `/api/bases/${base}`)).body
+  const [desk, ...others]: Answer[] = Object.values(seen.dashboards)
+  expect(others).toEqual([])
+  expect(desk.widgets.map(({ title }: { title: string }) => title)).toEqual(['Deals', 'Tasks', 'Win it', 'New deal'])
+  expect(desk.widgets[0].fields).toHaveLength(2)
+  expect(desk.widgets[0].buttons).toHaveLength(1)
+  expect(desk.widgets[1].fields).toEqual(['f_task'])
+  const press = (person: Person, record: string, workflow = 'w_open') =>
+    person.send('POST', `/api/bases/${base}/press`, { workflow, records: [record] })
+  expect((await press(ben, 'r_one')).status).toBe(200)
+  expect((await press(ben, 'r_zebraTwo')).status).toBe(404)
+  expect((await press(ben, 'r_one', 'w_zebraPress')).status).toBe(404)
+  expect((await press(ann, 'r_one', 'w_zebraPress')).status).toBe(200)
+})

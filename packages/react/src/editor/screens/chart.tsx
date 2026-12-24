@@ -10,13 +10,19 @@ import {
   dotsOf,
   type Field,
   figureOf,
+  lineOf,
   nameOf,
+  type Only,
+  onlyFor,
   otherKey,
   type Row,
   rowsOf,
   type Table,
 } from '@agent-tables/engine'
 import { memo, type ReactNode, useState } from 'react'
+import { isDay } from '../fields.ts'
+import { ring } from './arcs.ts'
+import { Combined, Funnel, Gauge, Heatmap, pairOf, Radar, Sankey, Treemap, Waterfall } from './more-charts.tsx'
 import { Plot, Scatter } from './plot.tsx'
 import { inWords, Legend, type OpenRows, Reader, readable } from './reader.tsx'
 import { type OpenRecord, RecordList } from './record-list.tsx'
@@ -26,77 +32,112 @@ interface Shown {
   readonly base: Base
   readonly table: Table
   readonly widget: ChartWidget
-  readonly filters: Dashboard['filters']
+  readonly rows: readonly Row[]
   readonly open: OpenRows
   readonly openRecord: OpenRecord
-}
-/** What a widget needs that is no longer there. */
-export function missingFrom(table: Table, { kind, by, x, y, measure, compare }: ChartWidget): boolean {
-  const needs = [
-    ...(kind === 'number' || kind === 'list' || kind === 'scatter' ? [] : [by]),
-    ...(kind === 'scatter' ? [x, y] : []),
-    ...(kind === 'list' || kind === 'scatter' || measure.how === 'count' ? [] : [measure.field]),
-    ...(compare === undefined ? [] : [compare.field]),
-  ]
-  return needs.some((id) => id === undefined || table.fields[id] === undefined)
+  /** Shows the numbers behind the chart. */
+  readonly asNumbers: boolean
 }
 /** Dragging one chart leaves the others as they are, so they are not worked out again. */
 export const Chart = memo(
   function Chart({
-    asNumbers,
-    ...shown
-  }: Shown & { /** Shows the numbers behind the chart. */ readonly asNumbers: boolean }): ReactNode {
-    const { base, table, widget, filters, open, openRecord } = shown
-    if (missingFrom(table, widget))
-      return <p className="ao-empty">A field this needs is gone. Change it, or remove it.</p>
-    const rows = rowsOf(base, table, widget, filters),
-      field = (id: string | undefined) => (id === undefined ? undefined : table.fields[id])
-    if (widget.kind === 'number') return <Figure {...shown} rows={rows} />
-    if (widget.kind === 'list' || (widget.kind === 'scatter' && asNumbers))
-      return (
-        <RecordList
-          base={base}
-          table={table}
-          rows={rows}
-          fields={widget.kind === 'list' ? widget.fields : [widget.x ?? '', widget.y ?? '', widget.split ?? '']}
-          most={widget.kind === 'list' ? (widget.top ?? 50) : undefined}
-          open={openRecord}
-        />
-      )
-    if (widget.kind === 'scatter') {
-      const x = field(widget.x),
-        y = field(widget.y)
-      return x === undefined || y === undefined ? null : (
-        <Scatter
-          x={x}
-          y={y}
-          {...dotsOf(base, table, widget, rows)}
-          nameOf={({ row }) => nameOf(base, table, row.id)}
-          open={(_title, [row]) => row !== undefined && openRecord(table.id, row.id)}
-        />
-      )
-    }
-    const data = chartOf(base, table, widget, rows)
-    if (widget.kind === 'pivot' || asNumbers)
-      return <Numbers data={data} by={field(widget.by)} hasTotal={widget.kind === 'pivot'} open={open} />
-    if (data.points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
-    if (widget.kind === 'bars') return <Bars widget={widget} data={data} open={open} />
-    if (widget.kind === 'pie' || widget.kind === 'donut') return <Pie widget={widget} data={data} open={open} />
+    filters,
+    only,
+    ...rest
+  }: Omit<Shown, 'rows'> & {
+    readonly filters: Dashboard['filters']
+    /** Keeps to what belongs to one record. */
+    readonly only: Only | undefined
+  }): ReactNode {
+    const { base, table, widget } = rest
+    return <ChartOf {...rest} rows={onlyFor(base, table, rowsOf(base, table, widget, filters), only)} />
+  },
+  (a, b) =>
+    a.base === b.base &&
+    a.widget === b.widget &&
+    a.filters === b.filters &&
+    a.asNumbers === b.asNumbers &&
+    a.only?.record === b.only?.record &&
+    a.only?.link === b.only?.link,
+)
+/** A chart of these records, on a page or as a view. Whoever shows it has looked whether it lost a field. */
+export function ChartOf({ asNumbers, ...shown }: Shown): ReactNode {
+  const { base, table, widget, rows, open, openRecord } = shown,
+    { kind } = widget
+  const field = (id: string | undefined) => (id === undefined ? undefined : table.fields[id])
+  if (kind === 'number') return <Figure {...shown} />
+  if (kind === 'gauge')
+    return <Gauge title={widget.title} figure={figureOf(base, table, widget, rows, '')} open={open} />
+  if (kind === 'list' || (kind === 'scatter' && asNumbers))
     return (
-      <Plot
-        widget={widget}
+      <RecordList
+        base={base}
+        table={table}
+        rows={rows}
+        fields={kind === 'list' ? widget.fields : [widget.x ?? '', widget.y ?? '', widget.split ?? '']}
+        most={kind === 'list' ? (widget.top ?? 50) : undefined}
+        open={openRecord}
+      />
+    )
+  if (kind === 'scatter') {
+    const x = field(widget.x),
+      y = field(widget.y)
+    return x === undefined || y === undefined ? null : (
+      <Scatter
+        x={x}
+        y={y}
+        {...dotsOf(base, table, widget, rows)}
+        nameOf={({ row }) => nameOf(base, table, row.id)}
+        open={(_title, [row]) => row !== undefined && openRecord(table.id, row.id)}
+      />
+    )
+  }
+  const by = field(widget.by),
+    of = widget.measure.how === 'count' ? undefined : field(widget.measure.field),
+    found = chartOf(base, table, widget, rows),
+    data =
+      kind === 'combined'
+        ? pairOf(table, widget, found, lineOf(base, table, widget.line ?? widget.measure, found.points))
+        : found,
+    drawn = { table, widget, data, open }
+  if (kind === 'pivot' || asNumbers)
+    return (
+      <Numbers
         data={data}
-        by={field(widget.by)}
-        of={widget.measure.how === 'count' ? undefined : field(widget.measure.field)}
+        by={by}
+        hasTotal={kind === 'pivot' || kind === 'waterfall'}
+        hasSums={kind !== 'combined'}
         open={open}
       />
     )
-  },
-  (a, b) => a.base === b.base && a.widget === b.widget && a.filters === b.filters && a.asNumbers === b.asNumbers,
-)
+  if (data.points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
+  switch (kind) {
+    case 'bars':
+      return <Bars widget={widget} data={data} open={open} />
+    case 'pie':
+    case 'donut':
+      return <Pie widget={widget} data={data} open={open} />
+    case 'radar':
+      return <Radar {...drawn} of={of} />
+    case 'funnel':
+      return <Funnel {...drawn} />
+    case 'treemap':
+      return <Treemap {...drawn} />
+    case 'sankey':
+      return <Sankey {...drawn} />
+    case 'heatmap':
+      return <Heatmap {...drawn} />
+    case 'waterfall':
+      return <Waterfall {...drawn} of={of} />
+    case 'combined':
+      return <Combined {...drawn} isTime={by !== undefined && isDay(by)} />
+    default:
+      return <Plot widget={widget} data={data} by={by} of={of} open={open} />
+  }
+}
 
 const share = (part: number): string => `${Math.round(part * 100)}%`
-function Figure({ base, table, widget, rows: all, open }: Shown & { readonly rows: readonly Row[] }): ReactNode {
+function Figure({ base, table, widget, rows: all, open }: Omit<Shown, 'asNumbers'>): ReactNode {
   const { text, rows, target, before } = figureOf(base, table, widget, all, daysOf('today', base.zone)?.from ?? '')
   const { change } = before ?? {}
   return (
@@ -142,18 +183,21 @@ export function Numbers({
   data: { points, series, more, total },
   by,
   hasTotal = false,
+  hasSums = true,
   open,
 }: {
   readonly data: ChartData
   readonly by: Field | undefined
   readonly hasTotal?: boolean
+  /** Whether the series of a point add up to it. */
+  readonly hasSums?: boolean
   readonly open: OpenRows
 }): ReactNode {
   if (points.length === 0) return <p className="ao-empty">There is nothing to show yet.</p>
   const line = (point: ChartData['points'][number]) => (
     <tr key={point.key} data-total={point === total}>
       <th scope="row">{point.name}</th>
-      {(point.parts.length === 0 ? [point] : [...point.parts, point]).map((mark, at) => {
+      {(point.parts.length === 0 ? [point] : [...point.parts, ...(hasSums ? [point] : [])]).map((mark, at) => {
         const { name, text, rows } = at < point.parts.length ? readable(point, mark) : point
         return (
           <td key={mark.key}>
@@ -186,7 +230,7 @@ export function Numbers({
                   {name}
                 </th>
               ))}
-              <th scope="col">Total</th>
+              {hasSums ? <th scope="col">Total</th> : null}
             </tr>
           </thead>
         )}
@@ -289,7 +333,6 @@ function Bars({
   )
 }
 
-const turn = Math.PI * 2
 function Pie({
   widget,
   data: { points },
@@ -346,11 +389,4 @@ function Pie({
       )}
     </Reader>
   )
-}
-function ring(from: number, to: number, hole: number): string {
-  const at = (part: number, radius: number) =>
-    `${(Math.sin(part * turn) * radius).toFixed(3)} ${(-Math.cos(part * turn) * radius).toFixed(3)}`
-  const large = to - from > 0.5 ? 1 : 0,
-    outside = `M${at(from, 50)}A50 50 0 ${large} 1 ${at(to, 50)}`
-  return hole === 0 ? `${outside}L0 0Z` : `${outside}L${at(to, hole)}A${hole} ${hole} 0 ${large} 0 ${at(from, hole)}Z`
 }

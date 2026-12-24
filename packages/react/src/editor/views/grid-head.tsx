@@ -123,7 +123,11 @@ export function GridHead({
                   )}
                   {!mayBuild ? null : (
                     <>
-                      <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
+                      {field.synced === true ? (
+                        <span className="ao-quiet">Comes from {table.source?.name}</span>
+                      ) : (
+                        <MenuItem icon="settings" says="Change field" onPress={run(() => setDialog({ field }))} />
+                      )}
                       <MenuItem
                         icon="duplicate"
                         says="Duplicate field"
@@ -196,7 +200,7 @@ export function GridHead({
                       />
                     </>
                   )}
-                  {!mayBuild || isFirst(field) ? null : (
+                  {!mayBuild || isFirst(field) || field.synced === true ? null : (
                     <MenuItem
                       icon="bin"
                       says="Delete field"

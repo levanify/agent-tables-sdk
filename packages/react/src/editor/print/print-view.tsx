@@ -12,6 +12,7 @@ import type { ComponentType, ReactNode } from 'react'
 import type { BaseHost } from '../../host.ts'
 import { Calendar } from '../views/calendar.tsx'
 import { Card } from '../views/card.tsx'
+import { ChartView } from '../views/chart-view.tsx'
 import { Gallery } from '../views/gallery.tsx'
 import { Gantt } from '../views/gantt.tsx'
 import type { ViewProps } from '../views/grid.tsx'
@@ -28,6 +29,7 @@ const nothing = () => undefined
 /** These look the same on paper, without what only works on a screen. */
 const asShown: Readonly<Partial<Record<View['kind'], ComponentType<ViewProps>>>> = {
   calendar: Calendar,
+  chart: ChartView,
   gallery: Gallery,
   gantt: Gantt,
   list: List,
@@ -55,7 +57,8 @@ export function PrintView({
       title={`${table.name}, ${view.name}`}
       about={countText(rows.length)}
       start={isWide ? 'landscape' : 'portrait'}
-      count={rows.length}
+      // A chart takes one page, however many records it draws.
+      count={view.kind === 'chart' ? 0 : rows.length}
       fields={hasFields(view) ? fieldsShown(table, { ...view, hidden: [] }) : []}
       shown={fieldsShown(table, view)}
       close={close}
@@ -66,7 +69,7 @@ export function PrintView({
 }
 /** Whether a view shows more of its records than their names. */
 const hasFields = ({ kind }: View): boolean =>
-  kind !== 'calendar' && kind !== 'gantt' && kind !== 'timeline' && kind !== 'map'
+  kind !== 'calendar' && kind !== 'gantt' && kind !== 'timeline' && kind !== 'map' && kind !== 'chart'
 export function PrintedView({
   host,
   look,
