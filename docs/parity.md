@@ -16,6 +16,19 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 1. Other languages.
 2. A ready-made connection to Google Sheets in workflows, which needs OAuth.
 
+## What was tried, and what was not
+
+Every screen was used in Chrome, on a large and a small window. Slack and the other services of workflows, email and AI
+were only tried against stand-ins on the same computer, never against the real ones. The request to Jira is the least
+certain. Reading a code with a real camera was not tried either.
+
+Things to know:
+
+- Behind a proxy, set `PROXIES`, or all visitors share one limit on tries. These limits start again with the server.
+- Keep the file `<database>.key` together with the database. Without it, addresses of shared views cannot be copied again.
+- A shared chart sends the values it is drawn from, not only its totals.
+- A field without equal values, or the number of a record, can show somebody that a record they cannot see is there.
+
 ## Fields
 
 | Feature | Airtable | Univer | Others | Today | Plan |
