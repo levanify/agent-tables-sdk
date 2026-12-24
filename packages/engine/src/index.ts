@@ -50,6 +50,7 @@ export { filterInput, mended, sortInput, widgetParts } from './edits/screens.ts'
 export { formulaShown } from './edits/tables.ts'
 export { fitting, templatesOf } from './edits/templates.ts'
 export { headerName } from './edits/workflows.ts'
+export { embedCode, heightKind } from './embedding.ts'
 export { readExcel, type Sheet, tablesFromSheets, writeBaseExcel, writeExcel } from './excel.ts'
 export {
   aboutContent,
@@ -61,9 +62,11 @@ export {
   isPicture,
   mostInCell,
   packFile,
+  pictureTypes,
   sizeText,
 } from './files.ts'
 export { asFilter, keepRules, rulesIn } from './filters.ts'
+export { areOffered, type Found, findOffered } from './form-links.ts'
 export {
   type Answers,
   type Asked,
@@ -71,6 +74,7 @@ export {
   type Block,
   endOf,
   hasOptions,
+  isAsked,
   isSection,
   type OpenForm,
   openForm,

@@ -207,6 +207,7 @@ test('a database of the first version opens, and knows what was deleted before',
   first.close()
   const db = new DatabaseSync(file)
   // Everything the first version did not have.
+  for (const table of ['form_files', 'form_passwords']) db.exec(`DROP TABLE ${table}`)
   for (const table of ['touches', 'gone', 'trails', 'left_people', 'files', 'contents']) db.exec(`DROP TABLE ${table}`)
   for (const table of ['sends', 'schedules', 'webhooks', 'secret_headers']) db.exec(`DROP TABLE ${table}`)
   db.exec('DROP INDEX runs_id')

@@ -50,15 +50,21 @@ export class Files {
     this.limits = limits
   }
 
+  /** What a file will be called and is, going by its content. */
+  about(givenName: string, content: Uint8Array): Omit<HeldFile, 'id' | 'size'> {
+    const name = cleanName(givenName)
+    return { name, ...aboutContent(content, name) }
+  }
   add(base: string, givenName: string, content: Uint8Array): HeldFile | Refusal {
-    const name = cleanName(givenName),
+    const about = this.about(givenName, content),
+      { name } = about,
       { file: most, base: mostInBase } = this.limits
     if (content.length === 0) return refuse('invalid', `${name} is empty`)
     if (content.length > most) return refuse('too_large', `${name} is larger than ${sizeText(most)}`)
-    const file: HeldFile = { id: newId('x_'), name, size: content.length, ...aboutContent(content, name) },
+    const file: HeldFile = { id: newId('x_'), size: content.length, ...about },
       hash = createHash('sha256').update(content).digest('hex')
     return this.#store.together(() => {
-      this.#forgetUnused(base)
+      this.forgetUnused(base)
       const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', base)?.['held'] ?? 0)
       if (held + file.size > mostInBase)
         return refuse(
@@ -78,19 +84,22 @@ export class Files {
       return file
     })
   }
-  #forgetUnused(base: string): void {
+  /** Deletes the files that waited too long, of one base or of all. */
+  forgetUnused(only?: string): void {
     const before = new Date(Date.now() - waits).toISOString()
-    for (const { id, hash } of this.#store.all(
-      'SELECT id, hash FROM files WHERE base = ? AND used = 0 AND added < ?',
-      base,
-      before,
-    )) {
-      this.#store.run('DELETE FROM files WHERE base = ? AND id = ?', base, String(id))
-      this.#store.run(
-        'DELETE FROM contents WHERE hash = ? AND NOT EXISTS (SELECT 1 FROM files WHERE files.hash = contents.hash)',
-        String(hash),
-      )
-    }
+    this.#store.together(() => {
+      for (const { base, id, hash } of this.#store.all(
+        'SELECT base, id, hash FROM files WHERE base = coalesce(?, base) AND used = 0 AND added < ?',
+        only ?? null,
+        before,
+      )) {
+        this.#store.run('DELETE FROM files WHERE base = ? AND id = ?', String(base), String(id))
+        this.#store.run(
+          'DELETE FROM contents WHERE hash = ? AND NOT EXISTS (SELECT 1 FROM files WHERE files.hash = contents.hash)',
+          String(hash),
+        )
+      }
+    })
   }
 
   find(base: string, id: string): Kept | undefined {

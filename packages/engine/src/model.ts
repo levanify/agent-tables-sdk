@@ -138,12 +138,8 @@ export const isWorkedOut = (field: Field): boolean =>
   field.kind === 'madeBy' ||
   field.kind === 'changedAt' ||
   field.kind === 'changedBy'
-/**
- * Whether a form can ask for it. People outside do not see the records and people that could be picked, and
- * nobody without an account can put files on this server.
- */
-export const canAsk = (field: Field): boolean =>
-  !isWorkedOut(field) && field.kind !== 'link' && field.kind !== 'person' && field.kind !== 'files'
+/** Whether a form can ask for it. People outside do not see the people that could be picked. */
+export const canAsk = (field: Field): boolean => !isWorkedOut(field) && field.kind !== 'person'
 
 export const value = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()).readonly()])
 export type Value = z.output<typeof value>
@@ -323,6 +319,9 @@ export const table = z
   .readonly()
 export type Table = z.output<typeof table>
 
+export const fileKinds = ['any', 'pictures', 'pdf'] as const
+/** How many files one question can take. */
+export const mostAsked = 20
 export const question = z
   .object({
     field: fieldId,
@@ -337,6 +336,12 @@ export const question = z
     options: z.array(optionId).max(500).readonly().optional(),
     /** How a choice is shown. */
     look: z.enum(['list', 'buttons']).optional(),
+    /** The kinds of file people outside can send. A files field is asked only with this. */
+    takes: z.enum(fileKinds).optional(),
+    /** The most files in one answer. */
+    most: z.int().min(1).max(mostAsked).optional(),
+    /** Lets people outside search the names of the records a link offers. A link is asked only with this. */
+    names: z.boolean().optional(),
   })
   .readonly()
 export type Question = z.output<typeof question>
@@ -347,6 +352,8 @@ export const section = z
     text: z.string().max(5_000),
     /** Starts a new page. */
     page: z.boolean(),
+    /** Shown only when the answers so far pass this, with its questions, and with its whole page if it starts one. */
+    when: z.union([rule, filter]).optional(),
   })
   .readonly()
 export type Section = z.output<typeof section>
@@ -375,6 +382,8 @@ export const form = z
     limit: z.int().min(1).max(1_000_000).optional(),
     /** The moment from which it takes no more answers. */
     closes: z.iso.datetime().optional(),
+    /** Offers people to keep unfinished answers in their own browser. */
+    keeps: z.boolean().optional(),
   })
   .readonly()
 export type Form = z.output<typeof form>

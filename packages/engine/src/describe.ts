@@ -186,6 +186,10 @@ function describeSettings(base: Base, table: Table, view: ViewSettings) {
     ...(locked === undefined ? {} : { locked }),
   }
 }
+const describeWhen = (base: Base, table: Table | undefined, when: Question['when']) =>
+  when === undefined
+    ? {}
+    : { when: 'rules' in when ? describeFilter(base, table, when).filter : describeRule(base, table, when) }
 function describeQuestion(base: Base, table: Table | undefined, { field: id, when, options, ...rest }: Question) {
   const field = table?.fields[id]
   return {
@@ -194,9 +198,7 @@ function describeQuestion(base: Base, table: Table | undefined, { field: id, whe
     ...(options === undefined || field === undefined || !hasOptions(field)
       ? {}
       : { options: field.options.filter((option) => options.includes(option.id)).map(({ name }) => name) }),
-    ...(when === undefined
-      ? {}
-      : { when: 'rules' in when ? describeFilter(base, table, when).filter : describeRule(base, table, when) }),
+    ...describeWhen(base, table, when),
   }
 }
 function describeWidget(base: Base, widget: ChartWidget) {
@@ -368,7 +370,11 @@ export function describeBase(base: Base) {
       name,
       table: base.tables[table]?.name,
       ...rest,
-      questions: questions.map((item) => (isSection(item) ? item : describeQuestion(base, base.tables[table], item))),
+      questions: questions.map((item) =>
+        isSection(item)
+          ? { ...item, ...describeWhen(base, base.tables[table], item.when) }
+          : describeQuestion(base, base.tables[table], item),
+      ),
     })),
     dashboards: inOrder(base.dashboards).map(({ id, name, widgets, filters }) => ({
       id,
