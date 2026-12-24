@@ -270,6 +270,7 @@ export class Automation {
     )
   }
 
+  /** The caller checks the password, if it has one. */
   form(base: string, id: string) {
     const held = this.#bases.readOpen(base)
     if (held === undefined) return refuse('not_there', 'This form is closed, or the link is wrong')

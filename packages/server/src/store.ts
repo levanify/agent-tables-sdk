@@ -41,6 +41,9 @@ const steps = [
    CREATE INDEX notifications_mail ON notifications (person) WHERE mail = 'waits' AND read = 0;
    CREATE TABLE notification_settings (person TEXT PRIMARY KEY REFERENCES people ON DELETE CASCADE, off TEXT NOT NULL, email INTEGER NOT NULL) STRICT;
    CREATE TABLE watches (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, tbl TEXT NOT NULL, record TEXT NOT NULL, person TEXT NOT NULL REFERENCES people ON DELETE CASCADE, watching INTEGER NOT NULL, PRIMARY KEY (base, tbl, record, person)) STRICT, WITHOUT ROWID;`,
+  // Passwords of forms, as hashes, and which files came in through which question of a form.
+  `CREATE TABLE form_passwords (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, form TEXT NOT NULL, hash TEXT NOT NULL, changed TEXT NOT NULL, PRIMARY KEY (base, form)) STRICT;
+   CREATE TABLE form_files (base TEXT NOT NULL, file TEXT NOT NULL, form TEXT NOT NULL, field TEXT NOT NULL, PRIMARY KEY (base, file), FOREIGN KEY (base, file) REFERENCES files (base, id) ON DELETE CASCADE) STRICT;`,
 ]
 
 type Row = Record<string, SQLOutputValue>

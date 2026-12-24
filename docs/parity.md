@@ -17,7 +17,7 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 2. **Ready-made connections and email** in workflows. Today a workflow sends requests to addresses you allow.
 3. **Custom app pages** with buttons and record review.
 4. **Public links to a view, synced tables, AI fields and scripts.**
-5. File questions in forms, printing, maps, more chart kinds and other languages.
+5. Printing, maps, more chart kinds and other languages.
 
 ## Fields
 
@@ -100,12 +100,12 @@ Nothing that both Airtable and Univer have is missing. The gaps, largest first:
 | --- | --- | --- | --- | --- | --- |
 | Public form | yes | no form view | 6 | yes | |
 | Conditional questions | yes | in separate web apps | 5 | yes, several rules | |
-| Sections and pages | yes | ? | ? | yes, no conditions on sections | |
+| Sections and pages | yes | ? | ? | yes, with conditions | |
 | Filled in from the address | yes | ? | 5 | yes | |
 | Go to an address afterwards | yes | ? | ? | yes | |
 | Closing date, limit on answers | ? | ? | ? | yes | |
-| File questions | yes | ? | ? | no | later |
-| Password, embedding | yes | ? | ? | no | decide |
+| File questions | yes | ? | ? | yes | |
+| Password, embedding | yes | ? | ? | yes | |
 
 ## Dashboards and apps
 

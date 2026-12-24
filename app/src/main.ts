@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { createTables } from '@agent-tables/server'
+import { createTables, mayBeFramed } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
@@ -27,18 +27,23 @@ const fileLimits = {
   base: megabytes('MAX_BASE_FILES_MB', 1_000, 1_000_000),
 }
 
-mkdirSync(dirname(database), { recursive: true })
-const { app, close } = createTables({ database, origin, sendTo, fileLimits })
+/** How many proxies stand in front, so that tries and uploads are counted for each visitor and not for the proxy. */
+const proxies = Number(process.env['PROXIES'] || 0)
+if (!Number.isInteger(proxies) || proxies < 0) throw new Error('PROXIES has to be a whole number, such as 1')
 
+mkdirSync(dirname(database), { recursive: true })
+const { app, close } = createTables({ database, origin, sendTo, fileLimits, proxies })
+
+// A picture that somebody adds to a form is shown from their own browser, at a blob: address.
 const policy =
-  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors "
 
 async function listener() {
   if (!isDev) {
     app.use('*', async (c, next) => {
       await next()
       if (c.res.headers.get('Content-Type')?.startsWith('text/html') === true) {
-        c.res.headers.set('Content-Security-Policy', policy)
+        c.res.headers.set('Content-Security-Policy', policy + (mayBeFramed(c.req.path) ? '*' : "'none'"))
         c.res.headers.set('Cache-Control', 'no-cache')
       }
     })
@@ -46,7 +51,14 @@ async function listener() {
       await next()
       if (c.res.ok) c.res.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
     })
-    app.get('*', serveStatic({ root: resolve(root, 'dist') }))
+    app.get(
+      '*',
+      serveStatic({
+        root: resolve(root, 'dist'),
+        // Pages that can be framed have an address of their own. The page works out what to show there.
+        rewriteRequestPath: (path) => (mayBeFramed(path) ? '/index.html' : path),
+      }),
+    )
     return getRequestListener(app.fetch)
   }
   const api = getRequestListener(app.fetch)

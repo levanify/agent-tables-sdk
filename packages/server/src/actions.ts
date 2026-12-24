@@ -36,6 +36,7 @@ import { z } from 'zod'
 import { trashItems } from './bases.ts'
 import { csvOf } from './csv.ts'
 import { excelOf, planImport, tablesFromExcel } from './exchange.ts'
+import { formPassword } from './forms.ts'
 import type { Parts } from './http.ts'
 import type { Actor } from './people.ts'
 import { newId } from './tokens.ts'
@@ -159,11 +160,25 @@ export const actions: readonly Action[] = [
       path: '/bases/:base',
     },
     { base },
-    ({ bases }, actor, { base }) => {
+    ({ bases, forms, origin }, actor, { base }) => {
       const role = bases.access(actor, base)
       if (isRefusal(role)) return role
-      const now = bases.read(base)
-      return { title: bases.title(base), yourRole: role, revision: now.revision, ...describeBase(now.base) }
+      const now = bases.read(base),
+        described = describeBase(now.base),
+        locked = new Set(forms.passwords(base).map(({ form }) => form))
+      return {
+        title: bases.title(base),
+        yourRole: role,
+        revision: now.revision,
+        ...described,
+        forms: described.forms.map((form) => ({
+          ...form,
+          address: `${origin}/#form/${base}/${form.id}`,
+          /** The one that other sites can show in a frame. */
+          embedAddress: `${origin}/form/${base}/${form.id}`,
+          hasPassword: locked.has(form.id),
+        })),
+      }
     },
   ),
   action(
@@ -759,6 +774,17 @@ export const actions: readonly Action[] = [
       const no = automation.setSecret(actor, base, host, name, value)
       return no ?? automation.secrets(base)
     },
+  ),
+  action(
+    {
+      name: 'set_form_password',
+      says: 'Ask for a password before a form shows its questions, or take the password away. Nobody can read it again, so tell the person what you set. read_base says which forms have one.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/forms/password',
+    },
+    { base, form: z.string().describe('The ID or name of a form'), password: formPassword },
+    ({ forms }, actor, { base, form, password }) => forms.setPassword(actor, base, form, password),
   ),
   action(
     {

@@ -2,12 +2,15 @@ import { Automation } from './automation.ts'
 import { Bases } from './bases.ts'
 import { type Clock, realClock } from './clock.ts'
 import { type FileLimits, Files } from './files.ts'
+import { Forms } from './forms.ts'
 import { createApp } from './http.ts'
 import { Inbox } from './inbox.ts'
 import type { Mail } from './inbox-mail.ts'
 import { Rooms } from './live.ts'
 import { People } from './people.ts'
 import { openStore } from './store.ts'
+
+export { mayBeFramed } from './framing.ts'
 
 export interface Settings {
   /** The SQLite file, or ":memory:". */
@@ -20,10 +23,13 @@ export interface Settings {
   readonly fileLimits?: FileLimits
   /** Sends mail. With it, people get their unread notifications by mail unless they switch that off. */
   readonly mail?: Mail
+  /** How many proxies stand in front, so that it knows visitors apart. None if left out. */
+  readonly proxies?: number
   /** For tests, so that nobody has to wait for a schedule. */
   readonly clock?: Clock
 }
-export function createTables({ database, origin, sendTo = [], fileLimits, mail, clock = realClock }: Settings) {
+export function createTables(settings: Settings) {
+  const { database, origin, sendTo = [], fileLimits, mail, proxies = 0, clock = realClock } = settings
   const store = openStore(database),
     people = new People(store),
     files = new Files(store, fileLimits),
@@ -31,6 +37,7 @@ export function createTables({ database, origin, sendTo = [], fileLimits, mail, 
     // Before the workflows, so that what sets one off is told before what it does.
     inbox = new Inbox(store, bases, clock, new URL(origin).origin, mail),
     automation = new Automation(store, bases, sendTo, clock),
+    forms = new Forms(store, bases, files, automation, clock),
     rooms = new Rooms(bases, inbox)
   return {
     app: createApp({
@@ -39,11 +46,14 @@ export function createTables({ database, origin, sendTo = [], fileLimits, mail, 
       rooms,
       automation,
       inbox,
+      forms,
       mostInFile: files.limits.file,
+      proxies,
       origin: new URL(origin).origin,
     }),
     close: () => {
       inbox.close()
+      forms.close()
       automation.close()
       store.close()
     },

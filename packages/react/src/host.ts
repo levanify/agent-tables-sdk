@@ -72,6 +72,12 @@ export interface BaseHost {
   readonly forget: (notice: string) => void
   /** The address where people fill in a form. Without it, forms cannot be shared from here. */
   readonly formAddress?: (form: string) => string
+  /** The address of a form that other sites can show in a frame. */
+  readonly embedAddress?: (form: string) => string
+  /** The forms that ask for a password first. Nobody can read a password again. */
+  readonly formPasswords?: () => Promise<readonly string[]>
+  /** Null takes it away. Throws with the reason if that does not work. */
+  readonly setFormPassword?: (form: string, password: string | null) => Promise<void>
   /** What workflows did lately. */
   readonly runs?: () => Promise<readonly Run[]>
   /** Hosts that workflows may send to. */

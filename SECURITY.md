@@ -17,6 +17,10 @@ Only the newest release, and `main`.
 - Reading or changing a base without the role for it
 - An agent key doing more than its person can, or a read-only key changing anything
 - A public form showing anything but its own questions, or writing to a field it does not ask for
+- Reading a file that somebody sent through a form without access to the base, or sending one to a form that
+  does not ask for it
+- Getting past the password of a form, or reading it back
+- Any page but the page of a form showing inside a frame on another site
 - A workflow sending to a host that is not in `SEND_TO`
 - Setting off a webhook without its secret, or reading that secret or a secret header back
 - Getting round sign-in, invitations or same-origin checks
@@ -29,6 +33,14 @@ Only the newest release, and `main`.
 - **An agent may be misled by text in a record.** That includes answers strangers send through a form.
   Give agents that read such records a read-only key.
 - **An open form takes answers from anyone with its link**, up to 60 a minute. Close it when you are done.
+- **A form that asks for files takes them from anyone with its link.** One file takes at most 10 MB, one
+  answer 50 MB, and all files from forms half of what the base may hold. Files not sent with an answer go
+  after a day.
+- **A form that asks for a link lets anyone with its link search the names of those records.** Whoever sets
+  it up has to turn that on, and the filter of the field limits which ones.
+- **The password of a form is one for everybody.** Too many wrong tries close it to everybody without a pass
+  for up to 15 minutes.
+- **Limits on tries and uploads go by address.** Behind a proxy, `PROXIES` has to say how many there are.
 - **A deleted file stays on the server**, because undo and history can bring it back.
 - **Files are not checked for viruses.** Only pictures are shown. All other files are downloads.
 - **Whoever runs the server can read everything in it.** Passwords, keys and the secrets of webhooks are

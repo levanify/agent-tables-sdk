@@ -1988,6 +1988,29 @@ span.at-time-name {
 .at-question[data-wrong="true"] .ao-input {
   border-color: var(--bad);
 }
+.at-question .at-files li .at-thumb {
+  width: 36px;
+  height: 36px;
+}
+.at-question > .at-records-answer {
+  width: auto;
+}
+.at-chosen {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.at-chosen .at-cut {
+  flex: 1;
+}
+.at-embed-code {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
 .at-workflow,
 .at-workflow-parts {
   display: flex;

@@ -2,8 +2,10 @@ import {
   atLeast,
   canAsk,
   colors,
+  type Field,
   type Form,
   fieldsOf,
+  findOffered,
   isRefusal,
   isSection,
   mended,
@@ -12,9 +14,12 @@ import {
 } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
+import { Confirm } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
+import { heldHere } from '../../local-file.ts'
 import { FormPage } from '../form-page.tsx'
+import { CopyPress, EmbedPress, FormPassword } from './form-sharing.tsx'
 import { QuestionEditor, SectionEditor } from './question.tsx'
 import { Text } from './text.tsx'
 
@@ -34,10 +39,11 @@ export function FormScreen({
   readonly now: BaseView
   readonly form: Form
 }): ReactNode {
-  const [copied, setCopied] = useState(false)
+  const [linking, setLinking] = useState<Field>()
   const table = base.tables[form.table],
     mayEdit = atLeast(role, 'editor'),
-    address = host.formAddress?.(form.id)
+    address = host.formAddress?.(form.id),
+    embedAddress = host.embedAddress?.(form.id)
   if (table === undefined) return <p className="ao-empty">The table of this form is gone.</p>
   const change = (parts: Parts, says = 'Change a form') => act([{ edit: 'changeForm', form: form.id, ...parts }], says)
   // Moving or removing a question can leave a condition behind that no longer holds.
@@ -48,6 +54,15 @@ export function FormScreen({
   const unasked = fieldsOf(table).filter(
     (field) => canAsk(field) && !items.some((item) => !isSection(item) && item.field === field.id),
   )
+  const ask = (field: Field) =>
+    setItems([
+      ...items,
+      {
+        field: field.id,
+        required: false,
+        ...(field.kind === 'files' ? { takes: 'any' } : field.kind === 'link' ? { names: true } : {}),
+      },
+    ])
   const isOver = form.closes !== undefined && Date.parse(form.closes) <= Date.now()
   return (
     <div className="at-split">
@@ -73,21 +88,28 @@ export function FormScreen({
                   value={address}
                   onFocus={(event) => event.currentTarget.select()}
                 />
-                <Press
-                  look="plain"
-                  says={copied ? 'Copied' : 'Copy'}
-                  onPress={() =>
-                    void navigator.clipboard.writeText(address).then(
-                      () => setCopied(true),
-                      () => undefined,
-                    )
-                  }
-                />
+                <CopyPress text={address} />
               </div>
+            )}
+            {!form.open || embedAddress === undefined ? null : (
+              <div>
+                <EmbedPress address={embedAddress} name={form.name} />
+              </div>
+            )}
+            {host.formPasswords === undefined || host.setFormPassword === undefined ? null : (
+              <FormPassword form={form} load={host.formPasswords} save={host.setFormPassword} />
             )}
             <p className="ao-quiet">Every answer becomes a record in {table.name}.</p>
             <Text says="Title" value={form.name} save={(name) => name !== '' && change({ name })} />
             <Text says="Introduction" value={form.intro} rows={2} save={(intro) => change({ intro })} />
+            <label className="at-tick">
+              <input
+                type="checkbox"
+                checked={form.keeps === true}
+                onChange={(event) => change({ keeps: event.currentTarget.checked })}
+              />
+              Offer to save unfinished answers in the browser
+            </label>
             <div className="ao-field" role="group" aria-label="Color of the top">
               Color of the top
               <span className="at-covers">
@@ -121,8 +143,23 @@ export function FormScreen({
                 up: at === 0 ? undefined : move(at - 1),
                 down: at === items.length - 1 ? undefined : move(at + 1),
               }
+              // Nothing can depend on a link, whose records are not known where the form is filled in.
+              const before = items.slice(0, at).flatMap((one) => {
+                const field = isSection(one) ? undefined : table.fields[one.field]
+                return field === undefined || field.kind === 'link' ? [] : [field]
+              })
               if (isSection(item))
-                return <SectionEditor key={`section ${at}`} section={item} change={set} {...shared} />
+                return (
+                  <SectionEditor
+                    key={`section ${at}`}
+                    base={base}
+                    table={table}
+                    section={item}
+                    before={before}
+                    change={set}
+                    {...shared}
+                  />
+                )
               return field === undefined ? null : (
                 <QuestionEditor
                   key={item.field}
@@ -130,7 +167,7 @@ export function FormScreen({
                   table={table}
                   field={field}
                   question={item}
-                  before={items.slice(0, at).flatMap((one) => (isSection(one) ? [] : (table.fields[one.field] ?? [])))}
+                  before={before}
                   change={set}
                   {...shared}
                 />
@@ -141,7 +178,11 @@ export function FormScreen({
                 className="ao-input"
                 aria-label="Add a question"
                 value=""
-                onChange={(event) => setItems([...items, { field: event.currentTarget.value, required: false }])}
+                onChange={(event) => {
+                  const field = table.fields[event.currentTarget.value]
+                  if (field?.kind === 'link') setLinking(field)
+                  else if (field !== undefined) ask(field)
+                }}
               >
                 <option value="">Add a question for…</option>
                 {unasked.map(({ id, name }) => (
@@ -225,9 +266,23 @@ export function FormScreen({
               const edit = submission(preview, answers)
               return isRefusal(edit) ? edit.message : undefined
             }}
+            addFile={async (_, file) => {
+              const here = await heldHere(file)
+              return isRefusal(here) ? here : here.held
+            }}
+            findRecords={async (field, search) => findOffered(base, form, field, search)}
           />
         )}
       </div>
+      {linking?.kind !== 'link' ? null : (
+        <Confirm
+          title={`Ask for ${linking.name}?`}
+          says={`Anyone with the link to this form will be able to search the names of the records in ${base.tables[linking.table]?.name ?? 'the other table'} that this field offers. They see nothing else of them.`}
+          doneSays="Show the names"
+          close={() => setLinking(undefined)}
+          done={() => ask(linking)}
+        />
+      )}
     </div>
   )
 }

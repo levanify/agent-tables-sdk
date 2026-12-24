@@ -6,6 +6,8 @@
 #
 # MAX_FILE_MB and MAX_BASE_FILES_MB say how large a file, and all files of a base, may be.
 #
+# PROXIES=1 says that one proxy stands in front, so that limits on forms count each visitor by itself.
+#
 # SEND_TO=hooks.example.com lets workflows send records to that host. They can send nowhere without it.
 services:
   server:
@@ -14,6 +16,7 @@ services:
     ports: ["127.0.0.1:${PORT:-4500}:4500"]
     environment:
       ORIGIN: ${ORIGIN:-http://localhost:${PORT:-4500}}
+      PROXIES: ${PROXIES:-}
       SEND_TO: ${SEND_TO:-}
       MAX_FILE_MB: ${MAX_FILE_MB:-}
       MAX_BASE_FILES_MB: ${MAX_BASE_FILES_MB:-}
