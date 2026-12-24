@@ -40,10 +40,13 @@ async function run({ code, input }: ScriptAsked): Promise<ScriptAnswer> {
   if (start.error !== undefined) return { problem: 'The values do not fit into its memory' }
   const ran = vm.evalCode(code, 'script')
   if (ran.error !== undefined) return { problem: problemIn(vm.dump(ran.error)) }
-  // What promises still have to do. One that is cut off only counts as rejected.
+  // What promises still have to do. A script that ends in one, as an async function does, has to see it through.
   const later = runtime.executePendingJobs()
   if (later.error !== undefined) return { problem: problemIn(later.error.context.dump(later.error)) }
   if (Date.now() >= until) return { problem: tooSlow }
+  const end = vm.getPromiseState(ran.value)
+  if (end.type === 'rejected') return { problem: problemIn(vm.dump(end.error)) }
+  if (end.type === 'pending') return { problem: 'It waits for something that never comes' }
   const out = vm.evalCode('JSON.stringify(output) ?? "null"', 'output')
   if (out.error !== undefined) return { problem: `The output does not fit into JSON. ${problemIn(vm.dump(out.error))}` }
   const said: unknown = vm.dump(out.value)
