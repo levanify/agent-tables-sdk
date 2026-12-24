@@ -18,6 +18,7 @@ pnpm check    # lint, types and tests: run this before you finish
 | Something people are told about | `packages/engine/src/inbox.ts` and `packages/server/src/news.ts` |
 | A view | `packages/react/src/editor/views` |
 | A page | `app/src/page` |
+| A language | `packages/react/src/words`, with its name in `languages.ts`. The texts to translate are in `en.json` there |
 | An extension that comes with the app | `app/src/extensions`, with only what [docs/extensions.md](docs/extensions.md) names |
 
 ## Rules
@@ -37,5 +38,8 @@ pnpm check    # lint, types and tests: run this before you finish
 - A public link shows what `flatView` gives, and nothing else of the base. Whether somebody may share or sync
   from a base is asked in `passing-on.ts`. Only pages that `mayBeFramed` names can be inside other sites.
 - No `useEffect`. Load data through `app/src/page/resource.ts`.
+- Every text that people read goes through `say` or `sayCount`, inside a function, as one whole sentence with
+  `{places}` in it. Run `pnpm words` after a change. What goes into a base, its history or to an agent stays
+  English: names of new things, the second argument of `act`, and refusals.
 - Stored data outlives the code. Add a step to `store.ts` for a new column; never edit an old step.
 - Tests check what a user or an agent can see.

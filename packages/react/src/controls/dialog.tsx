@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { say } from '../words/say.ts'
+import { say, sayHeard } from '../words/say.ts'
 import { Press } from './press.tsx'
 
 const open = (dialog: HTMLDialogElement | null): void => {
@@ -46,7 +46,7 @@ export function Dialog({
         <div className="at-dialog-body">{children}</div>
         {problem === undefined ? null : (
           <p className="ao-wrong" role="alert">
-            {problem}
+            {sayHeard(problem)}
           </p>
         )}
         <div className="ao-question-buttons">

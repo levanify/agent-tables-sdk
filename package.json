@@ -16,6 +16,7 @@
     "lint": "biome check .",
     "test": "vitest run",
     "world": "node packages/react/scripts/world.ts",
+    "words": "node packages/react/scripts/words.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {

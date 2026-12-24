@@ -8,7 +8,7 @@ import { type Opened, RecordPanel } from './editor/record-panel.tsx'
 import { TableView } from './editor/views/table-view.tsx'
 import { type BaseHost, type BaseView, type FileHome, type MapTiles, useBase } from './host.ts'
 import { mapTiles } from './live-base.ts'
-import { say } from './words/say.ts'
+import { say, sayHeard } from './words/say.ts'
 
 const answered = z.union([
     z.object({ locked: z.literal(true) }),
@@ -93,7 +93,7 @@ export class VisitedView implements BaseHost {
     const read = response?.ok === true ? answered.safeParse(answer).data : undefined
     this.#connected = response?.status === 304 || read !== undefined
     if (response?.status === 404)
-      this.#problem = refused.safeParse(answer).data?.message ?? say('This link does not work')
+      this.#problem = sayHeard(refused.safeParse(answer).data?.message ?? say('This link does not work'))
     else if (read !== undefined) {
       this.#print = response?.headers.get('ETag') ?? ''
       this.#base = 'base' in read ? (read.base as Base) : undefined

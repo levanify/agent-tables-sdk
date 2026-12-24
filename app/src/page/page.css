@@ -57,6 +57,9 @@ body:has(.aw-framed) {
   margin: 0 auto;
   padding-top: 16vh;
 }
+.aw-language {
+  align-self: center;
+}
 .aw-door p {
   margin: 0;
   color: var(--ink-2);

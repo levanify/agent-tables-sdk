@@ -155,7 +155,7 @@ export function useTimeDrag({
       changed === undefined || dragged === undefined
         ? undefined
         : isRefusal(changed)
-          ? changed.message
+          ? sayHeard(changed.message)
           : alongText(changed.keys(), dragged.id, inView),
     hold: (row, spot, { side, up = 0, grain }, open) => ({
       onPointerDown: (event) => {

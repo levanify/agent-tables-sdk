@@ -14,7 +14,7 @@ import {
 import type { ReactNode } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
-import { say } from '../../words/say.ts'
+import { language, say } from '../../words/say.ts'
 import { changeView } from '../fields.ts'
 
 const names = (): Readonly<Record<SummaryKind, string>> => ({
@@ -41,7 +41,7 @@ function shownOf(base: Base, table: Table, rows: readonly Row[], field: Field, k
   const value = summaryOf(base, table, rows, field, kind)
   // Its cells show the time where the person is, so this does too.
   return field.kind === 'madeAt' && typeof value === 'string'
-    ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' })
+    ? new Date(value).toLocaleDateString(language(), { dateStyle: 'medium' })
     : summaryText(base, table, field, kind, value) || '–'
 }
 interface Summed {

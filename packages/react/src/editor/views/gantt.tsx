@@ -83,7 +83,7 @@ export function Gantt({
       const name = nameOf(base, table, loop)
       host.say(
         loop === row.id
-          ? say('{name} already waits for itself, so neither could ever start', { name })
+          ? say('{name} already waits for itself, so it could never start', { name })
           : say('{name} already waits for {other}, so neither could ever start', {
               name,
               other: nameOf(base, table, row.id),

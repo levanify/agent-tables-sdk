@@ -29,7 +29,7 @@ export function EmailEditor({
       )}
       <MixedText
         {...shared}
-        says={say('To')}
+        says={say('Send to')}
         value={step.to}
         hint={say('{example}, or insert an email or person field', { example: 'ada@example.com' })}
         save={(to) => change({ ...step, to })}

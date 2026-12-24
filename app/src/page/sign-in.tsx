@@ -1,5 +1,6 @@
 import { say } from '@agent-tables/react'
 import { type ReactNode, useState } from 'react'
+import { LanguageChoice } from './language.tsx'
 import { Form, useAction, Wrong } from './parts.tsx'
 import { ask, nothing } from './server.ts'
 
@@ -67,6 +68,7 @@ export function SignIn({
           {isJoining ? say('I have an account') : say('I need an account')}
         </button>
       ) : null}
+      <LanguageChoice />
     </main>
   )
 }

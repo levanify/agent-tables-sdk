@@ -26,7 +26,7 @@ import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
 import { roleNames } from '../../words/names.ts'
-import { say, sayCount, sayList } from '../../words/say.ts'
+import { say, sayCount, sayHeard, sayList } from '../../words/say.ts'
 import { FilesAnswer } from '../form-answers.tsx'
 import type { OpenRecord } from './record-list.tsx'
 
@@ -96,7 +96,7 @@ export function ButtonShow({
       () => setState('done'),
       (error: unknown) => {
         setState('ready')
-        setProblem(error instanceof Error ? error.message : String(error))
+        setProblem(error instanceof Error ? sayHeard(error.message) : String(error))
       },
     )
   }

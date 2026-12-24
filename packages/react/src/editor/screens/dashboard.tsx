@@ -389,7 +389,7 @@ function WidgetShow({
     return (
       <p className="ao-empty">
         {lost}
-        {mayBuild ? say(' Change it, or remove it.') : ''}
+        {mayBuild ? ` ${say('Change it, or remove it.')}` : ''}
       </p>
     )
   if (widget.kind === 'text') {

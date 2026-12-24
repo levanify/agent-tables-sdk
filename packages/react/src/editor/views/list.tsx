@@ -162,7 +162,7 @@ export function List({ act, base, table, view, rows, mayEdit, open, paper }: Vie
           <Press
             icon="plus"
             says={say('Add a record')}
-            onPress={() => add(table, startValues(table, view, base, mayWrite), say('Add a record'))}
+            onPress={() => add(table, startValues(table, view, base, mayWrite), 'Add a record')}
           />
         )}
       </div>

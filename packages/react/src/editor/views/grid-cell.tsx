@@ -166,7 +166,7 @@ function TextWriting({
   if (field.kind === 'barcode')
     return (
       <>
-        <input {...shared} type="text" aria-description="Alt with the arrow down scans it" />
+        <input {...shared} type="text" aria-description={say('Alt with the arrow down scans it')} />
         <button
           type="button"
           className="ao-press at-scan"

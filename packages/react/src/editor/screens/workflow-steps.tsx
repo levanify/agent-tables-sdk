@@ -416,7 +416,7 @@ function StepEditor({
     case 'comment':
       return (
         <>
-          <SourceSelect {...shared} says={say('On')} value={step.of} pick={(of) => change(withOf(step, of))} />
+          <SourceSelect {...shared} says={say('Comment on')} value={step.of} pick={(of) => change(withOf(step, of))} />
           <MixedText
             {...shared}
             says={say('Comment')}

@@ -18,7 +18,7 @@ import {
 import { type ReactNode, useState } from 'react'
 import { ValueInput } from '../cells/input.tsx'
 import { Press } from '../controls/press.tsx'
-import { say } from '../words/say.ts'
+import { say, sayHeard } from '../words/say.ts'
 import { FilesAnswer, type FindRecords, RecordsAnswer } from './form-answers.tsx'
 import { forgetUnfinished, keepUnfinished, readUnfinished } from './unfinished.ts'
 
@@ -94,7 +94,7 @@ export function FormPage({
     for (const file of chosen.slice(0, room)) {
       const held = await addFile(field.id, file)
       if (isRefusal(held)) {
-        problems.push(held.message)
+        problems.push(sayHeard(held.message))
         continue
       }
       setAnswers((now) => ({ ...now, [field.id]: [...textsIn(now[field.id]), packFile(held)] }))
@@ -162,7 +162,7 @@ export function FormPage({
     }
     if (!isLast) return turn(page + 1)
     const ready = submission(open, answers)
-    if (isRefusal(ready)) return setProblem(ready.message)
+    if (isRefusal(ready)) return setProblem(sayHeard(ready.message))
     setState('sending')
     const message = await send(answers)
     setState(message === undefined ? 'sent' : 'filling')

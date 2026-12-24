@@ -13,7 +13,7 @@ import { type ReactNode, useId, useRef, useState } from 'react'
 import { DropFiles } from '../controls/choose-files.tsx'
 import { Icon } from '../controls/icon.tsx'
 import { IconPress } from '../controls/press.tsx'
-import { say } from '../words/say.ts'
+import { say, sayHeard } from '../words/say.ts'
 
 const accepted = { any: '', pictures: pictureTypes.join(','), pdf: 'application/pdf,.pdf' } as const
 /** What a file question takes, in words. */
@@ -123,7 +123,7 @@ export function RecordsAnswer({
         if (mine !== turn.current) return
         setAt(0)
         setFound(isRefusal(answer) ? undefined : answer)
-        setProblem(isRefusal(answer) ? answer.message : undefined)
+        setProblem(isRefusal(answer) ? sayHeard(answer.message) : undefined)
       })
     }, wait)
   }

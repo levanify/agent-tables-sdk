@@ -216,7 +216,7 @@ function ScheduleEditor({
           </label>
         ) : schedule.every === 'once' ? (
           <label className="ao-field">
-            {say('On')}
+            {say('On the day')}
             <input
               type="date"
               className="ao-input"

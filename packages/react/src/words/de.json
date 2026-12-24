@@ -1,0 +1,12 @@
+{
+  "All bases": "Alle Datenbanken",
+  "Cancel": "Abbrechen",
+  "Create account": "Konto erstellen",
+  "Email": "E-Mail",
+  "Password": "Passwort",
+  "Shared view": "Geteilte Ansicht",
+  "Sign in": "Anmelden",
+  "Sign in to your bases.": "Melde dich bei deinen Datenbanken an.",
+  "The email address or password is wrong": "Die E-Mail-Adresse oder das Passwort ist falsch",
+  "{count} records": { "one": "{count} Datensatz", "other": "{count} Datensätze" }
+}

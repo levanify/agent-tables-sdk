@@ -1,6 +1,6 @@
 import { fieldsOf, isRefusal, mixedIn, mixedShown, type Scope } from '@agent-tables/engine'
 import type { ReactNode } from 'react'
-import { say } from '../../words/say.ts'
+import { say, sayHeard } from '../../words/say.ts'
 
 /** What the records of each earlier step are called, by the ID of the step. */
 export type StepNames = ReadonlyMap<string, string>
@@ -102,7 +102,7 @@ export function MixedText({
           </optgroup>
         )}
       </select>
-      {isRefusal(read) ? <p className="ao-wrong">{read.message}</p> : null}
+      {isRefusal(read) ? <p className="ao-wrong">{sayHeard(read.message)}</p> : null}
     </div>
   )
 }

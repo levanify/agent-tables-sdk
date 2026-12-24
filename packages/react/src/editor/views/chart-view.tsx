@@ -51,7 +51,7 @@ export function ChartView({ host, act, base, table, view, rows, mayArrange, open
       {chart === undefined || lost !== undefined ? (
         <p className="ao-empty">
           {lost}
-          {maySet ? say(' Set it up to choose what it shows.') : ''}
+          {maySet ? ` ${say('Set it up to choose what it shows.')}` : ''}
         </p>
       ) : (
         <ChartOf

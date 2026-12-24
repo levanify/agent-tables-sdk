@@ -157,7 +157,7 @@ export function TryIt({
       )}
       <div aria-live="polite">
         {tried === undefined ? null : isRefusal(tried) ? (
-          <p className="ao-wrong">{tried.message}</p>
+          <p className="ao-wrong">{sayHeard(tried.message)}</p>
         ) : (
           <>
             {tried.fits ? null : (

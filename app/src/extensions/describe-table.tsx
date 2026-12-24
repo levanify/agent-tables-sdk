@@ -17,7 +17,8 @@ function DescribeTable({ base, table, rows, open }: ExtensionProps): ReactNode {
       <p>
         <b>{table.name}</b>
         <br />
-        {say('{records} records, {fields} fields', { records: records.length, fields: fields.length })}
+        {sayCount(records.length, '{count} record', '{count} records')},{' '}
+        {sayCount(fields.length, '{count} field', '{count} fields')}
       </p>
       {rows.length === all.length ? null : (
         <label className="at-tick">
@@ -71,8 +72,12 @@ function OneField({
 }
 export const describeTable: Extension = {
   id: 'describe-table',
-  name: say('Describe this table'),
+  get name() {
+    return say('Describe this table')
+  },
   icon: 'sum',
-  about: say('Counts, blanks and unusual values in each field.'),
+  get about() {
+    return say('Counts, blanks and unusual values in each field.')
+  },
   panel: DescribeTable,
 }
