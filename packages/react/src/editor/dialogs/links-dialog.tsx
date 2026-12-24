@@ -89,7 +89,7 @@ export function LinksDialog({
         </label>
       )}
       {all.length === 0 ? null : <h3 className="ao-panel-title">Links in this base</h3>}
-      <ul className="ao-list at-long">
+      <ul className="ao-list at-long at-view-links">
         {all.map((link) => (
           <li key={link.id}>
             <OneLink

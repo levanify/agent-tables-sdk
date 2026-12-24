@@ -2113,6 +2113,17 @@ span.at-time-name {
 .at-comment p {
   white-space: pre-wrap;
 }
+.at-view-links li + li {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.at-view-links .ao-row {
+  flex-wrap: wrap;
+}
+.at-view-links label {
+  white-space: nowrap;
+}
 .at-comment-tools {
   display: flex;
   flex-wrap: wrap;

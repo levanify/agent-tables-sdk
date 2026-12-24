@@ -21,6 +21,7 @@ import { Press } from '../controls/press.tsx'
 import { FilesAnswer, type FindRecords, RecordsAnswer } from './form-answers.tsx'
 import { forgetUnfinished, keepUnfinished, readUnfinished } from './unfinished.ts'
 
+const needsLook = 'Some answers need another look'
 const nothingWrong: Readonly<Record<string, string>> = {}
 /** A new page starts where a reader and the keyboard are. */
 const startHere = (page: HTMLElement | null): void => page?.focus()
@@ -147,7 +148,7 @@ export function FormPage({
     check(bad >= 0)
     setProblem(undefined)
     if (bad >= 0) {
-      setProblem('Some answers need another look')
+      setProblem(needsLook)
       if (bad !== page) turn(bad)
       else
         requestAnimationFrame(() =>
@@ -248,7 +249,7 @@ export function FormPage({
           Save my unfinished answers in this browser, but no files
         </label>
       )}
-      {problem === undefined ? null : (
+      {problem === undefined || (problem === needsLook && !pages.some((_, index) => isWrong(index))) ? null : (
         <p className="ao-wrong" role="alert">
           {problem}
         </p>
