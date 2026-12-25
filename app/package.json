@@ -1,6 +1,6 @@
 {
   "name": "@agent-tables/app",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Tables that run by itself: the page, and the server that serves it.",
   "type": "module",
   "private": true,

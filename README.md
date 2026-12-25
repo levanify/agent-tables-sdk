@@ -66,6 +66,76 @@ Then ask for something:
 > Use Agent Tables to keep track of our job applicants: a table with their role and stage, a kanban by
 > stage, and a form we can put on our site.
 
+## Set up Agent Access
+
+[Agent Access](https://github.com/levanify/agent-access-sdk) is a small server of its own. It keeps the accounts, groups and
+invitations for every Agent Kit product, so people sign in once for all of them. You need it to share bases with other people. Alone, an owner key is enough.
+
+**1. Start Agent Access**
+
+```sh
+git clone https://github.com/levanify/agent-access-sdk.git
+cd agent-access-sdk
+pnpm install
+pnpm dev
+```
+
+It prints its address, http://localhost:8788, and an owner key. Sign in with the key, and give your name and
+email address. You now run this server.
+
+**2. Connect Agent Tables**
+
+In Agent Access open **Projects**, and fill in **Connect a project**:
+
+| Field | On your own computer | On a server |
+| --- | --- | --- |
+| Name | Agent Tables | Agent Tables |
+| Address | `http://localhost:4500` | `https://tables.example.com` |
+| Sign-in address | `http://localhost:4500/access/callback` | `https://tables.example.com/access/callback` |
+| MCP address | `http://localhost:4500/mcp` | `https://tables.example.com/mcp` |
+| Agents may be allowed to | `read`, `write` | the same |
+
+Press **Connect**. It shows three settings, and the secret only this once.
+
+**3. Give Agent Tables the three settings**
+
+In the folder of Agent Tables, with the values you got:
+
+```sh
+export AGENT_ACCESS_URL=http://localhost:8788
+export AGENT_ACCESS_ID=project_…
+export AGENT_ACCESS_SECRET=secret_…
+pnpm dev
+```
+
+Open http://localhost:4500 and sign in. You go to Agent Access, and come back signed in.
+
+**4. Bring people in**
+
+In Agent Access, make an organization and invite people to it by email address. Then open a base here, press **Share**, and choose a person, a group or everybody in the organization.
+
+**5. Connect an agent**
+
+Agents sign in by themselves. For Claude Code:
+
+```sh
+claude mcp add --transport http agent-tables http://localhost:4500/mcp
+```
+
+Start Claude Code, type `/mcp`, choose agent-tables and sign in. A page of Agent Access asks what the agent may do. Under
+**Your agents** there, you can take that back, or make a key for a script that cannot open a browser.
+
+**Good to know**
+
+- Set only one of `AGENT_ACCESS_…`, `HOST_APP_…` and `OWNER_KEY`. With two of them the server does not start.
+- Decide before you begin to work. With another one of the three, people get other IDs, and cannot open what they
+  made before.
+- Outside your own computer both servers need an `https://` address. Set `ORIGIN` to the one of the tables.
+  [Run Agent Access](https://github.com/levanify/agent-access-sdk/blob/main/docs/self-hosting.md) has its settings, with sign-in by Google or a company account.
+- With `docker compose`, put the three settings in `.env`. In Docker, `localhost` is the container itself, so give
+  Agent Access an address that the container can reach too.
+- Whoever is removed in Agent Access loses access here within about a minute.
+
 ## For programs
 
 Everything the MCP tools do is also at `/v1`, with the same key:
@@ -175,7 +245,7 @@ Agent Tables has no accounts of its own. One of these settings says who comes in
 
 | Setting | For |
 | --- | --- |
-| `AGENT_ACCESS_URL`, `AGENT_ACCESS_ID`, `AGENT_ACCESS_SECRET` | **A team.** [Agent Access](https://github.com/levanify/agent-access-sdk) has the accounts, organizations, groups, invitations and agents. Connect Agent Tables on its *Projects* page, with `/access/callback` as sign-in address and `/mcp` as MCP address, and it shows you the three |
+| `AGENT_ACCESS_URL`, `AGENT_ACCESS_ID`, `AGENT_ACCESS_SECRET` | **A team.** [Agent Access](https://github.com/levanify/agent-access-sdk) has the accounts, organizations, groups, invitations and agents. [Set it up](#set-up-agent-access) step by step |
 | `HOST_APP_URL`, `HOST_APP_SECRET` | **Your own app**, whose people are signed in already. It signs a short token for each of them |
 | `OWNER_KEY` | **Just you.** A key of at least 16 characters that you make up. You sign in with it, and there is nobody to share with |
 

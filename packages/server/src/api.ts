@@ -103,7 +103,7 @@ export function describeApi(origin: string) {
     openapi: '3.1.0',
     info: {
       title: 'Agent Tables',
-      version: '0.3.0',
+      version: '0.4.0',
       description: 'Read and change bases. The MCP server at /mcp does the same.',
     },
     servers: [{ url: `${origin}/v1` }],

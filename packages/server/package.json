@@ -1,6 +1,6 @@
 {
   "name": "@agent-tables/server",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Keeps boards, people and agents in one SQLite file, and tells everybody about changes.",
   "type": "module",
   "private": true,
