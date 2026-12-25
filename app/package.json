@@ -1,6 +1,6 @@
 {
   "name": "@agent-tables/app",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Tables that run by itself: the page, and the server that serves it.",
   "type": "module",
   "private": true,
@@ -11,6 +11,7 @@
     "start": "NODE_ENV=production node src/main.ts"
   },
   "dependencies": {
+    "@agent-access/client": "file:../vendor/agent-access-client-0.1.0-730d183.tgz",
     "@agent-tables/engine": "workspace:*",
     "@agent-tables/react": "workspace:*",
     "@agent-tables/server": "workspace:*",

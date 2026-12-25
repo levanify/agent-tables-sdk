@@ -1,6 +1,7 @@
+import { pretendPeople } from '@agent-access/client/testing'
 import { filesIn, type InboxItem, isRefusal, type RawEdit } from '@agent-tables/engine'
 import { type BaseHost, LiveBase, MemoryBase, Resource } from '@agent-tables/react'
-import { createTables } from '@agent-tables/server'
+import { createTables, peopleOf } from '@agent-tables/server'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -52,14 +53,14 @@ test('a comment shows its files, and its box takes some', async () => {
   expect(html).not.toContain('Watch')
 })
 test('a page on a server watches a record, and hears when there is something new', async () => {
-  const { app, close } = createTables({ database: ':memory:', origin })
+  const people = pretendPeople(peopleOf(origin)),
+    { cookie } = people.person('Ann', people.organization('Studio'))
+  const { app, close } = createTables({ people, database: ':memory:', origin })
   closing.push(close)
-  let cookie = '',
-    hear: ((event: { data: string }) => void) | undefined
+  let hear: ((event: { data: string }) => void) | undefined
   const send = async (path: string, init: RequestInit = {}) => {
     const headers = { ...(init.headers as Record<string, string>), Cookie: cookie, Origin: origin }
     const response = await app.request(path, { ...init, headers })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
     return response
   }
   vi.stubGlobal('fetch', send)
@@ -74,7 +75,6 @@ test('a page on a server watches a record, and hears when there is something new
   )
   vi.stubGlobal('location', { href: `${origin}/` })
   const post = (path: string, body: object) => send(path, { method: 'POST', body: JSON.stringify(body) })
-  await post('/api/sign-up', { name: 'Ann', email: 'ann@example.com', password: 'long enough 1' })
   const { id } = (await (await post('/api/bases', { title: 'Sales' })).json()) as { id: string }
   const told = vi.fn(),
     base = await LiveBase.open(id, '', told)

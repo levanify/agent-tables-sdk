@@ -35,6 +35,15 @@ body:has(.aw-framed) {
 .ao a {
   color: var(--accent);
 }
+.ao a.ao-press {
+  text-decoration: none;
+}
+.aw-share {
+  --agent-share-accent: var(--accent);
+}
+.aw-share::part(button) {
+  display: none;
+}
 .aw-row {
   display: flex;
   align-items: center;

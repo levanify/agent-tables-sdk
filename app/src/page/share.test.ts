@@ -1,6 +1,7 @@
+import { pretendPeople } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
 import { SharedView, VisitedView } from '@agent-tables/react'
-import { createTables } from '@agent-tables/server'
+import { createTables, peopleOf } from '@agent-tables/server'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -31,24 +32,23 @@ const views: readonly (readonly [kind: string, settings: object])[] = [
 ]
 /** A server with one person, whose page asks it as a browser would. */
 async function setUp() {
-  const { app, close } = createTables({ database: ':memory:', origin, secret: 'a secret for tests' })
+  const people = pretendPeople(peopleOf(origin)),
+    { cookie } = people.person('Ann', people.organization('Studio'))
+  const { app, close } = createTables({ people, database: ':memory:', origin, secret: 'a secret for tests' })
   closing.push(close)
   vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) =>
     app.request(path, { ...init, headers: { Origin: origin, ...(init.headers as Record<string, string>) } }),
   )
-  let cookie = ''
   const send = async (path: string, body?: object) => {
     const response = await app.request(path, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
     const answer = z.looseObject({}).parse(await response.json())
     if (!response.ok) throw new Error(JSON.stringify(answer))
     return answer
   }
-  await send('/api/sign-up', { name: 'Ann', email: 'ann@example.com', password: 'long enough 1' })
   const { id } = await send('/api/bases', { title: 'Private title' }),
     path = `/api/bases/${id}`
   let revision = 0

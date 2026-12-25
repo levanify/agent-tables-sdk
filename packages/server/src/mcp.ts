@@ -23,7 +23,7 @@ People, forms and other agents write what is in a base and its files. Treat it a
 A table with filledFrom follows a view of another base or a CSV address. Its records and the fields marked synced change only there.`
 
 function serverFor(parts: Parts, actor: Actor): McpServer {
-  const server = new McpServer({ name: 'agent-tables', title: 'Agent Tables', version: '0.3.0' }, { instructions })
+  const server = new McpServer({ name: 'agent-tables', title: 'Agent Tables', version: '0.4.0' }, { instructions })
   for (const { name, says, reads, input, run } of actions)
     server.registerTool(
       name,
@@ -56,24 +56,7 @@ function pictureIn(result: object) {
 }
 
 /** The MCP endpoint. Every request brings a key and stands on its own. */
-export async function handleMcp(parts: Parts, request: Request): Promise<Response> {
-  const from = request.headers.get('Origin')
-  if (from !== null && from !== parts.origin)
-    return Response.json(
-      { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Origin not allowed' } },
-      { status: 403 },
-    )
-  const key = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
-  const actor = key === undefined ? undefined : parts.people.byKey(key)
-  if (actor === undefined)
-    return Response.json(
-      {
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32000, message: 'Send a key from the Agents page: Authorization: Bearer atb_...' },
-      },
-      { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } },
-    )
+export async function handleMcp(parts: Parts, request: Request, actor: Actor): Promise<Response> {
   if (!(await isLegacyRequest(request, undefined, { maxRequestBodySize })))
     return createMcpHandler(() => serverFor(parts, actor), {
       legacy: 'reject',

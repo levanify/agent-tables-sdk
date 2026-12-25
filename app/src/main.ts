@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, resolve } from 'node:path'
-import { claude, createTables, mayBeFramed, pagePolicy, readMaps, smtpMail } from '@agent-tables/server'
+import { readPeople } from '@agent-access/client'
+import { claude, createTables, mayBeFramed, pagePolicy, peopleOf, readMaps, smtpMail } from '@agent-tables/server'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 
@@ -35,6 +36,9 @@ const key = process.env['AI_KEY'] || undefined,
       : claude({ key, model: process.env['AI_MODEL'] || undefined, url: process.env['AI_URL'] || undefined })
 const aiPerDay = Number(process.env['AI_PER_DAY'] || 1_000)
 if (!(Number.isInteger(aiPerDay) && aiPerDay >= 1)) throw new Error('AI_PER_DAY has to be a whole number from 1')
+/** Taken from the organization of a base for each answer, where Agent Access counts credits. */
+const aiCredits = Number(process.env['AI_CREDITS'] || 0)
+if (!(Number.isInteger(aiCredits) && aiCredits >= 0)) throw new Error('AI_CREDITS has to be a whole number, such as 1')
 
 /** How many proxies stand in front, so that tries and uploads are counted for each visitor and not for the proxy. */
 const proxies = Number(process.env['PROXIES'] || 0)
@@ -59,7 +63,18 @@ function secretIn(file: string): string {
   return secret
 }
 mkdirSync(dirname(database), { recursive: true })
+const isAlone = !['AGENT_ACCESS_URL', 'HOST_APP_URL', 'OWNER_KEY'].some((name) => process.env[name])
+/** On your own computer it starts without any setting. The key is made once, and is beside the bases. */
+function localKey(): string | undefined {
+  if (!isAlone || !['127.0.0.1', 'localhost', '::1'].includes(host)) return undefined
+  const file = resolve(dirname(database), 'owner-key')
+  if (!existsSync(file)) writeFileSync(file, `${randomBytes(18).toString('base64url')}\n`, { mode: 0o600 })
+  return readFileSync(file, 'utf8').trim()
+}
+const ownerKey = localKey(),
+  people = readPeople(ownerKey === undefined ? process.env : { ...process.env, OWNER_KEY: ownerKey }, peopleOf(origin))
 const { app, close } = createTables({
+  people,
   database,
   origin,
   sendTo,
@@ -69,6 +84,7 @@ const { app, close } = createTables({
   proxies,
   ai,
   aiPerDay,
+  aiCredits,
   maps,
 })
 
@@ -84,7 +100,9 @@ async function listener() {
     app.use('*', async (c, next) => {
       await next()
       if (c.res.headers.get('Content-Type')?.startsWith('text/html') === true) {
-        c.res.headers.set('Content-Security-Policy', pagePolicy(maps, mayBeFramed(c.req.path)))
+        // The pages for signing in have their own.
+        if (!c.res.headers.has('Content-Security-Policy'))
+          c.res.headers.set('Content-Security-Policy', pagePolicy(maps, mayBeFramed(c.req.path)))
         c.res.headers.set('Cache-Control', 'no-cache')
       }
     })
@@ -111,7 +129,7 @@ async function listener() {
     server: { middlewareMode: true, hmr: { port: port + 1 } },
   })
   return (request: IncomingMessage, response: ServerResponse) => {
-    const isApi = /^\/(?:api|app|v1|mcp|healthz)(?:[/?]|$)/.test(request.url ?? '')
+    const isApi = /^\/(?:api|app|v1|mcp|healthz|access|\.well-known)(?:[/?]|$)/.test(request.url ?? '')
     if (isApi) void api(request, response)
     else vite.middlewares(request, response)
   }
@@ -119,6 +137,7 @@ async function listener() {
 const server = createServer(await listener())
 server.listen(port, host, () => {
   console.log(`Agent Tables is at ${origin}`)
+  if (ownerKey !== undefined) console.log(`Sign in with this key: ${ownerKey}`)
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {

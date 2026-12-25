@@ -35,7 +35,12 @@ export const nothing = z.object({})
 export const role = z.enum(roles)
 export const person = z.object({ id: z.string(), name: z.string(), email: z.string() })
 export type Person = z.output<typeof person>
-export const me = z.object({ person: person.nullable(), isNew: z.boolean() })
+export const me = z.object({
+  person: person.nullable(),
+  organizations: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** There is nobody to share with. */
+  isAlone: z.boolean(),
+})
 export type Me = z.output<typeof me>
 export const list = z.object({
   bases: z.array(z.object({ id: z.string(), title: z.string(), updated: z.string(), role })),
@@ -44,19 +49,7 @@ export const list = z.object({
 export type Bases = z.output<typeof list>
 export const toldAbout = inboxSettings.extend({ sendsMail: z.boolean() })
 export const made = z.object({ id: z.string() })
-export const members = z.object({ members: z.array(person.extend({ role })) })
-export const invited = z.object({ invite: z.string().optional() })
-export const keys = z.object({
-  keys: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      edits: z.boolean(),
-      created: z.string(),
-      used: z.string().nullable(),
-    }),
-  ),
-})
+export const connecting = z.object({ address: z.string(), page: z.string().nullable(), key: z.string().nullable() })
 export const history = z.object({
   changes: z.array(
     z.object({

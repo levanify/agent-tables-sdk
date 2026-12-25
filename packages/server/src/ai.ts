@@ -1,3 +1,4 @@
+import { AccessError, type People } from '@agent-access/client'
 import {
   type AiCell,
   aiDue,
@@ -24,6 +25,7 @@ import {
 import { type Ai, type Answer, askFor, readAnswer } from './asks.ts'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
+import type { Crowd } from './crowd.ts'
 import type { Actor } from './people.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
@@ -88,6 +90,9 @@ const noAi = () =>
 export class AiFields {
   readonly #store: Store
   readonly #bases: Bases
+  readonly #crowd: Crowd
+  readonly #people: People
+  readonly #credits: number
   readonly #clock: Clock
   readonly #ai: Ai | undefined
   readonly #mostADay: number
@@ -102,20 +107,29 @@ export class AiFields {
     {
       store,
       bases,
+      crowd,
+      people,
       clock,
       tell,
     }: {
       readonly store: Store
       readonly bases: Bases
+      readonly crowd: Crowd
+      readonly people: People
       readonly clock: Clock
       /** Lets the pages that show a base know that something else waits now. */
       readonly tell: (base: string) => void
     },
     ai: Ai | undefined,
     mostADay = usualADay,
+    /** What one answer costs, where Agent Access counts credits. */
+    credits = 0,
   ) {
     this.#store = store
     this.#bases = bases
+    this.#crowd = crowd
+    this.#people = people
+    this.#credits = credits
     this.#clock = clock
     this.#tell = tell
     this.#ai = ai
@@ -426,10 +440,18 @@ export class AiFields {
     this.#going.set(turn, base)
     let answer: Answer
     try {
+      const held = await this.#hold(waiting)
       answer = (await this.#ai?.({ ...ask, signal: this.#stop.signal })) ?? { problem: 'This server has no AI' }
+      await held('json' in answer)
+      // Whether its person may still write here is asked before the answer is written.
+      await this.#crowd.load(base)
     } catch (error) {
-      console.error('A question to AI failed:', error)
-      answer = { problem: 'Something went wrong on the server' }
+      if (error instanceof AccessError)
+        answer = { problem: error.message, tryAgain: error.code === 'upstream' || error.code === 'conflict' }
+      else {
+        console.error('A question to AI failed:', error)
+        answer = { problem: 'Something went wrong on the server' }
+      }
     }
     // It is still in the database, and is asked again after a restart.
     if (this.#stop.signal.aborted) return
@@ -446,6 +468,32 @@ export class AiFields {
       this.#fail(waiting, answer.problem, wait === undefined ? undefined : Math.max(wait, answer.rest ?? 0))
     }
     this.#look()
+  }
+  /** Holds the credits for one answer. What it gives takes them, or gives them back if there was no answer. */
+  async #hold({ base, turn, by }: Waiting): Promise<(isAnswered: boolean) => Promise<void>> {
+    const { credits } = this.#people,
+      organization = this.#bases.organization(base)
+    if (credits === null || this.#credits === 0 || organization === null) return async () => undefined
+    try {
+      const { id } = await credits.reserve({
+        organization,
+        person: by === 'ai' ? null : by,
+        reference: turn,
+        what: 'AI field',
+        credits: this.#credits,
+        minutes: 10,
+      })
+      return async (isAnswered) => {
+        // The answer is there. If this is not heard, the credits are free again by themselves.
+        await credits.settle({ id, credits: isAnswered ? this.#credits : 0 }).catch((error: unknown) => {
+          console.error('Credits for an AI field could not be settled:', error)
+        })
+      }
+    } catch (error) {
+      // It was paid before the server stopped, and the answer was lost.
+      if (error instanceof AccessError && error.code === 'already_paid') return async () => undefined
+      throw error
+    }
   }
   /** Notes what went wrong, and tries again after a while if that may help. */
   #fail({ base, turn, tries }: Waiting, problem: string, wait?: number): void {

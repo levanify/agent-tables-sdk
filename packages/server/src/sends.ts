@@ -53,7 +53,7 @@ export interface Means {
   /** The hosts that may be sent to. */
   readonly sendTo: readonly string[]
   /** The email address of somebody who can open the base. */
-  readonly addressOf: (base: string, person: string) => string | undefined
+  readonly addressOf: (base: string, person: string) => Promise<string | undefined>
 }
 
 /**
@@ -211,7 +211,8 @@ export class Sends {
   }
   async #mailTo(base: string, { to, subject, text }: z.output<typeof letter>): Promise<Answer> {
     if (this.#mail === undefined) return { problem: noMail }
-    const address = 'person' in to ? this.#addressOf(base, to.person) : to.address
+    const address = 'person' in to ? await this.#addressOf(base, to.person) : to.address
+    if (address === '') return { problem: 'Nobody here has an email address. Write the address itself' }
     if (address === undefined) return { problem: 'This person can no longer open the base' }
     if (!isEmailAddress(address)) return { problem: `"${address.slice(0, 100)}" is not an email address` }
     try {

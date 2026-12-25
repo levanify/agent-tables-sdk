@@ -1,5 +1,6 @@
 import type { RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -9,20 +10,19 @@ afterEach(() => {
 })
 /** Ann's base with an open form, and the ways to edit it and to send the form without an account. */
 async function asking(form: object) {
-  const { app, close } = createTables({ database: ':memory:', origin })
+  const team = crew(origin),
+    { cookie } = team.join('Ann'),
+    { app, close } = createTables({ people: team.people, database: ':memory:', origin })
   closing.push(close)
-  let cookie = '',
-    turn = 0
+  let turn = 0
   const send = async (method: string, path: string, body?: unknown, as = '') => {
     const response = await app.request(path, {
       method,
       headers: { Cookie: as, Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
     return { status: response.status, body: JSON.parse(await response.text()) }
   }
-  await send('POST', '/api/sign-up', { name: 'Ann', email: 'ann@example.com', password: 'long enough 1' })
   const { id } = (await send('POST', '/api/bases', { title: 'Sales' }, cookie)).body
   const edit = async (...edits: readonly RawEdit[]) => {
     const { revision } = (await send('GET', `/api/bases/${id}`, undefined, cookie)).body

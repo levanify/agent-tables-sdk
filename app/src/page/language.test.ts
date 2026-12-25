@@ -3,20 +3,21 @@ import { BaseEditor, MemoryBase, speak, speakIn } from '@agent-tables/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
+import { Door } from './door.tsx'
 import { speakHere } from './language.tsx'
-import { SignIn } from './sign-in.tsx'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   speak('en-US')
 })
-const signIn = () => renderToStaticMarkup(createElement(SignIn, { isNew: false, invite: null, done: () => undefined }))
+const signIn = () => renderToStaticMarkup(createElement(Door))
 const page = { documentElement: { lang: 'en' } }
 /** A browser that asks for these languages, in which this one was chosen before. */
 function browser(asked: readonly string[], chosen: string | null = null): void {
   vi.stubGlobal('navigator', { languages: asked })
   vi.stubGlobal('localStorage', { getItem: () => chosen })
   vi.stubGlobal('document', page)
+  vi.stubGlobal('location', { hash: '' })
 }
 
 test('a page is in the language that the browser asks for', async () => {

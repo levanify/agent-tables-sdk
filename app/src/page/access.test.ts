@@ -1,3 +1,4 @@
+import { pretendPeople } from '@agent-access/client/testing'
 import {
   type Base,
   canWrite,
@@ -15,7 +16,7 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { BaseEditor, type BaseHost, type BaseView, LiveBase } from '@agent-tables/react'
-import { createTables } from '@agent-tables/server'
+import { createTables, peopleOf } from '@agent-tables/server'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -273,14 +274,20 @@ test('the dialog shows the rules, and saving it as it is changes nothing', () =>
 /** A server with pages of several people. Each page calls the server by the name of its person. */
 function pages() {
   const origin = 'http://localhost:4500',
-    { app, close } = createTables({ database: ':memory:', origin }),
-    cookies = new Map<string, string>()
+    people = pretendPeople(peopleOf(origin)),
+    studio = people.organization('Studio'),
+    there = { ann: people.person('ann', studio), ben: people.person('ben', studio) },
+    { app, close } = createTables({ people, database: ':memory:', origin })
   closing.push(close)
   const send = async (address: string, init: RequestInit = {}) => {
     const { hostname, pathname, search } = new URL(address),
-      headers = { ...(init.headers as Record<string, string>), Cookie: cookies.get(hostname) ?? '', Origin: origin }
+      headers = {
+        ...(init.headers as Record<string, string>),
+        Cookie: there[hostname as keyof typeof there].cookie,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      }
     const response = await app.request(`${pathname}${search}`, { ...init, headers })
-    cookies.set(hostname, response.headers.get('Set-Cookie')?.split(';')[0] ?? cookies.get(hostname) ?? '')
     return response
   }
   vi.stubGlobal('fetch', send)
@@ -319,15 +326,14 @@ function pages() {
     closing.push(live.close)
     return live
   }
-  return { post, page }
+  const share = (id: string, role: string) =>
+    post('ann', `/api/bases/${id}/sharing`, { principal: there.ben.in(studio), role })
+  return { post, page, share }
 }
 test('a page that is open follows the rules at once, and keeps an edit that is on its way', async () => {
-  const { post, page } = pages(),
-    person = (name: string) => ({ name, email: `${name}@example.com`, password: 'long enough 1' })
-  await post('ann', '/api/sign-up', person('ann'))
-  const { id } = await post('ann', '/api/bases', { title: 'Work' }),
-    { invite } = await post('ann', `/api/bases/${id}/members`, { email: 'ben@example.com', role: 'editor' })
-  await post('ben', '/api/sign-up', { ...person('ben'), invite: new URL(invite).searchParams.get('invite') })
+  const { post, page, share } = pages()
+  const { id } = await post('ann', '/api/bases', { title: 'Work' })
+  await share(id, 'editor')
   const ann = await page('ann', id)
   const change = async (edit: RawEdit) => {
     expect(ann.edit([edit], 'Change')?.message).toBeUndefined()

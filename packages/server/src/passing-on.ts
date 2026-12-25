@@ -12,11 +12,12 @@ export const mayPassOn = (bases: Bases, actor: Actor, base: string, needs: Role)
 
 /**
  * Whether a link still shows what whoever made it could pass on. Rules can come later, and then it must not go on
- * showing what is hidden from them by now. Somebody who has left counts as somebody with the least access.
+ * showing what is hidden from them by now. Somebody who has left counts as somebody with the least access. An organization can close
+ * all links at once.
  */
 export function stillShows(bases: Bases, base: string, person: string): boolean {
   const now = bases.wholeOpen(base)
-  return now !== undefined && !isLimited(now.base, bases.roleOf(base, person) ?? 'viewer')
+  return now !== undefined && bases.mayBePublic(base) && !isLimited(now.base, bases.roleOf(base, person) ?? 'viewer')
 }
 
 /** Finds the view that is to be passed on, by ID or name. A view that is only somebody else's stays theirs. */

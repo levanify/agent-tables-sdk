@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import type { Pretender } from '@agent-access/client/testing'
 import {
   edits as allEdits,
   type Base,
@@ -17,6 +18,7 @@ import { afterEach, expect, test } from 'vitest'
 import { z } from 'zod'
 import { actions } from './actions.ts'
 import type { Clock } from './clock.ts'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -34,23 +36,23 @@ let turn = 0
 class Person {
   readonly heard: string[] = []
   readonly #app: App
-  cookie = ''
-  constructor(app: App) {
+  readonly who: Pretender
+  constructor(app: App, who: Pretender) {
     this.#app = app
+    this.who = who
   }
   async send(method: string, path: string, body?: unknown): Promise<Reply> {
     const isBytes = body instanceof Uint8Array
     const response = await this.#app.request(path, {
       method,
       headers: {
-        Cookie: this.cookie,
+        Cookie: this.who.cookie,
         Origin: origin,
         'Content-Type': isBytes ? 'application/octet-stream' : 'application/json',
         ...(isBytes ? { 'X-File-Name': 'plan.txt' } : {}),
       },
       ...(body === undefined ? {} : { body: isBytes ? (body as BodyInit) : JSON.stringify(body) }),
     })
-    this.cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? this.cookie
     const text = await response.text()
     this.heard.push(`${method} ${path}: ${text}`)
     try {
@@ -58,11 +60,6 @@ class Person {
     } catch {
       return { status: response.status, body: text }
     }
-  }
-  async signUp(name: string, invite?: string): Promise<this> {
-    const sent = { name, email: `${name}@example.com`, password: 'long enough 1', invite }
-    expect((await this.send('POST', '/api/sign-up', sent)).status).toBe(200)
-    return this
   }
   edit(base: string, baseRevision: number, edits: readonly RawEdit[], says = 'Test'): Promise<Reply> {
     const sent = { changeId: `change-${++turn}`, baseRevision, session: `session-${turn}`, says, edits }
@@ -76,7 +73,7 @@ class Person {
   async live(base: string, after: number): Promise<() => Promise<LiveEvent>> {
     const stop = new AbortController()
     const response = await this.#app.request(`/api/bases/${base}/live?after=${after}`, {
-      headers: { Cookie: this.cookie },
+      headers: { Cookie: this.who.cookie },
       signal: stop.signal,
     })
     const reader = (response.body as ReadableStream<Uint8Array>).getReader()
@@ -113,7 +110,9 @@ async function shared(
 ) {
   // Nothing listens there. What AI is asked shows what it got to read.
   const asked: string[] = []
+  const team = crew(origin)
   const { app, close } = createTables({
+    people: team.people,
     database: ':memory:',
     origin,
     sendTo: ['127.0.0.1:1'],
@@ -124,16 +123,18 @@ async function shared(
     ...more,
   })
   closing.push(close)
-  const ann = await new Person(app).signUp('ann')
+  const ann = new Person(app, team.join('ann'))
   const base: string = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
-  const invited = async (name: string) => {
-    const { invite } = (await ann.send('POST', `/api/bases/${base}/members`, { email: `${name}@example.com`, role }))
-      .body
-    return new Person(app).signUp(name, new URL(invite).searchParams.get('invite') ?? '')
+  const give = async (one: Person, role: string | null) => {
+    expect(await team.share(app, ann.who.cookie, base, one.who, role)).toBe(200)
   }
-  const ben = await invited('ben')
-  const { members } = (await ann.send('GET', `/api/bases/${base}/members`)).body,
-    idOf = (name: string): string => members.find((one: { id: string; name: string }) => one.name === name).id
+  const invited = async (name: string) => {
+    const one = new Person(app, team.join(name))
+    await give(one, role)
+    return one
+  }
+  const ben = await invited('ben'),
+    idOf = (name: string): string => (name === 'ann' ? ann : ben).who.id
   let revision = 0
   /** Ann changes something, which has to work. */
   const change = async (list: readonly RawEdit[], says?: string): Promise<Answer> => {
@@ -147,9 +148,8 @@ async function shared(
   const catchUp = async () => {
     revision = (await ann.send('GET', `/api/bases/${base}`)).body.revision
   }
-  const key = async (person: Person) =>
-    (await person.send('POST', '/api/keys', { name: 'Helper', edits: true })).body.key as string
-  return { app, ann, ben, base, idOf, change, key, invited, asked, catchUp, at: () => revision }
+  const key = async (person: Person) => team.agent(person.who)
+  return { team, give, app, ann, ben, base, idOf, change, key, invited, asked, catchUp, at: () => revision }
 }
 const withPeople = (list: readonly RawEdit[], idOf: (name: string) => string): RawEdit[] =>
   JSON.parse(
@@ -683,7 +683,7 @@ test('no page of the app gets anything that is hidden', async () => {
 })
 
 test('hears of changes only what is theirs, with every revision, and loads anew when the rules are others', async () => {
-  const { ann, ben, base, change, at, idOf, expectNothingHeard } = await withSecrets()
+  const { give, ann, ben, base, change, at, idOf, expectNothingHeard } = await withSecrets()
   const next = await ben.live(base, at())
   await next()
   const heard = async () => {
@@ -716,7 +716,7 @@ test('hears of changes only what is theirs, with every revision, and loads anew 
   await again()
   expect(await again()).toEqual({ kind: 'anew', revision: revision + 5 })
   expectNothingHeard()
-  await ann.send('POST', `/api/bases/${base}/members`, { email: 'ben@example.com', role: 'owner' })
+  await give(ben, 'owner')
   expect(await heard()).toMatchObject({ kind: 'base', role: 'owner', limited: false })
 })
 
@@ -1090,7 +1090,7 @@ test('what sends the base somewhere is not for people who see a part of it, also
 })
 
 test('a file in a comment is there for who sees the comment, and somebody who only comments adds files for nothing else', async () => {
-  const { ben, base, said, at, ann, shown } = await withSecrets()
+  const { give, ben, base, said, at, ann, shown } = await withSecrets()
   const file = async (person: Person, id: string) => (await person.send('GET', `/api/bases/${base}/files/${id}`)).status
   expect(await file(ann, said.id)).toBe(200)
   expect(await file(ben, said.id)).toBe(404)
@@ -1104,7 +1104,7 @@ test('a file in a comment is there for who sees the comment, and somebody who on
   // Naming the file does not open it.
   expect((await ben.edit(base, at(), [comment('r_one', [said])])).status).not.toBe(200)
   expect(await file(ben, said.id)).toBe(404)
-  await ann.send('POST', `/api/bases/${base}/members`, { email: 'ben@example.com', role: 'commenter' })
+  await give(ben, 'commenter')
   const own = (await ben.send('POST', `/api/bases/${base}/files`, new TextEncoder().encode('mine'))).body.file
   expect((await ben.edit(base, at(), [setDeal('r_one', { Papers: [shown, own] })])).status).toBe(403)
   expect((await ben.edit(base, at(), [comment('r_zebraTwo', [own])])).status).toBe(404)

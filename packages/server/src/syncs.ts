@@ -1,3 +1,4 @@
+import type { People } from '@agent-access/client'
 import {
   broughtIn,
   type Change,
@@ -21,7 +22,7 @@ import type { Clock } from './clock.ts'
 import type { Files } from './files.ts'
 import { Limits } from './limits.ts'
 import { mayPassOn, viewToPassOn } from './passing-on.ts'
-import type { Actor, People } from './people.ts'
+import { type Actor, personOf } from './people.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
 
@@ -139,9 +140,8 @@ export class Syncs {
     this.#asks = new Limits(parts.clock, 60_000)
     this.#bases.watch((base, change) => this.#follow(base, change))
     // Somebody came, left or lost the base, or it was deleted.
-    this.#bases.listen((base, event) => {
-      if (typeof event !== 'function' && (event.kind === 'base' || event.kind === 'closed'))
-        this.#plan('source_base = ?', [base], [])
+    this.#bases.listen((base, { kind }) => {
+      if (kind !== 'changed') this.#plan('source_base = ?', [base], [])
     })
     this.#callOff = this.#clock.after(0, () => this.#look())
   }
@@ -211,6 +211,10 @@ export class Syncs {
     this.#callOff = this.#clock.after(Math.max(shortestWait, Math.min(wait, lookEvery)), () => this.#look())
   }
 
+  async #actor(person: string): Promise<Actor | undefined> {
+    const identity = await this.#people.identity(person)
+    return identity === null ? undefined : personOf(identity)
+  }
   /** What the source holds, in the name of whoever set this up. */
   #readView(actor: Actor | undefined, target: string, from: Extract<Origin, { kind: 'view' }>): Read | Refusal {
     const may = actor === undefined ? undefined : mayPassOn(this.#bases, actor, from.base, 'viewer')
@@ -287,7 +291,7 @@ export class Syncs {
         )
       const read =
         from.kind === 'view'
-          ? this.#readView(this.#people.byId(one.person), base, from)
+          ? this.#readView(await this.#actor(one.person), base, from)
           : await this.#readCsv(base, table, from)
       if (this.#isClosed) return undefined
       if (isRefusal(read)) return this.#note(one, read)

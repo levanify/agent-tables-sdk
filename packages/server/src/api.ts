@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Action } from './action.ts'
 import { actions } from './actions.ts'
-import type { Parts } from './http.ts'
+import type { Env, Parts } from './http.ts'
 import { statusOf } from './refusals.ts'
 
 /** Text stays text. Anything else in a query is JSON, such as filter={"rules":[{"field":"Stage","test":"is","value":"Lead"}]}. */
@@ -29,19 +29,12 @@ const textFields = new Set([
   'link',
 ])
 
-/** The same actions as the MCP tools, for programs. Every request brings a key and never a cookie. */
-export function apiFor(parts: Parts): Hono {
-  const api = new Hono()
+/** The same actions as the MCP tools, for programs. Every request says which agent it is and never brings a cookie. */
+export function apiFor(parts: Parts): Hono<Env> {
+  const api = new Hono<Env>()
   api.get('/openapi.json', (c) => c.json(describeApi(parts.origin)))
   for (const { method, path, input, run } of actions)
     api.on(method, path, async (c) => {
-      const key = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1],
-        actor = key === undefined ? undefined : parts.people.byKey(key)
-      if (actor === undefined)
-        return c.json(
-          { refused: 'signed_out', message: 'Send a key from the Agents page: Authorization: Bearer atb_...' },
-          401,
-        )
       const query = Object.entries(c.req.query()).map(([name, text]) => [
         name,
         textFields.has(name) ? text : valueIn(text ?? ''),
@@ -50,7 +43,7 @@ export function apiFor(parts: Parts): Hono {
         method === 'GET' ? Object.fromEntries(query) : z.record(z.string(), z.unknown()).parse(await c.req.json())
       const asked = input.safeParse({ ...given, ...c.req.param() })
       if (!asked.success) return c.json({ refused: 'invalid', message: z.prettifyError(asked.error) }, 400)
-      const result = await run(parts, actor, asked.data)
+      const result = await run(parts, c.get('actor'), asked.data)
       return isRefusal(result)
         ? c.json({ refused: result.refused, message: result.message }, statusOf(result))
         : c.json(result)
@@ -110,7 +103,7 @@ export function describeApi(origin: string) {
     openapi: '3.1.0',
     info: {
       title: 'Agent Tables',
-      version: '0.3.0',
+      version: '0.4.0',
       description: 'Read and change bases. The MCP server at /mcp does the same.',
     },
     servers: [{ url: `${origin}/v1` }],

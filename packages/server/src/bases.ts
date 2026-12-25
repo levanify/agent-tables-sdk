@@ -1,3 +1,4 @@
+import { AccessError, type Principal, type Share } from '@agent-access/client'
 import {
   apply,
   atLeast,
@@ -44,8 +45,9 @@ import {
   withoutSources,
 } from '@agent-tables/engine'
 import { z } from 'zod'
+import type { Crowd } from './crowd.ts'
 import { type Files, hasFile, notAdded } from './files.ts'
-import type { Actor } from './people.ts'
+import { type Actor, mayOnlyRead } from './people.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
 import { Trail } from './trail.ts'
@@ -82,8 +84,16 @@ export interface RecordAsked {
   readonly limit?: number | undefined
 }
 /** What a change looks like depends on who looks. */
-type ForEach = (person: string) => LiveEvent
-type Listener = (base: string, event: LiveEvent | ForEach, only?: string) => void
+type News = (person: string, role: Role) => LiveEvent
+/** What happened to a base. Who has it open is told what that means for them. */
+export type Happened =
+  { readonly kind: 'changed'; readonly news: News } | { readonly kind: 'renamed' | 'shared' | 'deleted' }
+type Listener = (base: string, happened: Happened) => void
+/** Where a new base belongs: in an organization, or where another base of this person is. */
+export interface Place {
+  readonly organization?: string | undefined
+  readonly beside?: string | undefined
+}
 /** Told after a change is saved, with the base before and after it. */
 type Watcher = (base: string, change: Change, before: Base, after: Base) => void
 
@@ -101,14 +111,16 @@ const bytesOf = ({ people: _people, ...base }: Base): Uint8Array => new TextEnco
 export class Bases {
   readonly #store: Store
   readonly #files: Files
+  readonly #crowd: Crowd
   readonly #trail: Trail
   readonly #open = new Map<string, Held>()
   readonly #sights = new Map<string, Sight>()
   readonly #hidden = new Map<string, { readonly upTo: number; readonly until: number }>()
   readonly #listeners = new Set<Listener>()
   readonly #watchers = new Set<Watcher>()
-  constructor(store: Store, files: Files) {
+  constructor(store: Store, files: Files, crowd: Crowd) {
     this.#store = store
+    this.#crowd = crowd
     this.#files = files
     this.#trail = new Trail(store)
   }
@@ -118,39 +130,59 @@ export class Bases {
   readonly watch = (watcher: Watcher): void => {
     this.#watchers.add(watcher)
   }
-  #tell(base: string, event: LiveEvent | ForEach, only?: string): void {
-    for (const listener of this.#listeners) listener(base, event, only)
+  #tell(base: string, happened: Happened): void {
+    for (const listener of this.#listeners) listener(base, happened)
   }
 
+  /**
+   * What was last heard of somebody's role, for work that nobody asks for at the moment. What somebody asks for
+   * themselves goes through `access`.
+   */
   roleOf(base: string, person: string): Role | undefined {
-    const row = this.#store.one(
-      'SELECT m.role FROM members m JOIN bases b ON b.id = m.base WHERE m.base = ? AND m.person = ? AND b.deleted IS NULL',
-      base,
-      person,
-    )
-    return row === undefined ? undefined : role.parse(row['role'])
+    return this.#isThere(base) ? this.#crowd.roleOf(base, person) : undefined
+  }
+  #isThere(base: string): boolean {
+    return this.#store.one('SELECT 1 FROM bases WHERE id = ? AND deleted IS NULL', base) !== undefined
   }
   /** The base as somebody sees it now, without them asking: for what they are told. */
   seen(base: string, person: string): OpenBase | undefined {
     const role = this.roleOf(base, person)
-    if (role === undefined) return undefined
+    return role === undefined ? undefined : this.#seenAs(base, person, role)
+  }
+  #seenAs(base: string, person: string, role: Role): OpenBase {
     const { base: whole, revision } = this.whole(base)
     return { base: this.#sight(base, person, role).of(whole), revision, role, limited: isLimited(whole, role) }
   }
   /** What the actor may do here, or why they may not. */
   access(actor: Actor, base: string, needs: Role = 'viewer'): Role | Refusal {
-    const has = this.roleOf(base, actor.person.id)
+    const has = this.#isThere(base) ? this.#crowd.roleFrom(base, actor.identity) : undefined
     if (has === undefined) return notThere()
+    this.#crowd.meet(base, actor.identity, has)
     if (!atLeast(has, needs)) return refuse('not_allowed', `You are ${has} of this base, and this needs ${needs}`)
-    if (needs !== 'viewer' && !actor.mayEdit) return refuse('not_allowed', 'This key is for reading only')
+    if (needs !== 'viewer' && !actor.mayEdit) return refuse('not_allowed', mayOnlyRead)
     return has
+  }
+  /** Whether the actor may open something of this base to people without an account. */
+  mayPublish(actor: Actor, base: string): Refusal | undefined {
+    if (!actor.mayPublish)
+      return refuse(
+        'not_allowed',
+        'This agent may not open anything to people without an account. Its person can do it, or connect it again and let it publish',
+      )
+    return this.mayBePublic(base)
+      ? undefined
+      : refuse('not_allowed', 'Your organization does not allow opening things to the internet. Ask an admin')
+  }
+  /** Asked again each time a form or a link is opened, as an admin can close them all. */
+  mayBePublic(base: string): boolean {
+    return this.#crowd.mayBePublic(base)
   }
 
   /** The base as this person may see it. Everything that answers a person or an agent reads it here. */
   open(actor: Actor, base: string, needs: Role = 'viewer'): OpenBase | Refusal {
     const role = this.access(actor, base, needs)
     if (isRefusal(role)) return role
-    return this.seen(base, actor.person.id) ?? notThere()
+    return this.#seenAs(base, actor.person.id, role)
   }
   /** The base for something that needs all of it: how it is built, its history or a copy. */
   openAll(actor: Actor, base: string, needs: Role, what: string): OpenBase | Refusal {
@@ -201,11 +233,11 @@ export class Bases {
   }
 
   list(actor: Actor) {
-    return this.#store
+    const all = this.#store
       .all(
-        `SELECT b.id, b.title, b.updated, b.revision, m.role FROM bases b JOIN members m ON m.base = b.id
-         WHERE m.person = ? AND b.deleted IS NULL ORDER BY b.updated DESC`,
-        actor.person.id,
+        `SELECT b.id, b.title, b.updated, b.revision, s.role FROM bases b JOIN shares s ON s.base = b.id
+         WHERE s.principal IN (SELECT value FROM json_each(?)) AND b.deleted IS NULL ORDER BY b.updated DESC`,
+        JSON.stringify(actor.identity.principals),
       )
       .map((row) => ({
         id: String(row['id']),
@@ -214,22 +246,69 @@ export class Bases {
         revision: Number(row['revision']),
         role: role.parse(row['role']),
       }))
+    // Somebody can have a base in more than one way. The best one counts.
+    const mine = new Map<string, (typeof all)[number]>()
+    for (const base of all) {
+      const { role } = mine.get(base.id) ?? base
+      mine.set(base.id, atLeast(role, base.role) ? { ...base, role } : base)
+    }
+    return [...mine.values()]
   }
-  create(actor: Actor, title: string, start: Base = emptyBase): string | Refusal {
-    if (!actor.mayEdit) return refuse('not_allowed', 'This key is for reading only')
+  /** Where a new base of this actor belongs: what they asked for, or their only organization, or nowhere but to them. */
+  #home({ identity }: Actor, { organization: asked, beside }: Place): string | null | Refusal {
+    const { organizations } = identity,
+      [first] = organizations
+    if (beside !== undefined) {
+      const there = this.organization(beside)
+      return organizations.some(({ id }) => id === there) ? there : (first?.id ?? null)
+    }
+    if (asked === undefined && organizations.length > 1)
+      return refuse(
+        'invalid',
+        `Say for which organization: ${organizations.map(({ id, name }) => `${id} (${name})`).join(', ')}`,
+      )
+    if (asked === undefined) return first?.id ?? null
+    return organizations.some(({ id }) => id === asked)
+      ? asked
+      : refuse('not_allowed', 'You are not in that organization')
+  }
+  create(
+    actor: Actor,
+    title: string,
+    { start = emptyBase, ...place }: Place & { readonly start?: Base } = {},
+  ): string | Refusal {
+    if (!actor.mayEdit) return refuse('not_allowed', mayOnlyRead)
+    const organization = this.#home(actor, place)
+    if (isRefusal(organization)) return organization
     const id = newId('a_'),
       now = new Date().toISOString()
     this.#store.together(() => {
-      this.#store.run('INSERT INTO bases VALUES (?, ?, 0, ?, 0, ?, ?, NULL)', id, title, bytesOf(start), now, now)
-      this.#store.run("INSERT INTO members VALUES (?, ?, 'owner')", id, actor.person.id)
+      this.#store.run(
+        `INSERT INTO bases (id, organization, title, revision, snapshot, snapshot_at, created, updated)
+         VALUES (?, ?, ?, 0, ?, 0, ?, ?)`,
+        id,
+        organization,
+        title,
+        bytesOf(start),
+        now,
+        now,
+      )
+      // As part of the organization, so that a base stays with it when this person leaves.
+      const owner: Principal =
+        organization === null ? `person:${actor.person.id}` : `member:${organization}:${actor.person.id}`
+      this.#store.run("INSERT INTO shares VALUES (?, ?, 'owner')", id, owner)
     })
     return id
   }
   /** Makes a base from a file that some server exported. */
-  createFrom(actor: Actor, file: unknown, title?: string): string | Refusal {
+  createFrom(
+    actor: Actor,
+    file: unknown,
+    { title, ...place }: Place & { readonly title?: string | undefined } = {},
+  ): string | Refusal {
     const { id, name } = actor.person,
       read = baseFromFile(file, actor.shownAs === name ? id : actor.shownAs)
-    return isRefusal(read) ? read : this.create(actor, title ?? read.title, read.base)
+    return isRefusal(read) ? read : this.create(actor, title ?? read.title, { ...place, start: read.base })
   }
   /** A copy starts quiet: its forms are closed, its workflows are off, nothing fills it and nobody has commented. */
   duplicate(actor: Actor, base: string, title: string): string | Refusal {
@@ -244,10 +323,16 @@ export class Bases {
       workflows: Object.fromEntries(Object.entries(from.workflows).map(([id, one]) => [id, { ...one, on: false }])),
     }
     return this.#store.together(() => {
-      const copy = this.create(actor, title, start)
+      const copy = this.create(actor, title, { beside: base, start })
       if (isRefusal(copy)) return copy
       this.#files.share(base, copy, start)
-      for (const { id } of this.people(base)) if (id !== actor.person.id) this.#noteLeft(copy, id)
+      // Its records can still name them.
+      this.#store.run(
+        'INSERT INTO crowd SELECT ?, person, name, NULL FROM crowd WHERE base = ? AND person <> ?',
+        copy,
+        base,
+        actor.person.id,
+      )
       return copy
     })
   }
@@ -255,92 +340,64 @@ export class Bases {
     const may = this.openAll(actor, base, 'editor', 'you cannot rename it. Ask an owner')
     if (isRefusal(may)) return may
     this.#store.run('UPDATE bases SET title = ? WHERE id = ?', title, base)
-    this.#tellMembers(base)
+    this.#tell(base, { kind: 'renamed' })
     return undefined
-  }
-  #tellMembers(base: string): void {
-    for (const { id, role } of this.members(base)) this.#tell(base, this.about(base, role), id)
   }
   delete(actor: Actor, base: string): Refusal | undefined {
     const may = this.access(actor, base, 'owner')
     if (isRefusal(may)) return may
     this.#store.run('UPDATE bases SET deleted = ? WHERE id = ?', new Date().toISOString(), base)
     this.#close(base)
-    this.#tell(base, { kind: 'closed', why: 'deleted' })
+    this.#tell(base, { kind: 'deleted' })
     return undefined
   }
   deleted(actor: Actor) {
     return this.#store
       .all(
-        `SELECT b.id, b.title, b.deleted FROM bases b JOIN members m ON m.base = b.id
-         WHERE m.person = ? AND m.role = 'owner' AND b.deleted IS NOT NULL ORDER BY b.deleted DESC`,
-        actor.person.id,
+        `SELECT DISTINCT b.id, b.title, b.deleted FROM bases b JOIN shares s ON s.base = b.id
+         WHERE s.principal IN (SELECT value FROM json_each(?)) AND s.role = 'owner' AND b.deleted IS NOT NULL
+         ORDER BY b.deleted DESC`,
+        JSON.stringify(actor.identity.principals),
       )
       .map((row) => ({ id: String(row['id']), title: String(row['title']), deleted: String(row['deleted']) }))
   }
   bringBack(actor: Actor, base: string): Refusal | undefined {
     if (!this.deleted(actor).some(({ id }) => id === base)) return notThere()
     this.#store.run('UPDATE bases SET deleted = NULL WHERE id = ?', base)
-    this.#tellMembers(base)
+    this.#tell(base, { kind: 'renamed' })
     return undefined
   }
 
-  members(base: string) {
-    return this.#store
-      .all(
-        'SELECT p.id, p.name, p.email, m.role FROM members m JOIN people p ON p.id = m.person WHERE m.base = ? ORDER BY p.name',
-        base,
-      )
-      .map((row) => ({
-        id: String(row['id']),
-        name: String(row['name']),
-        email: String(row['email']),
-        role: role.parse(row['role']),
-      }))
-  }
-  /**
-   * Everybody this base can name: who has it, and who had it once. The editor, the edits and the agents all get
-   * people from here, so another source of people replaces only this.
-   */
+  /** Everybody this base can name. The editor, the edits and the agents all get people from here. */
   people(base: string): readonly KnownPerson[] {
-    return this.#store
-      .all(
-        `SELECT p.id, p.name, m.person IS NULL AS gone FROM people p LEFT JOIN members m ON m.person = p.id AND m.base = ?
-         WHERE m.person IS NOT NULL OR p.id IN (SELECT person FROM left_people WHERE base = ?) ORDER BY p.name, p.id`,
-        base,
-        base,
-      )
-      .map((row) => ({
-        id: String(row['id']),
-        name: String(row['name']),
-        ...(row['gone'] === 1 ? { gone: true } : {}),
-      }))
+    return this.#crowd.people(base)
   }
-  #noteLeft(base: string, person: string): void {
-    this.#store.run('INSERT OR IGNORE INTO left_people VALUES (?, ?)', base, person)
+  shares(base: string): Share[] {
+    return this.#crowd.shares(base)
   }
-  /** Gives, changes or takes away somebody's access. A base always keeps an owner. */
-  setMember(actor: Actor, base: string, person: string, next: Role | undefined): Refusal | undefined {
-    return this.#store.together(() => {
-      const leaving = next === undefined && person === actor.person.id
-      const may = this.access(actor, base, leaving ? 'viewer' : 'owner')
-      if (isRefusal(may)) return may
-      const owners = this.members(base).filter((member) => member.role === 'owner')
-      if (next !== 'owner' && owners.length === 1 && owners[0]?.id === person)
-        return refuse('invalid', 'Make somebody else an owner first')
-      if (next === undefined) {
-        if (this.#store.run('DELETE FROM members WHERE base = ? AND person = ?', base, person) > 0)
-          this.#noteLeft(base, person)
-      } else this.#store.run('INSERT OR REPLACE INTO members VALUES (?, ?, ?)', base, person, next)
-      // An invitation from before would let somebody back in, or give them another role.
-      this.#store.run(
-        'DELETE FROM invites WHERE base = ? AND email = (SELECT email FROM people WHERE id = ?)',
-        base,
-        person,
-      )
-      this.#tell(base, next === undefined ? { kind: 'closed', why: 'no_access' } : this.about(base, next), person)
-      return undefined
+  /** Callers have checked that an owner asks. Two owners can do this at once, so the last one is counted here. */
+  share(base: string, { principal, role }: Share): void {
+    this.#keepingAnOwner(base, () =>
+      this.#store.run('INSERT OR REPLACE INTO shares VALUES (?, ?, ?)', base, principal, role),
+    )
+  }
+  unshare(base: string, principal: Principal): void {
+    this.#keepingAnOwner(base, () =>
+      this.#store.run('DELETE FROM shares WHERE base = ? AND principal = ?', base, principal),
+    )
+  }
+  #keepingAnOwner(base: string, change: () => void): void {
+    this.#store.together(() => {
+      change()
+      if (!this.shares(base).some(({ role }) => role === 'owner'))
+        throw new AccessError('conflict', 'Somebody has to own it. Make another person owner first.')
     })
+    this.#tell(base, { kind: 'shared' })
+  }
+  /** Null if the base belongs to one person alone. */
+  organization(base: string): string | null {
+    const id = this.#store.one('SELECT organization FROM bases WHERE id = ?', base)?.['organization']
+    return typeof id === 'string' ? id : null
   }
   title(base: string): string {
     return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.['title'])
@@ -651,7 +708,12 @@ export class Bases {
       author = { by: id, byName: actor.shownAs, via: actor.via, session: said.session }
     const saved = this.#save(author, base, said, ({ base: whole }) => {
       const now = this.open(actor, base)
-      return isRefusal(now) ? now : make(whole, now)
+      if (isRefusal(now)) return now
+      const done = make(whole, now)
+      // Not only the edit of a form opens it. Undo and an earlier version can too.
+      const opens =
+        !isRefusal(done) && Object.entries(done.base.forms).some(([id, { open }]) => open && !whole.forms[id]?.open)
+      return (opens ? this.mayPublish(actor, base) : undefined) ?? done
     })
     if (isRefusal(saved)) return saved
     const { change } = saved
@@ -666,9 +728,7 @@ export class Bases {
     return seenChange(change, both(before), both(after), sight)
   }
   /** What a page of this person is told about a change. */
-  #news(base: string, person: string, saved: Saved): LiveEvent {
-    const role = this.roleOf(base, person)
-    if (role === undefined) return { kind: 'closed', why: 'no_access' }
+  #news(base: string, person: string, role: Role, saved: Saved): LiveEvent {
     const { change, before, after } = saved,
       [was, is] = [isLimited(before, role), isLimited(after, role)]
     // With other rules it is another base for them.
@@ -736,11 +796,13 @@ export class Bases {
     if (done.after !== undefined) {
       this.#keep(base, { base: done.after, revision: done.change.revision })
       const told = new Map<string, LiveEvent>()
-      this.#tell(base, (person) => {
-        const event = told.get(person) ?? this.#news(base, person, done)
-        told.set(person, event)
+      const news: News = (person, role) => {
+        const key = `${person} ${role}`,
+          event = told.get(key) ?? this.#news(base, person, role, done)
+        told.set(key, event)
         return event
-      })
+      }
+      this.#tell(base, { kind: 'changed', news })
       for (const watcher of this.#watchers) watcher(base, done.change, done.before, done.after)
     }
     return done

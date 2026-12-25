@@ -1,20 +1,19 @@
 import { opensAsApp } from '@agent-tables/engine'
 import { LiveBase, type Opened, say, VisitedView } from '@agent-tables/react'
 import type { ReactNode } from 'react'
-import { z } from 'zod'
 import { AppPage } from './app-page.tsx'
 import { BasePage } from './base-page.tsx'
+import { Door } from './door.tsx'
 import { FormPlace, formAt, lookAt, type OpenAt } from './form-place.tsx'
 import { Home } from './home.tsx'
 import { hearInbox } from './inbox.tsx'
 import { messageOf, Resource, useResource } from './resource.ts'
-import { ask, type Me, me, nothing } from './server.ts'
-import { SignIn } from './sign-in.tsx'
+import { ask, type Me, me } from './server.ts'
 import { ViewPage } from './view-page.tsx'
 
 type Shown =
-  | { readonly at: 'door'; readonly isNew: boolean; readonly invite: string | null }
-  | { readonly at: 'home'; readonly person: NonNullable<Me['person']> }
+  | { readonly at: 'door' }
+  | { readonly at: 'home'; readonly person: NonNullable<Me['person']>; readonly organizations: Me['organizations'] }
   | { readonly at: 'base'; readonly base: LiveBase; readonly start: Opened | undefined; readonly turn: number }
   | {
       readonly at: 'app'
@@ -30,6 +29,8 @@ type Shown =
 let open: LiveBase | undefined, visited: VisitedView | undefined
 /** Other sites can show the page at /embed/. So nothing is there that needs an account. */
 const isEmbedded = /^\/embed(\/|$)/.test(location.pathname)
+/** Whether there are others to share with. */
+let hasOthers = false
 /** Counts up each time a base or a record is asked for, so that the same record opens again after it was closed. */
 let turn = 0
 
@@ -65,18 +66,10 @@ async function look(): Promise<Shown> {
       return { at: 'nowhere', why: messageOf(error), isAlone: isEmbedded }
     }
   if (isEmbedded) return { at: 'nowhere', why: say('There is nothing to show at this address'), isAlone: true }
-  const { person, isNew } = await ask('GET', '/api/me', me)
-  const invite = new URLSearchParams(location.search).get('invite')
-  if (person === null) return { at: 'door', isNew, invite }
-  if (invite !== null) {
-    history.replaceState(null, '', `/${location.hash}`)
-    // Somebody who has just signed up with this invitation has used it already.
-    const joined = await ask('POST', '/api/invites/accept', z.object({ base: z.string() }), { invite }).catch(
-      () => undefined,
-    )
-    if (joined !== undefined) history.replaceState(null, '', `/#${joined.base}`)
-  }
-  if (id === '') return { at: 'home', person }
+  const { person, organizations, isAlone } = await ask('GET', '/api/me', me)
+  if (person === null) return { at: 'door' }
+  hasOthers = !isAlone
+  if (id === '') return { at: 'home', person, organizations }
   try {
     const base = await LiveBase.open(id, '', hearInbox)
     open = base
@@ -120,13 +113,11 @@ export function App(): ReactNode {
   if (value === undefined) return null
   switch (value.at) {
     case 'door':
-      return <SignIn isNew={value.isNew} invite={value.invite} done={again} />
+      return <Door />
     case 'home':
-      return (
-        <Home me={value.person} signOut={() => void ask('POST', '/api/sign-out', nothing, {}).then(again, again)} />
-      )
+      return <Home me={value.person} organizations={value.organizations} />
     case 'base':
-      return <BasePage key={value.turn} base={value.base} start={value.start} />
+      return <BasePage key={value.turn} base={value.base} start={value.start} canShare={hasOthers} />
     case 'app':
       return (
         <AppPage

@@ -1,6 +1,7 @@
 import { type HeldFile, packFile, type RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test, vi } from 'vitest'
 import { type Clock, realClock } from './clock.ts'
+import { crew } from './crew.ts'
 import type { FileLimits } from './files.ts'
 import { createTables } from './index.ts'
 
@@ -39,7 +40,10 @@ async function asking(
   questions: readonly object[],
   { fileLimits, proxies = 0, clock = realClock }: { fileLimits?: FileLimits; proxies?: number; clock?: Clock } = {},
 ) {
+  const team = crew(origin),
+    me = team.join('Ann')
   const { app, close } = createTables({
+    people: team.people,
     database: ':memory:',
     origin,
     proxies,
@@ -47,8 +51,7 @@ async function asking(
     ...(fileLimits === undefined ? {} : { fileLimits }),
   })
   closing.push(close)
-  let cookie = '',
-    turn = 0
+  let turn = 0
   const call = async (method: string, path: string, body?: BodyInit, headers = {}, from = '1.1.1.1') => {
     const response = await app.request(
       path,
@@ -64,11 +67,8 @@ async function asking(
     }
   }
   const ann = async (method: string, path: string, body?: unknown) => {
-    const reply = await call(method, path, body === undefined ? undefined : JSON.stringify(body), { Cookie: cookie })
-    cookie = reply.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
-    return reply
+    return call(method, path, body === undefined ? undefined : JSON.stringify(body), { Cookie: me.cookie })
   }
-  await ann('POST', '/api/sign-up', { name: 'Ann', email: 'ann@example.com', password: 'long enough 1' })
   const { id } = (await ann('POST', '/api/bases', { title: 'Jobs' })).body
   const edit = async (...edits: readonly RawEdit[]) => {
     const { revision } = (await ann('GET', `/api/bases/${id}`)).body
@@ -102,6 +102,8 @@ async function asking(
   expect(done.said).not.toContain('refused')
   const door = (form = 'm_ask') => `/api/forms/${id}/${form}`
   return {
+    team,
+    me,
     app,
     id: id as string,
     ann,
@@ -134,8 +136,8 @@ async function asking(
 }
 const cv = [{ field: 'Name' }, { field: 'CV', most: 2 }]
 /** An agent that acts for Ann. */
-async function agentOf({ ann, call }: Pick<Awaited<ReturnType<typeof asking>>, 'ann' | 'call'>, edits = true) {
-  const { key } = (await ann('POST', '/api/keys', { name: 'Claude', edits })).body
+function agentOf({ team, me, call }: Pick<Awaited<ReturnType<typeof asking>>, 'team' | 'me' | 'call'>, edits = true) {
+  const key = team.agent(me, edits)
   return (method: string, path: string, body?: unknown) =>
     call(method, `/v1${path}`, body === undefined ? undefined : JSON.stringify(body), {
       Authorization: `Bearer ${key}`,
@@ -172,7 +174,7 @@ test('files come in only where a form that is open asks for them', async () => {
   expect((await upload('f_cv', 'a.txt', text('a'))).status).toBe(404)
 })
 test('an upload counts once, in the same question of the same form, as it was', async () => {
-  const { id, upload, answer, records, app, ann } = await asking([
+  const { id, upload, answer, records, app, me } = await asking([
     { field: 'Name' },
     { field: 'CV' },
     { field: 'Photo' },
@@ -187,18 +189,13 @@ test('an upload counts once, in the same question of the same form, as it was', 
   // A file of a member is out of reach too, even for somebody who knows all about it.
   const inside = await app.request(`/api/bases/${id}/files`, {
     method: 'POST',
-    headers: { Origin: origin, Cookie: await cookieOf(ann), 'X-File-Name': 'plan.txt' },
+    headers: { Origin: origin, Cookie: me.cookie, 'X-File-Name': 'plan.txt' },
     body: text('plan'),
   })
   const { file } = (await inside.json()) as Reply
   expect((await answer({ f_cv: [file] })).status).toBe(400)
   expect(await records()).toHaveLength(1)
 })
-/** Signs in again, for requests that bring something else than JSON. */
-async function cookieOf(ann: (method: string, path: string, body?: unknown) => Promise<{ headers: Headers }>) {
-  const { headers } = await ann('POST', '/api/sign-in', { email: 'ann@example.com', password: 'long enough 1' })
-  return headers.get('Set-Cookie')?.split(';')[0] ?? ''
-}
 test('the content decides whether a file is a picture or a PDF', async () => {
   const { upload } = await asking([
     { field: 'CV', takes: 'pdf' },
@@ -342,9 +339,10 @@ test('right passwords do not count as tries', async () => {
   for (let at = 0; at < 12; at++) expect((await unlock('open sesame')).status).toBe(200)
 })
 test('the password is nowhere in the base, its export or its history', async () => {
-  const { id, ann, call } = await asking(cv)
+  const world = await asking(cv),
+    { id, ann } = world
   await ann('POST', `/api/bases/${id}/form-passwords`, { form: 'Apply', password: 'open sesame' })
-  const agent = await agentOf({ ann, call })
+  const agent = agentOf(world)
   const { revision } = (await ann('GET', `/api/bases/${id}`)).body
   for (const path of [`/bases/${id}`, `/bases/${id}/file`, `/bases/${id}/history`])
     expect((await agent('GET', path)).said).not.toMatch(/open sesame|"hash"/)
@@ -356,7 +354,7 @@ test('the password is nowhere in the base, its export or its history', async () 
 test('an agent sets up all of it, reads it back but the password, and one that only reads cannot', async () => {
   const world = await asking(cv),
     { id, look } = world
-  const agent = await agentOf(world)
+  const agent = agentOf(world)
   const path = `/bases/${id}/forms/password`
   expect((await agent('POST', path, { form: 'Apply', password: 'open sesame' })).body.hasPassword).toBe(true)
   const [ask, other] = (await agent('GET', `/bases/${id}`)).body.forms
@@ -367,7 +365,7 @@ test('an agent sets up all of it, reads it back but the password, and one that o
     questions: [{ field: 'Name' }, { field: 'CV', takes: 'any', most: 2 }],
   })
   expect(other.hasPassword).toBe(false)
-  const reader = await agentOf(world, false)
+  const reader = agentOf(world, false)
   expect((await reader('POST', path, { form: 'Apply', password: null })).status).toBe(403)
   expect((await look()).status).toBe(401)
   expect((await agent('POST', path, { form: 'Nothing', password: null })).status).toBe(404)

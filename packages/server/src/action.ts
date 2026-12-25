@@ -1,7 +1,7 @@
-import type { Refusal } from '@agent-tables/engine'
+import { type Refusal, refuse } from '@agent-tables/engine'
 import { z } from 'zod'
 import type { Parts } from './http.ts'
-import type { Actor } from './people.ts'
+import { type Actor, mayOnlyRead } from './people.ts'
 
 export type Result = object | Refusal
 /** One thing an agent can do. The MCP tools, the HTTP API and its description are all made from these. */
@@ -21,5 +21,16 @@ export function action<Shape extends z.ZodRawShape>(
   run: (parts: Parts, actor: Actor, input: z.output<z.ZodObject<Shape, z.core.$strict>>) => Result | Promise<Result>,
 ): Action {
   const input = z.strictObject(shape)
-  return { ...about, input, run: (parts, actor, given) => run(parts, actor, input.parse(given)) }
+  return {
+    ...about,
+    input,
+    run: async (parts, actor, given) => {
+      const asked = input.parse(given),
+        // An import that only says what it would do changes nothing.
+        isLook = about.reads || ('preview' in asked && asked.preview === true)
+      if (!isLook && !actor.mayEdit) return refuse('not_allowed', mayOnlyRead)
+      if ('base' in asked && typeof asked.base === 'string') await parts.crowd.load(asked.base)
+      return run(parts, actor, asked)
+    },
+  }
 }

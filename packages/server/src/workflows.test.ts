@@ -3,10 +3,12 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Pretender } from '@agent-access/client/testing'
 import type { Base, RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500',
@@ -62,24 +64,24 @@ async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly s
   closing.push(() => rmSync(folder, { recursive: true }))
   const database = join(folder, 'test.db'),
     clock = new TestClock(start)
-  const open = () => createTables({ database, origin, sendTo, clock })
+  const team = crew(origin),
+    there: Record<string, Pretender> = {}
+  const enter = (name: string) => (there[name] ??= team.join(name)),
+    cookieOf = (name: string) => there[name]?.cookie ?? ''
+  enter('ann')
+  const open = () => createTables({ people: team.people, database, origin, sendTo, clock })
   let tables = open(),
     turn = 0
   const stop = () => tables.close()
   closing.push(stop)
-  const cookies: Record<string, string> = {}
   const send = async (method: string, path: string, body?: unknown, who = 'ann') => {
     const response = await tables.app.request(path, {
       method,
-      headers: { Cookie: cookies[who] ?? '', Origin: origin, 'Content-Type': 'application/json' },
+      headers: { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookies[who] = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookies[who] ?? ''
     return { status: response.status, body: said.parse(await response.json()) }
   }
-  const signUp = (name: string, invite?: string) =>
-    send('POST', '/api/sign-up', { name, email: `${name}@example.com`, password: 'long enough 1', invite }, name)
-  await signUp('ann')
   const id = String((await send('POST', '/api/bases', { title: 'Sales' })).body.id),
     path = `/api/bases/${id}`
   const edit = async (...edits: readonly RawEdit[]) => {
@@ -119,10 +121,10 @@ async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly s
     },
     runs: async () => ranShape.parse((await send('GET', `${path}/runs`)).body).runs,
     invite: async (name: string, role: string) => {
-      const { body } = await send('POST', `${path}/members`, { email: `${name}@example.com`, role })
-      await signUp(name, new URL(String(body.invite)).searchParams.get('invite') ?? '')
+      const them = enter(name)
+      expect(await team.share(tables.app, cookieOf('ann'), id, them, role)).toBe(200)
     },
-    key: async (edits = true) => String((await send('POST', '/api/keys', { name: 'Claude', edits })).body.key),
+    key: async (edits = true) => team.agent(enter('ann'), edits),
   }
 }
 type Server = Awaited<ReturnType<typeof setUp>>

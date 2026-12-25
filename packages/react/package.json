@@ -1,6 +1,6 @@
 {
   "name": "@agent-tables/react",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "The base editor for React, and the live connection to a server.",
   "type": "module",
   "private": true,

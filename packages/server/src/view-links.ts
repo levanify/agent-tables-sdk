@@ -12,6 +12,7 @@ import {
 import { z } from 'zod'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
+import type { Crowd } from './crowd.ts'
 import { csvOf } from './csv.ts'
 import type { Files } from './files.ts'
 import { Limits } from './limits.ts'
@@ -77,6 +78,7 @@ const noCsv = () => refuse('invalid', 'A chart cannot be downloaded as CSV. Shar
 export class ViewLinks {
   readonly #store: Store
   readonly #bases: Bases
+  readonly #crowd: Crowd
   readonly #files: Files
   readonly #clock: Clock
   readonly #key: string
@@ -85,11 +87,12 @@ export class ViewLinks {
   readonly #tries: { readonly visitor: Limits; readonly link: Limits }
   readonly #shown = new Map<string, Shown>()
   constructor(
-    { store, bases, files, clock }: { store: Store; bases: Bases; files: Files; clock: Clock },
+    { store, bases, crowd, files, clock }: { store: Store; bases: Bases; crowd: Crowd; files: Files; clock: Clock },
     { key, origin, maps }: { key: string; origin: string; maps?: MapTiles | undefined },
   ) {
     this.#store = store
     this.#bases = bases
+    this.#crowd = crowd
     this.#files = files
     this.#clock = clock
     this.#key = key
@@ -116,11 +119,13 @@ export class ViewLinks {
             ? 'The view is deleted. The link works again when the view is brought back'
             : link.ends !== null && link.ends <= this.#clock.now()
               ? 'This link has ended'
-              : !stillShows(this.#bases, base, link.person)
-                ? `This link has stopped, because ${names.get(link.person) ?? 'whoever made it'} does not see all of this base. Change anything about it, and it works again in your name`
-                : isKnown
-                  ? undefined
-                  : 'This link works, but it cannot be shown again. Give it a new address to copy it'
+              : !this.#bases.mayBePublic(base)
+                ? 'This link has stopped, because your organization does not allow opening things to the internet'
+                : !stillShows(this.#bases, base, link.person)
+                  ? `This link has stopped, because ${names.get(link.person) ?? 'whoever made it'} does not see all of this base. Change anything about it, and it works again in your name`
+                  : isKnown
+                    ? undefined
+                    : 'This link works, but it cannot be shown again. Give it a new address to copy it'
       return {
         id: link.id,
         table: link.in_table,
@@ -147,6 +152,8 @@ export class ViewLinks {
     const password = asked.password == null ? null : await hashPassword(asked.password),
       found = viewToPassOn(this.#bases, actor, { base, ...asked }, 'editor')
     if (isRefusal(found)) return found
+    const no = this.#bases.mayPublish(actor, base)
+    if (no !== undefined) return no
     const { table, view } = found
     if (asked.csv === true && view.kind === 'chart') return noCsv()
     const count = Number(this.#store.one('SELECT count(*) AS count FROM view_links WHERE base = ?', base)?.['count'])
@@ -179,6 +186,8 @@ export class ViewLinks {
     const password = asked.password == null ? null : await hashPassword(asked.password),
       may = mayPassOn(this.#bases, actor, base, 'editor')
     if (isRefusal(may)) return may
+    const no = this.#bases.mayPublish(actor, base)
+    if (no !== undefined) return no
     const found = this.#store.one('SELECT * FROM view_links WHERE base = ? AND id = ?', base, id)
     if (found === undefined) return refuse('not_there', 'There is no such link')
     const old = row.parse(found)
@@ -224,10 +233,11 @@ export class ViewLinks {
   }
 
   /** What follows is for visitors. They have the token and nothing else. */
-  #find(token: string): { readonly link: Row; readonly shown: Shown } | Refusal {
+  async #find(token: string): Promise<{ readonly link: Row; readonly shown: Shown } | Refusal> {
     const found = this.#store.one('SELECT * FROM view_links WHERE print = ?', printOf(token)),
       link = found === undefined ? undefined : row.parse(found)
     if (link === undefined || (link.ends !== null && link.ends <= this.#clock.now())) return notThere()
+    await this.#crowd.load(link.base)
     if (!stillShows(this.#bases, link.base, link.person)) return notThere()
     const shown = this.#shownBy(link)
     return shown === undefined ? notThere() : { link, shown }
@@ -271,8 +281,8 @@ export class ViewLinks {
     return mine !== undefined && theirs !== undefined && timingSafeEqual(mine, theirs)
   }
   /** The view as text to send, with a print of it that stays the same until something changes. */
-  read(token: string, pass: string) {
-    const found = this.#find(token)
+  async read(token: string, pass: string) {
+    const found = await this.#find(token)
     if (isRefusal(found)) return found
     const { link, shown } = found
     if (!this.#isOpen(link, pass)) return { print: 'locked', text: '{"locked":true}' }
@@ -282,7 +292,7 @@ export class ViewLinks {
   }
   /** Takes the password and gives a pass for a while. */
   async open(token: string, password: string, visitor: string): Promise<{ readonly pass: string } | Refusal> {
-    const found = this.#find(token)
+    const found = await this.#find(token)
     if (isRefusal(found)) return found
     const { link } = found
     if (link.password === null) return { pass: '' }
@@ -296,21 +306,21 @@ export class ViewLinks {
     this.#tries.link.giveBack(link.id)
     return { pass: this.#passFor(link, this.#clock.now() + passLasts) }
   }
-  #opened(token: string, pass: string) {
-    const found = this.#find(token)
+  async #opened(token: string, pass: string) {
+    const found = await this.#find(token)
     return isRefusal(found) || this.#isOpen(found.link, pass)
       ? found
       : refuse('not_allowed', 'This view needs its password first')
   }
-  csv(token: string, pass: string): string | Refusal {
-    const found = this.#opened(token, pass)
+  async csv(token: string, pass: string): Promise<string | Refusal> {
+    const found = await this.#opened(token, pass)
     if (isRefusal(found)) return found
     if (found.link.csv !== 1) return refuse('not_allowed', 'This view cannot be downloaded')
     return csvOf(found.shown.base, found.link.in_table, found.link.view)
   }
   /** Only a file that the view shows, and not any file of the base. */
-  file(token: string, pass: string, id: string) {
-    const found = this.#opened(token, pass)
+  async file(token: string, pass: string, id: string) {
+    const found = await this.#opened(token, pass)
     if (isRefusal(found)) return found
     const file = found.shown.files.get(id),
       kept = file === undefined ? undefined : this.#files.find(found.link.base, id)

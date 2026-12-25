@@ -24,8 +24,8 @@ export function visitorRoutes({ links, proxies }: Parts): Hono {
   // The page sends the pass along, and an address of a file or a download has it in itself.
   const pass = (c: Context) => c.req.header('X-View-Pass') ?? c.req.query('pass') ?? '',
     token = (c: Context) => c.req.param('token') ?? ''
-  app.get('/:token', (c) => {
-    const found = links.read(token(c), pass(c))
+  app.get('/:token', async (c) => {
+    const found = await links.read(token(c), pass(c))
     if (isRefusal(found)) return answer(c, found)
     const headers = { ETag: `"${found.print}"`, 'Cache-Control': 'private, no-cache', Vary: 'X-View-Pass' }
     return c.req.header('If-None-Match')?.includes(headers.ETag) === true
@@ -36,12 +36,12 @@ export function visitorRoutes({ links, proxies }: Parts): Hono {
     const { password } = z.object({ password: z.string().max(200) }).parse(await c.req.json())
     return answer(c, await links.open(token(c), password, visitorOf(c, proxies)))
   })
-  app.get('/:token/csv', (c) => {
-    const csv = links.csv(token(c), pass(c))
+  app.get('/:token/csv', async (c) => {
+    const csv = await links.csv(token(c), pass(c))
     return isRefusal(csv) ? answer(c, csv) : c.body(csv, 200, csvHeaders)
   })
-  app.get('/:token/files/:file', (c) => {
-    const kept = links.file(token(c), pass(c), c.req.param('file'))
+  app.get('/:token/files/:file', async (c) => {
+    const kept = await links.file(token(c), pass(c), c.req.param('file'))
     if (isRefusal(kept)) return answer(c, kept)
     const headers = {
       ...headersFor(kept.file, kept.file.name, c.req.query('download') !== undefined),

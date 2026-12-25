@@ -1,6 +1,8 @@
+import type { Pretender } from '@agent-access/client/testing'
 import { type HeldFile, packFile, type RawEdit } from '@agent-tables/engine'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { afterEach, expect, test, vi } from 'vitest'
+import { crew } from './crew.ts'
 import type { FileLimits } from './files.ts'
 import { createTables } from './index.ts'
 
@@ -18,28 +20,23 @@ let turn = 0
 class Browser {
   readonly #app: App
   readonly #session = `session-${++turn}`
-  cookie = ''
-  constructor(app: App) {
+  readonly who: Pretender | undefined
+  constructor(app: App, who?: Pretender) {
     this.#app = app
+    this.who = who
   }
   raw(method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}): Promise<Response> {
     return Promise.resolve(
       this.#app.request(path, {
         method,
-        headers: { Cookie: this.cookie, Origin: origin, ...headers },
+        headers: { Cookie: this.who?.cookie ?? '', Origin: origin, ...headers },
         ...(body === undefined ? {} : { body }),
       }),
     )
   }
   async send(method: string, path: string, body?: unknown): Promise<{ status: number; body: Reply }> {
     const response = await this.raw(method, path, body === undefined ? undefined : JSON.stringify(body))
-    this.cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? this.cookie
     return { status: response.status, body: await response.json() }
-  }
-  async signUp(name: string, invite?: string): Promise<this> {
-    const asked = { name, email: `${name}@example.com`, password: 'long enough 1', invite }
-    expect((await this.send('POST', '/api/sign-up', asked)).status).toBe(200)
-    return this
   }
   async upload(base: string, name: string, content: Uint8Array<ArrayBuffer> | string) {
     const headers = { 'X-File-Name': encodeURIComponent(name), 'Content-Type': 'image/png' }
@@ -78,13 +75,19 @@ const remove: RawEdit = { edit: 'deleteRecords', table: 'People', records: ['r_a
 
 /** Ann has a base with one record. Ben has the role in it that is asked for, or none. */
 async function shared({ role, fileLimits }: { role?: string; fileLimits?: FileLimits } = {}) {
+  const team = crew(origin)
   const { app, close } = createTables({
+    people: team.people,
     database: ':memory:',
     origin,
     ...(fileLimits === undefined ? {} : { fileLimits }),
   })
   closing.push(close)
-  const ann = await new Browser(app).signUp('ann')
+  const ann = new Browser(app, team.join('ann')),
+    ben = new Browser(app, team.join('ben'))
+  const give = async (one: Browser, base: string, role: string | null) => {
+    if (one.who !== undefined) expect(await team.share(app, ann.who?.cookie ?? '', base, one.who, role)).toBe(200)
+  }
   const newBase = async (by: Browser): Promise<string> => {
     const { id } = (await by.send('POST', '/api/bases', { title: 'Sales' })).body
     const add = { edit: 'addRecords', table: 'People', records: [{ id: 'r_ada', values: { Name: 'Ada' } }] }
@@ -93,12 +96,10 @@ async function shared({ role, fileLimits }: { role?: string; fileLimits?: FileLi
   }
   const base = await newBase(ann),
     other = await newBase(ann)
-  const asked = { email: 'ben@example.com', role: role ?? 'viewer' }
-  const { invite } = (await ann.send('POST', `/api/bases/${role === undefined ? other : base}/members`, asked)).body
-  const ben = await new Browser(app).signUp('ben', new URL(invite).searchParams.get('invite') ?? '')
+  await give(ben, role === undefined ? other : base, role ?? 'viewer')
   const papers = async (of = base): Promise<string[] | undefined> =>
     (await ann.send('GET', `/api/bases/${of}`)).body.base.tables.t_people.records.r_ada?.values.f_files
-  return { app, ann, ben, base, other, newBase, papers }
+  return { team, give, app, ann, ben, base, other, newBase, papers }
 }
 const latin = (text: string) => Uint8Array.from(text, (letter) => letter.charCodeAt(0))
 /** Starts as a picture that is 2 by 3. */
@@ -119,7 +120,7 @@ test('a file goes in a record, and comes back as it was', async () => {
   expect((await ann.get(base, 'x_nothing')).status).toBe(404)
 })
 test('only people who can open the base get a file, and only editors add one', async () => {
-  const { app, ann, ben, base, other } = await shared()
+  const { give, app, ann, ben, base, other } = await shared()
   const { file } = await ann.upload(base, 'secret.png', png())
   await ann.edit(base, set([file]))
   expect((await ben.get(base, file.id)).status).toBe(404)
@@ -130,12 +131,10 @@ test('only people who can open the base get a file, and only editors add one', a
   expect((await new Browser(app).upload(base, 'a.png', png())).status).toBe(401)
   expect((await ben.upload(base, 'a.png', png())).status).toBe(404)
   expect((await ben.upload(other, 'a.png', png())).status).toBe(403)
-  const { members } = (await ann.send('GET', `/api/bases/${other}/members`)).body
-  await ann.send('POST', `/api/bases/${base}/members`, { email: 'ben@example.com', role: 'viewer' })
+  await give(ben, base, 'viewer')
   const seen = await ben.get(base, file.id)
   expect(seen.status).toBe(200)
-  const { id } = members.find(({ name }: { name: string }) => name === 'ben')
-  await ann.send('DELETE', `/api/bases/${base}/members/${id}`)
+  await give(ben, base, null)
   expect((await ben.get(base, file.id, { 'If-None-Match': seen.headers.get('ETag') ?? '' })).status).toBe(404)
 })
 test('a page on another site cannot send a file', async () => {
@@ -222,7 +221,7 @@ test('a file and all files of a base take only so much room', async () => {
   ] as const) {
     const sent = {
       method: 'POST',
-      headers: { Cookie: ann.cookie, Origin: origin },
+      headers: { Cookie: ann.who?.cookie ?? '', Origin: origin },
       body: new Response('x'.repeat(size)).body,
       duplex: 'half',
     }
@@ -299,8 +298,12 @@ test('a form takes no files from strangers', async () => {
 })
 
 /** What an agent with this key can do through MCP. */
-async function agent(app: App, by: Browser, edits = true) {
-  const { key } = (await by.send('POST', '/api/keys', { name: 'Claude', edits })).body
+async function agent(
+  { team, app }: Pick<Awaited<ReturnType<typeof shared>>, 'team' | 'app'>,
+  by: Browser,
+  edits = true,
+) {
+  const key = by.who === undefined ? '' : team.agent(by.who, edits)
   const client = new Client({ name: 'test', version: '1' })
   await client.connect(
     new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
@@ -315,12 +318,12 @@ async function agent(app: App, by: Browser, edits = true) {
     const { text } = (await content(name, args))[0]
     return text.startsWith('{') ? JSON.parse(text) : text
   }
-  return { key: key as string, content, call }
+  return { key, content, call }
 }
 const base64 = (bytes: Uint8Array | string) => Buffer.from(bytes).toString('base64')
 test('an agent adds, reads, renames and removes files', async () => {
-  const { app, ann, base } = await shared()
-  const { call, content } = await agent(app, ann)
+  const { team, app, ann, base } = await shared()
+  const { call, content } = await agent({ team, app }, ann)
   const place = { base, table: 'People', record: 'r_ada', field: 'Papers' }
   const note = { ...place, name: 'note.txt', content: base64('Grüße'), changeId: 'add-the-note' }
   const added = await call('add_file', note)
@@ -344,8 +347,8 @@ test('an agent adds, reads, renames and removes files', async () => {
   expect((await call('base_history', { base })).changes[2]).toMatchObject({ byName: 'Claude for ann' })
 })
 test('an agent is held to the same rules about files', async () => {
-  const { app, ann, ben, base, other } = await shared()
-  const { call } = await agent(app, ann)
+  const { team, app, ann, ben, base, other } = await shared()
+  const { call } = await agent({ team, app }, ann)
   const place = { base, table: 'People', record: 'r_ada', field: 'Papers', name: 'a.txt', content: base64('a') }
   expect(await call('add_file', { ...place, content: 'not base64!' })).toContain('is not base64')
   expect(await call('add_file', { ...place, field: 'Name' })).toContain('Name does not hold files')
@@ -354,10 +357,10 @@ test('an agent is held to the same rules about files', async () => {
   expect(await call('add_file', { ...place, content: base64('x'.repeat(8_000_000)) })).toMatchObject({ revision: 2 })
   const { file } = await call('add_file', place)
   expect(await call('read_file', { base: other, file: file.id })).toContain('no such file')
-  const stranger = await agent(app, ben)
+  const stranger = await agent({ team, app }, ben)
   expect(await stranger.call('read_file', { base, file: file.id })).toContain('no access')
   expect(await stranger.call('add_file', place)).toContain('no access')
-  const reader = await agent(app, ann, false)
+  const reader = await agent({ team, app }, ann, false)
   expect(await reader.call('add_file', place)).toContain('reading only')
   expect(await reader.call('read_file', { base, file: file.id })).toMatchObject({ text: 'a' })
   // A program reads the same over plain HTTP.

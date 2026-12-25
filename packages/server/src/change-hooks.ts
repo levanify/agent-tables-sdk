@@ -43,14 +43,14 @@ export class ChangeHooks {
   readonly #store: Store
   readonly #clock: Clock
   readonly #sendTo: readonly string[]
-  readonly #mayHear: (base: string, person: string) => Refusal | undefined
+  readonly #mayHear: (base: string, person: string) => Promise<Refusal | undefined>
   readonly #settled: () => void
   readonly #going = new Set<string>()
   readonly #stop = new AbortController()
   constructor(
     { store, clock, sendTo }: { readonly store: Store; readonly clock: Clock; readonly sendTo: readonly string[] },
-    /** Whether somebody may have all changes of a base sent out. Asked when a hook is added and before each report. */
-    mayHear: (base: string, person: string) => Refusal | undefined,
+    /** Whether somebody may have all changes of a base sent out. Asked before each report. */
+    mayHear: (base: string, person: string) => Promise<Refusal | undefined>,
     settled: () => void,
   ) {
     this.#store = store
@@ -63,12 +63,10 @@ export class ChangeHooks {
     this.#stop.abort()
   }
 
-  /** The caller has checked the role. The secret is shown this once. */
+  /** The caller has checked that all of the base is open to the actor. The secret is shown this once. */
   add(actor: Actor, id: string, base: Base, asked: z.output<z.ZodObject<typeof hookInput>>) {
-    const no = this.#mayHear(id, actor.person.id),
-      { host, username, password } = new URL(asked.address),
+    const { host, username, password } = new URL(asked.address),
       table = asked.table === undefined ? undefined : find('table', base.tables, asked.table)
-    if (no !== undefined) return no
     if (isRefusal(table)) return table
     if (!this.#sendTo.includes(host)) return refuse('invalid', notAllowed(host))
     if (username !== '' || password !== '') return refuse('invalid', 'Leave the password out of the address')
@@ -182,7 +180,7 @@ export class ChangeHooks {
     const [id, hook, body, tries] = [String(row.id), String(row.hook), String(row.body), Number(row.tries)]
     this.#going.add(hook)
     try {
-      const no = this.#mayHear(String(row.base), String(row.person)),
+      const no = await this.#mayHear(String(row.base), String(row.person)),
         time = String(Math.floor(this.#clock.now() / 1_000))
       const { problem, status } =
         no !== undefined
