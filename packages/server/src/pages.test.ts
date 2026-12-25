@@ -1,5 +1,7 @@
+import type { Pretender } from '@agent-access/client/testing'
 import { type Base, describeBase, type RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -9,29 +11,26 @@ afterEach(() => {
 })
 /** A base with a page, an owner and a viewer, and an agent of the owner. */
 async function setUp() {
-  const tables = createTables({ database: ':memory:', origin })
+  const team = crew(origin),
+    there: Record<string, Pretender> = { ann: team.join('ann'), vic: team.join('vic') },
+    { ann, vic } = there as { ann: Pretender; vic: Pretender }
+  const tables = createTables({ people: team.people, database: ':memory:', origin })
   closing.push(() => tables.close())
-  const cookies: Record<string, string> = {}
   const send = async (who: string, method: string, path: string, body?: unknown, key?: string) => {
     const response = await tables.app.request(path, {
       method,
       headers: {
         Origin: origin,
         'Content-Type': 'application/json',
-        ...(key === undefined ? { Cookie: cookies[who] ?? '' } : { Authorization: `Bearer ${key}` }),
+        ...(key === undefined ? { Cookie: there[who]?.cookie ?? '' } : { Authorization: `Bearer ${key}` }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookies[who] = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookies[who] ?? ''
     return { status: response.status, body: (await response.json()) as Record<string, unknown> }
   }
-  const signUp = (name: string, invite?: string) =>
-    send(name, 'POST', '/api/sign-up', { name, email: `${name}@example.com`, password: 'long enough 1', invite })
-  await signUp('ann')
   const id = String((await send('ann', 'POST', '/api/bases', { title: 'Sales' })).body.id)
-  const invited = await send('ann', 'POST', `/api/bases/${id}/members`, { email: 'vic@example.com', role: 'viewer' })
-  await signUp('vic', new URL(String(invited.body.invite)).searchParams.get('invite') ?? '')
-  const key = String((await send('ann', 'POST', '/api/keys', { name: 'Claude', edits: true })).body.key)
+  expect(await team.share(tables.app, ann.cookie, id, vic, 'viewer')).toBe(200)
+  const key = team.agent(ann)
   const agent = async (edits: readonly RawEdit[]) => {
     const { revision } = (await send('ann', 'GET', `/api/bases/${id}`)).body
     return send('', 'POST', `/v1/bases/${id}/edits`, { revision, says: 'Build', edits }, key)

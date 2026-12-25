@@ -3,7 +3,7 @@ import type { Base, Comment } from './model.ts'
 
 const mostWords = 300
 
-const mention = /<@([A-Za-z]_[A-Za-z0-9]{1,60})>/g
+const mention = /<@([\w-]{1,100})>/g
 /** The IDs of the people a comment mentions. */
 export const mentionsIn = (text: string): readonly string[] => [
   ...new Set([...text.matchAll(mention)].map(([, id]) => id ?? '')),

@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Pretender } from '@agent-access/client/testing'
 import type { HeldFile, InboxItem, RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Clock } from './clock.ts'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 import type { Mail } from './mail.ts'
 
@@ -47,33 +49,29 @@ let turn = 0
 class Person {
   app: App
   readonly #session = `session-${++turn}`
-  cookie = ''
-  key = ''
-  id = ''
-  constructor(app: App) {
+  readonly who: Pretender
+  /** The token of an agent of theirs. */
+  key: string
+  readonly id: string
+  constructor(app: App, who: Pretender, key: string) {
     this.app = app
+    this.key = key
+    this.who = who
+    this.id = who.id
   }
   async send(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply> {
     const response = await this.app.request(path, {
       method,
       headers: {
         Origin: origin,
-        ...(path.startsWith('/v1') ? { Authorization: `Bearer ${this.key}` } : { Cookie: this.cookie }),
+        ...(path.startsWith('/v1') ? { Authorization: `Bearer ${this.key}` } : { Cookie: this.who.cookie }),
         ...headers,
       },
       ...(body === undefined
         ? {}
         : { body: body instanceof Uint8Array ? new Blob([body.slice()]) : JSON.stringify(body) }),
     })
-    this.cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? this.cookie
     return { status: response.status, body: await response.json() }
-  }
-  async signUp(name: string, invite?: string): Promise<this> {
-    const asked = { name, email: `${name}@example.com`, password: 'long enough 1', invite }
-    expect((await this.send('POST', '/api/sign-up', asked)).status).toBe(200)
-    this.key = (await this.send('POST', '/api/keys', { name: 'Claude', edits: true })).body.key
-    this.id = (await this.send('GET', '/api/me')).body.person.id
-    return this
   }
   async edit(base: string, ...edits: readonly RawEdit[]): Promise<Reply> {
     const { revision } = (await this.send('GET', `/api/bases/${base}`)).body
@@ -116,7 +114,7 @@ class Person {
     const stop = new AbortController()
     closing.push(() => stop.abort())
     const response = await this.app.request(`/api/bases/${base}/live?after=1000`, {
-      headers: { Cookie: this.cookie },
+      headers: { Cookie: this.who.cookie },
       signal: stop.signal,
     })
     const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader()
@@ -147,18 +145,32 @@ const set = (id: string, values: object): RawEdit => ({ edit: 'setValues', table
 async function shared({ role = 'editor', mail }: { role?: string; mail?: Mail } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
   closing.push(() => rmSync(folder, { recursive: true }))
-  const clock = new TestClock(),
+  const team = crew(origin),
+    clock = new TestClock(),
     open = () =>
-      createTables({ database: join(folder, 'test.db'), origin, clock, ...(mail === undefined ? {} : { mail }) })
+      createTables({
+        people: team.people,
+        database: join(folder, 'test.db'),
+        origin,
+        clock,
+        ...(mail === undefined ? {} : { mail }),
+      })
   let tables = open()
   closing.push(() => tables.close())
-  const ann = await new Person(tables.app).signUp('ann')
+  const person = (name: string) => {
+    const who = team.join(name)
+    return new Person(tables.app, who, team.agent(who))
+  }
+  const ann = person('ann')
+  const give = async (one: Person, base: string, role: string | null) => {
+    expect(await team.share(tables.app, ann.who.cookie, base, one.who, role)).toBe(200)
+  }
   const newBase = async (title: string): Promise<string> => (await ann.send('POST', '/api/bases', { title })).body.id
   const base = await newBase('Sales')
   const join_ = async (name: string) => {
-    const asked = { email: `${name}@example.com`, role },
-      { invite } = (await ann.send('POST', `/api/bases/${base}/members`, asked)).body
-    return new Person(tables.app).signUp(name, new URL(invite).searchParams.get('invite') ?? '')
+    const one = person(name)
+    await give(one, base, role)
+    return one
   }
   const ben = await join_('ben'),
     cy = await join_('cy')
@@ -192,7 +204,7 @@ async function shared({ role = 'editor', mail }: { role?: string; mail?: Mail } 
   }
   const commentsOn = async (record = 'r_ada', who = ann) =>
     (await who.send('GET', `/v1/bases/${base}/comments?table=People&record=${record}`)).body
-  return { ann, ben, cy, base, clock, newBase, restart, commentsOn }
+  return { team, give, ann, ben, cy, base, clock, newBase, restart, commentsOn }
 }
 
 test('a commenter adds a file to a comment, and to nothing else', async () => {
@@ -202,7 +214,7 @@ test('a commenter adds a file to a comment, and to nothing else', async () => {
   const { threads } = await commentsOn()
   expect(threads).toMatchObject([{ comments: [{ byName: 'ben', text: '', files: [file] }] }])
   expect(
-    (await ann.app.request(`/api/bases/${base}/files/${file.id}`, { headers: { Cookie: ann.cookie } })).status,
+    (await ann.app.request(`/api/bases/${base}/files/${file.id}`, { headers: { Cookie: ann.who.cookie } })).status,
   ).toBe(200)
   const no = await ben.edit(base, set('r_ada', { Papers: [file] }))
   expect([no.status, no.body.message]).toEqual([403, 'You are commenter here, and setValues needs editor'])
@@ -232,7 +244,7 @@ test('files of comments come back with undo and from the trash, and stay out of 
   vi.setSystemTime(Date.now() + 25 * 60 * minute)
   await ann.file(base, 'later.png')
   const get = async (id: string, of = base) =>
-    (await ann.app.request(`/api/bases/${of}/files/${id}`, { headers: { Cookie: ann.cookie } })).status
+    (await ann.app.request(`/api/bases/${of}/files/${id}`, { headers: { Cookie: ann.who.cookie } })).status
   expect([await get(file.id), await get(unused.id)]).toEqual([200, 404])
 
   const { id } = (await commentsOn()).threads[0].comments[0]
@@ -252,7 +264,7 @@ test('files of comments come back with undo and from the trash, and stay out of 
   expect(await get(file.id, other)).toBe(404)
 })
 test('an agent adds a file to a comment, and reads it', async () => {
-  const { ann, ben, base, commentsOn } = await shared({ role: 'commenter' })
+  const { team, ann, ben, base, commentsOn } = await shared({ role: 'commenter' })
   const path = `/v1/bases/${base}/comments/files`,
     content = Buffer.from(png).toString('base64'),
     asked = { table: 'People', record: 'r_ada', name: 'photo.png', content }
@@ -272,7 +284,7 @@ test('an agent adds a file to a comment, and reads it', async () => {
   expect((await ben.send('POST', path, { ...asked, record: 'r_nobody' })).status).toBe(404)
   // A commenter's agent cannot put it in a record either.
   expect((await ben.send('POST', `/v1/bases/${base}/files`, { ...asked, field: 'Papers' })).status).toBe(403)
-  ben.key = (await ben.send('POST', '/api/keys', { name: 'Reader', edits: false })).body.key
+  ben.key = team.agent(ben.who, false)
   expect((await ben.send('POST', path, asked)).status).toBe(403)
   expect((await ben.send('POST', `/v1/bases/${base}/watch`, { table: 'People', record: 'r_ada' })).status).toBe(403)
 })
@@ -392,11 +404,11 @@ test('it arrives while any base is open', async () => {
   expect((await ben.send('GET', '/api/inbox')).body.unread).toBe(1)
 })
 test('nothing of a base reaches who can no longer open it', async () => {
-  const { ann, ben, cy, base } = await shared()
+  const { give, ann, ben, cy, base } = await shared()
   await ann.do(base, comment(`Secret <@${ben.id}>`))
   await ben.watch(base, 'r_bob')
   expect(await ben.told()).toHaveLength(1)
-  await ann.send('DELETE', `/api/bases/${base}/members/${ben.id}`)
+  await give(ben, base, null)
   await ann.do(base, set('r_bob', { Deal: 1 }))
   const nothing = { unread: 0, items: [] }
   expect((await ben.send('GET', '/api/inbox')).body).toEqual(nothing)
@@ -427,7 +439,7 @@ test('each person says what they are told', async () => {
   // It is still a comment on a record that Ben watches.
   expect(await ben.lines()).toEqual(['comment ann Ada'])
   expect((await ben.send('POST', '/api/inbox/settings', { off: ['nonsense'], email: true })).status).toBe(400)
-  expect((await new Person(ben.app).send('GET', '/api/inbox')).status).toBe(401)
+  expect((await ben.app.request('/api/inbox')).status).toBe(401)
 })
 test('an agent reads what its person was told, and watches for them', async () => {
   const { ann, ben, base } = await shared()
@@ -449,7 +461,7 @@ test('an agent reads what its person was told, and watches for them', async () =
   expect((await ben.send('GET', '/api/inbox')).body.unread).toBe(2)
 })
 test('an agent marks what its person was told as read, and says what they want to hear', async () => {
-  const { ann, ben, base } = await shared()
+  const { team, ann, ben, base } = await shared()
   await ann.do(base, comment(`<@${ben.id}> one`))
   await ann.do(base, comment(`<@${ben.id}> two`))
   await ann.do(base, comment(`<@${ben.id}> three`))
@@ -466,8 +478,7 @@ test('an agent marks what its person was told as read, and says what they want t
   expect((await ben.send('POST', '/v1/notifications/settings', { email: false })).body).toMatchObject({
     ...{ off: ['change'], email: false },
   })
-  const { body } = await ben.send('POST', '/api/keys', { name: 'Reader', edits: false })
-  ben.key = body.key
+  ben.key = team.agent(ben.who, false)
   expect((await ben.send('GET', '/v1/notifications/settings')).body).toMatchObject({ off: ['change'], email: false })
   expect((await ben.send('POST', '/v1/notifications/settings', { off: [] })).status).toBe(403)
   expect((await ben.send('POST', '/v1/notifications/read', { all: true })).status).toBe(403)
@@ -522,7 +533,7 @@ test('mail comes once, after some quiet, with everything that is unread', async 
 })
 test('no mail for what was read, what they may not see, or who does not want it', async () => {
   const sent: string[] = []
-  const { ann, ben, cy, base, clock } = await shared({ mail: async ({ to }) => void sent.push(to) })
+  const { give, ann, ben, cy, base, clock } = await shared({ mail: async ({ to }) => void sent.push(to) })
   const both = comment(`<@${ben.id}> <@${cy.id}>`)
   await ann.do(base, both)
   await ben.send('POST', '/api/inbox/read', {})
@@ -534,7 +545,7 @@ test('no mail for what was read, what they may not see, or who does not want it'
   // Switching it on does not send what is old.
   expect(sent).toEqual([])
   await ann.do(base, both)
-  await ann.send('DELETE', `/api/bases/${base}/members/${ben.id}`)
+  await give(ben, base, null)
   await clock.pass(60 * minute)
   expect(sent).toEqual(['cy@example.com'])
 })

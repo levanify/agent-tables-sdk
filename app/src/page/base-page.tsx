@@ -41,9 +41,17 @@ export const Notices = ({
       <IconPress icon="close" says={say('Dismiss')} onPress={() => base.forget(notice.id)} />
     </p>
   ))
-export function BasePage({ base, start }: { readonly base: LiveBase; readonly start: Opened | undefined }): ReactNode {
+export function BasePage({
+  base,
+  start,
+  canShare,
+}: {
+  readonly base: LiveBase
+  readonly start: Opened | undefined
+  readonly canShare: boolean
+}): ReactNode {
   const view = useSyncExternalStore(base.subscribe, base.view)
-  const [shows, show] = useState<'sharing' | 'history'>()
+  const [shows, show] = useState<'history'>()
   const action = useAction()
   const { id, title, role, limited, connected, closed, people, me } = view
   return (
@@ -86,14 +94,11 @@ export function BasePage({ base, start }: { readonly base: LiveBase; readonly st
         )}
         <Bell me={me.id} />
         {limited ? null : <Press icon="history" says={say('History')} onPress={() => show('history')} />}
-        <Press icon="share" says={say('Share')} look="plain" onPress={() => show('sharing')} />
+        {canShare ? <Sharing base={id} /> : null}
       </header>
       <Wrong error={action.error ?? (closed === undefined ? undefined : ended()[closed])} />
       <Notices base={base} notices={view.notices} />
       <BaseEditor host={base} start={start} extensions={extensions} />
-      {shows === 'sharing' ? (
-        <Sharing base={id} me={me.id} isOwner={role === 'owner'} close={() => show(undefined)} />
-      ) : null}
       {shows === 'history' && !limited ? (
         <History base={id} isEditor={atLeast(role, 'editor')} close={() => show(undefined)} />
       ) : null}

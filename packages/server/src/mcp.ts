@@ -56,24 +56,7 @@ function pictureIn(result: object) {
 }
 
 /** The MCP endpoint. Every request brings a key and stands on its own. */
-export async function handleMcp(parts: Parts, request: Request): Promise<Response> {
-  const from = request.headers.get('Origin')
-  if (from !== null && from !== parts.origin)
-    return Response.json(
-      { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Origin not allowed' } },
-      { status: 403 },
-    )
-  const key = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
-  const actor = key === undefined ? undefined : parts.people.byKey(key)
-  if (actor === undefined)
-    return Response.json(
-      {
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32000, message: 'Send a key from the Agents page: Authorization: Bearer atb_...' },
-      },
-      { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } },
-    )
+export async function handleMcp(parts: Parts, request: Request, actor: Actor): Promise<Response> {
   if (!(await isLegacyRequest(request, undefined, { maxRequestBodySize })))
     return createMcpHandler(() => serverFor(parts, actor), {
       legacy: 'reject',

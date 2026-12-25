@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const closing: (() => void)[] = []
@@ -8,20 +9,10 @@ afterEach(() => {
 
 test('an agent reads the functions and uses one', async () => {
   const origin = 'http://localhost:4500',
-    { app, close } = createTables({ database: ':memory:', origin, sendTo: [] })
+    team = crew(origin),
+    { app, close } = createTables({ people: team.people, database: ':memory:', origin, sendTo: [] })
   closing.push(close)
-  let cookie = ''
-  const post = async (path: string, body: object) => {
-    const response = await app.request(path, {
-      method: 'POST',
-      headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
-    return response.json()
-  }
-  await post('/api/sign-up', { name: 'ann', email: 'ann@example.com', password: 'long enough 1' })
-  const { key } = await post('/api/keys', { name: 'Script', edits: true })
+  const key = team.agent(team.join('ann'))
   const send = async (method: string, path: string, body?: object) => {
     const response = await app.request(`/v1${path}`, {
       method,

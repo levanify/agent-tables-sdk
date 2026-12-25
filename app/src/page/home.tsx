@@ -5,7 +5,7 @@ import { Bell } from './inbox.tsx'
 import { LanguageChoice } from './language.tsx'
 import { Form, useAction, Wrong, when } from './parts.tsx'
 import { Resource, useResource } from './resource.ts'
-import { ask, type Bases, list, made, nothing, type Person } from './server.ts'
+import { ask, type Bases, list, type Me, made, nothing, type Person } from './server.ts'
 
 const bases = new Resource<Bases>(() => ask('GET', '/api/bases', list))
 function jsonIn(text: string): unknown {
@@ -18,15 +18,29 @@ function jsonIn(text: string): unknown {
 export const openBase = (id: string): void => {
   location.hash = id
 }
-export function Home({ me, signOut }: { readonly me: Person; readonly signOut: () => void }): ReactNode {
+/** The page starts anew, so nothing of this person stays in it. */
+async function signOut(): Promise<void> {
+  const { ok } = await fetch('/access/signout', { method: 'POST' }).catch(() => ({ ok: false }))
+  if (!ok) throw new Error(say('There is no connection to the server'))
+  location.replace('/')
+}
+export function Home({
+  me,
+  organizations,
+}: {
+  readonly me: Person
+  readonly organizations: Me['organizations']
+}): ReactNode {
   const { value, error } = useResource(bases)
   const [shows, show] = useState<'keys' | 'deleted'>()
+  const [organization, setOrganization] = useState(organizations[0]?.id)
   const action = useAction()
   const change = (method: string, path: string, body?: unknown) =>
     action.run(async () => {
       await ask(method, path, nothing, body)
       await bases.refresh()
     })
+  const importTo = `/api/bases/import${organization === undefined ? '' : `?${new URLSearchParams({ organization })}`}`
   return (
     <main className="ao aw-home">
       <header className="aw-row">
@@ -36,12 +50,12 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
         <Bell me={me.id} />
         <LanguageChoice />
         <span className="ao-quiet">{me.name}</span>
-        <Press says={say('Sign out')} onPress={signOut} />
+        <Press says={say('Sign out')} onPress={() => void action.run(signOut)} />
       </header>
       <Form
         onSend={(fields) =>
           void action.run(async () =>
-            openBase((await ask('POST', '/api/bases', made, { title: fields.get('title') })).id),
+            openBase((await ask('POST', '/api/bases', made, { title: fields.get('title'), organization })).id),
           )
         }
       >
@@ -54,6 +68,20 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
             aria-label={say('Name of the new base')}
             placeholder={say('Name of a new base')}
           />
+          {organizations.length < 2 ? null : (
+            <select
+              className="ao-input"
+              aria-label={say('Organization of the new base')}
+              value={organization}
+              onChange={(event) => setOrganization(event.currentTarget.value)}
+            >
+              {organizations.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
           <button type="submit" className="ao-press" data-look="main" disabled={action.busy}>
             {say('Create base')}
           </button>
@@ -65,7 +93,7 @@ export function Home({ me, signOut }: { readonly me: Person; readonly signOut: (
               if (file !== undefined)
                 void action.run(async () => {
                   const text = await file.text()
-                  openBase((await ask('POST', '/api/bases/import', made, jsonIn(text))).id)
+                  openBase((await ask('POST', importTo, made, jsonIn(text))).id)
                 })
             }}
           />

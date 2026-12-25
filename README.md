@@ -54,11 +54,11 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:4500 and make the first account. Then make a key on the Agents page and connect
-an agent. For Claude Code:
+Open http://localhost:4500 and sign in with the key that the server prints when it starts. *Agents* has the
+command to connect an agent. For Claude Code:
 
 ```sh
-claude mcp add --transport http agent-tables http://localhost:4500/mcp --header "Authorization: Bearer atb_..."
+claude mcp add --transport http agent-tables http://localhost:4500/mcp --header "Authorization: Bearer me_..."
 ```
 
 Then ask for something:
@@ -71,9 +71,9 @@ Then ask for something:
 Everything the MCP tools do is also at `/v1`, with the same key:
 
 ```sh
-curl http://localhost:4500/v1/bases -H "Authorization: Bearer atb_..." -d '{"title": "Hiring"}'
+curl http://localhost:4500/v1/bases -H "Authorization: Bearer me_..." -d '{"title": "Hiring"}'
 
-curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..." -d '{
+curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer me_..." -d '{
   "revision": 0,
   "says": "Set up applicants",
   "edits": [
@@ -120,8 +120,8 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer atb_..
 
 `GET /v1/openapi.json` describes all of it for code generators.
 
-Inviting and removing people, deleting a base and making keys are only on the page, so that text an agent reads in a
-base cannot talk it into them.
+Sharing a base, deleting it and connecting agents are only on the page, so that text an agent reads in a
+base cannot talk it into them. An agent opens a form or makes a public link only if its person lets it publish.
 
 A change webhook sends a `POST` for each change: `{hook, base, change, revision, at, by, via, says, changes}`. Each of
 `changes` has its `kind` (`added`, `changed`, `deleted` or `commented`), its `table` and `record`, and the `values` that
@@ -162,21 +162,41 @@ The packages are not on npm yet. Use them from a checkout of this repository.
 ## Run it for real
 
 ```sh
+echo "OWNER_KEY=$(openssl rand -base64 18)" >> .env
 docker compose up --detach
 ```
 
 Everything is in one SQLite file, in the `data` volume. The file with `.key` at its end beside it is what
 addresses of shared views are made with. Without it links go on working, but cannot be copied again.
 
-Make the first account before you let anyone else reach the server: the first one needs no invitation, and
-all later ones do.
+### Who your people are
+
+Agent Tables has no accounts of its own. One of these settings says who comes in. Set exactly one:
+
+| Setting | For |
+| --- | --- |
+| `AGENT_ACCESS_URL`, `AGENT_ACCESS_ID`, `AGENT_ACCESS_SECRET` | **A team.** [Agent Access](https://github.com/levanify/agent-access-sdk) has the accounts, organizations, groups, invitations and agents. Connect Agent Tables on its *Projects* page, with `/access/callback` as sign-in address and `/mcp` as MCP address, and it shows you the three |
+| `HOST_APP_URL`, `HOST_APP_SECRET` | **Your own app**, whose people are signed in already. It signs a short token for each of them |
+| `OWNER_KEY` | **Just you.** A key of at least 16 characters that you make up. You sign in with it, and there is nobody to share with |
+
+On your own computer you need none of them. The server then makes an owner key, keeps it in `owner-key` beside the
+database and prints it at every start.
+
+A new base belongs to an organization, and only the person who made it can open it. They share it with colleagues,
+groups, everybody in the organization, or somebody outside by their email address. Whoever is taken off a base loses it
+at once. Whoever leaves the organization loses it within about a minute, also while they have it open. An organization
+that does not allow opening things to the internet has no open forms and no public links.
+
+Databases of earlier versions had accounts of their own, and do not open any more.
+
+### Settings
 
 | Setting | |
 | --- | --- |
 | `ORIGIN` | The address people open, such as `https://tables.example.com`. Put a proxy that ends TLS in front |
 | `PORT`, `HOST` | Where it listens. 4500 and 127.0.0.1, or 0.0.0.0 in Docker |
 | `DATABASE` | The SQLite file |
-| `PROXIES` | How many proxies stand in front, such as `1`. Without it, everybody behind a proxy shares one limit on wrong passwords, and on tries and uploads of forms and shared views. Set too high, visitors can get round the limits |
+| `PROXIES` | How many proxies stand in front, such as `1`. Without it, everybody behind a proxy shares one limit on tries and uploads of forms and shared views. Set too high, visitors can get round the limits |
 | `SEND_TO` | Hosts that workflows and change webhooks may send to and tables may be filled from, such as `hooks.slack.com,api.github.com`. None by default |
 | `SMTP_URL`, `MAIL_FROM` | The mail server for emails of workflows and notifications, such as `smtps://user:password@smtp.example.com`, and the address they come from. Without them, there is no email |
 | `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
@@ -184,6 +204,7 @@ all later ones do.
 | `AI_KEY` | A key for the Claude API, for AI fields. Without it everything else works |
 | `AI_MODEL` | The model that writes them. `claude-haiku-5-5` by default |
 | `AI_URL` | Another address that takes the same requests, such as a gateway |
+| `AI_CREDITS` | Credits that one answer of AI takes from the organization of the base, where Agent Access counts them. None by default |
 | `AI_PER_DAY` | How often one base may ask AI on one day. 1000 by default. What is over waits for the next day |
 | `MAP_TILES` | Pictures for maps, such as `https://tile.example.com/{z}/{x}/{y}.png`. Browsers then ask that host for them, so it sees which places people look at. Without it, maps show land and borders that come with the app |
 | `MAP_CREDIT` | Who made those pictures. Shown in a corner of each map, as most of their makers ask |
@@ -198,8 +219,7 @@ HTTPS or on localhost. Scanning also needs a browser that can read barcodes, suc
 
 This is version 0.3 and has not had production use.
 
-Not there yet: signing in with Google or Entra ID, OAuth for agents, and more than one server for the same
-bases. [The parity map](docs/parity.md) compares it with Airtable, Univer and others.
+Not there yet: more than one server for the same bases. [The parity map](docs/parity.md) compares it with Airtable, Univer and others.
 
 ## How it is built
 
@@ -207,7 +227,7 @@ bases. [The parity map](docs/parity.md) compares it with Airtable, Univer and ot
 | --- | --- |
 | [`packages/engine`](packages/engine) | What a base is, and every edit it takes. Runs in browsers and on servers |
 | [`packages/react`](packages/react) | The editor, and the live connection to a server |
-| [`packages/server`](packages/server) | Accounts, sharing, live changes, forms, workflows, MCP and HTTP, on SQLite |
+| [`packages/server`](packages/server) | Sharing, live changes, forms, workflows, MCP and HTTP, on SQLite |
 | [`app`](app) | The app that puts them together |
 
 [Agent Whiteboard](https://github.com/levanify/agent-whiteboard-sdk) and

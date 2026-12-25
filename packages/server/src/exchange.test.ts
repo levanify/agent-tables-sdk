@@ -1,5 +1,6 @@
 import type { Base } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -12,21 +13,20 @@ type Reply = { readonly status: number; readonly body: Loose }
 
 /** A person in a browser, and a program with a key of theirs. */
 async function start() {
-  const { app, close } = createTables({ database: ':memory:', origin, sendTo: [] })
+  const team = crew(origin),
+    ann = team.join('ann'),
+    { app, close } = createTables({ people: team.people, database: ':memory:', origin, sendTo: [] })
   closing.push(close)
-  let cookie = ''
   const page = async (method: string, path: string, body?: unknown): Promise<Reply> => {
     const response = await app.request(path, {
       method,
-      headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+      headers: { Cookie: ann.cookie, Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
     return { status: response.status, body: await response.json() }
   }
-  await page('POST', '/api/sign-up', { name: 'ann', email: 'ann@example.com', password: 'long enough 1' })
   const keyFor = async (edits: boolean) => {
-    const { key } = (await page('POST', '/api/keys', { name: 'Script', edits })).body
+    const key = team.agent(ann, edits)
     return async (method: string, path: string, body?: unknown): Promise<Reply> => {
       const response = await app.request(`/v1${path}`, {
         method,

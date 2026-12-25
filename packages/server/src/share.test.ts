@@ -3,10 +3,12 @@ import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Pretender } from '@agent-access/client/testing'
 import { type Base, fieldsOf, inOrder, type RawEdit, recordsOf } from '@agent-tables/engine'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
+import { crew } from './crew.ts'
 import { type Ai, createTables, type MapTiles, mayBeFramed } from './index.ts'
 
 const origin = 'http://localhost:4500',
@@ -56,13 +58,27 @@ async function setUp({
 } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
   closing.push(() => rmSync(folder, { recursive: true }))
+  const team = crew(origin),
+    there: Record<string, Pretender> = {}
+  const enter = (name: string) => (there[name] ??= team.join(name)),
+    cookieOf = (name: string) => there[name]?.cookie ?? ''
+  enter('ann')
   const clock = new TestClock(),
     open = (secret = 'a secret for tests') =>
-      createTables({ database: join(folder, 'test.db'), origin, sendTo, ai, maps, proxies, clock, secret })
+      createTables({
+        people: team.people,
+        database: join(folder, 'test.db'),
+        origin,
+        sendTo,
+        ai,
+        maps,
+        proxies,
+        clock,
+        secret,
+      })
   let tables = open(),
     turn = 0
   closing.push(() => tables.close())
-  const cookies: Record<string, string> = {}
   const raw = (method: string, path: string, headers: Record<string, string> = {}, body?: BodyInit) =>
     tables.app.request(path, {
       method,
@@ -73,10 +89,9 @@ async function setUp({
     const response = await raw(
       method,
       path,
-      { Cookie: cookies[who] ?? '', 'Content-Type': 'application/json' },
+      { Cookie: cookieOf(who), 'Content-Type': 'application/json' },
       body === undefined ? undefined : JSON.stringify(body),
     )
-    cookies[who] = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookies[who] ?? ''
     return { status: response.status, body: said.parse(await response.json()) }
   }
   /** The answer, or a failed test with the reason. */
@@ -85,9 +100,6 @@ async function setUp({
     if (reply.status !== 200) throw new Error(`${reply.status} ${reply.body.message}`)
     return reply.body
   }
-  const signUp = (name: string, invite?: string) =>
-    ok('POST', '/api/sign-up', { name, email: `${name}@example.com`, password: 'long enough 1', invite }, name)
-  await signUp('ann')
   const make = async (title: string, who = 'ann') => String((await ok('POST', '/api/bases', { title }, who)).id)
   const change = async (base: string, edits: readonly RawEdit[], who = 'ann') => {
     const { revision } = await ok('GET', `/api/bases/${base}`, undefined, who)
@@ -158,14 +170,15 @@ async function setUp({
       tables.close()
       tables = open(secret)
     },
-    invite: async (name: string, role: string, base = sales) => {
-      const { invite } = await ok('POST', `/api/bases/${base}/members`, { email: `${name}@example.com`, role })
-      if (invite === undefined) return
-      await signUp(name, new URL(String(invite)).searchParams.get('invite') ?? '')
+    team,
+    cookieOf,
+    invite: async (name: string, role: string | null, base = sales, by = 'ann') => {
+      const them = enter(name)
+      expect(await team.share(tables.app, cookieOf(by), base, them, role)).toBe(200)
     },
     /** What an agent gets that acts for this person. */
     agent: async (who = 'ann', edits = true) => {
-      const { key } = await ok('POST', '/api/keys', { name: 'Claude', edits }, who)
+      const key = team.agent(enter(who), edits)
       return async (method: string, path: string, body?: unknown) => {
         const response = await raw(
           method,
@@ -366,16 +379,7 @@ describe('a link to a view', () => {
   })
   test('gives files that the view shows, and no others', async () => {
     const server = await setUp()
-    const cookie = async () => {
-      const reply = await server.raw(
-        'POST',
-        '/api/sign-in',
-        { 'Content-Type': 'application/json' },
-        JSON.stringify({ email: 'ann@example.com', password: 'long enough 1' }),
-      )
-      return reply.headers.get('Set-Cookie')?.split(';')[0] ?? ''
-    }
-    const signedIn = await cookie()
+    const signedIn = server.cookieOf('ann')
     const upload = async (name: string) => {
       const reply = await server.raw(
         'POST',
@@ -508,9 +512,8 @@ describe('a link to a view', () => {
     const server = await setUp()
     await server.invite('eve', 'editor')
     const path = `/api/bases/${server.sales}`,
-      token = tokenIn(await server.ok('POST', `${path}/links`, { table: 'People', view: 'Big deals' }, 'eve')),
-      { people } = (await server.ok('GET', `${path}/people`)) as unknown as { people: { id: string; name: string }[] }
-    await server.ok('DELETE', `${path}/members/${people.find(({ name }) => name === 'eve')?.id}`)
+      token = tokenIn(await server.ok('POST', `${path}/links`, { table: 'People', view: 'Big deals' }, 'eve'))
+    await server.invite('eve', null)
     expect((await visit(server, token)).status).toBe(200)
     await server.edit(server.sales, { edit: 'setAccess', table: 'People', fields: { Secret: { see: 'editor' } } })
     expect((await visit(server, token)).status).toBe(404)
@@ -651,13 +654,10 @@ describe('a synced table', () => {
     const server = await setUp()
     await server.invite('ben', 'viewer')
     const base = await server.make('Of Ben', 'ben')
-    await server.ok('POST', `/api/bases/${base}/members`, { email: 'ann@example.com', role: 'editor' }, 'ben')
+    await server.invite('ann', 'editor', base, 'ben')
     const asked = { name: 'Deals', view: { base: server.sales, table: 'People', view: 'Big deals' } }
     await server.ok('POST', `/api/bases/${base}/syncs`, asked, 'ben')
-    const { people = [] } = (await server.ok('GET', `/api/bases/${server.sales}/people`)) as unknown as {
-      people: { id: string; name: string }[]
-    }
-    await server.ok('DELETE', `/api/bases/${server.sales}/members/${people.find(({ name }) => name === 'ben')?.id}`)
+    await server.invite('ben', null)
     await server.edit(server.sales, deal('r_ada', 7))
     server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|'])
@@ -815,7 +815,10 @@ describe('a synced table', () => {
     // The view gives what came back, plus one.
     server.clock.pass(10 * second)
     await server.edit(base, { edit: 'changeField', table: 'Deals', field: 'More', formula: '{Total} + 1' })
-    server.clock.pass(10 * minute)
+    for (let round = 0; round < 20; round++) {
+      server.clock.pass(10 * minute)
+      await server.read(base)
+    }
     const { revision } = await server.read(base)
     server.clock.pass(10 * minute)
     expect((await server.read(base)).revision).toBe(revision)
@@ -1111,14 +1114,8 @@ describe('a synced table', () => {
   })
   test('brings the files that its view shows', async () => {
     const server = await setUp()
-    const reply = await server.raw(
-      'POST',
-      '/api/sign-in',
-      { 'Content-Type': 'application/json' },
-      JSON.stringify({ email: 'ann@example.com', password: 'long enough 1' }),
-    )
     const headers = {
-      Cookie: reply.headers.get('Set-Cookie')?.split(';')[0] ?? '',
+      Cookie: server.cookieOf('ann'),
       'X-File-Name': 'photo.txt',
       'Content-Type': 'application/octet-stream',
     }

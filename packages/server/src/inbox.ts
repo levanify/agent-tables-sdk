@@ -1,3 +1,4 @@
+import type { People } from '@agent-access/client'
 import {
   type Base,
   type Change,
@@ -19,10 +20,11 @@ import {
 import { z } from 'zod'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
+import type { Crowd } from './crowd.ts'
 import { messageOf } from './inbox-mail.ts'
 import type { Mail } from './mail.ts'
 import { type News, newsFor, placesIn, toldIn } from './news.ts'
-import type { Actor } from './people.ts'
+import { type Actor, mayOnlyRead, personOf } from './people.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
 import { Watches } from './watches.ts'
@@ -70,28 +72,61 @@ const joined = (some: readonly string[], more: readonly string[]) => JSON.string
 export class Inbox {
   readonly #store: Store
   readonly #bases: Bases
+  readonly #people: People
   readonly #clock: Clock
   readonly #origin: string
   readonly #mail: Mail | undefined
   readonly #watches: Watches
   readonly #listeners = new Set<Listener>()
   readonly #failed = new Map<string, { readonly times: number; readonly next: number }>()
+  #hearing: Promise<void> | undefined
   #callOff = (): void => undefined
   #isClosed = false
-  constructor(store: Store, bases: Bases, clock: Clock, origin: string, mail?: Mail) {
+  constructor(
+    {
+      store,
+      bases,
+      crowd,
+      people,
+      clock,
+    }: {
+      readonly store: Store
+      readonly bases: Bases
+      readonly crowd: Crowd
+      readonly people: People
+      readonly clock: Clock
+    },
+    origin: string,
+    mail?: Mail,
+  ) {
     this.#store = store
     this.#bases = bases
+    this.#people = people
     this.#clock = clock
     this.#origin = origin
     this.#mail = mail
     this.#watches = new Watches(store)
     bases.watch((base, change, before, after) => {
-      try {
-        this.#hear(base, change, before, after)
-      } catch (error) {
-        // The change is saved. Telling about it must not make it look as if it had failed.
-        console.error('Nobody could be told about a change:', error)
+      const hear = () => {
+        if (!this.#isClosed) this.#hear(base, change, before, after)
       }
+      // The change is saved. Telling about it must not make it look as if it had failed.
+      const failed = (error: unknown) => console.error('Nobody could be told about a change:', error)
+      if (this.#hearing === undefined && crowd.isFresh(base))
+        try {
+          return hear()
+        } catch (error) {
+          return failed(error)
+        }
+      // A form or a workflow can change a base that nobody has opened for a while. In the order in which it happened.
+      const turn = (this.#hearing ?? Promise.resolve())
+        .then(() => crowd.load(base))
+        .then(hear)
+        .catch(failed)
+        .finally(() => {
+          if (this.#hearing === turn) this.#hearing = undefined
+        })
+      this.#hearing = turn
     })
     // Mail that still waits from before the server stopped.
     if (mail !== undefined) this.#callOff = clock.after(0, () => this.#look())
@@ -189,13 +224,13 @@ export class Inbox {
   }
 
   /** Newest first. Lines about what the person can no longer see, or what is gone, are left out. */
-  list(person: string, { after = 0, limit = 30, unread = false } = {}): InboxShown {
-    const show = this.#shower(person),
+  list(actor: Actor, { after = 0, limit = 30, unread = false } = {}): InboxShown {
+    const show = this.#shower(actor),
       items: InboxItem[] = []
     let count = 0,
       seen = 0,
       hasMore = false
-    for (const row of this.#rows(person)) {
+    for (const row of this.#rows(actor.person.id)) {
       if (row.read === 1 && (unread || hasMore)) continue
       const item = show(row)
       if (item === undefined) continue
@@ -212,9 +247,9 @@ export class Inbox {
       .map((row) => kept.parse(row))
   }
   /** A base as this person sees it now, with what they read instead of the names of hidden forms and workflows. */
-  #shown(person: string, base: string): Shown | undefined {
-    const seen = this.#bases.seen(base, person)
-    if (seen === undefined) return undefined
+  #shown(actor: Actor, base: string): Shown | undefined {
+    const seen = this.#bases.open(actor, base)
+    if (isRefusal(seen)) return undefined
     return {
       now: seen.base,
       title: this.#bases.title(base),
@@ -222,10 +257,11 @@ export class Inbox {
     }
   }
   /** Reads each base once for all lines of one answer. */
-  #shower(person: string): (row: Kept) => InboxItem | undefined {
-    const bases = new Map<string, Shown | undefined>()
+  #shower(actor: Actor): (row: Kept) => InboxItem | undefined {
+    const bases = new Map<string, Shown | undefined>(),
+      person = actor.person.id
     return ({ base, kind, tbl, record: first, comment: id, fields, who, ...row }) => {
-      if (!bases.has(base)) bases.set(base, this.#shown(person, base))
+      if (!bases.has(base)) bases.set(base, this.#shown(actor, base))
       const shown = bases.get(base)
       // A line is only made of what the person sees now.
       if (shown?.now.tables[tbl]?.records[first] === undefined) return undefined
@@ -292,15 +328,20 @@ export class Inbox {
   }
 
   /** The records that the person watches and sees. */
-  watched(person: string, base: string): readonly string[] {
-    const tables = this.#bases.seen(base, person)?.base.tables ?? {}
+  watched(actor: Actor, base: string): readonly string[] {
+    const open = this.#bases.open(actor, base)
+    return isRefusal(open) ? [] : this.#watchedIn(open.base, actor.person.id, base)
+  }
+  #watchedIn({ tables }: Base, person: string, base: string): readonly string[] {
     return this.#watches.of(person, base).filter((place) => {
       const [table = '', record = ''] = place.split('/')
       return tables[table]?.records[record] !== undefined
     })
   }
   #tellWatched(person: string, base: string): void {
-    this.#tell(person, { kind: 'watching', records: [...this.watched(person, base)] }, base)
+    const seen = this.#bases.seen(base, person)
+    if (seen !== undefined)
+      this.#tell(person, { kind: 'watching', records: [...this.#watchedIn(seen.base, person, base)] }, base)
   }
   watch(
     actor: Actor,
@@ -309,7 +350,7 @@ export class Inbox {
   ): { readonly watching: boolean } | Refusal {
     const open = this.#bases.open(actor, base)
     if (isRefusal(open)) return open
-    if (!actor.mayEdit) return refuse('not_allowed', 'This key is for reading only')
+    if (!actor.mayEdit) return refuse('not_allowed', mayOnlyRead)
     const table = find('table', open.base.tables, name)
     if (isRefusal(table)) return table
     if (table.records[record] === undefined) return refuse('not_there', `There is no record ${record} in ${table.name}`)
@@ -354,11 +395,13 @@ export class Inbox {
       this.#store.run('UPDATE notifications SET mail = ? WHERE id IN (SELECT value FROM json_each(?))', mail, ids)
     mark('sent')
     try {
-      const show = this.#shower(person),
+      const identity = await this.#people.identity(person)
+      if (identity === null || this.#isClosed) return
+      const show = this.#shower(personOf(identity)),
         items = rows.flatMap((row) => show(row) ?? []),
-        email = this.#store.one('SELECT email FROM people WHERE id = ?', person)?.['email']
-      if (items.length === 0 || this.#mail === undefined) return
-      await this.#mail({ to: String(email), ...messageOf(items.slice(0, mostInMail), items.length, this.#origin) })
+        { email } = identity.person
+      if (items.length === 0 || email === '' || this.#mail === undefined) return
+      await this.#mail({ to: email, ...messageOf(items.slice(0, mostInMail), items.length, this.#origin) })
       this.#failed.delete(person)
     } catch (error) {
       if (this.#isClosed) return

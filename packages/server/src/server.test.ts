@@ -3,9 +3,11 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Pretender } from '@agent-access/client/testing'
 import type { LiveEvent, RawEdit } from '@agent-tables/engine'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { afterEach, expect, test } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -13,10 +15,10 @@ const closing: (() => void)[] = []
 afterEach(() => {
   for (const close of closing.splice(0)) close()
 })
-function start(database = ':memory:', sendTo: readonly string[] = []) {
-  const tables = createTables({ database, origin, sendTo })
+function start(database = ':memory:', sendTo: readonly string[] = [], team = crew(origin)) {
+  const tables = createTables({ people: team.people, database, origin, sendTo })
   closing.push(tables.close)
-  return tables
+  return { app: tables.app, team }
 }
 type App = ReturnType<typeof start>['app']
 type Reply = { readonly status: number; readonly body: any }
@@ -25,24 +27,18 @@ let turn = 0
 class Browser {
   readonly #app: App
   readonly #session = `session-${++turn}`
-  cookie = ''
-  constructor(app: App) {
+  readonly who: Pretender | undefined
+  constructor(app: App, who?: Pretender) {
     this.#app = app
+    this.who = who
   }
   async send(method: string, path: string, body?: unknown, from = origin): Promise<Reply> {
     const response = await this.#app.request(path, {
       method,
-      headers: { Cookie: this.cookie, Origin: from, 'Content-Type': 'application/json' },
+      headers: { Cookie: this.who?.cookie ?? '', Origin: from, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    this.cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? this.cookie
     return { status: response.status, body: await response.json() }
-  }
-  async signUp(name: string, invite?: string): Promise<this> {
-    const email = `${name}@example.com`
-    const reply = await this.send('POST', '/api/sign-up', { name, email, password: 'long enough 1', invite })
-    expect(reply.status).toBe(200)
-    return this
   }
   edit(base: string, baseRevision: number, ...edits: readonly RawEdit[]): Promise<Reply> {
     const sent = { changeId: `change-${++turn}`, baseRevision, session: this.#session, says: 'Test', edits }
@@ -58,7 +54,7 @@ class Browser {
   async live(base: string, after = 0) {
     const stop = new AbortController()
     const response = await this.#app.request(`/api/bases/${base}/live?after=${after}`, {
-      headers: { Cookie: this.cookie },
+      headers: { Cookie: this.who?.cookie ?? '' },
       signal: stop.signal,
     })
     const reader = response.body!.getReader()
@@ -103,27 +99,22 @@ const set = (id: string, values: object): RawEdit => ({ edit: 'setValues', table
 
 /** Ann owns a base with one record, and has given Ben a role in it. */
 async function shared(role = 'editor', sendTo: readonly string[] = []) {
-  const { app } = start(':memory:', sendTo)
-  const ann = await new Browser(app).signUp('ann')
+  const { app, team } = start(':memory:', sendTo)
+  const them = team.join('ben'),
+    ann = new Browser(app, team.join('ann')),
+    ben = new Browser(app, them)
   const base: string = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
   expect((await ann.edit(base, 0, people, add('r_ada', { Name: 'Ada', Stage: 'Lead' }))).status).toBe(200)
-  const { invite } = (await ann.send('POST', `/api/bases/${base}/members`, { email: 'ben@example.com', role })).body
-  const ben = await new Browser(app).signUp('ben', new URL(invite).searchParams.get('invite') ?? '')
+  const give = async (role: string | null) => {
+    expect(await team.share(app, ann.who?.cookie ?? '', base, them, role)).toBe(200)
+  }
+  await give(role)
+  const agent = (one: Browser, edits = true) => (one.who === undefined ? '' : team.agent(one.who, edits))
   const read = async () => (await ann.send('GET', `/api/bases/${base}`)).body
   const records = async () => (await read()).base.tables.t_people.records
-  return { app, ann, ben, base, read, records }
+  return { team, give, agent, app, ann, ben, base, read, records }
 }
 
-test('the first person needs no invitation, and the next one does', async () => {
-  const { app } = start()
-  await new Browser(app).signUp('ann')
-  const reply = await new Browser(app).send('POST', '/api/sign-up', {
-    name: 'Eve',
-    email: 'eve@example.com',
-    password: 'long enough 1',
-  })
-  expect(reply.status).toBe(403)
-})
 test('two people change one base, and each sees the other', async () => {
   const { ann, ben, base, records } = await shared()
   const next = await ben.live(base, 1)
@@ -139,18 +130,17 @@ test('two people change one base, and each sees the other', async () => {
   expect((await records()).r_ada.values.f_deal).toBe(5)
 })
 test('roles are held to by the server, and removal closes the page', async () => {
-  const { app, ann, ben, base } = await shared('commenter')
+  const { give, app, ben, base } = await shared('commenter')
   expect((await ben.edit(base, 1, set('r_ada', { Deal: 1 }))).status).toBe(403)
   expect((await ben.edit(base, 1, { edit: 'addComment', table: 'People', record: 'r_ada', text: 'Hi' })).status).toBe(
     200,
   )
   expect((await ben.send('DELETE', `/api/bases/${base}`)).status).toBe(403)
   const next = await ben.live(base)
-  const { members } = (await ann.send('GET', `/api/bases/${base}/members`)).body
-  await ann.send('DELETE', `/api/bases/${base}/members/${members.find((one: any) => one.name === 'ben').id}`)
+  await give(null)
   expect(await next('closed')).toMatchObject({ why: 'no_access' })
   expect((await ben.send('GET', `/api/bases/${base}`)).status).toBe(404)
-  for (const path of ['', '/history', '/runs', '/members', '/tables/People/csv'])
+  for (const path of ['', '/history', '/runs', '/sharing', '/tables/People/csv'])
     expect((await new Browser(app).send('GET', `/api/bases/${base}${path}`)).status, path).toBe(401)
 })
 test('a page on another site cannot use the cookie', async () => {
@@ -175,15 +165,15 @@ test('everything is there after a restart, also past a snapshot', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
   closing.push(() => rmSync(folder, { recursive: true }))
   const file = join(folder, 'test.db'),
-    first = createTables({ database: file, origin })
-  const ann = await new Browser(first.app).signUp('ann')
+    team = crew(origin),
+    first = createTables({ people: team.people, database: file, origin }),
+    ann = new Browser(first.app, team.join('ann'))
   const base = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
   await ann.edit(base, 0, people)
   for (let at = 0; at < 60; at++) await ann.edit(base, at + 1, add(`r_${at}`, { Name: `P${at}` }))
   const before = (await ann.send('GET', `/api/bases/${base}`)).body
   first.close()
-  const again = new Browser(start(file).app)
-  again.cookie = ann.cookie
+  const again = new Browser(start(file, [], team).app, ann.who)
   expect((await again.send('GET', `/api/bases/${base}`)).body).toEqual(before)
   expect(Object.keys(before.base.tables.t_people.records)).toHaveLength(60)
 })
@@ -257,12 +247,14 @@ test('workflows post only to hosts the server allows', async () => {
       .poll(async () => (await ann.send('GET', `/api/bases/${base}/runs`)).body.runs)
       .toMatchObject([{ problem }])
   }
-  expect(got).toMatchObject([{ workflow: 'Tell', table: 'People', record: { name: 'New', values: { Stage: 'Lead' } } }])
+  await expect
+    .poll(() => got)
+    .toMatchObject([{ workflow: 'Tell', table: 'People', record: { name: 'New', values: { Stage: 'Lead' } } }])
 })
 
 test('an agent works through MCP, is named, and is held to the same rules', async () => {
-  const { app, ann, base, records } = await shared()
-  const key = (await ann.send('POST', '/api/keys', { name: 'Claude', edits: true })).body.key
+  const { agent, app, ann, base, records } = await shared()
+  const key = agent(ann)
   const connect = async (token: string) => {
     const client = new Client({ name: 'test', version: '1' })
     await client.connect(
@@ -313,14 +305,14 @@ test('an agent works through MCP, is named, and is held to the same rules', asyn
   )
   expect(await call('undo_change', { base, change: done.change })).toContain('no longer be undone')
   expect((await records()).r_bob.values.f_deal).toBe(8)
-  const looking = await connect((await ann.send('POST', '/api/keys', { name: 'Reader', edits: false })).body.key)
+  const looking = await connect(agent(ann, false))
   expect(await looking('edit_base', { base, revision: 3, says: 'x', edits: [set('r_bob', { Deal: 1 })] })).toContain(
     'reading only',
   )
 })
 test('a program does the same over plain HTTP', async () => {
-  const { app, ann, base } = await shared()
-  const key = (await ann.send('POST', '/api/keys', { name: 'Script', edits: true })).body.key
+  const { agent, app, ann, base } = await shared()
+  const key = agent(ann)
   const send = async (method: string, path: string, body?: unknown): Promise<Reply> => {
     const response = await app.request(`/v1${path}`, {
       method,
@@ -349,9 +341,9 @@ test('a program does the same over plain HTTP', async () => {
   expect(Object.keys((await send('GET', '/openapi.json')).body.paths)).toContain('/bases/{base}/records')
 })
 test('an agent renames, copies and restores a base, as far as its person may', async () => {
-  const { app, ann, ben, base, records } = await shared('viewer')
+  const { agent: tokenOf, app, ann, ben, base, records } = await shared('viewer')
   const agentOf = async (person: Browser, edits = true) => {
-    const { key } = (await person.send('POST', '/api/keys', { name: 'Claude', edits })).body
+    const key = tokenOf(person, edits)
     return async (path: string, body: unknown): Promise<Reply> => {
       const headers = { Authorization: `Bearer ${key}` }
       const response = await app.request(`/v1${path}`, { method: 'POST', headers, body: JSON.stringify(body) })

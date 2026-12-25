@@ -29,11 +29,13 @@ pnpm check    # lint, types and tests: run this before you finish
   which is what makes undo, history and clashes work for every edit without code of its own.
 - Every edit has an example that agents see. A test checks that it fits the input.
 - A refusal is a value (`Refusal`) with a reason a person can act on. Exceptions are for bugs.
-- The server decides who may do what, in `bases.ts` and `people.ts`. Hiding a button is not a check.
+- Who somebody is comes from `People` of `@agent-access/client`, and nothing here has accounts. What that lets them do is
+  decided in `bases.ts`, with `people.ts`. `crowd.ts` keeps what was last heard of everybody else, for what runs when
+  nobody asks. Hiding a button is not a check.
 - `bases.open` gives a base as its person sees it. What that is stands in `sight.ts` and `access.ts` of the
   engine. Read the whole base only for work that nobody gets to see.
 - What a person can do on the page, an agent can do too, through `actions.ts`. Only giving people access, deleting a
-  base, signing in and making keys stay on the page.
+  base, signing in and connecting agents stay on the page.
 - An agent acts as its person, never with more rights, and its changes carry its name.
 - A public form shows and takes only its own questions. Workflows and change webhooks send only to hosts in
   `SEND_TO`, and synced tables read only from those.
@@ -44,4 +46,4 @@ pnpm check    # lint, types and tests: run this before you finish
   `{places}` in it. Run `pnpm words` after a change. What goes into a base, its history or to an agent stays
   English: names of new things, the second argument of `act`, and refusals.
 - Stored data outlives the code. Add a step to `store.ts` for a new column; never edit an old step.
-- Tests check what a user or an agent can see.
+- Tests check what a user or an agent can see. `crew.ts` gives them people.

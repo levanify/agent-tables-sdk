@@ -3,11 +3,13 @@ import { createServer } from 'node:http'
 import { type AddressInfo, createServer as createSocket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
 import { z } from 'zod'
 import { signatureOf } from './change-hooks.ts'
 import type { Clock } from './clock.ts'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 import { type Mail, smtpMail } from './mail.ts'
 import { Answers, Scripts } from './scripts.ts'
@@ -57,27 +59,27 @@ const base = (steps: readonly object[], parts: object = {}): RawEdit => ({
 async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: readonly string[]; mail?: Mail } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
   closing.push(() => rmSync(folder, { recursive: true }))
+  const team = crew(origin),
+    there: Record<string, Pretender> = {}
+  const enter = (name: string) => (there[name] ??= team.join(name)),
+    cookieOf = (name: string) => there[name]?.cookie ?? ''
+  enter('ann')
   const clock = new TestClock(),
-    open = () => createTables({ database: join(folder, 'test.db'), origin, sendTo, clock, mail })
+    open = () => createTables({ people: team.people, database: join(folder, 'test.db'), origin, sendTo, clock, mail })
   let tables = open(),
     turn = 0
   const stop = () => tables.close()
   closing.push(stop)
-  const cookies: Record<string, string> = {}
   const send = async (method: string, path: string, body?: unknown, who = 'ann') => {
     const response = await tables.app.request(path, {
       method,
       headers: who.startsWith('Bearer')
         ? { Authorization: who, 'Content-Type': 'application/json' }
-        : { Cookie: cookies[who] ?? '', Origin: origin, 'Content-Type': 'application/json' },
+        : { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookies[who] = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookies[who] ?? ''
     return { status: response.status, body: said.parse(await response.json()) }
   }
-  const signUp = (name: string, invite?: string) =>
-    send('POST', '/api/sign-up', { name, email: `${name}@example.com`, password: 'long enough 1', invite }, name)
-  await signUp('ann')
   const id = String((await send('POST', '/api/bases', { title: 'Sales' })).body.id),
     path = `/api/bases/${id}`,
     v1 = `/v1/bases/${id}`
@@ -106,7 +108,8 @@ async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: read
       records: [{ id: 'r_ada', values: { Name: 'Ada', Deal: 5, Email: 'ada@example.com' } }],
     },
   )
-  const key = `Bearer ${String((await send('POST', '/api/keys', { name: 'Claude', edits: true })).body.key)}`
+  const agent = (name: string) => `Bearer ${team.agent(enter(name))}`,
+    key = agent('ann')
   const runs = async () => (await send('GET', `${path}/runs`)).body.runs as readonly Said[]
   return {
     id,
@@ -130,9 +133,10 @@ async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: read
         .parse((await send('GET', path)).body.base)
       return Object.values(tables.t_log?.records ?? {}).map(({ values }) => values.f_text as unknown)
     },
-    invite: async (name: string, role: string) => {
-      const { body } = await send('POST', `${path}/members`, { email: `${name}@example.com`, role })
-      await signUp(name, new URL(String(body.invite)).searchParams.get('invite') ?? '')
+    agent,
+    invite: async (name: string, role: string | null) => {
+      const them = enter(name)
+      expect(await team.share(tables.app, cookieOf('ann'), id, them, role)).toBe(200)
     },
   }
 }
@@ -549,25 +553,19 @@ test('only editors have changes sent out, to hosts that are allowed, of the tabl
     address = `http://${host}/in`
   await server.invite('ben', 'editor')
   await server.invite('cy', 'commenter')
-  const key = async (who: string) =>
-    `Bearer ${String((await server.send('POST', '/api/keys', { name: 'Claude', edits: true }, who)).body.key)}`
   const add = (body: object, who: string) => server.send('POST', `${server.v1}/change-webhooks`, body, who)
-  expect((await add({ address }, await key('cy'))).status).toBe(403)
+  expect((await add({ address }, server.agent('cy'))).status).toBe(403)
   expect((await add({ address: 'http://127.0.0.1:1/x' }, server.key)).body).toMatchObject({
     message: 'This server does not send to 127.0.0.1:1. Its owner can allow that with SEND_TO',
   })
-  const { hook } = (await add({ address, table: 'Log', kinds: ['added'] }, await key('ben'))).body
+  const { hook } = (await add({ address, table: 'Log', kinds: ['added'] }, server.agent('ben'))).body
   await server.edit(setDeal(6))
   await server.edit({ edit: 'addRecords', table: 'Log', records: [{ values: { Text: 'One' } }] })
   server.clock.pass(0)
   await soon(() => got.length).toBe(1)
   expect(JSON.parse(got[0]?.body ?? '')).toMatchObject({ changes: [{ kind: 'added', values: { Text: 'One' } }] })
 
-  const { people } = (await server.send('GET', `${server.path}/people`)).body as {
-    people: { id: string; name: string }[]
-  }
-  const ben = people.find(({ name }) => name === 'ben')?.id ?? ''
-  expect((await server.send('DELETE', `${server.path}/members/${ben}`)).status).toBe(200)
+  await server.invite('ben', null)
   await server.edit({ edit: 'addRecords', table: 'Log', records: [{ values: { Text: 'Two' } }] })
   server.clock.pass(0)
   await soon(async () => (await server.send('GET', `${server.path}/change-hooks`)).body.hooks).toMatchObject([

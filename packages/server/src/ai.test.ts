@@ -3,10 +3,12 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Pretender } from '@agent-access/client/testing'
 import type { Base, RawEdit } from '@agent-tables/engine'
 import { afterEach, describe, expect, test } from 'vitest'
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
+import { crew } from './crew.ts'
 import { type Ai, type Answer, type Ask, claude, createTables } from './index.ts'
 
 const origin = 'http://localhost:4500',
@@ -69,26 +71,33 @@ class FakeAi {
 async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
   const place = folder === '' ? mkdtempSync(join(tmpdir(), 'agent-tables-')) : folder
   closing.push(() => rmSync(place, { recursive: true, force: true }))
+  const team = crew(origin),
+    there: Record<string, Pretender> = {}
+  const enter = (name: string) => (there[name] ??= team.join(name)),
+    cookieOf = (name: string) => there[name]?.cookie ?? ''
+  enter('ann')
   const clock = new TestClock(),
     fake = new FakeAi(),
     open = () =>
-      createTables({ database: join(place, 'test.db'), origin, clock, aiPerDay, ai: hasAi ? fake.ai : undefined })
+      createTables({
+        people: team.people,
+        database: join(place, 'test.db'),
+        origin,
+        clock,
+        aiPerDay,
+        ai: hasAi ? fake.ai : undefined,
+      })
   let tables = open(),
     turn = 0
   closing.push(() => tables.close())
-  const cookies: Record<string, string> = {}
   const send = async (method: string, path: string, body?: unknown, who = 'ann') => {
     const response = await tables.app.request(path, {
       method,
-      headers: { Cookie: cookies[who] ?? '', Origin: origin, 'Content-Type': 'application/json' },
+      headers: { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookies[who] = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookies[who] ?? ''
     return { status: response.status, body: said.parse(await response.json()) }
   }
-  const signUp = (name: string, invite?: string) =>
-    send('POST', '/api/sign-up', { name, email: `${name}@example.com`, password: 'long enough 1', invite }, name)
-  await signUp('ann')
   const id = String((await send('POST', '/api/bases', { title: 'Help desk' })).body.id),
     path = `/api/bases/${id}`
   const base = async () => (await send('GET', path)).body.base as Base
@@ -119,7 +128,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
   // The records were there first, so none of them waits yet.
   const ai = { prompt: 'Sum up {Text} for {Name}', when: 'changed' }
   await edit({ edit: 'changeField', table: 'Requests', field: 'Summary', ai })
-  const key = String((await send('POST', '/api/keys', { name: 'Claude', edits: true })).body.key)
+  const key = team.agent(enter('ann'))
   return {
     id,
     path,
@@ -128,7 +137,10 @@ async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
     send,
     edit,
     base,
-    signUp,
+    share: async (name: string, role: string | null) => {
+      const them = enter(name)
+      expect(await team.share(tables.app, cookieOf('ann'), id, them, role)).toBe(200)
+    },
     write: (record: string, values: object) =>
       edit({ edit: 'setValues', table: 'Requests', records: [{ id: record, values }] }),
     run: (records: readonly string[], field = 'Summary', who = 'ann') =>
@@ -139,7 +151,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
     history: async () =>
       (await send('GET', `${path}/history`)).body.changes as { byName: string; via: string; says: string }[],
     live: async () => {
-      const response = await tables.app.request(`${path}/live?after=0`, { headers: { Cookie: cookies.ann ?? '' } }),
+      const response = await tables.app.request(`${path}/live?after=0`, { headers: { Cookie: cookieOf('ann') } }),
         reader = response.body?.getReader()
       closing.push(() => void reader?.cancel())
       return async (wanted: string) => {
@@ -436,14 +448,9 @@ test('pages that show the base are told when something else waits', async () => 
 
 describe('who may', () => {
   test('only editors run it, also when its turn comes later', async () => {
-    const { path, clock, fake, send, signUp, run, values } = await setUp()
-    const join = async (name: string, role: string) => {
-      const { body } = await send('POST', `${path}/members`, { email: `${name}@example.com`, role })
-      await signUp(name, new URL(String(body.invite)).searchParams.get('invite') ?? '')
-      return String(((await send('GET', '/api/me', undefined, name)).body.person as { id: string }).id)
-    }
-    await join('vic', 'viewer')
-    const ed = await join('ed', 'editor')
+    const { path, clock, fake, send, share, run, values } = await setUp()
+    await share('vic', 'viewer')
+    await share('ed', 'editor')
     expect((await run(['r_1'], 'Summary', 'vic')).status).toBe(403)
     expect((await send('POST', `${path}/ai/cancel`, { table: 'Requests', field: 'Summary' }, 'vic')).status).toBe(403)
     expect((await send('GET', `${path}/ai`, undefined, 'vic')).status).toBe(200)
@@ -451,7 +458,7 @@ describe('who may', () => {
     fake.say = () => ({ problem: 'Trouble', tryAgain: true })
     await run(['r_1'], 'Summary', 'ed')
     await clock.pass(second)
-    await send('DELETE', `${path}/members/${ed}`)
+    await share('ed', null)
     fake.say = () => ({ json: { value: 'For Ed' } })
     await clock.pass(60 * minute)
     expect([fake.asks.length, (await values())[0]]).toEqual([1, undefined])

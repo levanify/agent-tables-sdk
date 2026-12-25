@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
 import { worked } from '../../engine/src/testing.ts'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -16,36 +18,32 @@ type App = ReturnType<typeof createTables>['app']
 type Reply = { readonly status: number; readonly body: ReturnType<typeof JSON.parse> }
 let turn = 0
 
-function start(database = ':memory:'): App {
-  const { app, close } = createTables({ database, origin })
+function start(database = ':memory:') {
+  const team = crew(origin),
+    { app, close } = createTables({ people: team.people, database, origin })
   closing.push(close)
-  return app
+  return { team, app }
 }
 class Person {
   readonly #app: App
   readonly #session = `session-${++turn}`
-  cookie = ''
-  key = ''
-  constructor(app: App) {
+  readonly who: Pretender | undefined
+  readonly #key: string
+  constructor(app: App, who?: Pretender, key = '') {
     this.#app = app
+    this.who = who
+    this.#key = key
   }
   async send(method: string, path: string, body?: unknown): Promise<Reply> {
     const response = await this.#app.request(path, {
       method,
       headers: {
         Origin: origin,
-        ...(path.startsWith('/v1') ? { Authorization: `Bearer ${this.key}` } : { Cookie: this.cookie }),
+        ...(path.startsWith('/v1') ? { Authorization: `Bearer ${this.#key}` } : { Cookie: this.who?.cookie ?? '' }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    this.cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? this.cookie
     return { status: response.status, body: await response.json() }
-  }
-  async signUp(name: string, invite?: string): Promise<this> {
-    const asked = { name, email: `${name}@example.com`, password: 'long enough 1', invite }
-    expect((await this.send('POST', '/api/sign-up', asked)).status).toBe(200)
-    this.key = (await this.send('POST', '/api/keys', { name: 'Claude', edits: true })).body.key
-    return this
   }
   async edit(base: string, baseRevision: number, ...edits: readonly RawEdit[]): Promise<Reply> {
     const sent = { changeId: `change-${++turn}`, baseRevision, session: this.#session, says: 'Test', edits }
@@ -75,8 +73,13 @@ const set = (id: string, values: object): RawEdit => ({ edit: 'setValues', table
 const remove = (...records: readonly string[]): RawEdit => ({ edit: 'deleteRecords', table: 'People', records })
 
 /** Ann owns a base with Ada and Bob in it, and has given Ben a role. */
-async function shared(role = 'editor', app = start()) {
-  const ann = await new Person(app).signUp('ann')
+async function shared(role = 'editor', { team, app } = start()) {
+  const person = (name: string) => {
+    const who = team.join(name)
+    return { who, page: new Person(app, who, team.agent(who)) }
+  }
+  const { who, page: ann } = person('ann'),
+    { who: other, page: ben } = person('ben')
   const base: string = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
   const made = await ann.edit(
     base,
@@ -86,8 +89,7 @@ async function shared(role = 'editor', app = start()) {
     add('r_bob', { Name: 'Bob' }),
   )
   expect(made.status).toBe(200)
-  const { invite } = (await ann.send('POST', `/api/bases/${base}/members`, { email: 'ben@example.com', role })).body
-  const ben = await new Person(app).signUp('ben', new URL(invite).searchParams.get('invite') ?? '')
+  expect(await team.share(app, who.cookie, base, other, role)).toBe(200)
   const records = async () => (await ann.send('GET', `/api/bases/${base}`)).body.base.tables.t_people?.records
   const history = (record: string, query = '') =>
     ann.send('GET', `/api/bases/${base}/tables/People/records/${record}/history${query}`)
@@ -124,8 +126,6 @@ test('somebody without access sees no history and no trash, and brings nothing b
   await ann.edit(base, 1, remove('r_ada'))
   expect((await ben.send('GET', `/api/bases/${base}/trash`)).body.items).toHaveLength(1)
   expect((await ben.bringBack(base, ['tables/t_people/records/r_ada'])).status).toBe(403)
-  const { invite } = (await ann.send('POST', '/api/bases', { title: 'Other' })).body
-  expect(invite).toBeUndefined()
   const other = (await ben.send('POST', '/api/bases', { title: 'Mine' })).body.id
   for (const path of ['trash', 'tables/People/records/r_ada/history'])
     expect((await ann.send('GET', `/api/bases/${other}/${path}`)).status, path).toBe(404)
@@ -197,30 +197,6 @@ test('the trash forgets after 30 days', async () => {
   db.close()
   expect((await ann.send('GET', `/api/bases/${base}/trash`)).body.count).toBe(0)
   expect((await ann.bringBack(base, ['tables/t_people/records/r_ada'])).status).toBe(404)
-})
-test('a database of the first version opens, and knows what was deleted before', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
-  closing.push(() => rmSync(folder, { recursive: true }))
-  const file = join(folder, 'test.db'),
-    first = createTables({ database: file, origin })
-  const { ann, base } = await shared('editor', first.app)
-  await ann.edit(base, 1, remove('r_ada'))
-  first.close()
-  const db = new DatabaseSync(file)
-  // Everything the first version did not have.
-  const had = ['people', 'sessions', 'keys', 'bases', 'members', 'invites', 'runs', 'changes']
-  db.exec('PRAGMA foreign_keys = OFF')
-  for (const { name } of db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all())
-    if (!had.includes(String(name))) db.exec(`DROP TABLE ${name}`)
-  db.exec('DROP INDEX runs_id')
-  for (const column of ['id', 'took', 'steps']) db.exec(`ALTER TABLE runs DROP COLUMN ${column}`)
-  db.exec('PRAGMA user_version = 1')
-  db.close()
-  const again = new Person(start(file))
-  again.cookie = ann.cookie
-  expect((await again.send('GET', `/api/bases/${base}/trash`)).body.items).toMatchObject([{ name: 'Ada' }])
-  const { changes } = (await again.send('GET', `/api/bases/${base}/tables/People/records/r_ada/history`)).body
-  expect(changes.map(({ what }: { what: string }) => what)).toEqual(['deleted', 'added'])
 })
 test('people mention members only, and change only their own comments', async () => {
   const { ann, ben, base } = await shared('commenter')

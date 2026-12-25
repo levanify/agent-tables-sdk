@@ -43,7 +43,9 @@ export const commentText = z
   .string()
   .trim()
   .max(10_000)
-  .describe('Write <@u_...> to mention a person. record_comments lists them. Can be left out if there are files')
+  .describe(
+    'Write <@ID> with the ID of a person to mention them. record_comments lists them. Can be left out if there are files',
+  )
 export const commentFiles = z
   .array(z.json())
   .max(mostInComment)

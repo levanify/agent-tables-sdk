@@ -909,7 +909,7 @@ export const comment = z
     by: z.string(),
     byName: z.string(),
     at: z.string(),
-    /** A person who is mentioned is written as <@u_...>, so the name shown is the one they have now. */
+    /** A person who is mentioned is written as <@ID>, so the name shown is the one they have now. */
     text: z.string().trim().max(10_000),
     /** Kept as in a files field. A comment that has some can go without text. */
     files: z.array(z.string()).max(mostInComment).readonly().optional(),

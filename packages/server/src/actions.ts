@@ -114,7 +114,6 @@ function connectionsOf(automation: Parts['automation'], actor: Actor, base: stri
   const kept = automation.secrets(actor, base)
   return isRefusal(kept) ? kept : { connections: kept.connections }
 }
-const readOnly = refuse('not_allowed', 'This key is for reading only')
 /** Edits of one agent do not clash with each other, however far apart they are. */
 const sessionOf = (actor: Actor) => `agent ${actor.person.id} ${actor.shownAs}`
 
@@ -510,7 +509,7 @@ export const actions: readonly Action[] = [
     },
     { file: z.record(z.string(), z.unknown()).describe('"file" of export_base'), title: title.optional() },
     ({ bases, origin }, actor, { file, title }) => {
-      const made = bases.createFrom(actor, file, title)
+      const made = bases.createFrom(actor, file, { title })
       return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
     },
   ),
@@ -712,7 +711,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'record_comments',
-      says: 'The comments on a record in threads, and the people of this base. In a comment, <@u_...> is a person who is mentioned. Write with the edits addComment, changeComment, reactToComment, setCommentDone and deleteComment, and with add_comment_file.',
+      says: 'The comments on a record in threads, and the people of this base. In a comment, <@person> is a person who is mentioned. Write with the edits addComment, changeComment, reactToComment, setCommentDone and deleteComment, and with add_comment_file.',
       reads: true,
       method: 'GET',
       path: '/bases/:base/comments',
@@ -741,7 +740,7 @@ export const actions: readonly Action[] = [
           })),
         })),
         people: peopleHere(now).map(({ id, name }) => ({ id, name })),
-        watching: inbox.watched(actor.person.id, base).includes(placeOf(table.id, record)),
+        watching: inbox.watched(actor, base).includes(placeOf(table.id, record)),
       }
     },
   ),
@@ -817,7 +816,7 @@ export const actions: readonly Action[] = [
       limit: z.int().min(1).max(200).default(50),
     },
     ({ inbox, origin }, actor, asked) => {
-      const { unread, items, next } = inbox.list(actor.person.id, asked)
+      const { unread, items, next } = inbox.list(actor, asked)
       return {
         unread,
         notifications: items.map((item) => ({
@@ -842,10 +841,9 @@ export const actions: readonly Action[] = [
       all: z.literal(true).optional().describe('Everything, instead of ids'),
     },
     ({ inbox }, actor, { ids, all }) => {
-      if (!actor.mayEdit) return readOnly
       if ((ids === undefined) === (all === undefined)) return refuse('invalid', 'Send either ids or "all": true')
       inbox.read(actor.person.id, ids)
-      return { unread: inbox.list(actor.person.id, { limit: 1 }).unread }
+      return { unread: inbox.list(actor, { limit: 1 }).unread }
     },
   ),
   action(
@@ -872,7 +870,6 @@ export const actions: readonly Action[] = [
       email: z.boolean().optional().describe('Whether they get emails'),
     },
     ({ inbox }, actor, { off, email }) => {
-      if (!actor.mayEdit) return readOnly
       const was = inbox.settings(actor.person.id)
       inbox.change(actor.person.id, { off: off ?? was.off, email: email ?? was.email })
       return { ...inbox.settings(actor.person.id), sendsMail: inbox.sendsMail }

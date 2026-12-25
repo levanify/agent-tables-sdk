@@ -1,8 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -21,7 +23,6 @@ interface Kept {
 }
 interface Body {
   readonly id: string
-  readonly invite: string
   readonly message: string
   readonly people: readonly { readonly id: string; readonly name: string; readonly gone?: boolean }[]
   readonly base: {
@@ -30,21 +31,17 @@ interface Body {
   }
 }
 let turn = 0
-function visitor(tables: ReturnType<typeof createTables>) {
-  let cookie = ''
+function visitor(tables: ReturnType<typeof createTables>, { cookie }: Pretender) {
   const send = async (method: string, path: string, sent?: unknown) => {
     const response = await tables.app.request(path, {
       method,
       headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
       ...(sent === undefined ? {} : { body: JSON.stringify(sent) }),
     })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
     return { status: response.status, body: (await response.json()) as Body }
   }
   return {
     send,
-    signUp: (name: string, invite?: string) =>
-      send('POST', '/api/sign-up', { name, email: `${name}@example.com`, password: 'long enough 1', invite }),
     edit: (base: string, baseRevision: number, ...edits: readonly RawEdit[]) =>
       send('POST', `/api/bases/${base}/changes`, {
         changeId: `fields-${++turn}`,
@@ -68,15 +65,13 @@ const job = (id: string, values: object): RawEdit => ({ edit: 'addRecords', tabl
 
 test('people of a base come from the server, keep their name when they leave, and are never saved in it', async () => {
   const database = join(folder(), 'tables.db')
-  const tables = createTables({ database, origin, sendTo: [] })
-  const ann = visitor(tables),
-    ben = visitor(tables)
-  await ann.signUp('ann')
+  const team = crew(origin),
+    [first, second] = [team.join('ann'), team.join('ben')],
+    tables = createTables({ people: team.people, database, origin, sendTo: [] })
+  const ann = visitor(tables, first),
+    ben = visitor(tables, second)
   const base = (await ann.send('POST', '/api/bases', { title: 'Work' })).body.id
-  const { invite } = (
-    await ann.send('POST', `/api/bases/${base}/members`, { email: 'ben@example.com', role: 'editor' })
-  ).body
-  await ben.signUp('ben', new URL(invite).searchParams.get('invite') ?? '')
+  expect(await team.share(tables.app, first.cookie, base, second, 'editor')).toBe(200)
   expect((await ben.edit(base, 0, jobs, job('r_one', { Name: 'One', Who: 'ben' }))).status).toBe(200)
 
   const { people } = (await ann.send('GET', `/api/bases/${base}/people`)).body
@@ -86,7 +81,7 @@ test('people of a base come from the server, keep their name when they leave, an
   expect(read.tables.t_jobs.records['r_one']).toMatchObject({ by: id, values: { f_who: [id] } })
   expect((await ben.edit(base, 1, job('r_two', { Name: 'one' }))).body.message).toContain('no two may have the same')
 
-  expect((await ann.send('DELETE', `/api/bases/${base}/members/${id}`)).status).toBe(200)
+  expect(await team.share(tables.app, first.cookie, base, second, null)).toBe(200)
   expect((await ann.send('GET', `/api/bases/${base}/people`)).body.people).toContainEqual({
     id,
     name: 'ben',
@@ -99,10 +94,9 @@ test('people of a base come from the server, keep their name when they leave, an
   tables.close()
 
   // Opened again, the names are still there.
-  const again = createTables({ database, origin, sendTo: [] })
+  const again = createTables({ people: team.people, database, origin, sendTo: [] })
   closing.push(again.close)
-  const back = visitor(again)
-  await back.send('POST', '/api/sign-in', { email: 'ann@example.com', password: 'long enough 1' })
+  const back = visitor(again, first)
   expect((await back.send('GET', `/api/bases/${base}/people`)).body.people).toHaveLength(2)
   const copy = (await back.send('POST', `/api/bases/${base}/duplicate`, { title: 'Copy' })).body.id
   expect((await back.send('GET', `/api/bases/${copy}/people`)).body.people).toContainEqual({

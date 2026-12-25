@@ -1,5 +1,6 @@
 import { type RawEdit, recordsOf } from '@agent-tables/engine'
 import { afterEach, expect, test } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables, type MapTiles, pagePolicy, readMaps } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -8,16 +9,16 @@ afterEach(() => {
   for (const close of closing.splice(0)) close()
 })
 function opened(maps?: MapTiles) {
-  const tables = createTables({ database: ':memory:', origin, maps })
+  const team = crew(origin),
+    ann = team.join('Ann'),
+    tables = createTables({ people: team.people, database: ':memory:', origin, maps })
   closing.push(tables.close)
-  let cookie = ''
   const send = async (method: string, path: string, body?: unknown) => {
     const response = await tables.app.request(path, {
       method,
-      headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+      headers: { Cookie: ann.cookie, Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
     // biome-ignore lint/suspicious/noExplicitAny: each test reads another part of it.
     return { status: response.status, headers: response.headers, body: (await response.json()) as any }
   }
@@ -61,7 +62,6 @@ test('only our own page may use the camera and the position', async () => {
 })
 test('the server checks a signature and a place, whoever sends them', async () => {
   const { send } = opened()
-  await send('POST', '/api/sign-up', { name: 'Ann', email: 'ann@example.com', password: 'long enough 1' })
   const { id } = (await send('POST', '/api/bases', { title: 'Deliveries' })).body
   let turn = 0
   const edit = async (...edits: readonly RawEdit[]) => {

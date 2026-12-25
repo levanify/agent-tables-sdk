@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 
 const origin = 'http://localhost:4500'
@@ -8,20 +9,19 @@ afterEach(() => {
 })
 
 test('a program asks with groups of rules, and an open form holds outsiders to them', async () => {
-  const { app, close } = createTables({ database: ':memory:', origin, sendTo: [] })
+  const team = crew(origin),
+    ann = team.join('Ann'),
+    { app, close } = createTables({ people: team.people, database: ':memory:', origin, sendTo: [] })
   closing.push(close)
-  let cookie = ''
   const send = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const response = await app.request(path, {
       method,
-      headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie, ...headers },
+      headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: ann.cookie, ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
     return { status: response.status, body: await response.json() }
   }
-  await send('POST', '/api/sign-up', { name: 'Ann', email: 'ann@example.com', password: 'long enough 1' })
-  const { key } = (await send('POST', '/api/keys', { name: 'Script', edits: true })).body
+  const key = team.agent(ann)
   const call = (method: string, path: string, body?: unknown) =>
     send(method, `/v1${path}`, body, { Authorization: `Bearer ${key}` })
   const { base } = (await call('POST', '/bases', { title: 'Tasks' })).body

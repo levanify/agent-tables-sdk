@@ -1,6 +1,7 @@
 import type { RawEdit } from '@agent-tables/engine'
 import { Hono } from 'hono'
 import { afterEach, expect, test, vi } from 'vitest'
+import { crew } from './crew.ts'
 import { createTables } from './index.ts'
 import { visitorOf } from './visitors.ts'
 
@@ -14,39 +15,31 @@ type Answer = ReturnType<typeof JSON.parse>
 let turn = 0
 
 function start() {
-  const { app, close } = createTables({ database: ':memory:', origin, proxies: 1 })
+  const team = crew(origin),
+    { app, close } = createTables({ people: team.people, database: ':memory:', origin, proxies: 1 })
   closing.push(close)
   /** Somebody at a page, who comes from an address. */
-  const visitor = (from: string) => {
-    let cookie = ''
+  const visitor = (from: string, name: string) => {
+    const who = team.join(name),
+      { cookie } = who
     const send = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Answer }> => {
       const response = await app.request(path, {
         method,
         headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json', 'X-Forwarded-For': from },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
-      cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
       return { status: response.status, body: await response.json() }
     }
-    const signUp = (name: string, invite?: string) =>
-      send('POST', '/api/sign-up', { name, email: `${name}@example.com`, password: 'long enough 1', invite })
-    const signIn = async (name: string, password: string) =>
-      (await send('POST', '/api/sign-in', { email: `${name}@example.com`, password })).status
-    return { send, signUp, signIn, cookie: () => cookie }
+    return { send, who }
   }
-  return { app, visitor }
+  return { team, app, visitor }
 }
 async function shared() {
-  const { app, visitor } = start(),
-    ann = visitor('10.0.0.1'),
-    ben = visitor('10.0.0.2')
-  await ann.signUp('ann')
-  const make = async (title: string): Promise<string> => (await ann.send('POST', '/api/bases', { title })).body.id
-  const invite = async (base: string) => {
-    const { body } = await ann.send('POST', `/api/bases/${base}/members`, { email: 'ben@example.com', role: 'editor' })
-    return body.invite === undefined ? '' : (new URL(body.invite).searchParams.get('invite') ?? '')
-  }
-  const base = await make('Sales')
+  const { team, app, visitor } = start(),
+    ann = visitor('10.0.0.1', 'ann'),
+    ben = visitor('10.0.0.2', 'ben')
+  const base: string = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
+  expect(await team.share(app, ann.who.cookie, base, ben.who, 'editor')).toBe(200)
   const read = async (who = ann): Promise<Answer> => (await who.send('GET', `/api/bases/${base}`)).body
   const change = async (...edits: readonly RawEdit[]) => {
     const sent = { changeId: `change-${++turn}`, session: `session-${turn}`, says: 'Test', edits }
@@ -56,13 +49,13 @@ async function shared() {
     })
     expect(body.message ?? '').toBe('')
   }
-  return { app, visitor, ann, ben, base, make, invite, read, change }
+  return { app, ann, ben, base, read, change }
 }
 
 test('a large body is not taken in from somebody unknown', async () => {
   const { app, visitor } = start()
   const large = JSON.stringify({ title: 'x'.repeat(1024 * 1024) })
-  for (const path of ['/api/bases/import', '/api/sign-in', '/v1/bases', '/mcp']) {
+  for (const path of ['/api/bases/import', '/access/signout', '/v1/bases', '/mcp']) {
     let taken = 0
     const body = new ReadableStream<Uint8Array>({
       pull(stream) {
@@ -77,50 +70,15 @@ test('a large body is not taken in from somebody unknown', async () => {
       body,
       duplex: 'half',
     } as RequestInit)
-    expect(response.status).toBe(413)
+    expect(response.status).toBe(path === '/access/signout' ? 413 : 401)
     expect(taken).toBeLessThan(200 * 1024)
   }
-  const ann = visitor('10.0.0.1')
-  await ann.signUp('ann')
+  const ann = visitor('10.0.0.1', 'ann')
   expect((await ann.send('POST', '/api/bases', JSON.parse(large))).status).toBe(400)
 })
 
-test('an old invitation ends when somebody is let in or out in another way', async () => {
-  const { ann, ben, base, make, invite } = await shared()
-  const old = await invite(base)
-  await ben.signUp('ben', await invite(await make('Other')))
-  await invite(base)
-  const mine = async () => (await ben.send('GET', `/api/bases/${base}`)).status
-  expect(await mine()).toBe(200)
-  const { members } = (await ann.send('GET', `/api/bases/${base}/members`)).body
-  const { id } = members.find(({ name }: { name: string }) => name === 'ben')
-  await ann.send('DELETE', `/api/bases/${base}/members/${id}`)
-  expect(await mine()).toBe(404)
-  expect((await ben.send('POST', '/api/invites/accept', { invite: old })).status).toBe(404)
-  expect(await mine()).toBe(404)
-})
-
-test('wrong passwords stop whoever sends them, and not the owner of the account', async () => {
-  const { visitor } = start()
-  await visitor('10.0.0.1').signUp('ann')
-  const eve = visitor('10.0.0.9')
-  for (let at = 0; at < 10; at++) expect(await eve.signIn('ann', 'wrong')).toBe(403)
-  expect(await eve.signIn('ann', 'long enough 1')).toBe(429)
-  expect(await visitor('10.0.0.1').signIn('ann', 'long enough 1')).toBe(200)
-})
-test('one visitor cannot try many accounts or invitations', async () => {
-  const { visitor } = start()
-  await visitor('10.0.0.1').signUp('ann')
-  const eve = visitor('10.0.0.9'),
-    said = new Set<number>()
-  for (let at = 0; at < 60; at++) said.add(await eve.signIn(`person${at}`, 'wrong'))
-  expect(said).toContain(429)
-  expect((await eve.signUp('eve', 'made up')).status).toBe(429)
-})
-
 test('the name of a hidden workflow stays hidden after it is renamed or deleted', async () => {
-  const { ann, ben, base, invite, read, change } = await shared()
-  await ben.signUp('ben', await invite(base))
+  const { ann, ben, read, change } = await shared()
   await change(
     { edit: 'addTable', name: 'Open', id: 't_open', fields: [{ name: 'Name', kind: 'text' }] },
     { edit: 'addTable', name: 'Pay', id: 't_pay', fields: [{ name: 'Name', kind: 'text' }] },
@@ -151,10 +109,9 @@ test('the name of a hidden workflow stays hidden after it is renamed or deleted'
   expect(await makers(ann)).toEqual(['Zebra raise', annsId])
 })
 
-test('a page hears nothing more soon after its person has signed out', async () => {
-  const { app, ann, ben, base, invite, change } = await shared()
-  await ben.signUp('ben', await invite(base))
-  const response = await app.request(`/api/bases/${base}/live?after=0`, { headers: { Cookie: ben.cookie() } })
+test('a page hears nothing more once its person has signed out', async () => {
+  const { app, ann, ben, base, change } = await shared()
+  const response = await app.request(`/api/bases/${base}/live?after=0`, { headers: { Cookie: ben.who.cookie } })
   const reader = (response.body as ReadableStream<Uint8Array>).getReader()
   let heard = ''
   const done = (async () => {
@@ -165,9 +122,7 @@ test('a page hears nothing more soon after its person has signed out', async () 
     }
   })()
   await vi.waitFor(() => expect(heard).not.toBe(''))
-  await ben.send('POST', '/api/sign-out', {})
-  const now = Date.now()
-  vi.spyOn(Date, 'now').mockImplementation(() => now + 21_000)
+  await app.request('/access/signout', { method: 'POST', headers: { Origin: origin, Cookie: ben.who.cookie } })
   await change({ edit: 'addTable', name: 'After', fields: [{ name: 'Name', kind: 'text' }] })
   await done
   expect(heard).not.toContain('After')

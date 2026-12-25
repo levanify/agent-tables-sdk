@@ -1,8 +1,10 @@
+import { AccessError, answerSharing, type People } from '@agent-access/client'
 import {
   inboxSettings,
   isRefusal,
   type LiveEvent,
   type Refusal,
+  refuse,
   roles,
   sentChange,
   sentUndo,
@@ -10,7 +12,6 @@ import {
 } from '@agent-tables/engine'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
@@ -19,6 +20,7 @@ import { apiFor } from './api.ts'
 import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
 import { connectionInput } from './connections.ts'
+import type { Crowd } from './crowd.ts'
 import { csvOf } from './csv.ts'
 import { headersFor } from './files.ts'
 import { type Door, type Forms, formPassword } from './forms.ts'
@@ -27,7 +29,7 @@ import type { Inbox } from './inbox.ts'
 import type { Rooms } from './live.ts'
 import type { MapTiles } from './maps.ts'
 import { handleMcp } from './mcp.ts'
-import type { Actor, People } from './people.ts'
+import { type Actor, agentOf, personOf } from './people.ts'
 import { statusOf } from './refusals.ts'
 import { linkRoutes, visitorRoutes } from './share-routes.ts'
 import type { Syncs } from './syncs.ts'
@@ -36,6 +38,7 @@ import { visitorOf } from './visitors.ts'
 
 export interface Parts {
   readonly people: People
+  readonly crowd: Crowd
   readonly bases: Bases
   readonly rooms: Rooms
   readonly automation: Automation
@@ -54,11 +57,8 @@ export interface Parts {
 }
 export type Env = { Variables: { actor: Actor } }
 
-const cookie = 'agent_tables'
-const name = z.string().trim().min(1).max(120),
-  title = z.string().trim().min(1).max(200),
-  email = z.email().max(200),
-  password = z.string().min(10, 'Use a password of at least 10 characters').max(200)
+const title = z.string().trim().min(1).max(200),
+  organization = z.string().max(100).optional()
 const secretHeader = z.object({
   host: z.string().max(300),
   name: z.string().max(100),
@@ -79,19 +79,19 @@ function nameSent(text = ''): string {
   }
 }
 
+/** Whoever is asked for by a request that only an agent sends. */
+const isForAgents = (path: string) => path === '/mcp' || path.startsWith('/v1/')
+/** What people without an account reach: forms, shared views, and webhooks with a secret of their own. */
+const isOpen = (path: string) => /^\/(api\/(forms|views)\/|v1\/(hooks\/|openapi\.json$))/.test(path)
+
 export function createApp(parts: Parts): Hono<Env> {
-  const { people, bases, rooms, automation, inbox, forms, aiFields, mostInFile, proxies, maps, origin } = parts
+  const { people, crowd, bases, rooms, automation, inbox, forms, aiFields, mostInFile, proxies, maps, origin } = parts
   const app = new Hono<Env>()
   const secure = origin.startsWith('https:')
   const answer = (c: Context, result: object | undefined | Refusal) =>
     isRefusal(result)
       ? c.json({ refused: result.refused, message: result.message }, statusOf(result))
       : c.json(result ?? {})
-  const start = (c: Context, token: string | Refusal) => {
-    if (isRefusal(token)) return answer(c, token)
-    setCookie(c, cookie, token, { httpOnly: true, sameSite: 'Lax', secure, path: '/', maxAge: 30 * 24 * 60 * 60 })
-    return c.json({})
-  }
   async function body<T extends z.ZodType>(c: Context, shape: T): Promise<z.output<T>> {
     return shape.parse(await c.req.json())
   }
@@ -101,6 +101,7 @@ export function createApp(parts: Parts): Hono<Env> {
     if (error instanceof z.ZodError)
       return c.json({ refused: 'invalid', message: error.issues[0]?.message ?? 'Check what you sent' }, 400)
     if (error instanceof SyntaxError) return c.json({ refused: 'invalid', message: 'Send JSON' }, 400)
+    if (error instanceof AccessError) return c.json({ refused: error.code, message: error.message }, error.status)
     // The address of a webhook has its secret in it, and so has a shared view.
     const path = new URL(c.req.url).pathname.replace(/^(\/v1\/hooks\/[^/]*\/[^/]*\/|\/api\/views\/).*/, '$1...')
     console.error(`${c.req.method} ${path} failed:`, error)
@@ -124,24 +125,71 @@ export function createApp(parts: Parts): Hono<Env> {
       maxSize: megabytes * 1024 * 1024,
       onError: (c) => c.json({ refused: 'too_large', message: 'Send less at a time' }, 413),
     })
-  const stranger = most(0.0625),
-    usual = most(12),
+  const usual = most(12),
     wholeBase = most(100)
-  const isKnown = (c: Context): boolean => {
-    const key = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1]
-    return (
-      people.bySession(getCookie(c, cookie) ?? '') !== undefined ||
-      (key !== undefined && people.byKey(key) !== undefined)
-    )
-  }
-  // What is sent is kept in memory until it is whole, so somebody unknown gets little room.
-  // Files, forms and webhooks have limits of their own, and check who is sending before they read anything.
-  app.use((c, next) => {
-    if (c.req.method === 'GET' || /^\/(api\/(bases\/[^/]+\/files$|forms\/)|v1\/hooks\/)/.test(c.req.path)) return next()
-    return (!isKnown(c) ? stranger : c.req.path === '/api/bases/import' ? wholeBase : usual)(c, next)
-  })
   app.get('/healthz', (c) => c.text('ok'))
-  app.all('/mcp', (c) => handleMcp(parts, c.req.raw))
+  // Pages for signing in and out, and what tells agents how to.
+  app.use('/access/*', most(0.0625))
+  app.use(async (c, next) => {
+    const session = c.req.header('Cookie') ?? '',
+      reply = await people.handle(c.req.raw)
+    if (reply === null) return next()
+    if (reply.status === 303 && c.req.path === '/access/signout') rooms.signedOut(session)
+    return reply
+  })
+  app.use('/mcp', async (c, next) => {
+    const from = c.req.header('Origin')
+    if (from !== undefined && from !== origin)
+      return c.json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Origin not allowed' } }, 403)
+    return next()
+  })
+  app.use('/v1/*', async (c, next) => {
+    c.header('Cache-Control', 'no-store')
+    return next()
+  })
+  // A page on another site can make a browser send the cookie. It cannot make it send our Origin.
+  app.use('/api/*', async (c, next) => {
+    if (c.req.method !== 'GET' && c.req.header('Origin') !== origin)
+      return c.json({ refused: 'not_allowed', message: `Open Agent Tables at ${origin}` }, 403)
+    c.header('Cache-Control', 'no-store')
+    return next()
+  })
+  /** Who asks, or what to tell them. */
+  async function whoAsks(c: Context): Promise<Actor | Response> {
+    if (!isForAgents(c.req.path)) {
+      const identity = await people.who(c.req.raw)
+      return identity === null ? c.json({ refused: 'signed_out', message: 'Sign in first' }, 401) : personOf(identity)
+    }
+    const agent = await people.agent(c.req.raw)
+    if (agent instanceof Response) {
+      if (c.req.path === '/mcp') return agent
+      const message = 'Say which agent this is: Authorization: Bearer ...'
+      return c.json({ refused: 'signed_out', message }, 401, {
+        'WWW-Authenticate': agent.headers.get('WWW-Authenticate') ?? 'Bearer',
+      })
+    }
+    return agent.scopes.includes('read')
+      ? agentOf(agent)
+      : c.json({ refused: 'not_allowed', message: 'This agent may not read bases. Connect it again and let it' }, 403)
+  }
+  // Before anything of a request is read. Files and what is open to everybody have limits of their own.
+  app.use(async (c, next) => {
+    const { path, method } = c.req
+    if ((!isForAgents(path) && !path.startsWith('/api/')) || path === '/api/me' || isOpen(path)) return next()
+    const actor = await whoAsks(c)
+    if (actor instanceof Response) return actor
+    c.set('actor', actor)
+    if (method === 'GET' || /^\/api\/bases\/[^/]+\/files$/.test(path)) return next()
+    return (path === '/api/bases/import' ? wholeBase : usual)(c, next)
+  })
+  // Whom a base can name is known elsewhere, and what follows cannot wait for it.
+  const known = async (c: Context, next: () => Promise<void>) => {
+    await crowd.load(c.req.param('id') ?? '')
+    return next()
+  }
+  app.use('/api/bases/:id/*', known)
+  app.use('/api/forms/:id/*', known)
+  app.all('/mcp', (c) => handleMcp(parts, c.req.raw, c.get('actor')))
   // What sets off a workflow from outside. The secret is in the address, or in a header where the caller can set one.
   app.post(
     '/v1/hooks/:base/:workflow/:secret?',
@@ -159,13 +207,6 @@ export function createApp(parts: Parts): Hono<Env> {
     },
   )
   app.route('/v1', apiFor(parts))
-  // A page on another site can make a browser send the cookie. It cannot make it send our Origin.
-  app.use('/api/*', async (c, next) => {
-    if (c.req.method !== 'GET' && c.req.header('Origin') !== origin)
-      return c.json({ refused: 'not_allowed', message: `Open Agent Tables at ${origin}` }, 403)
-    c.header('Cache-Control', 'no-store')
-    return next()
-  })
   const door = (c: Context): Door => ({
     base: c.req.param('base') ?? '',
     form: c.req.param('form') ?? '',
@@ -227,57 +268,22 @@ export function createApp(parts: Parts): Hono<Env> {
       return answer(c, forms.submit(door(c), answers))
     },
   )
-  app.get('/api/me', (c) => {
-    const actor = people.bySession(getCookie(c, cookie) ?? '')
+  app.get('/api/me', async (c) => {
+    const identity = await people.who(c.req.raw),
+      isKnown = identity !== null
     return c.json({
-      person: actor?.person ?? null,
-      isNew: people.isEmpty,
-      sendTo: actor === undefined ? [] : automation.sendTo,
-      canMail: actor !== undefined && automation.canMail,
+      person: isKnown ? personOf(identity).person : null,
+      organizations: isKnown ? identity.organizations.map(({ id, name }) => ({ id, name })) : [],
+      isAlone: people.kind === 'me',
+      sendTo: isKnown ? automation.sendTo : [],
+      canMail: isKnown && automation.canMail,
       mostInFile,
       ...(maps === undefined ? {} : { maps }),
     })
   })
-  app.post('/api/sign-up', async (c) => {
-    const asked = await body(c, z.object({ name, email, password, invite: z.string().optional() }))
-    return start(c, await people.signUp(asked, visitor(c)))
-  })
-  app.post('/api/sign-in', async (c) => {
-    const asked = await body(c, z.object({ email, password: z.string().max(200) }))
-    return start(c, await people.signIn(asked.email, asked.password, visitor(c)))
-  })
+  app.get('/api/connecting', async (c) => c.json(await people.connecting(c.get('actor').identity)))
 
-  app.use('/api/*', async (c, next) => {
-    const actor = people.bySession(getCookie(c, cookie) ?? '')
-    if (actor === undefined) return c.json({ refused: 'signed_out', message: 'Sign in first' }, 401)
-    c.set('actor', actor)
-    return next()
-  })
-  app.post('/api/sign-out', (c) => {
-    people.signOut(getCookie(c, cookie) ?? '')
-    deleteCookie(c, cookie, { path: '/', secure })
-    return c.json({})
-  })
-  app.post('/api/invites/accept', async (c) => {
-    const { invite } = await body(c, z.object({ invite: z.string() }))
-    const base = people.accept(c.get('actor').person, invite)
-    return answer(c, isRefusal(base) ? base : { base })
-  })
-
-  app.get('/api/keys', (c) => c.json({ keys: people.keys(c.get('actor').person.id) }))
-  app.post('/api/keys', async (c) => {
-    const asked = await body(c, z.object({ name, edits: z.boolean() }))
-    return c.json({ key: people.addKey(c.get('actor').person.id, asked.name, asked.edits) })
-  })
-  app.delete('/api/keys/:id', (c) => {
-    people.removeKey(c.get('actor').person.id, c.req.param('id'))
-    return c.json({})
-  })
-
-  app.get('/api/inbox', (c) => {
-    const { id } = c.get('actor').person
-    return c.json(inbox.list(id, { after: revision.parse(c.req.query('after') ?? 0) }))
-  })
+  app.get('/api/inbox', (c) => c.json(inbox.list(c.get('actor'), { after: revision.parse(c.req.query('after') ?? 0) })))
   app.post('/api/inbox/read', async (c) => {
     const { ids } = await body(c, z.object({ ids: z.array(z.string().max(100)).max(1_000).optional() }))
     inbox.read(c.get('actor').person.id, ids)
@@ -293,11 +299,14 @@ export function createApp(parts: Parts): Hono<Env> {
 
   app.get('/api/bases', (c) => c.json({ bases: bases.list(c.get('actor')), deleted: bases.deleted(c.get('actor')) }))
   app.post('/api/bases', async (c) => {
-    const made = bases.create(c.get('actor'), (await body(c, z.object({ title }))).title)
+    const asked = await body(c, z.object({ title, organization }))
+    const made = bases.create(c.get('actor'), asked.title, { organization: asked.organization })
     return answer(c, isRefusal(made) ? made : { id: made })
   })
   app.post('/api/bases/import', async (c) => {
-    const made = bases.createFrom(c.get('actor'), await c.req.json())
+    const made = bases.createFrom(c.get('actor'), await c.req.json(), {
+      organization: organization.parse(c.req.query('organization')),
+    })
     return answer(c, isRefusal(made) ? made : { id: made })
   })
   app.get('/api/bases/:id', (c) => {
@@ -321,22 +330,26 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, isRefusal(made) ? made : { id: made })
   })
 
-  app.get('/api/bases/:id/members', (c) => {
-    const role = bases.access(c.get('actor'), id(c))
-    return answer(c, isRefusal(role) ? role : { members: bases.members(id(c)) })
+  /** For `<agent-share>`. */
+  app.on(['GET', 'POST', 'DELETE'], '/api/bases/:id/sharing', async (c) => {
+    const sorry = (why: Refusal) => c.json({ error: { code: why.refused, message: why.message } }, statusOf(why)),
+      actor = c.get('actor'),
+      base = id(c),
+      role = bases.access(actor, base)
+    if (isRefusal(role)) return sorry(role)
+    const inside = bases.organization(base)
+    if (inside === null)
+      return sorry(refuse('not_allowed', 'This base belongs to nobody but you. Copy it into an organization to share'))
+    const reply = await answerSharing(people, c.req.raw, actor.identity, {
+      ...{ name: bases.title(base), url: `${origin}/#${base}`, organization: inside, publicly: false },
+      roles: role === 'owner' ? roles : [],
+      list: async () => bases.shares(base),
+      put: async (share) => bases.share(base, share),
+      remove: async (principal) => bases.unshare(base, principal),
+    })
+    if (c.req.method !== 'GET') await crowd.load(base)
+    return reply
   })
-  app.post('/api/bases/:id/members', async (c) => {
-    const asked = await body(c, z.object({ email, role: z.enum(roles) }))
-    const may = bases.access(c.get('actor'), id(c), 'owner')
-    if (isRefusal(may)) return answer(c, may)
-    const person = people.byEmail(asked.email)
-    if (person === undefined)
-      return c.json({ invite: `${origin}/?invite=${people.invite(asked.email, id(c), asked.role)}` })
-    return answer(c, bases.setMember(c.get('actor'), id(c), person.id, asked.role))
-  })
-  app.delete('/api/bases/:id/members/:person', (c) =>
-    answer(c, bases.setMember(c.get('actor'), id(c), c.req.param('person'), undefined)),
-  )
 
   app.post('/api/bases/:id/changes', async (c) => {
     const change = bases.edit(c.get('actor'), id(c), await body(c, sentChange))
@@ -468,14 +481,20 @@ export function createApp(parts: Parts): Hono<Env> {
   app.get('/api/bases/:id/live', (c) => {
     const actor = c.get('actor'),
       base = id(c),
-      token = getCookie(c, cookie) ?? ''
+      who = {
+        session: c.req.header('Cookie') ?? '',
+        now: async () => {
+          const identity = await people.who(c.req.raw)
+          return identity === null ? undefined : personOf(identity)
+        },
+      }
     // A browser that connects again says which change it had last.
     const after = revision.parse(c.req.header('Last-Event-ID') ?? c.req.query('after') ?? 0)
     c.header('X-Accel-Buffering', 'no')
     return streamSSE(c, async (stream) => {
       const queue: LiveEvent[] = []
       let wake = (): void => undefined
-      const leave = rooms.join(actor, base, after, (event) => {
+      const leave = rooms.join(who, actor, base, after, (event) => {
         queue.push(event)
         wake()
       })
@@ -483,14 +502,8 @@ export function createApp(parts: Parts): Hono<Env> {
         leave()
         wake()
       })
-      let looked = Date.now()
       try {
         while (!stream.aborted && !stream.closed) {
-          // Also on a base where something happens all the time.
-          if (Date.now() - looked >= 20_000) {
-            if (people.bySession(token) === undefined) break
-            looked = Date.now()
-          }
           const event = queue.shift()
           if (event === undefined) {
             const isQuiet = await new Promise<boolean>((resolve) => {

@@ -1,6 +1,7 @@
+import { pretendPeople } from '@agent-access/client/testing'
 import { filesIn, type HeldFile, isRefusal } from '@agent-tables/engine'
 import { type BaseHost, LiveBase, MemoryBase } from '@agent-tables/react'
-import { createTables } from '@agent-tables/server'
+import { createTables, peopleOf } from '@agent-tables/server'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -21,14 +22,14 @@ const photo = () => new File([png], 'photo.png', { type: 'image/png' }),
 
 /** A page that is signed in to a server of its own, with an empty base. */
 async function live(): Promise<LiveBase> {
+  const people = pretendPeople(peopleOf(origin)),
+    { cookie } = people.person('Ann', people.organization('Studio'))
   const limits = { file: 1_000, base: 10_000 },
-    { app, close } = createTables({ database: ':memory:', origin, fileLimits: limits })
+    { app, close } = createTables({ people, database: ':memory:', origin, fileLimits: limits })
   closing.push(close)
-  let cookie = ''
   const send = async (path: string, init: RequestInit = {}) => {
     const headers = { ...(init.headers as Record<string, string>), Cookie: cookie, Origin: origin }
     const response = await app.request(path, { ...init, headers })
-    cookie = response.headers.get('Set-Cookie')?.split(';')[0] ?? cookie
     return response
   }
   vi.stubGlobal('fetch', send)
@@ -39,7 +40,6 @@ async function live(): Promise<LiveBase> {
     },
   )
   const post = (path: string, body: object) => send(path, { method: 'POST', body: JSON.stringify(body) })
-  await post('/api/sign-up', { name: 'Ann', email: 'ann@example.com', password: 'long enough 1' })
   const { id } = (await (await post('/api/bases', { title: 'Sales' })).json()) as { id: string }
   const base = await LiveBase.open(id)
   closing.push(base.close)

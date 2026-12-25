@@ -1,3 +1,4 @@
+import type { People } from '@agent-access/client'
 import {
   atLeast,
   carryOut,
@@ -31,6 +32,7 @@ import type { Bases } from './bases.ts'
 import { ChangeHooks, type hookInput } from './change-hooks.ts'
 import type { Clock } from './clock.ts'
 import { Connections, type connectionInput } from './connections.ts'
+import type { Crowd } from './crowd.ts'
 import type { Mail } from './mail.ts'
 import type { Actor } from './people.ts'
 import { Runs } from './runs.ts'
@@ -94,7 +96,23 @@ export class Automation {
   readonly canMail: boolean
   readonly #counts = new Map<string, { count: number; until: number }>()
   #callOff = (): void => undefined
-  constructor(store: Store, bases: Bases, sendTo: readonly string[], clock: Clock, mail?: Mail) {
+  constructor(
+    {
+      store,
+      bases,
+      crowd,
+      people,
+      clock,
+    }: {
+      readonly store: Store
+      readonly bases: Bases
+      readonly crowd: Crowd
+      readonly people: People
+      readonly clock: Clock
+    },
+    sendTo: readonly string[],
+    mail?: Mail,
+  ) {
     this.#store = store
     this.#bases = bases
     this.#clock = clock
@@ -106,7 +124,10 @@ export class Automation {
     this.#connections = new Connections(store)
     this.#hooks = new ChangeHooks(
       { store, clock, sendTo },
-      (base, person) => this.#mayHear(base, person),
+      async (base, person) => {
+        await crowd.load(base)
+        return this.#mayHear(base, person)
+      },
       () => this.#look(),
     )
     this.#sends = new Sends(
@@ -117,7 +138,10 @@ export class Automation {
         connections: this.#connections,
         mail,
         sendTo,
-        addressOf: (base, person) => bases.members(base).find(({ id }) => id === person)?.email,
+        addressOf: async (base, person) => {
+          await crowd.load(base)
+          return bases.roleOf(base, person) === undefined ? undefined : (await people.identity(person))?.person.email
+        },
       },
       (base, workflow) => bases.whole(base).base.workflows[workflow]?.on === true,
       () => this.#look(),
@@ -478,7 +502,8 @@ export class Automation {
   }
   addChangeHook(actor: Actor, base: string, asked: z.output<z.ZodObject<typeof hookInput>>) {
     const open = this.#bases.open(actor, base, 'editor')
-    return isRefusal(open) ? open : this.#hooks.add(actor, base, open.base, asked)
+    if (isRefusal(open)) return open
+    return open.limited ? notAll() : this.#hooks.add(actor, base, open.base, asked)
   }
   changeHooks(actor: Actor, base: string) {
     const open = this.#bases.open(actor, base)
@@ -503,7 +528,8 @@ export class Automation {
   /** The caller checks the password, if it has one. */
   form(base: string, id: string) {
     const held = this.#bases.wholeOpen(base)
-    if (held === undefined) return refuse('not_there', 'This form is closed, or the link is wrong')
+    if (held === undefined || !this.#bases.mayBePublic(base))
+      return refuse('not_there', 'This form is closed, or the link is wrong')
     const open = openForm(held.base, id),
       kept = held.base.forms[id]
     if (isRefusal(open) || kept === undefined) return open
