@@ -9,7 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@agent-access/client": "file:../../vendor/agent-access-client-0.1.0-8a683f8.tgz",
+    "@agent-access/client": "file:../../vendor/agent-access-client-0.1.0-730d183.tgz",
     "@agent-tables/engine": "workspace:*",
     "@anthropic-ai/sdk": "1.25.0",
     "@hono/node-server": "^2.1.13",
