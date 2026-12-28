@@ -1,6 +1,7 @@
 import { type Refusal, refuse } from '@agent-tables/engine'
 import { z } from 'zod'
 import type { Parts } from './http.ts'
+import type { ForKit } from './kit.ts'
 import { type Actor, mayOnlyRead } from './people.ts'
 
 export type Result = object | Refusal
@@ -12,6 +13,8 @@ export interface Action {
   readonly method: 'GET' | 'POST'
   /** Under /v1. A part such as :base is taken from the input. */
   readonly path: string
+  /** Agent Kit offers it too. */
+  readonly kit?: ForKit
   readonly input: z.ZodObject
   readonly run: (parts: Parts, actor: Actor, input: unknown) => Result | Promise<Result>
 }

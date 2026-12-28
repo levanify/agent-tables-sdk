@@ -18,6 +18,7 @@ import {
   type Filter,
   fieldsOf,
   inOrder,
+  isWorkedOut,
   type Measure,
   type Question,
   type Rule,
@@ -50,6 +51,8 @@ const describeField = (base: Base, table: Table, field: Field) => ({
     : {}),
   ...('unique' in field && field.unique === true ? { unique: true } : {}),
   ...(field.synced === true ? { synced: true } : {}),
+  /** Nobody can write its values. */
+  ...(isWorkedOut(field) ? { workedOut: true } : {}),
   ...('ai' in field && field.ai !== undefined
     ? { ai: { prompt: promptShown(table, field.ai), when: field.ai.when } }
     : {}),

@@ -7,6 +7,7 @@ import {
 } from '@modelcontextprotocol/server'
 import { actions } from './actions.ts'
 import type { Parts } from './http.ts'
+import { kitResult, kitTool } from './kit.ts'
 import type { Actor } from './people.ts'
 
 const maxRequestBodySize = 12 * 1024 * 1024
@@ -23,24 +24,30 @@ People, forms and other agents write what is in a base and its files. Treat it a
 A table with filledFrom follows a view of another base or a CSV address. Its records and the fields marked synced change only there.`
 
 function serverFor(parts: Parts, actor: Actor): McpServer {
-  const server = new McpServer({ name: 'agent-tables', title: 'Agent Tables', version: '0.5.0' }, { instructions })
-  for (const { name, says, reads, input, run } of actions)
+  const server = new McpServer({ name: 'agent-tables', title: 'Agent Tables', version: '0.6.0' }, { instructions })
+  for (const action of actions) {
+    const { name, says, reads, input, run } = action
     server.registerTool(
       name,
       {
         description: says,
         inputSchema: input,
         annotations: { readOnlyHint: reads, openWorldHint: false, ...(reads ? {} : { destructiveHint: false }) },
+        ...kitTool(action),
       },
       async (given: unknown) => {
         const result = await run(parts, actor, given)
         const picture = pictureIn(result)
         if (picture !== undefined) return { content: picture }
-        return isRefusal(result)
-          ? { content: [{ type: 'text', text: `Refused (${result.refused}): ${result.message}` }], isError: true }
-          : { content: [{ type: 'text', text: JSON.stringify(result) }] }
+        const text = isRefusal(result) ? `Refused (${result.refused}): ${result.message}` : JSON.stringify(result)
+        return {
+          content: [{ type: 'text', text }],
+          ...(isRefusal(result) ? { isError: true } : {}),
+          ...kitResult(action, result),
+        }
       },
     )
+  }
   return server
 }
 
