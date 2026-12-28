@@ -529,7 +529,13 @@ export class Bases {
       })
       const both = { whole, seen: now.base },
         asked = limited ? limitedRequest(both, sent.edits, context(), may) : requestIn(both, sent.edits, context, may)
-      if (isRefusal(asked)) return asked
+      if (isRefusal(asked))
+        return asked.refused === 'no_change' && sent.baseRevision < now.revision
+          ? refuse(
+              'no_change',
+              `${asked.message}, but the base has changed since revision ${sent.baseRevision}. Look at it again first`,
+            )
+          : asked
       const done = asked.whole ?? asked.seen,
         // Whoever names a file that they cannot see gets the same answer as for one that is not there.
         file = limited

@@ -199,7 +199,7 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
       const files = packedFiles(input)
       return files !== undefined && files.length > mostInCell
         ? refuse('too_large', `${field.name} holds at most ${mostInCell} files`)
-        : (files ?? no('a list of files, each as it was read'))
+        : (files ?? no('a list of files, each as it was read (add_file puts a new one in)'))
     }
     case 'location': {
       const place = placeIn(input)

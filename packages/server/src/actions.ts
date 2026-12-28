@@ -267,18 +267,24 @@ export const actions: readonly Action[] = [
       path: '/edits',
     },
     { names: z.array(z.string()).max(40).optional() },
-    (_parts, _actor, { names }) => ({
-      edits: allEdits
-        .filter((edit) => names === undefined || names.includes(edit.name))
-        .map((edit) => ({
-          edit: edit.name,
-          says: edit.says,
-          example: { edit: edit.name, ...edit.example },
-          ...(names === undefined
-            ? {}
-            : { input: z.toJSONSchema(edit.input, { io: 'input', unrepresentable: 'any', reused: 'ref' }) }),
-        })),
-    }),
+    (_parts, _actor, { names }) => {
+      const unknown = (names ?? []).filter((name) => allEdits.every((edit) => edit.name !== name))
+      if (unknown.length > 0 && unknown.length === names?.length)
+        return refuse('not_there', `There is no edit ${unknown.join(' or ')}. Call this without names to see them all`)
+      return {
+        edits: allEdits
+          .filter((edit) => names === undefined || names.includes(edit.name))
+          .map((edit) => ({
+            edit: edit.name,
+            says: edit.says,
+            example: { edit: edit.name, ...edit.example },
+            ...(names === undefined
+              ? {}
+              : { input: z.toJSONSchema(edit.input, { io: 'input', unrepresentable: 'any', reused: 'ref' }) }),
+          })),
+        ...(unknown.length === 0 ? {} : { unknown }),
+      }
+    },
   ),
   action(
     {
@@ -351,6 +357,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'add_file',
+      kit: {},
       says: 'Add a file to a files field of a record, after the files it has. To rename, reorder, copy or remove files, write the list of a field with edit_base, each file as read_records gave it.',
       reads: false,
       method: 'POST',
