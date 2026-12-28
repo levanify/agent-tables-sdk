@@ -283,6 +283,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'list_functions',
+      kit: {},
       says: 'The functions a formula field can use, each with an example and what it gives. Fields go in braces: {Price}.',
       reads: true,
       method: 'GET',
@@ -317,7 +318,7 @@ export const actions: readonly Action[] = [
     {
       name: 'import_csv',
       kit: {},
-      says: 'Make a table from CSV text with headings in the first line. The kinds of the fields are guessed.',
+      says: 'Make a table from CSV text with headings in the first line. The kinds of the fields are guessed. To add rows to a table that is there, use addRecords in edit_base.',
       reads: false,
       method: 'POST',
       path: '/bases/:base/import',

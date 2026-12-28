@@ -90,7 +90,12 @@ const parts = {
     .optional()
     .describe('formula: such as IF({Paid}, "done", {Total} - {Deposit}). list_functions shows what it can use'),
   format: numberFormat.optional(),
-  decimals: z.int().min(0).max(8).optional(),
+  decimals: z
+    .int()
+    .min(0)
+    .max(8)
+    .optional()
+    .describe('number: how many to show. Without it none, or 2 for money. The whole value is kept'),
   symbol: z.string().max(5).optional().describe('number as money: such as $'),
   time: z.boolean().optional().describe('date: whether it has a time'),
   description: z.string().max(2_000).optional().describe('What the field is for. It shows on the heading'),
