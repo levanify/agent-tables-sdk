@@ -121,19 +121,24 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'list_bases',
-      says: 'The bases this person can open, newest change first.',
+      kit: { home: 'text' },
+      says: 'The bases this person can open, newest change first. With a text, only those that have it in their title.',
       reads: true,
       method: 'GET',
       path: '/bases',
     },
-    {},
-    ({ bases, origin }, actor) => ({
-      bases: bases.list(actor).map((one) => ({ ...one, address: `${origin}/#${one.id}` })),
+    { text: z.string().trim().min(1).max(200).optional() },
+    ({ bases, origin }, actor, { text = '' }) => ({
+      bases: bases
+        .list(actor)
+        .filter(({ title }) => title.toLowerCase().includes(text.toLowerCase()))
+        .map((one) => ({ ...one, address: `${origin}/#${one.id}` })),
     }),
   ),
   action(
     {
       name: 'create_base',
+      kit: {},
       says: 'Make an empty base. Only this person can open it until they share it.',
       reads: false,
       method: 'POST',
@@ -173,6 +178,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'read_base',
+      kit: {},
       says: 'The tables with their fields and views, and the forms, pages (as "dashboards") and workflows. Not the records. Pass revision on to edit_base.',
       reads: true,
       method: 'GET',
@@ -208,6 +214,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'read_records',
+      kit: {},
       says: 'Records of a table, found by view, filter, search or ID. Blank fields are left out.',
       reads: true,
       method: 'GET',
@@ -231,6 +238,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'summarize_records',
+      kit: {},
       says: 'Count records or take the sum, average, min or max of a field, whole or split by another field.',
       reads: true,
       method: 'GET',
@@ -252,6 +260,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'list_edits',
+      kit: {},
       says: 'What edit_base can do, each with an example. Name some to get their exact input as JSON Schema.',
       reads: true,
       method: 'GET',
@@ -285,6 +294,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'edit_base',
+      kit: {},
       says: 'Make a batch of edits, completely or not at all. The reply has the new revision and the IDs that were made.',
       reads: false,
       method: 'POST',
@@ -306,6 +316,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'import_csv',
+      kit: {},
       says: 'Make a table from CSV text with headings in the first line. The kinds of the fields are guessed.',
       reads: false,
       method: 'POST',
@@ -322,6 +333,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'export_csv',
+      kit: {},
       says: 'A table as CSV text, whole or as one view shows it.',
       reads: true,
       method: 'GET',
@@ -448,6 +460,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'read_file',
+      kit: {},
       says: 'The content of a file that read_records shows: as text if it is text, else as base64.',
       reads: true,
       method: 'GET',
@@ -517,6 +530,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'undo_change',
+      kit: {},
       says: 'Take back one change of this person or their agents. It is refused if others have built on it.',
       reads: false,
       method: 'POST',
@@ -549,6 +563,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'base_history',
+      kit: {},
       says: 'Who changed what, newest first.',
       reads: true,
       method: 'GET',
@@ -666,6 +681,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'record_history',
+      kit: {},
       says: 'Who changed which field of one record, from what to what, newest first. For a link it gives what was taken out and what was put in.',
       reads: true,
       method: 'GET',
@@ -999,6 +1015,7 @@ export const actions: readonly Action[] = [
   action(
     {
       name: 'find_duplicates',
+      kit: {},
       says: 'Groups of records with the same values in all of the fields you name. Make one of each group with the edit mergeRecords.',
       reads: true,
       method: 'GET',

@@ -264,14 +264,40 @@ test('an agent works through MCP, is named, and is held to the same rules', asyn
       }),
     )
     closing.push(() => void client.close())
-    return async (name: string, args: object = {}) => {
+    const forKit = async (name: string, args: Record<string, unknown> = {}) => ({
+      tool: (await client.listTools()).tools.find((one) => one.name === name)?._meta?.['kit'],
+      result: (await client.callTool({ name, arguments: args }))._meta?.['kit'],
+    })
+    const call = async (name: string, args: object = {}) => {
       const result: any = await client.callTool({ name, arguments: args as Record<string, unknown> })
       const { text } = result.content[0]
       return result.isError === true ? text : JSON.parse(text)
     }
+    return { call, forKit }
   }
-  const call = await connect(key)
+  const { call, forKit } = await connect(key)
   expect((await call('list_bases')).bases).toMatchObject([{ id: base, title: 'Sales', role: 'owner' }])
+  expect((await call('list_bases', { text: 'SAL' })).bases).toHaveLength(1)
+  expect((await call('list_bases', { text: 'Stock' })).bases).toEqual([])
+  // What Agent Kit goes by: docs/product-contract.md there.
+  expect(await forKit('list_bases')).toEqual({
+    tool: { v: 1, home: { search: 'text' } },
+    result: {
+      items: [
+        {
+          id: base,
+          title: 'Sales',
+          type: 'base',
+          at: expect.stringMatching(/^\d{4}-.*Z$/),
+          open: { tool: 'read_base', arguments: { base } },
+        },
+      ],
+    },
+  })
+  const wrong = { base, revision: 1, says: 'x', edits: [{ edit: 'noSuchEdit' }] }
+  expect((await forKit('edit_base', wrong)).result).toEqual({ refused: 'request' })
+  // It may be that they lost it, so whoever shows a base has to stop.
+  expect((await forKit('read_base', { base: 'a_notmine' })).result).toBeUndefined()
   const read = await call('read_base', { base })
   expect(read.tables).toMatchObject([
     { name: 'People', records: 1, fields: [{ name: 'Name' }, { options: ['Lead', 'Customer'] }, {}] },
@@ -305,7 +331,7 @@ test('an agent works through MCP, is named, and is held to the same rules', asyn
   )
   expect(await call('undo_change', { base, change: done.change })).toContain('no longer be undone')
   expect((await records()).r_bob.values.f_deal).toBe(8)
-  const looking = await connect(agent(ann, false))
+  const { call: looking } = await connect(agent(ann, false))
   expect((await looking('read_base', { base })).mayEdit).toBe(false)
   expect(read.mayEdit).toBe(true)
   await call('edit_base', { base, revision: 3, says: 'New value', edits: [set('r_bob', { Deal: 12 })] })
