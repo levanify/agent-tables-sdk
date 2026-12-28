@@ -310,6 +310,10 @@ test('an agent works through MCP, is named, and is held to the same rules', asyn
     edits: [add('r_bob', { Name: 'Bob', Stage: 'Customer', Deal: 7 })],
   })
   expect(done).toMatchObject({ revision: 2, made: ['r_bob'] })
+  // Somebody else wrote the same value first, which an agent that counts up has to hear.
+  const late = { base, revision: 1, says: 'x', edits: [set('r_bob', { Deal: 7 })] }
+  expect(await call('edit_base', late)).toContain('has changed since revision 1')
+  expect(await call('edit_base', { ...late, revision: 2 })).not.toContain('has changed since')
   const lead = { rules: [{ field: 'Stage', test: 'is', value: 'Customer' }] }
   expect((await call('read_records', { base, table: 'People', filter: lead })).records).toEqual([
     { id: 'r_bob', values: { Name: 'Bob', Stage: 'Customer', Deal: 7 } },
