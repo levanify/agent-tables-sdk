@@ -59,7 +59,7 @@ const changeId = z
   .min(8)
   .max(100)
   .optional()
-  .describe('Your own ID for this change. Sent twice with the same one, it happens once')
+  .describe('Your own ID for this change, 8 characters or more. Sent twice with the same one, it happens once')
 const ask = {
   base,
   table: z.string().describe('The ID or name of a table'),
