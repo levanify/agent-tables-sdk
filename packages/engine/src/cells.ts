@@ -291,6 +291,8 @@ function formulaCell(base: Base, table: Table, row: Row, field: FieldOf<'formula
     },
     effort: done.effort,
   })
+  // 30 * 0.09 is 2.6999999999999997 to a computer. Spreadsheets keep 15 digits for the same reason.
+  if (typeof value === 'number') return Number(value.toPrecision(15))
   return value === null || value === '' ? undefined : value
 }
 /** The error of one formula is an error in the next. */

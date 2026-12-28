@@ -107,3 +107,55 @@ test('a base goes out as a file and comes in as a new one, for programs and for 
   expect((await page('POST', '/api/bases/import', { ...file, version: 9 })).status).toBe(400)
   expect((await send('POST', '/bases/import', { file: { ...file, base: {} } })).body.message).toContain('not a base')
 })
+test('an ID that an agent used before never swallows another change', async () => {
+  const { send, base, records } = await start()
+  const add = (Name: string, revision: number) =>
+    send('POST', `/bases/${base}/edits`, {
+      revision,
+      says: 'Add a person',
+      edits: [{ edit: 'addRecords', table: 'People', records: [{ values: { Name } }] }],
+      changeId: 'add-1',
+    })
+  const names = async () => (await records('People')).map((one: Loose) => one.Name)
+  const cy = await add('Cy', 1)
+  expect((await add('Di', cy.body.revision)).body.revision).toBe(cy.body.revision + 1)
+  expect(await names()).toEqual(['Ada', 'Bob', 'Cy', 'Di'])
+  // The same request again is the same change, also on top of a newer revision.
+  expect((await add('Cy', 1)).body).toEqual(cy.body)
+  expect((await add('Cy', cy.body.revision + 1)).body).toEqual(cy.body)
+  const turned = { records: [{ values: { Name: 'Cy' } }], table: 'People', edit: 'addRecords' }
+  const again = { changeId: 'add-1', edits: [turned], says: 'Add a person', revision: 1 }
+  expect((await send('POST', `/bases/${base}/edits`, again)).body).toEqual(cy.body)
+  const twice = { name: 'More', csv: 'Name\nEd\n', changeId: 'add-1' }
+  const more = await send('POST', `/bases/${base}/import`, twice)
+  expect((await send('POST', `/bases/${base}/import`, twice)).body).toEqual(more.body)
+  expect(await names()).toEqual(['Ada', 'Bob', 'Cy', 'Di'])
+  expect(await records('More')).toEqual([{ Name: 'Ed' }])
+})
+test('a large import says how many records it made, and not the ID of each', async () => {
+  const { send, base } = await start()
+  const csv = `Name\n${Array.from({ length: 3000 }, (_, i) => `Person ${i}`).join('\n')}\n`
+  const { status, body } = await send('POST', `/bases/${base}/import`, { name: 'Many', csv })
+  expect(status).toBe(200)
+  expect(body.madeRecords).toBe(3000)
+  expect(JSON.stringify(body).length).toBeLessThan(1000)
+  expect(body.made.some((id: string) => id.startsWith('t_'))).toBe(true)
+})
+test('an agent renames a choice by its old name, and every record keeps it', async () => {
+  const { send, base, records } = await start()
+  const status = { name: 'Status', kind: 'choice', options: ['new', 'left'] }
+  const edit = (revision: number, ...edits: object[]) =>
+    send('POST', `/bases/${base}/edits`, { revision, says: 'Choices', edits })
+  await edit(1, { edit: 'addField', table: 'People', field: status })
+  const field = (await send('GET', `/bases/${base}`)).body.tables[0].fields.find((one: Loose) => one.name === 'Status')
+  expect(field.options).toEqual(['new', 'left'])
+  await edit(2, {
+    edit: 'addRecords',
+    table: 'People',
+    records: [{ values: { Name: 'Cy', Status: 'left' } }, { values: { Name: 'Di', Status: 'left' } }],
+  })
+  const change = (options: unknown[]) => edit(3, { edit: 'changeField', table: 'People', field: 'Status', options })
+  expect((await change(['new', { was: 'gone', name: 'former' }])).body.message).toContain('"gone"')
+  expect((await change(['new', { was: 'left', name: 'former' }])).status).toBe(200)
+  expect((await records('People')).map((one: Loose) => one.Status ?? null)).toEqual([null, null, 'former', 'former'])
+})

@@ -1,6 +1,6 @@
-import { nameOf, textOf } from './cells.ts'
+import { nameOf, numberText, textOf } from './cells.ts'
 import type { Change } from './change.ts'
-import type { Base, Field, Table, Value } from './model.ts'
+import type { Base, Field, FieldOf, Table, Value } from './model.ts'
 import { type Json, type Put, same, valueAt } from './tree.ts'
 
 /** The links in the values of a record: which records it leads to. */
@@ -52,6 +52,9 @@ const longest = 1_000
 const listIn = (value: Json | undefined): readonly string[] =>
   Array.isArray(value) ? (value as readonly string[]) : []
 
+const decimalsOf = ({ format }: FieldOf<'number'>, value: number): number =>
+  /\.(\d*[1-9])/.exec((format === 'percent' ? value * 100 : value).toFixed(8))?.[1]?.length ?? 0
+
 /** An old value in words. Names are the ones of today, and what is gone since then is said to be. */
 function inWords(base: Base, table: Table, field: Field, value: Json | undefined): string {
   if (value === undefined || value === null) return ''
@@ -71,6 +74,9 @@ function inWords(base: Base, table: Table, field: Field, value: Json | undefined
       .join(', ')
   // A value from before the field became another kind may not fit it.
   else if (field.kind === 'checkbox' && typeof value !== 'boolean') text = String(value)
+  // A field may show 18.5 as 19, but its history says what the value was.
+  else if (field.kind === 'number' && typeof value === 'number')
+    text = numberText(value, { ...field, decimals: Math.max(field.decimals, decimalsOf(field, value)) })
   else text = textOf(base, field, value as Value, table)
   return text.length > longest ? `${text.slice(0, longest)}…` : text
 }

@@ -54,9 +54,18 @@ import { each, filterInput } from './screens.ts'
 
 export const mostFields = 200
 export const mostTables = 100
-const optionInput = z.union([name, z.strictObject({ id: optionId.optional(), name, color: color.optional() })])
+const optionInput = z.union([
+  name,
+  z.strictObject({ id: optionId.optional(), was: name.optional(), name, color: color.optional() }),
+])
 const parts = {
-  options: z.array(optionInput).max(500).optional().describe('choice and choices: what can be chosen, as names'),
+  options: z
+    .array(optionInput)
+    .max(500)
+    .optional()
+    .describe(
+      'choice and choices: all that can be chosen, as names. {"was": "Lead", "name": "Contact"} renames one. One that is left out goes from every record',
+    ),
   table: tableKey.optional().describe('link: the table it links to. match: the table to look in'),
   link: fieldKey.optional().describe('rollup and lookup: the link field of this table to follow'),
   field: fieldKey.optional().describe('rollup, lookup and match: the field of the other records to take'),
@@ -90,7 +99,12 @@ const parts = {
     .optional()
     .describe('formula: such as IF({Paid}, "done", {Total} - {Deposit}). list_functions shows what it can use'),
   format: numberFormat.optional(),
-  decimals: z.int().min(0).max(8).optional(),
+  decimals: z
+    .int()
+    .min(0)
+    .max(8)
+    .optional()
+    .describe('number: how many to show. Without it none, or 2 for money. The whole value is kept'),
   symbol: z.string().max(5).optional().describe('number as money: such as $'),
   time: z.boolean().optional().describe('date: whether it has a time'),
   description: z.string().max(2_000).optional().describe('What the field is for. It shows on the heading'),
@@ -138,9 +152,13 @@ function optionsFrom(
   const made: Option[] = []
   for (const input of given) {
     const one = typeof input === 'string' ? { name: input } : input
-    const was = old.find((option) =>
-      'id' in one && one.id !== undefined ? option.id === one.id : option.name.toLowerCase() === one.name.toLowerCase(),
-    )
+    const before = 'was' in one ? one.was : undefined,
+      was = old.find((option) =>
+        'id' in one && one.id !== undefined
+          ? option.id === one.id
+          : option.name.toLowerCase() === (before ?? one.name).toLowerCase(),
+      )
+    if (before !== undefined && was === undefined) return refuse('invalid', `There is no option called "${before}"`)
     if (made.some((option) => option.name.toLowerCase() === one.name.toLowerCase()))
       return refuse('invalid', `Two options are called "${one.name}"`)
     made.push({
@@ -496,7 +514,7 @@ export const tableEdits = [
   edit(
     {
       name: 'changeField',
-      says: 'Rename, move or set up a field. A new kind reads every value again, and blanks what does not fit. New limits leave the values that are there alone',
+      says: 'Rename, move or set up a field. To rename a choice, write {"was": "Lead", "name": "Contact"} among the options: one that is left out goes from every record. A new kind reads every value again, and blanks what does not fit. New limits leave the values that are there alone',
       example: { table: 'People', field: 'Stage', options: ['Lead', 'Customer', 'Former customer'] },
     },
     {
