@@ -56,10 +56,10 @@ const title = z.string().trim().min(1).max(200)
 const workflow = z.string().describe('The ID or name of a workflow')
 const changeId = z
   .string()
-  .min(8)
+  .min(1)
   .max(100)
   .optional()
-  .describe('Your own ID for this change, 8 characters or more. Sent twice with the same one, it happens once')
+  .describe('Your own ID for this change. The same request sent twice with the same one happens once')
 const ask = {
   base,
   table: z.string().describe('The ID or name of a table'),
@@ -1125,6 +1125,7 @@ function textIn(content: Uint8Array): string | undefined {
     return undefined
   }
 }
+const mostMade = 500
 function save(
   bases: Parts['bases'],
   actor: Actor,
@@ -1137,13 +1138,23 @@ function save(
   const change = bases.edit(actor, base, { changeId, says, edits, baseRevision, session: sessionOf(actor) })
   if (isRefusal(change)) return change
   // The ID is the last part of the place of everything that is new.
-  const made = change.puts.flatMap(({ at, before, after }) => {
-    const id = at.split('/').at(-1) ?? ''
-    return before === null && after !== null && typeof after === 'object' && !Array.isArray(after) && 'id' in after
-      ? [id]
-      : []
-  })
+  const news = change.puts.filter(
+      ({ before, after }) =>
+        before === null && after !== null && typeof after === 'object' && !Array.isArray(after) && 'id' in after,
+    ),
+    isRecord = ({ at }: { readonly at: string }) => at.split('/').at(-2) === 'records',
+    records = news.filter(isRecord).length,
+    // Nobody reads thousands of IDs, and an app cuts off the whole reply because of them.
+    made = (records > mostMade ? news.filter((one) => !isRecord(one)) : news).map(
+      ({ at }) => at.split('/').at(-1) ?? '',
+    )
   const now = bases.open(actor, base),
     isPart = !isRefusal(now) && now.limited && pushesOthers(now.base, edits)
-  return { revision: change.revision, change: change.id, made, ...(isPart ? { note: unseenStay } : {}) }
+  return {
+    revision: change.revision,
+    change: change.id,
+    made,
+    ...(records > mostMade ? { madeRecords: records } : {}),
+    ...(isPart ? { note: unseenStay } : {}),
+  }
 }

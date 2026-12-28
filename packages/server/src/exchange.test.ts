@@ -123,6 +123,9 @@ test('an ID that an agent used before never swallows another change', async () =
   // The same request again is the same change, also on top of a newer revision.
   expect((await add('Cy', 1)).body).toEqual(cy.body)
   expect((await add('Cy', cy.body.revision + 1)).body).toEqual(cy.body)
+  const turned = { records: [{ values: { Name: 'Cy' } }], table: 'People', edit: 'addRecords' }
+  const again = { changeId: 'add-1', edits: [turned], says: 'Add a person', revision: 1 }
+  expect((await send('POST', `/bases/${base}/edits`, again)).body).toEqual(cy.body)
   const twice = { name: 'More', csv: 'Name\nEd\n', changeId: 'add-1' }
   const more = await send('POST', `/bases/${base}/import`, twice)
   expect((await send('POST', `/bases/${base}/import`, twice)).body).toEqual(more.body)
