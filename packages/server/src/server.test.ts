@@ -306,6 +306,13 @@ test('an agent works through MCP, is named, and is held to the same rules', asyn
   expect(await call('undo_change', { base, change: done.change })).toContain('no longer be undone')
   expect((await records()).r_bob.values.f_deal).toBe(8)
   const looking = await connect(agent(ann, false))
+  expect((await looking('read_base', { base })).mayEdit).toBe(false)
+  expect(read.mayEdit).toBe(true)
+  await call('edit_base', { base, revision: 3, says: 'New value', edits: [set('r_bob', { Deal: 12 })] })
+  expect(
+    await call('edit_base', { base, revision: 3, says: 'Stale value', edits: [set('r_bob', { Deal: 13 })] }),
+  ).toContain('Refused (changed_since)')
+  expect((await records()).r_bob.values.f_deal).toBe(12)
   expect(await looking('edit_base', { base, revision: 3, says: 'x', edits: [set('r_bob', { Deal: 1 })] })).toContain(
     'reading only',
   )

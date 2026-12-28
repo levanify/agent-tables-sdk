@@ -189,6 +189,7 @@ export const actions: readonly Action[] = [
       return {
         title: bases.title(base),
         yourRole: now.role,
+        mayEdit: actor.mayEdit && (now.role === 'editor' || now.role === 'owner'),
         ...(now.limited
           ? { notAll: 'Only a part of this base is open to you. You change its records, not how it is built' }
           : {}),

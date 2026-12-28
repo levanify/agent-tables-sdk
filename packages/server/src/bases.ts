@@ -541,7 +541,7 @@ export class Bases {
       const nobody = this.#strangers(base, now.base, asked.seen)
       if (nobody !== undefined) return refuse('not_there', `There is no ${nobody} in this base to mention`)
       const met = this.#changesAfter(base, sent.baseRevision).find(
-        (change) => change.session !== sent.session && meet(done.puts, change.puts),
+        (change) => (actor.via === 'agent' || change.session !== sent.session) && meet(done.puts, change.puts),
       )
       return met === undefined
         ? done

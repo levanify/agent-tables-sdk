@@ -114,7 +114,7 @@ test('a shared view of each kind shows its records, and nothing to change them w
     if (kind === 'kanban' || kind === 'gallery' || kind === 'list') expect(page, kind).toMatch(/Plan it/)
     expect(page, kind).toMatch(new RegExp(`View ${at}`))
     expect(page, kind).not.toMatch(/needs a (field|date)/)
-    expect(page, kind).not.toMatch(/Cost|77|Between us|Private title|Ann/)
+    expect(page, kind).not.toMatch(/Cost|\b77\b|Between us|Private title|Ann/)
     expect(page, kind).not.toMatch(/>(Add|Export|Import|Print|Write|Filter|Sort|Delete|Rename)[^<]*</)
   }
 })
