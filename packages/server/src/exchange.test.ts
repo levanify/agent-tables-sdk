@@ -155,7 +155,7 @@ test('an agent renames a choice by its old name, and every record keeps it', asy
     records: [{ values: { Name: 'Cy', Status: 'left' } }, { values: { Name: 'Di', Status: 'left' } }],
   })
   const change = (options: unknown[]) => edit(3, { edit: 'changeField', table: 'People', field: 'Status', options })
-  expect((await change(['new', { was: 'gone', name: 'former' }])).body.error.message).toContain('"gone"')
+  expect((await change(['new', { was: 'gone', name: 'former' }])).body.message).toContain('"gone"')
   expect((await change(['new', { was: 'left', name: 'former' }])).status).toBe(200)
   expect((await records('People')).map((one: Loose) => one.Status ?? null)).toEqual([null, null, 'former', 'former'])
 })
