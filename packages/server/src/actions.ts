@@ -302,7 +302,7 @@ export const actions: readonly Action[] = [
     {
       name: 'edit_base',
       kit: {},
-      says: 'Make a batch of edits, completely or not at all. The reply has the new revision and the IDs that were made.',
+      says: 'Make a batch of edits, completely or not at all. Each edit is an object with its name in edit and its input beside it, as list_edits shows: {"edit": "addRecords", "table": "Orders", "records": [{"values": {"Name": "Tea", "Amount": 12}}]}. Fields have a name and a kind. The reply has the new revision and the IDs that were made.',
       reads: false,
       method: 'POST',
       path: '/bases/:base/edits',
