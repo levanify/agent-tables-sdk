@@ -416,6 +416,21 @@ describe('the history of a record', () => {
     expect(what(base, 'People', 'r_bob', puts)).toBeUndefined()
     expect([...touchedIn(puts)].sort()).toEqual(['r_acme', 'r_ada', 'r_bolt'])
   })
+  test('an amount with more decimals than its field shows is not rounded', () => {
+    const plain = done(crm, { edit: 'addField', table: 'People', field: { name: 'Amount', kind: 'number' } }).base
+    const { base, puts } = done(
+      plain,
+      { edit: 'setValues', table: 'People', records: [{ id: 'r_ada', values: { Amount: 18.5, Deal: 1.255 } }] },
+      { edit: 'setValues', table: 'People', records: [{ id: 'r_ada', values: { Amount: 1021 } }] },
+    )
+    expect(what(base, 'People', 'r_ada', puts)).toEqual(['changed', 'Deal: $100.10 > $1.255', 'Amount:  > 1,021'])
+    const back = done(base, {
+      edit: 'setValues',
+      table: 'People',
+      records: [{ id: 'r_ada', values: { Amount: 18.5 } }],
+    })
+    expect(what(back.base, 'People', 'r_ada', back.puts)).toEqual(['changed', 'Amount: 1,021 > 18.5'])
+  })
   test('coming, going and moving are told apart', () => {
     const gone = done(crm, { edit: 'deleteRecords', table: 'People', records: ['r_bob'] })
     expect(what(gone.base, 'People', 'r_bob', gone.puts)?.[0]).toBe('deleted')

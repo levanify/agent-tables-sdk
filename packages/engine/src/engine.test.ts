@@ -140,6 +140,17 @@ describe('fields', () => {
     const base = made(crm, { edit: 'addField', table: 'People', field: { name: 'X', kind: 'formula', formula } })
     expect(shown(base, 'People', 'r_ada', 'X')).toBe(answer)
   })
+  test('what is worked out has no digits that come from the way computers add', () => {
+    const base = made(
+      crm,
+      { edit: 'addField', table: 'People', field: { name: 'X', kind: 'formula', formula: '30 * 0.09' } },
+      { edit: 'addField', table: 'People', field: { name: 'Y', kind: 'formula', formula: '1 / 3' } },
+    )
+    const people = tableNamed(base, 'People')
+    expect(writeCsv(base, people, recordsOf(people).slice(0, 1), fieldsOf(people).slice(-2))).toBe(
+      'X,Y\r\n2.7,0.333333333333333\r\n',
+    )
+  })
   test('a field becomes another kind and keeps what fits', () => {
     const text = made(crm, { edit: 'changeField', table: 'People', field: 'Stage', kind: 'text' })
     expect(shown(text, 'People', 'r_ada', 'Stage')).toBe('Lead')
