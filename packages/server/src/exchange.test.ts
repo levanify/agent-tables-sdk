@@ -141,3 +141,21 @@ test('a large import says how many records it made, and not the ID of each', asy
   expect(JSON.stringify(body).length).toBeLessThan(1000)
   expect(body.made.some((id: string) => id.startsWith('t_'))).toBe(true)
 })
+test('an agent renames a choice by its old name, and every record keeps it', async () => {
+  const { send, base, records } = await start()
+  const status = { name: 'Status', kind: 'choice', options: ['new', 'left'] }
+  const edit = (revision: number, ...edits: object[]) =>
+    send('POST', `/bases/${base}/edits`, { revision, says: 'Choices', edits })
+  await edit(1, { edit: 'addField', table: 'People', field: status })
+  const field = (await send('GET', `/bases/${base}`)).body.tables[0].fields.find((one: Loose) => one.name === 'Status')
+  expect(field.options).toEqual(['new', 'left'])
+  await edit(2, {
+    edit: 'addRecords',
+    table: 'People',
+    records: [{ values: { Name: 'Cy', Status: 'left' } }, { values: { Name: 'Di', Status: 'left' } }],
+  })
+  const change = (options: unknown[]) => edit(3, { edit: 'changeField', table: 'People', field: 'Status', options })
+  expect((await change(['new', { was: 'gone', name: 'former' }])).body.error.message).toContain('"gone"')
+  expect((await change(['new', { was: 'left', name: 'former' }])).status).toBe(200)
+  expect((await records('People')).map((one: Loose) => one.Status ?? null)).toEqual([null, null, 'former', 'former'])
+})
