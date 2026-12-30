@@ -196,7 +196,7 @@ test('a shared view follows what changes', async () => {
 test('the dialogs for links and synced tables have a name for every control', () => {
   const host = new MemoryBase()
   host.edit([{ edit: 'addTable', id: 't_a', name: 'Stock', fields: [{ name: 'Name', kind: 'text' }] }])
-  const table = host.view().base.tables['t_a'],
+  const table = host.view().base.tables.t_a,
     view = Object.values(table?.views ?? {})[0]
   if (table === undefined || view === undefined) throw new Error('No table')
   const never = () => new Promise<never>(() => undefined),

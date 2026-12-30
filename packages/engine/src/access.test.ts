@@ -105,7 +105,7 @@ const asBen = (whole: Base, role: Role = 'editor') => seenBy(whole, 'u_ben', rol
 test('hides a table, records and fields, and whatever is worked out from them', () => {
   const seen = asBen(base)
   expect(Object.keys(seen.tables)).toEqual(['t_deals', 't_tasks'])
-  expect(Object.keys(seen.tables['t_deals']?.records ?? {})).toEqual(['r_one', 'r_three'])
+  expect(Object.keys(seen.tables.t_deals?.records ?? {})).toEqual(['r_one', 'r_three'])
   const names = (table: string) => Object.values(tableNamed(seen, table).fields).map(({ name }) => name)
   expect(names('Deals')).toEqual(['Name', 'Who', 'Stage', 'Tasks'])
   expect(names('Tasks')).toEqual(['Name', 'Deal'])
@@ -122,7 +122,7 @@ test('an owner sees everything, and with no rules in the way it is the same base
   expect(isLimited(base, 'editor')).toBe(true)
   const forViewers = made(start, { edit: 'setAccess', table: 'Pay', see: 'editor' })
   expect(asBen(forViewers)).toBe(forViewers)
-  expect(asBen(forViewers, 'commenter').tables['t_pay']).toBeUndefined()
+  expect(asBen(forViewers, 'commenter').tables.t_pay).toBeUndefined()
 })
 
 test('leaves out views, forms, widgets, workflows and templates about something hidden, and cleans plain lists', () => {
@@ -165,7 +165,7 @@ test('personal views of others are nobody elses, also not an owners', () => {
   )
   if (isRefusal(done)) throw new Error(done.message)
   const viewsOf = (person: string, role: Role) =>
-    Object.values(seenBy(done.base, person, role).tables['t_tasks']?.views ?? {}).map(({ name }) => name)
+    Object.values(seenBy(done.base, person, role).tables.t_tasks?.views ?? {}).map(({ name }) => name)
   expect(viewsOf('u_ben', 'editor')).toEqual(['All records', 'Mine'])
   expect(viewsOf('u_ann', 'owner')).toEqual(['All records'])
 })
@@ -183,7 +183,7 @@ test('says in setAccess what is wrong, and lets nobody but an owner do it', () =
     records: null,
     fields: { Price: null, Note: null, Stage: null },
   })
-  expect(gone.tables['t_deals']).not.toHaveProperty('access')
+  expect(gone.tables.t_deals).not.toHaveProperty('access')
 })
 
 test('what an agent set it can read, and somebody limited only reads what they cannot change', () => {
@@ -206,14 +206,14 @@ test('a limited person adds and changes records, with the defaults of fields the
     { edit: 'addRecords', table: 'Deals', records: [{ id: 'r_new', values: { Name: 'New' } }] },
     { edit: 'setValues', table: 'Deals', records: [{ id: 'r_one', values: { Name: 'Uno' } }] },
   )
-  expect(next.tables['t_deals']?.records['r_new']).toMatchObject({
+  expect(next.tables.t_deals?.records.r_new).toMatchObject({
     number: 4,
     by: 'u_ben',
     values: { f_name: 'New', f_price: 5 },
   })
   expect(valuesOf(next, 't_deals', 'r_one')).toMatchObject({ f_name: 'Uno', f_price: 10, f_note: 'zebra note' })
-  expect(recordsOf(next.tables['t_deals'] ?? tableNamed(next, 'Deals')).at(-1)?.id).toBe('r_new')
-  expect(Object.keys(asBen(next).tables['t_deals']?.records ?? {})).toContain('r_new')
+  expect(recordsOf(next.tables.t_deals ?? tableNamed(next, 'Deals')).at(-1)?.id).toBe('r_new')
+  expect(Object.keys(asBen(next).tables.t_deals?.records ?? {})).toContain('r_new')
 })
 
 test('refuses a limited person without telling what is hidden', () => {
@@ -262,9 +262,9 @@ test('a limited person does not change locked fields or how the base is built, b
   ])
     expect(said(limited(base, edit)), edit.edit).toMatch(/not how|how it is built|needs owner|personal views/)
   const mine = worked(base, { edit: 'addView', id: 'v_mine', table: 'Tasks', name: 'Mine', personal: true })
-  expect(mine.tables['t_tasks']?.views['v_mine']?.owner).toBe('u_ben')
+  expect(mine.tables.t_tasks?.views.v_mine?.owner).toBe('u_ben')
   const changed = worked(mine, { edit: 'changeView', table: 'Tasks', view: 'Mine', hidden: ['Deal'] })
-  expect(changed.tables['t_tasks']?.views['v_mine']?.hidden).toEqual(['f_deal'])
+  expect(changed.tables.t_tasks?.views.v_mine?.hidden).toEqual(['f_deal'])
   expect(said(limited(mine, { edit: 'changeView', table: 'Tasks', view: 'Mine', personal: false }))).toContain('built')
 })
 
@@ -276,13 +276,11 @@ test('a copy of a record starts with the default where they may not write', () =
 test('links to records that they do not see survive, from either end', () => {
   const set = (table: string, id: string, values: object) => ({ edit: 'setValues', table, records: [{ id, values }] })
   const held = worked(base, set('Tasks', 'r_call', { Deal: ['r_three'] }))
-  expect(valuesOf(held, 't_tasks', 'r_call')['f_deal']).toEqual(['r_two', 'r_three'])
-  expect(valuesOf(worked(base, set('Tasks', 'r_call', { Deal: null })), 't_tasks', 'r_call')['f_deal']).toEqual([
-    'r_two',
-  ])
+  expect(valuesOf(held, 't_tasks', 'r_call').f_deal).toEqual(['r_two', 'r_three'])
+  expect(valuesOf(worked(base, set('Tasks', 'r_call', { Deal: null })), 't_tasks', 'r_call').f_deal).toEqual(['r_two'])
   const back = worked(base, set('Deals', 'r_three', { Tasks: ['r_mail'] }))
-  expect(valuesOf(back, 't_tasks', 'r_mail')['f_deal']).toEqual(['r_two', 'r_three'])
-  expect(valuesOf(worked(back, set('Deals', 'r_three', { Tasks: null })), 't_tasks', 'r_mail')['f_deal']).toEqual([
+  expect(valuesOf(back, 't_tasks', 'r_mail').f_deal).toEqual(['r_two', 'r_three'])
+  expect(valuesOf(worked(back, set('Deals', 'r_three', { Tasks: null })), 't_tasks', 'r_mail').f_deal).toEqual([
     'r_two',
   ])
 })
@@ -290,7 +288,7 @@ test('links to records that they do not see survive, from either end', () => {
 test('merging keeps what is hidden in either record', () => {
   const tied = made(base, { edit: 'setValues', table: 'Deals', records: [{ id: 'r_one', values: { Price: null } }] })
   const next = worked(tied, { edit: 'mergeRecords', table: 'Deals', keep: 'r_one', records: ['r_three'] })
-  expect(next.tables['t_deals']?.records['r_three']).toBeUndefined()
+  expect(next.tables.t_deals?.records.r_three).toBeUndefined()
   expect(valuesOf(next, 't_deals', 'r_one')).toMatchObject({ f_price: 30, f_note: 'zebra note' })
 })
 
@@ -362,7 +360,7 @@ test('the history of a record has no hidden fields or links', () => {
 test('deleting a hidden field forgets its rule and its values, and undo or the trash bring both back', () => {
   const done = attempt(base, { edit: 'deleteField', table: 'Deals', field: 'Note' })
   if (isRefusal(done)) throw new Error(done.message)
-  expect(done.base.tables['t_deals']?.access?.fields).toEqual({
+  expect(done.base.tables.t_deals?.access?.fields).toEqual({
     f_price: { see: 'owner' },
     f_stage: { change: 'owner' },
   })
@@ -371,15 +369,15 @@ test('deleting a hidden field forgets its rule and its values, and undo or the t
   expect(isRefusal(undone) ? undone : undone.base).toEqual(base)
   const back = broughtBack(done.base, [{ place: 'tables/t_deals/fields/f_note', puts: done.puts }])
   if (isRefusal(back)) throw new Error(back.message)
-  expect(back.base.tables['t_deals']?.access).toEqual(base.tables['t_deals']?.access)
-  expect(valuesOf(back.base, 't_deals', 'r_one')['f_note']).toBe('zebra note')
+  expect(back.base.tables.t_deals?.access).toEqual(base.tables.t_deals?.access)
+  expect(valuesOf(back.base, 't_deals', 'r_one').f_note).toBe('zebra note')
 })
 
 test('without the person field that says whose a record is, nobody gets to see more', () => {
   const next = made(base, { edit: 'deleteField', table: 'Deals', field: 'Who' })
-  expect(asBen(next).tables['t_deals']?.records).toEqual({})
+  expect(asBen(next).tables.t_deals?.records).toEqual({})
   const text = made(base, { edit: 'changeField', table: 'Deals', field: 'Who', kind: 'text' })
-  expect(asBen(text).tables['t_deals']?.records).toEqual({})
+  expect(asBen(text).tables.t_deals?.records).toEqual({})
 })
 
 test('a record that an agent makes for a person is theirs', () => {
@@ -391,8 +389,8 @@ test('a record that an agent makes for a person is theirs', () => {
     'editor',
   )
   if (isRefusal(done)) throw new Error(done.message)
-  expect(done.whole?.base.tables['t_deals']?.records['r_agent']).toMatchObject({ by: 'Helper for Ben', maker: 'u_ben' })
-  expect(Object.keys(asBen(done.whole?.base ?? own).tables['t_deals']?.records ?? {})).toEqual(['r_agent'])
+  expect(done.whole?.base.tables.t_deals?.records.r_agent).toMatchObject({ by: 'Helper for Ben', maker: 'u_ben' })
+  expect(Object.keys(asBen(done.whole?.base ?? own).tables.t_deals?.records ?? {})).toEqual(['r_agent'])
 })
 
 test('copies of tables and fields keep the rules', () => {
@@ -402,7 +400,7 @@ test('copies of tables and fields keep the rules', () => {
     { edit: 'duplicateTable', table: 'Pay', name: 'Pay 2' },
     { edit: 'duplicateTable', table: 'Deals', name: 'Deals 2' },
   )
-  expect(next.tables['t_deals']?.access?.fields?.[fieldNamed(next, 'Deals', 'Note 2').id]).toEqual({ see: 'owner' })
+  expect(next.tables.t_deals?.access?.fields?.[fieldNamed(next, 'Deals', 'Note 2').id]).toEqual({ see: 'owner' })
   expect(JSON.stringify(asBen(next))).not.toMatch(/zebra|Pay 2|Note 2/)
 })
 
@@ -422,8 +420,8 @@ test('a page keeps edits that wait when it loads the base anew', () => {
   const more = made(base, { edit: 'setAccess', table: 'Pay', see: null })
   copy.anew(asBen(more), 5, 'editor', true)
   expect(copy.revision).toBe(5)
-  expect(copy.base.tables['t_pay']).toBeDefined()
-  expect(valuesOf(copy.base, 't_deals', 'r_one')['f_name']).toBe('Uno')
+  expect(copy.base.tables.t_pay).toBeDefined()
+  expect(valuesOf(copy.base, 't_deals', 'r_one').f_name).toBe('Uno')
   expect(copy.waiting).toHaveLength(1)
 })
 
@@ -444,7 +442,7 @@ test('looks again only at what an edit changed', () => {
       records: [{ id: 'r_mail', values: { Name: 'Mail again' } }],
     }),
     after = sight.of(next)
-  expect(after.tables['t_deals']).toBe(before.tables['t_deals'])
-  expect(after.tables['t_tasks']?.records['r_call']).toBe(before.tables['t_tasks']?.records['r_call'])
+  expect(after.tables.t_deals).toBe(before.tables.t_deals)
+  expect(after.tables.t_tasks?.records.r_call).toBe(before.tables.t_tasks?.records.r_call)
   expect(sight.of(next)).toBe(after)
 })

@@ -30,24 +30,24 @@ export function delivery(store: Store, publish: Publish, now = Date.now) {
           'UPDATE edit_outcomes SET lease=?, due=? WHERE sequence=?',
           lease,
           now() + 30_000,
-          found['sequence'] ?? null,
+          found.sequence ?? null,
         )
       return found
     })
     if (!row) return false
     const event: Outcome = {
-      id: String(row['event']),
-      organization: String(row['organization']),
+      id: String(row.event),
+      organization: String(row.organization),
       product: 'tables',
-      revision: Number(row['revision']),
-      trace: row['trace'] === null ? null : String(row['trace']),
-      via: String(row['via']),
-      at: String(row['at']),
+      revision: Number(row.revision),
+      trace: row.trace === null ? null : String(row.trace),
+      via: String(row.via),
+      at: String(row.at),
     }
     try {
       await publish(event, AbortSignal.any([stop.signal, AbortSignal.timeout(10_000)]))
     } catch {
-      const delay = Math.min(300_000, 1000 * 2 ** Math.min(10, Number(row['tries'])))
+      const delay = Math.min(300_000, 1000 * 2 ** Math.min(10, Number(row.tries)))
       if (!closed)
         store.run('UPDATE edit_outcomes SET lease=NULL,due=?,tries=tries+1 WHERE lease=?', now() + delay, lease)
       return false

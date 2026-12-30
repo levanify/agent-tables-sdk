@@ -72,12 +72,12 @@ describe('people', () => {
     set('r_bob', { Owner: [{ id: 'u_ben', name: 'Ben' }] }),
   )
   test('are kept by ID and shown, found, sorted, grouped and exported by name', () => {
-    expect(tableNamed(base, 'People').records['r_ada']?.values[fieldNamed(base, 'People', 'Owner').id]).toEqual([
+    expect(tableNamed(base, 'People').records.r_ada?.values[fieldNamed(base, 'People', 'Owner').id]).toEqual([
       'u_ann',
       'u_ben',
     ])
     expect(shown(base, 'People', 'r_ada', 'Owner')).toBe('Ann, Ben')
-    expect(valuesOf(base, 'r_bob')?.['Owner']).toEqual([{ id: 'u_ben', name: 'Ben' }])
+    expect(valuesOf(base, 'r_bob')?.Owner).toEqual([{ id: 'u_ben', name: 'Ben' }])
     expect(read(base, { search: 'ben' }).map(({ id }) => id)).toEqual(['r_ada', 'r_bob'])
     expect(read(base, { filter: { rules: [{ field: 'Owner', test: 'anyOf', value: ['Ann'] }] } })).toHaveLength(1)
     const table = tableNamed(base, 'People')
@@ -103,7 +103,7 @@ describe('people', () => {
   })
   test('the maker is a person who can be renamed, and an old record keeps the name it has', () => {
     const now = made(known, add({ name: 'Maker', kind: 'madeBy' }), newRecord('r_new', { Name: 'New' }))
-    expect(tableNamed(now, 'People').records['r_new']?.by).toBe('u_ann')
+    expect(tableNamed(now, 'People').records.r_new?.by).toBe('u_ann')
     const renamed: Base = { ...now, people: { ...people, u_ann: { id: 'u_ann', name: 'Anna' } } }
     expect(shown(renamed, 'People', 'r_new', 'Maker')).toBe('Anna')
     expect(shown(renamed, 'People', 'r_ada', 'Maker')).toBe('Ann')
@@ -113,7 +113,7 @@ describe('people', () => {
       { by: 'u_ann', byName: 'Claude for Ann' },
       newRecord('r_ai', {}),
     )
-    expect(tableNamed(agent.base, 'People').records['r_ai']?.by).toBe('Claude for Ann')
+    expect(tableNamed(agent.base, 'People').records.r_ai?.by).toBe('Claude for Ann')
   })
 })
 
@@ -161,13 +161,13 @@ describe('lengths of time', () => {
   ])('%s reads as %s', (typed, says) => {
     const now = made(base, set('r_ada', { Took: typed }))
     expect(shown(now, 'People', 'r_ada', 'Took')).toBe(says)
-    expect(valuesOf(now, 'r_ada')?.['Took']).toBe(says)
+    expect(valuesOf(now, 'r_ada')?.Took).toBe(says)
   })
   test('what is no length of time is refused, and seconds are never lost', () => {
     expect(refusal(attempt(base, set('r_ada', { Took: '5months' })))).toContain('1:30, 90m')
     const exact = made(base, set('r_ada', { Took: '0:01:05' }))
     expect(shown(exact, 'People', 'r_ada', 'Took')).toBe('0:01')
-    expect(valuesOf(exact, 'r_ada')?.['Took']).toBe('0:01:05')
+    expect(valuesOf(exact, 'r_ada')?.Took).toBe('0:01:05')
     expect(csv(exact)).toContain('0:01:05')
   })
 })
@@ -195,7 +195,7 @@ describe('numbers, ratings, counters and dates', () => {
   test('a counter can look like INV-0042 and stays a number', () => {
     const base = made(crm, add({ name: 'No', kind: 'counter', prefix: 'INV-', digits: 4 }))
     expect(shown(base, 'People', 'r_bob', 'No')).toBe('INV-0002')
-    expect(valuesOf(base, 'r_bob')?.['No']).toBe(2)
+    expect(valuesOf(base, 'r_bob')?.No).toBe(2)
     expect(csv(base)).toContain('INV-0002')
   })
   test('the look of a date does not change what agents read', () => {
@@ -209,7 +209,7 @@ describe('buttons', () => {
   const button = { name: 'Site', kind: 'button', label: 'Go', address: '"https://example.com/?q=" & {Name}' }
   test('open an address made from the record', () => {
     const base = made(crm, add(button))
-    expect(valuesOf(base, 'r_ada')?.['Site']).toBe('https://example.com/?q=Ada')
+    expect(valuesOf(base, 'r_ada')?.Site).toBe('https://example.com/?q=Ada')
     expect(described(base, 'Site')).toMatchObject({ label: 'Go', address: button.address })
   })
   test.each(['"javascript:alert(1)"', '"data:text/html," & {Name}', '" JavaScript:" & {Name}', '"/local"'])(
@@ -223,8 +223,8 @@ describe('buttons', () => {
       set('r_ada', { Name: 'javascript:alert(1)' }),
       set('r_bob', { Name: 'http://example.com/a' }),
     )
-    expect(valuesOf(base, 'r_ada')?.['Site']).toBeFalsy()
-    expect(valuesOf(base, 'r_bob')?.['Site']).toBe('http://example.com/a')
+    expect(valuesOf(base, 'r_ada')?.Site).toBeFalsy()
+    expect(valuesOf(base, 'r_bob')?.Site).toBe('http://example.com/a')
     for (const bad of ['java\nscript:alert(1)', 'vbscript:x', 'file:///etc/passwd', 'data:text/html,x'])
       expect(safeAddress(bad)).toBeUndefined()
   })
@@ -245,7 +245,7 @@ describe('lookups and rollups', () => {
   test('a lookup keeps every value and reads like the field it takes', () => {
     const base = made(crm, company({ kind: 'lookup', field: 'Deal' }))
     expect(shown(base, 'Companies', 'r_acme', 'Out')).toBe('$100.10, $1,200.20')
-    expect(valuesOf(base, 'r_acme', 'Companies')?.['Out']).toEqual([100.1, 1200.2])
+    expect(valuesOf(base, 'r_acme', 'Companies')?.Out).toEqual([100.1, 1200.2])
     expect(out({ kind: 'lookup', field: 'Stage' })).toBe('Lead, Customer')
     expect(shown(base, 'Companies', 'r_bolt', 'Out')).toBe('')
   })

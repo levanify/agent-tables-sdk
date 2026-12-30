@@ -555,7 +555,7 @@ test('people, files, keys and templates are left out of a base file, wherever th
   for (const secret of ['Ann', 'u_ann', 'x_secretfile', 'plan.pdf', 'key-one', 'key-two', 'key-three'])
     expect(text).not.toContain(secret)
   const back = good(baseFromFile(JSON.parse(text), 'Ben')).base
-  expect(Object.values(back.tables['t_people']?.templates ?? {})[0]?.name).toBe('Mine')
+  expect(Object.values(back.tables.t_people?.templates ?? {})[0]?.name).toBe('Mine')
   expect(shown(back, 'People')).toHaveLength(shown(base, 'People').length)
 })
 test('a kanban has a lane for each person', () => {

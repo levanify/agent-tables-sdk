@@ -115,7 +115,7 @@ export class Forms {
 
   #hashOf(base: string, form: string): string | undefined {
     const row = this.#store.one('SELECT hash FROM form_passwords WHERE base = ? AND form = ?', base, form)
-    return row === undefined ? undefined : String(row['hash'])
+    return row === undefined ? undefined : String(row.hash)
   }
   /** Signed with the hash of the password, so a new password ends the passes of the one before. */
   #passFor(base: string, form: string, hash: string, until: number): string {
@@ -199,7 +199,7 @@ export class Forms {
         base,
       ),
       most = this.#files.limits.base / 2
-    return Number(row?.['held'] ?? 0) + size > most || Number(row?.['waiting'] ?? 0) + size > most / 4
+    return Number(row?.held ?? 0) + size > most || Number(row?.waiting ?? 0) + size > most / 4
       ? refuse('too_large', 'This form has no room for more files right now. Try again later, or send it without')
       : undefined
   }

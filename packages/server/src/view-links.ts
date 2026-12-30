@@ -156,7 +156,7 @@ export class ViewLinks {
     if (no !== undefined) return no
     const { table, view } = found
     if (asked.csv === true && view.kind === 'chart') return noCsv()
-    const count = Number(this.#store.one('SELECT count(*) AS count FROM view_links WHERE base = ?', base)?.['count'])
+    const count = Number(this.#store.one('SELECT count(*) AS count FROM view_links WHERE base = ?', base)?.count)
     if (count >= mostLinks) return refuse('too_many', `A base has at most ${mostLinks} links. Remove one first`)
     const ends = this.#endsAt(asked.ends)
     if (isRefusal(ends)) return ends

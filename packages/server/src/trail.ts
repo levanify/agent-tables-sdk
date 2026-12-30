@@ -7,7 +7,7 @@ const atOnce = 500
 interface Saved extends Omit<Change, 'puts'> {
   readonly puts: readonly Put[]
 }
-const savedIn = (row: Readonly<Record<string, unknown>>): Saved => JSON.parse(String(row['content']))
+const savedIn = (row: Readonly<Record<string, unknown>>): Saved => JSON.parse(String(row.content))
 
 /**
  * Finds the changes of one record, and what was deleted, without reading the whole history. The changes stay
@@ -19,7 +19,7 @@ export class Trail {
     this.#store = store
   }
   #catchUp(base: string, revision: number): void {
-    const known = () => Number(this.#store.one('SELECT revision FROM trails WHERE base = ?', base)?.['revision'] ?? 0)
+    const known = () => Number(this.#store.one('SELECT revision FROM trails WHERE base = ?', base)?.revision ?? 0)
     if (known() >= revision) return
     this.#store.together(() => {
       for (let from = known(); from < revision; ) {
@@ -90,7 +90,7 @@ export class Trail {
         base,
         new Date(Date.now() - trashKeeps).toISOString(),
       )
-      .map((row) => ({ place: String(row['place']), revision: Number(row['revision']), at: String(row['at']) }))
+      .map((row) => ({ place: String(row.place), revision: Number(row.revision), at: String(row.at) }))
   }
   /** Reads each change once, for things that were deleted together. */
   reader(base: string): (revision: number) => Saved {

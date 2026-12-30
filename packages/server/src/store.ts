@@ -103,7 +103,7 @@ export function openStore(path: string): Store {
     }
   }
   together(() => {
-    const at = Number(db.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0)
+    const at = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0)
     if (at > 0 && at < first)
       throw new Error('This database is from an earlier version, which had accounts of its own. Use a new file')
     const done = at === 0 ? 0 : at - first + 1

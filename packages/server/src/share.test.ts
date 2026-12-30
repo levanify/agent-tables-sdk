@@ -314,7 +314,7 @@ describe('a link to a view', () => {
       { edit: 'addView', table: 'People', name: 'Plan', kind: 'gantt', start: 'Day', hidden: ['Secret', 'Scan'] },
       { edit: 'addBaseline', table: 'People', view: 'Plan', name: 'Before the layoffs' },
     )
-    const plan = Object.values((await server.read(server.sales)).base.tables['t_people']?.baselines ?? {})[0]
+    const plan = Object.values((await server.read(server.sales)).base.tables.t_people?.baselines ?? {})[0]
     await server.edit(server.sales, { edit: 'changeView', table: 'People', view: 'Plan', baseline: plan?.id ?? '' })
     const { text } = await visit(server, (await share(server, { view: 'Plan' })).token)
     expect(text).toMatch(/"days":{"r_ada":\["2026-01-05","2026-01-05"\]}/)

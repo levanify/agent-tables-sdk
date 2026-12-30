@@ -35,7 +35,7 @@ export class Crowd {
   shares(base: string): Share[] {
     return this.#store
       .all('SELECT principal, role FROM shares WHERE base = ?', base)
-      .map((row) => ({ principal: String(row['principal']) as Principal, role: role.parse(row['role']) }))
+      .map((row) => ({ principal: String(row.principal) as Principal, role: role.parse(row.role) }))
   }
   /** What lets somebody in now. A base is never open to everybody. What is open are its forms and links. */
   roleFrom(base: string, identity: Identity): Role | undefined {
@@ -56,21 +56,21 @@ export class Crowd {
   /** What was last heard of somebody's role. */
   roleOf(base: string, person: string): Role | undefined {
     const row = this.#store.one('SELECT role FROM crowd WHERE base = ? AND person = ?', base, person)
-    return role.optional().parse(row?.['role'] ?? undefined)
+    return role.optional().parse(row?.role ?? undefined)
   }
   /** Everybody this base can name: who has it, and who had it once. By name. */
   people(base: string): readonly KnownPerson[] {
     return this.#store
       .all('SELECT person, name, role FROM crowd WHERE base = ? ORDER BY name, person', base)
       .map((row) => ({
-        id: String(row['person']),
-        name: String(row['name']),
-        ...(row['role'] === null ? { gone: true } : {}),
+        id: String(row.person),
+        name: String(row.name),
+        ...(row.role === null ? { gone: true } : {}),
       }))
   }
   /** Whether the organization of the base lets its people open things to everybody. */
   mayBePublic(base: string): boolean {
-    return this.#store.one('SELECT publicly FROM bases WHERE id = ?', base)?.['publicly'] === 1
+    return this.#store.one('SELECT publicly FROM bases WHERE id = ?', base)?.publicly === 1
   }
   isFresh(base: string): boolean {
     const { organization, shares } = this.#about(base)
@@ -105,7 +105,7 @@ export class Crowd {
   #about(base: string) {
     const row = this.#store.one('SELECT organization FROM bases WHERE id = ?', base)
     return {
-      organization: typeof row?.['organization'] === 'string' ? row['organization'] : null,
+      organization: typeof row?.organization === 'string' ? row.organization : null,
       shares: this.shares(base),
     }
   }
@@ -149,7 +149,7 @@ export class Crowd {
   #there(base: string) {
     return this.#store
       .all('SELECT person, role FROM crowd WHERE base = ?', base)
-      .map((row) => ({ person: String(row['person']), role: row['role'] }))
+      .map((row) => ({ person: String(row.person), role: row.role }))
   }
   #note(base: string, person: string, name: string, role: Role): void {
     this.#store.run(

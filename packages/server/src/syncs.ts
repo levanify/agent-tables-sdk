@@ -206,7 +206,7 @@ export class Syncs {
          WHERE s.next IS NOT NULL AND b.deleted IS NULL ORDER BY s.next LIMIT ?`,
         mostAtOnce + 1,
       )
-      .find(({ base, in_table }) => !this.#going.has(`${base} ${in_table}`))?.['next']
+      .find(({ base, in_table }) => !this.#going.has(`${base} ${in_table}`))?.next
     const wait = (typeof next === 'number' ? next : Infinity) - this.#clock.now()
     this.#callOff = this.#clock.after(Math.max(shortestWait, Math.min(wait, lookEvery)), () => this.#look())
   }
@@ -425,7 +425,7 @@ export class Syncs {
     if ((view === undefined) === (csv === undefined)) return refuse('invalid', 'Give either a view or a CSV address')
     if (!this.#asks.take(base, mostAsks)) return refuse('too_many', 'Too many at once. Wait a minute')
     const count = Number(
-      this.#store.one('SELECT count(*) AS count FROM syncs WHERE base = ? AND next IS NOT NULL', base)?.['count'],
+      this.#store.one('SELECT count(*) AS count FROM syncs WHERE base = ? AND next IS NOT NULL', base)?.count,
     )
     if (count >= mostInBase)
       return refuse('too_many', `A base has at most ${mostInBase} tables that are filled from elsewhere`)

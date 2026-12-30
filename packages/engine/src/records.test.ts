@@ -559,7 +559,7 @@ describe('with people, limits and notes of changes', () => {
     const next = made(base, { edit: 'duplicateRecords', table: 'People', records: [{ id: 'r_ada', as: 'r_two' }] })
     expect(shown(next, 'People', 'r_two', 'Email')).toBe('')
     expect(shown(next, 'People', 'r_two', 'Owner')).toBe('Bo')
-    expect(tableNamed(next, 'People').records['r_two']?.by).toBe('u_ann')
+    expect(tableNamed(next, 'People').records.r_two?.by).toBe('u_ann')
   })
   test('merging keeps one link where only one fits, and notes the change', () => {
     const next = made(base, { edit: 'mergeRecords', table: 'People', keep: 'r_bob', records: ['r_ada'] })

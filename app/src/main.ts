@@ -9,12 +9,12 @@ import { serveStatic } from '@hono/node-server/serve-static'
 
 const isDev = process.argv.includes('--dev'),
   root = resolve(import.meta.dirname, '..')
-const port = Number(process.env['PORT'] ?? 4500),
-  host = process.env['HOST'] ?? '127.0.0.1',
-  origin = process.env['ORIGIN'] ?? `http://localhost:${port}`,
-  database = resolve(process.env['DATABASE'] ?? resolve(root, '../.local/tables.db'))
+const port = Number(process.env.PORT ?? 4500),
+  host = process.env.HOST ?? '127.0.0.1',
+  origin = process.env.ORIGIN ?? `http://localhost:${port}`,
+  database = resolve(process.env.DATABASE ?? resolve(root, '../.local/tables.db'))
 /** Hosts that workflows may send records to, such as SEND_TO=hooks.example.com,localhost:9000 */
-const sendTo = (process.env['SEND_TO'] ?? '')
+const sendTo = (process.env.SEND_TO ?? '')
   .split(',')
   .map((one) => one.trim())
   .filter((one) => one !== '')
@@ -29,22 +29,22 @@ const fileLimits = {
   base: megabytes('MAX_BASE_FILES_MB', 1_000, 1_000_000),
 }
 /** Writes AI fields. Without a key there are none to run, and everything else works. */
-const key = process.env['AI_KEY'] || undefined,
+const key = process.env.AI_KEY || undefined,
   ai =
     key === undefined
       ? undefined
-      : claude({ key, model: process.env['AI_MODEL'] || undefined, url: process.env['AI_URL'] || undefined })
-const aiPerDay = Number(process.env['AI_PER_DAY'] || 1_000)
+      : claude({ key, model: process.env.AI_MODEL || undefined, url: process.env.AI_URL || undefined })
+const aiPerDay = Number(process.env.AI_PER_DAY || 1_000)
 if (!(Number.isInteger(aiPerDay) && aiPerDay >= 1)) throw new Error('AI_PER_DAY has to be a whole number from 1')
 /** Taken from the organization of a base for each answer, where Agent Access counts credits. */
-const aiCredits = Number(process.env['AI_CREDITS'] || 0)
+const aiCredits = Number(process.env.AI_CREDITS || 0)
 if (!(Number.isInteger(aiCredits) && aiCredits >= 0)) throw new Error('AI_CREDITS has to be a whole number, such as 1')
 
 /** How many proxies stand in front, so that tries and uploads are counted for each visitor and not for the proxy. */
-const proxies = Number(process.env['PROXIES'] || 0)
+const proxies = Number(process.env.PROXIES || 0)
 if (!Number.isInteger(proxies) || proxies < 0) throw new Error('PROXIES has to be a whole number, such as 1')
 
-const maps = readMaps(process.env['MAP_TILES'], process.env['MAP_CREDIT'])
+const maps = readMaps(process.env.MAP_TILES, process.env.MAP_CREDIT)
 
 /** The mail server for emails of workflows, such as SMTP_URL=smtps://user:password@smtp.example.com. None without it. */
 const { SMTP_URL: smtp = '', MAIL_FROM: from = '' } = process.env
@@ -150,8 +150,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
   })
 
 function collector() {
-  const url = process.env['KIT_OUTCOME_URL'],
-    key = process.env['KIT_OUTCOME_KEY']
+  const url = process.env.KIT_OUTCOME_URL,
+    key = process.env.KIT_OUTCOME_KEY
   if (!url && !key) return
   if (!url || !key) throw Error('Set both KIT_OUTCOME_URL and KIT_OUTCOME_KEY')
   const target = new URL(url)

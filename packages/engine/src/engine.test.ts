@@ -24,7 +24,7 @@ const refusal = (result: ReturnType<typeof attempt>): string => (isRefusal(resul
 const names = (base: Base, table: string, ask: object = {}) => {
   const found = describeRecords(base, { table, ...ask }, 0, 100)
   if (isRefusal(found)) throw new Error(found.message)
-  return found.records.map(({ values }) => values['Name'])
+  return found.records.map(({ values }) => values.Name)
 }
 
 describe('records', () => {

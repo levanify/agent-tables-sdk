@@ -88,9 +88,9 @@ test('files are found, sorted, filtered and exported by their names', () => {
 })
 test('another kind of field becomes files and the other way round without surprises', () => {
   const text = made(people, { edit: 'changeField', table: 'People', field: 'Papers', kind: 'text' })
-  expect(rowOf(text).values['f_files']).toBe('Zebra.png, contract.pdf')
+  expect(rowOf(text).values.f_files).toBe('Zebra.png, contract.pdf')
   const files = made(people, { edit: 'changeField', table: 'People', field: 'Notes', kind: 'files' })
-  expect(rowOf(files).values['f_notes']).toBeUndefined()
+  expect(rowOf(files).values.f_notes).toBeUndefined()
 })
 test('a gallery shows a cover, and outlives the field it came from', () => {
   const view = (base: Base) =>
@@ -174,7 +174,7 @@ test('names are safe to save under and to put in a header', () => {
   expect(cleanName('..')).toBe('file')
   expect(cleanName(`${'é'.repeat(300)}.pdf`)).toMatch(/^é{196}\.pdf$/)
   expect(() => encodeURIComponent(cleanName(`half \uD83D.png`))).not.toThrow()
-  expect(() => encodeURIComponent(cleanName('😀'.repeat(150) + 'x'))).not.toThrow()
+  expect(() => encodeURIComponent(cleanName(`${'😀'.repeat(150)}x`))).not.toThrow()
 })
 test('content decides what is a picture, and how large it is', () => {
   const bytes = (...parts: readonly (string | readonly number[])[]) =>

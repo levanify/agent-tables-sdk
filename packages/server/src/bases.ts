@@ -218,7 +218,7 @@ export class Bases {
     if (role === 'owner') return 0
     const key = `${base} ${role}`,
       { upTo, until: known } = this.#hidden.get(key) ?? { upTo: 0, until: 0 },
-      now = Number(this.#store.one('SELECT revision FROM bases WHERE id = ?', base)?.['revision'])
+      now = Number(this.#store.one('SELECT revision FROM bases WHERE id = ?', base)?.revision)
     let until = known
     for (let before = now + 1; before > upTo; ) {
       const row = this.#store.one(
@@ -248,11 +248,11 @@ export class Bases {
         JSON.stringify(actor.identity.principals),
       )
       .map((row) => ({
-        id: String(row['id']),
-        title: String(row['title']),
-        updated: String(row['updated']),
-        revision: Number(row['revision']),
-        role: role.parse(row['role']),
+        id: String(row.id),
+        title: String(row.title),
+        updated: String(row.updated),
+        revision: Number(row.revision),
+        role: role.parse(row.role),
       }))
     // Somebody can have a base in more than one way. The best one counts.
     const mine = new Map<string, (typeof all)[number]>()
@@ -367,7 +367,7 @@ export class Bases {
          ORDER BY b.deleted DESC`,
         JSON.stringify(actor.identity.principals),
       )
-      .map((row) => ({ id: String(row['id']), title: String(row['title']), deleted: String(row['deleted']) }))
+      .map((row) => ({ id: String(row.id), title: String(row.title), deleted: String(row.deleted) }))
   }
   bringBack(actor: Actor, base: string): Refusal | undefined {
     if (!this.deleted(actor).some(({ id }) => id === base)) return notThere()
@@ -404,11 +404,11 @@ export class Bases {
   }
   /** Null if the base belongs to one person alone. */
   organization(base: string): string | null {
-    const id = this.#store.one('SELECT organization FROM bases WHERE id = ?', base)?.['organization']
+    const id = this.#store.one('SELECT organization FROM bases WHERE id = ?', base)?.organization
     return typeof id === 'string' ? id : null
   }
   title(base: string): string {
-    return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.['title'])
+    return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.title)
   }
 
   /** What a page is told first about a base, and again when that is different. */
@@ -451,9 +451,9 @@ export class Bases {
     const known = this.#open.get(base)
     if (known !== undefined) return this.#keep(base, known)
     const row = this.#store.one('SELECT snapshot, snapshot_at FROM bases WHERE id = ?', base)
-    if (!(row?.['snapshot'] instanceof Uint8Array)) throw new Error('This base has no snapshot')
-    let now: Base = baseShape.parse(JSON.parse(new TextDecoder().decode(row['snapshot']))),
-      revision = Number(row['snapshot_at'])
+    if (!(row?.snapshot instanceof Uint8Array)) throw new Error('This base has no snapshot')
+    let now: Base = baseShape.parse(JSON.parse(new TextDecoder().decode(row.snapshot))),
+      revision = Number(row.snapshot_at)
     for (const change of this.#changesAfter(base, revision)) {
       const next = apply(now, change.puts)
       if (isRefusal(next)) throw new Error(`Change ${change.id} does not fit its base`)
@@ -532,7 +532,7 @@ export class Bases {
       intent,
     )
     if (!row) return refuse('not_there', 'No visible outcome for this operation')
-    return { change: String(row['id']), revision: Number(row['revision']), status: 'committed' }
+    return { change: String(row.id), revision: Number(row.revision), status: 'committed' }
   }
 
   edit(
@@ -801,7 +801,7 @@ export class Bases {
           operation.intent,
         )
         if (receipt) {
-          if (receipt['fingerprint'] !== operation.fingerprint)
+          if (receipt.fingerprint !== operation.fingerprint)
             return refuse('changed_since', 'Operation key already used with different input')
           return { change: changeIn(receipt) }
         }
@@ -943,4 +943,4 @@ const isGone = (base: Base, place: string): boolean => {
     now = base.tables[table]
   return (part === undefined ? now : now?.[part as 'records' | 'fields' | 'views'][id]) === undefined
 }
-const changeIn = (row: Readonly<Record<string, unknown>>): Change => readChange(JSON.parse(String(row['content'])))
+const changeIn = (row: Readonly<Record<string, unknown>>): Change => readChange(JSON.parse(String(row.content)))

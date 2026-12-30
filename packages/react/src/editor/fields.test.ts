@@ -13,7 +13,7 @@ function start(...fields: readonly object[]) {
   const done = host.edit(edits)
   if (isRefusal(done)) throw new Error(done.message)
   const table = (): Table => {
-    const found = host.view().base.tables['t_main']
+    const found = host.view().base.tables.t_main
     if (found === undefined) throw new Error('No table')
     return found
   }

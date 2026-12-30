@@ -124,7 +124,7 @@ function Connections({
   const [given, setGiven] = useState<Readonly<Record<string, string>>>({}),
     [problem, setProblem] = useState<string>()
   if (setConnection === undefined || removeConnection === undefined) return null
-  const name = (given['name'] ?? '').trim(),
+  const name = (given.name ?? '').trim(),
     isWhole = parts.every((part) => part.says === undefined || 'usual' in part || (given[part.key] ?? '').trim() !== '')
   const work = (what: () => Promise<void>, done: () => void) =>
     void what().then(

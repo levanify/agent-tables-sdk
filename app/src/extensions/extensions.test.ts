@@ -73,7 +73,7 @@ const names = [' ada  lovelace', 'BOB STONE', 'Cy', 'Dee, Ann', 'dora', 'Eve', '
     { edit: 'addDashboard', id: 'd_1', name: 'Overview' },
   )
 const table = (base = people) => {
-  const found = base.tables['t_1']
+  const found = base.tables.t_1
   if (found === undefined) throw new Error('No table')
   return found
 }
@@ -134,7 +134,7 @@ test('only what changes is written, and the edits are ones the base takes', () =
   const changes = changesOf(recordsOf(table()), field('Name'), 'title')
   expect(changes.map(({ record }) => record)).not.toContain('r_2')
   const after = made(people, ...cleanEdits(table(), field('Name'), changes))
-  expect(table(after).records['r_1']?.values['f_name']).toBe('Bob Stone')
+  expect(table(after).records.r_1?.values.f_name).toBe('Bob Stone')
   expect(textFields(table()).map(({ name }) => name)).toEqual(['Name', 'Team'])
 })
 test('a field splits into new ones, and stays as it is', () => {
@@ -208,7 +208,7 @@ test('the editor puts each part of an extension in its place', () => {
   ).toContain('10 on the board')
 })
 test('a button for a cell shows only where it fits, and one that breaks is left out', () => {
-  const row = table().records['r_1']
+  const row = table().records.r_1
   if (row === undefined) throw new Error('No record')
   const bad: Extension = {
     id: 'bad',
@@ -241,7 +241,7 @@ test('a broken extension shows a message in its place', () => {
 test('a widget of an extension is kept in the base, and its text shows where the extension is missing', () => {
   const widgets = [{ title: 'Mood', kind: 'text', text: 'Only with the board', extension: 'board' }],
     base = made(people, { edit: 'changeDashboard', dashboard: 'Overview', widgets }),
-    dashboard = base.dashboards['d_1']
+    dashboard = base.dashboards.d_1
   if (dashboard === undefined) throw new Error('No dashboard')
   const now = new MemoryBase({ base }).view(),
     screen = createElement(DashboardScreen, {

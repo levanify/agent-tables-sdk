@@ -63,13 +63,13 @@ function placeIn(host: BaseHost): FilesPlace {
   return placeNow(host, act)
 }
 function placeNow(host: BaseHost, act = actOn(host)): FilesPlace {
-  const table = host.view().base.tables['t_people'],
-    row = table?.records['r_ada'],
-    field = table?.fields['f_files']
+  const table = host.view().base.tables.t_people,
+    row = table?.records.r_ada,
+    field = table?.fields.f_files
   if (table === undefined || row === undefined || field === undefined) throw new Error('Nothing is there')
   return { host, act, table, row, field }
 }
-const papers = (host: BaseHost): readonly HeldFile[] => filesIn(placeNow(host).row.values['f_files'])
+const papers = (host: BaseHost): readonly HeldFile[] => filesIn(placeNow(host).row.values.f_files)
 const shown = (host: BaseHost, element: ReturnType<typeof createElement>): string =>
   renderToStaticMarkup(createElement(FilesFrom, { value: host.files }, element))
 
@@ -98,7 +98,7 @@ test.each([
   expect(reading).toContain('aria-label="Download photo.png"')
   expect(reading).not.toMatch(/<input|Remove|Move/)
 
-  const view = placeNow(host).table.views['v_faces']
+  const view = placeNow(host).table.views.v_faces
   if (view === undefined || second === undefined) throw new Error('Nothing is there')
   const card = { base: host.view().base, ...placeNow(host), view, mayDrag: false, open: () => undefined }
   expect(shown(host, createElement(Card, card))).toMatch(/class="at-cover"><img /)

@@ -199,8 +199,8 @@ test('a long chain moves quickly', () => {
     ),
     before = worked(),
     after = dates(made(many, move({ id: 'r_n0', days: 0 }, { push: 'overlap' })))
-  expect(after['n1']).toBe('03-03 03-03')
-  expect(after['n30']).toBe('04-01 04-01')
+  expect(after.n1).toBe('03-03 03-03')
+  expect(after.n30).toBe('04-01 04-01')
   expect(worked() - before).toBeLessThan(5_000)
 })
 
@@ -230,7 +230,7 @@ test('a plan is remembered under a name, and says how many days each record slip
   if (isRefusal(read)) throw new Error(read.message)
   const slipped = Object.fromEntries(read.records.map((one) => [one.id, 'slipped' in one ? one.slipped : undefined]))
   expect(slipped).toMatchObject({ r_plan: 7, r_build: 5, r_paint: 1, r_other: 0 })
-  expect(slipped['r_new']).toBeUndefined()
+  expect(slipped.r_new).toBeUndefined()
   // The records themselves know nothing of it.
   expect(JSON.stringify(tableNamed(base, 'Tasks').records)).not.toContain('b_')
 })

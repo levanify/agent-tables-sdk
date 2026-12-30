@@ -199,9 +199,9 @@ export class Inbox {
         'UPDATE notifications SET who = ?, fields = ?, more = ?, at = ? WHERE id = ?',
         joined(who, [byName]),
         joined(before, fields),
-        Math.max(more, Number(last['more'])),
+        Math.max(more, Number(last.more)),
         now,
-        String(last['id']),
+        String(last.id),
       )
       return
     }
@@ -315,7 +315,7 @@ export class Inbox {
     const row = this.#store.one('SELECT off, email FROM notification_settings WHERE person = ?', person)
     return row === undefined
       ? { off: [], email: true }
-      : { off: z.array(inboxKind).parse(JSON.parse(String(row['off']))), email: row['email'] === 1 }
+      : { off: z.array(inboxKind).parse(JSON.parse(String(row.off))), email: row.email === 1 }
   }
   change(person: string, { off, email }: InboxSettings): void {
     this.#store.run(
@@ -366,8 +366,8 @@ export class Inbox {
         `SELECT person, min(since) AS since, max(at) AS at FROM notifications WHERE mail = 'waits' AND read = 0 GROUP BY person`,
       )
       .map((row) => {
-        const person = String(row['person']),
-          at = Math.min(Number(row['at']) + quiet, Number(row['since']) + longest)
+        const person = String(row.person),
+          at = Math.min(Number(row.at) + quiet, Number(row.since) + longest)
         return { person, at: Math.max(at, this.#failed.get(person)?.next ?? 0) }
       })
   }

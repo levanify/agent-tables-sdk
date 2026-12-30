@@ -32,8 +32,8 @@ interface Kept {
   readonly hash: string
 }
 const keptIn = (row: Readonly<Record<string, unknown>>): Kept => ({
-  file: heldFile.parse(JSON.parse(String(row['about']))),
-  hash: String(row['hash']),
+  file: heldFile.parse(JSON.parse(String(row.about))),
+  hash: String(row.hash),
 })
 
 export const notAdded = (name: string) => refuse('invalid', `${name} was not added to this base. Add the file first`)
@@ -87,7 +87,7 @@ export class Files {
       hash = createHash('sha256').update(content).digest('hex')
     return this.#store.together(() => {
       this.forgetUnused(base)
-      const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', base)?.['held'] ?? 0)
+      const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', base)?.held ?? 0)
       if (held + file.size > mostInBase)
         return refuse(
           'too_large',
@@ -137,7 +137,7 @@ export class Files {
     )
   }
   content({ hash }: Kept): Uint8Array<ArrayBuffer> {
-    const content = this.#store.one('SELECT content FROM contents WHERE hash = ?', hash)?.['content']
+    const content = this.#store.one('SELECT content FROM contents WHERE hash = ?', hash)?.content
     if (!(content instanceof Uint8Array)) throw new Error('This file has no content')
     return content as Uint8Array<ArrayBuffer>
   }
@@ -163,7 +163,7 @@ export class Files {
     const more = new Map(filesNamed(tree).map(({ id, size }) => [id, size]))
     if (more.size === 0) return true
     for (const id of more.keys()) if (this.find(to, id) !== undefined) more.delete(id)
-    const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', to)?.['held'] ?? 0)
+    const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', to)?.held ?? 0)
     return more.values().reduce((sum, size) => sum + size, held) <= this.limits.base
   }
   /** Lets another base have the files that these records name. Those of comments stay behind with them. They share the content. */
