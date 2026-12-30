@@ -109,6 +109,12 @@ export function createApp(parts: Parts): Hono<Env> {
   const usual = atMost(12),
     wholeBase = atMost(100)
   app.get('/healthz', (c) => c.text('ok'))
+  // An address without a # for the pages of a base, to hand around.
+  app.get('/app/:base/:page?', (c) =>
+    c.redirect(
+      `/#app/${['base', 'page'].flatMap((part) => encodeURIComponent(c.req.param(part) ?? '') || []).join('/')}`,
+    ),
+  )
   // Pages for signing in and out, and what tells agents how to.
   app.use('/access/*', atMost(0.0625))
   app.use(async (c, next) => {

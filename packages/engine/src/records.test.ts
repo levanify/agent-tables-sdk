@@ -43,13 +43,12 @@ const linkBoss: RawEdit = {
 }
 
 describe('all of these edits', () => {
-  const start = made(commented, linkBoss, {
-      edit: 'addTemplate',
-      id: 'e_1',
-      table: 'People',
-      name: 'Lead',
-      values: { Stage: 'Lead' },
-    }),
+  const start = made(
+      commented,
+      linkBoss,
+      { edit: 'addTemplate', id: 'e_1', table: 'People', name: 'Lead', values: { Stage: 'Lead' } },
+      { edit: 'addForm', id: 'm_1', table: 'People', name: 'Ask us', questions: [{ field: 'Name' }] },
+    ),
     [comment] = Object.keys(start.comments)
   test.each<RawEdit>([
     { edit: 'duplicateRecords', table: 'People', records: [{ id: 'r_ada' }] },
@@ -64,12 +63,26 @@ describe('all of these edits', () => {
     { edit: 'addComment', table: 'People', record: 'r_ada', text: 'Me too', replyTo: comment },
     { edit: 'changeComment', comment, text: 'Second' },
     { edit: 'reactToComment', comment, with: 'love' },
+    { edit: 'setCommentDone', comment, done: true },
+    { edit: 'deleteForm', form: 'Ask us' },
   ])('$edit can be undone completely, and saved', (edit) => {
     const { base, puts } = done(start, edit)
+    expect(base).not.toEqual(start)
     expect(baseShape.parse(JSON.parse(JSON.stringify(base)))).toEqual(base)
     const undone = undoOf(base, { puts })
     if (isRefusal(undone)) throw new Error(undone.message)
     expect(undone.base).toEqual(start)
+  })
+  test('what is deleted is gone, and a comment can be done and open again', () => {
+    expect(
+      made(start, { edit: 'deleteTemplate', table: 'People', template: 'Lead' }).tables.t_people?.templates,
+    ).toEqual({})
+    expect(made(start, { edit: 'deleteForm', form: 'Ask us' }).forms).toEqual({})
+    let base = commented
+    for (const isDone of [true, false]) {
+      base = made(base, { edit: 'setCommentDone', comment, done: isDone })
+      expect(base.comments[comment ?? '']).toMatchObject({ done: isDone })
+    }
   })
   test('a base from before templates, answers and reactions opens as it was', () => {
     const old = JSON.parse(JSON.stringify(commented))

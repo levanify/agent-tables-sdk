@@ -88,13 +88,6 @@ const { app, close } = createTables({
   maps,
 })
 
-/** An address without a # for the pages of a base, to hand around. */
-app.get('/app/:base/:page?', (c) =>
-  c.redirect(
-    `/#app/${['base', 'page'].flatMap((part) => encodeURIComponent(c.req.param(part) ?? '') || []).join('/')}`,
-  ),
-)
-
 async function listener() {
   if (!isDev) {
     app.use('*', async (c, next) => {

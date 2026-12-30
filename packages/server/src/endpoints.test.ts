@@ -332,6 +332,8 @@ const examples: Readonly<Record<string, Example>> = {
 }
 /** They have tests of their own, for what an example cannot show. */
 const elsewhere: Readonly<Record<string, string>> = {
+  'ALL /mcp': 'What agents do there is in actions.test.ts. For those who may not, see below',
+  'GET /app/:base/:page?': 'It only sends on. See below',
   'GET /api/bases/:id/live': 'It never ends. See below, and access.test.ts',
   'POST /api/bases/:id/bring-back': 'It needs a deleted base. See below',
 }
@@ -376,7 +378,8 @@ test('every address has an example', async () => {
   const { app, close } = await room.copy()
   const forAgents = new Set(actions.map(({ method, path }) => `${method} /v1${path}`)),
     served = app.routes
-      .filter(({ method }) => method !== 'ALL')
+      // The others with a * or for every method stand before an address, and are none.
+      .filter(({ method, path }) => method !== 'ALL' || path === '/mcp')
       .map(({ method, path }) => `${method} ${path}`)
       .filter((route) => !forAgents.has(route))
   expect([...new Set(served)].toSorted()).toEqual([...Object.keys(examples), ...Object.keys(elsewhere)].toSorted())
@@ -427,6 +430,27 @@ describe.each(isFor((least) => least !== 'open'))('%s', (route, { gives, least, 
   })
 })
 
+test('an address of the pages of a base goes to them, whatever is in it', async () => {
+  const { app, close } = await room.copy()
+  for (const [path, to] of [
+    ['a_1/p_2', 'a_1/p_2'],
+    ['a_1', 'a_1'],
+    ['a%2F%2Fevil.example/a%20page', 'a%2F%2Fevil.example/a%20page'],
+  ]) {
+    const response = await app.request(`/app/${path}`)
+    expect([response.status, response.headers.get('Location')]).toEqual([302, `/#app/${to}`])
+  }
+  await close()
+})
+test('an agent without a key is asked for one, and a page on another site may not ask', async () => {
+  const { app, close } = await room.copy()
+  const ask = (headers: Record<string, string>) => app.request('/mcp', { method: 'POST', headers, body: '{}' })
+  const response = await ask({ 'Content-Type': 'application/json' })
+  expect(response.status).toBe(401)
+  expect(response.headers.get('WWW-Authenticate')).toContain('Bearer')
+  expect((await ask({ Origin: 'https://evil.example' })).status).toBe(403)
+  await close()
+})
 test('a deleted base is gone for everybody, and only an owner brings it back', async () => {
   const { stock } = room,
     here = await room.copy(),
