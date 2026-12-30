@@ -2,7 +2,7 @@
   "maxLines": {
     "packages/engine/src/cells.ts": 509,
     "packages/engine/src/describe.ts": 649,
-    "packages/engine/src/edits/tables.ts": 619,
+    "packages/engine/src/edits/tables.ts": 581,
     "packages/engine/src/edits/workflows.ts": 642,
     "packages/engine/src/functions/pattern.ts": 545,
     "packages/engine/src/model.ts": 962,

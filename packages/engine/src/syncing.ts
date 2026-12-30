@@ -19,6 +19,7 @@ import {
   type Table,
   type Value,
 } from './model.ts'
+import { decimalSignOf } from './numbers.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import { apply, type Json, same } from './tree.ts'
 import { valueIn } from './values.ts'
@@ -305,10 +306,11 @@ function columnRead(
     field = { ...(field as FieldOf<'choice'>), options: [...options, option] }
     return option.id
   }
-  const values: (Value | null)[] = []
+  const values: (Value | null)[] = [],
+    sign = decimalSignOf(cells)
   for (const cell of cells) {
     const isBlank = cell.trim() === '',
-      value = isBlank ? null : valueIn(emptyBase, field, cell, make)
+      value = isBlank ? null : valueIn(emptyBase, field, cell, make, sign)
     if (isRefusal(value)) return undefined
     values.push(value)
   }
