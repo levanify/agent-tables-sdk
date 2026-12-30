@@ -168,8 +168,12 @@ export function createApp(parts: Parts): Hono<Env> {
         'WWW-Authenticate': agent.headers.get('WWW-Authenticate') ?? 'Bearer',
       })
     }
+    const trace = c.req.header('x-kit-trace')
     return agent.scopes.includes('read')
-      ? agentOf(agent)
+      ? {
+          ...agentOf(agent),
+          ...(agent.kit && trace && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(trace) ? { trace } : {}),
+        }
       : c.json({ refused: 'not_allowed', message: 'This agent may not read bases. Connect it again and let it' }, 403)
   }
   // Before anything of a request is read. Files and what is open to everybody have limits of their own.

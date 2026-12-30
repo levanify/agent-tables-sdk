@@ -11,6 +11,8 @@ export interface Person {
  */
 export interface Actor {
   readonly identity: Identity
+  readonly connection?: string
+  readonly trace?: string
   readonly person: Person
   readonly via: 'web' | 'agent'
   /** What others see beside a change. */
@@ -28,6 +30,7 @@ export function agentOf(identity: AgentIdentity): Actor {
     { person } = personOf(identity)
   return {
     ...{ identity, person, via: 'agent' },
+    connection: agent.id,
     shownAs: `${agent.name} for ${person.name}`,
     mayEdit: scopes.includes('write'),
     mayPublish: scopes.includes('publish'),

@@ -281,7 +281,7 @@ test('an agent works through MCP, is named, and is held to the same rules', asyn
   expect((await call('list_bases', { text: 'Stock' })).bases).toEqual([])
   // What Agent Kit goes by: docs/product-contract.md there.
   expect(await forKit('list_bases')).toEqual({
-    tool: { v: 1, home: { search: 'text' } },
+    tool: { v: 1, actionVersion: 1, scope: 'read', retry: 'read', home: { search: 'text' } },
     result: {
       items: [
         {
@@ -418,4 +418,55 @@ test('an agent renames, copies and restores a base, as far as its person may', a
   }
   expect((await (await agentOf(ann, false))(`/bases/${base}/duplicate`, { title: 'Mine' })).status).toBe(403)
   expect(await titles()).toEqual(['Clients', 'Next year'])
+})
+
+test('a keyed operation commits once across HTTP and MCP and only the same connection may check it', async () => {
+  const { app, agent, ben, base, ann, give } = await shared()
+  const pass = agent(ben)
+  const request = (token: string, path: string, data?: object) =>
+    app.request('/v1/bases/' + base + path, {
+      method: data ? 'POST' : 'GET',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    })
+  const body = { operationKey: '1234', revision: 1, says: 'Add one', edits: [add('r_liz', { Name: 'Liz' })] }
+  const [a, b] = await Promise.all([request(pass, '/edits', body), request(pass, '/edits', body)])
+  const result = await a.json()
+  expect(result).toMatchObject({ revision: 2, made: ['r_liz'] })
+  expect(await b.json()).toEqual(result)
+  expect((await request(pass, '/edits', { ...body, says: 'different' })).status).toBe(409)
+  expect((await request(agent(ann), '/outcome?operationKey=1234')).status).toBe(404)
+  const client = new Client({ name: 'test', version: '1' })
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(origin + '/mcp'), {
+      fetch: async (url, init) => app.request(String(url), init as RequestInit),
+      requestInit: { headers: { authorization: 'Bearer ' + pass } },
+    }),
+  )
+  closing.push(() => void client.close())
+  const call = (name: string, args: object) => client.callTool({ name, arguments: { base, ...args } })
+  expect((await call('edit_base', body)).structuredContent).toEqual(result)
+  expect((await call('edit_outcome', { operationKey: '1234' })).structuredContent).toMatchObject({
+    revision: 2,
+    status: 'committed',
+  })
+  expect((await call('read_record', { table: 't_people', record: 'r_liz' })).structuredContent).toMatchObject({
+    record: { id: 'r_liz' },
+  })
+  const legacy = { changeId: 'test', revision: 2, says: 'Price', edits: [set('r_liz', { Deal: 1 })] }
+  for (const [cost, revision] of [
+    [1, 3],
+    [1, 3],
+    [2, 4],
+  ] as const) {
+    const r = await request(pass, '/edits', {
+      ...legacy,
+      revision: cost === 2 ? 3 : 2,
+      edits: [set('r_liz', { Deal: cost })],
+    })
+    expect(await r.json()).toMatchObject({ revision })
+  }
+  await give(null)
+  expect((await request(pass, '/outcome?operationKey=1234')).status).toBe(404)
+  expect((await call('read_record', { table: 't_people', record: 'r_liz' })).isError).toBe(true)
 })

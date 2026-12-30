@@ -27,6 +27,7 @@ const textFields = new Set([
   'find',
   'replace',
   'link',
+  'operationKey',
 ])
 
 /** The same actions as the MCP tools, for programs. Every request says which agent it is and never brings a cookie. */
@@ -103,7 +104,7 @@ export function describeApi(origin: string) {
     openapi: '3.1.0',
     info: {
       title: 'Agent Tables',
-      version: '0.7.0',
+      version: '0.8.0',
       description: 'Read and change bases. The MCP server at /mcp does the same.',
     },
     servers: [{ url: `${origin}/v1` }],

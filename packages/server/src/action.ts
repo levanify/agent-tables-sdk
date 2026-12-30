@@ -31,6 +31,7 @@ function ownId<Asked extends object>(name: string, asked: Asked): Asked {
   const wish = 'edits' in asked ? { ...asked, revision: undefined } : asked
   return { ...asked, changeId: printOf(JSON.stringify([name, wish], sorted)) }
 }
+export const fingerprint = (input: object) => printOf(JSON.stringify(input, sorted))
 export function action<Shape extends z.ZodRawShape>(
   about: Omit<Action, 'input' | 'run'>,
   shape: Shape,

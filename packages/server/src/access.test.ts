@@ -498,6 +498,7 @@ test('no action gives somebody anything that is hidden from them, whatever they 
   /** What to send for each part an action can take. An action with another part it needs has to say here what for. */
   const parts: Readonly<Record<string, readonly unknown[]>> = {
     base: [base],
+    operationKey: ['no-receipt'],
     table: ['t_deals', 't_tasks', 't_zebra', 'Zebra pay', synced],
     record: ['r_one', 'r_three', 'r_call', 'r_zebraTwo', 'r_zebraPay'],
     records: [['r_one'], ['r_zebraTwo']],
