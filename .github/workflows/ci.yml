@@ -1,51 +1,59 @@
-name: CI
-
+name: ci
 on:
+  push: { branches: [main] }
   pull_request:
-  push:
-    branches: [main]
-
-permissions:
-  contents: read
-
+permissions: { contents: read }
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
+  # Branch protection asks for this name.
   check:
-    name: Lint, types, tests and build
+    name: check
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      matrix:
-        node: [22, 24]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ matrix.node }}
-          cache: pnpm
+        with: { node-version-file: .node-version, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
+      # Exactly what an agent runs before it is done.
+      - run: pnpm check
 
-  image:
-    name: Docker image
+  # The built page and the panel for chats, in the Chrome that GitHub has installed.
+  browser:
+    name: browser
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:browser
+
+  # What people run. What it holds has to be there after a restart.
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - run: echo "OWNER_KEY=$(openssl rand -hex 24)" > .env
       - run: docker compose up --build --detach --wait
-      - run: curl --fail --silent http://localhost:4500/healthz
-      - run: curl --fail --silent http://localhost:4500/ | grep -q "Agent Tables"
+      - run: |
+          . ./.env
+          at=http://localhost:4500
+          curl -fsS $at/ | grep -q "Agent Tables"
+          curl -sS -o /dev/null -c jar -H "Origin: $at" --data-urlencode "key=$OWNER_KEY" -d return=/ $at/access/signin
+          curl -fsS -b jar -H "Origin: $at" -H "Content-Type: application/json" -d '{"name":"Teas"}' $at/api/bases
+          docker compose restart
+          docker compose up --detach --wait
+          curl -fsS -b jar $at/api/bases | grep -q Teas
       - if: failure()
         run: docker compose logs

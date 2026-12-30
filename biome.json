@@ -109,6 +109,32 @@
       }
     },
     {
+      "includes": ["packages/react/src/**", "app/src/page/**", "app/src/extensions/**", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": {
+                    "importNames": ["useEffect", "useLayoutEffect", "useInsertionEffect"],
+                    "message": "Load data through app/src/page/resource.ts, and act in the event that asks for it."
+                  }
+                },
+                "patterns": [
+                  {
+                    "group": ["@agent-tables/server", "**/server/**"],
+                    "message": "A page knows the server only by its addresses. Ask through the page's client."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/engine/src/**"],
       "linter": {
         "rules": {

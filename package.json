@@ -1,6 +1,6 @@
 {
   "name": "agent-tables-sdk",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -13,13 +13,14 @@
     "build": "pnpm --filter @agent-tables/app build",
     "start": "pnpm --filter @agent-tables/app start",
     "typecheck": "tsc -p .",
-    "lint": "biome check .",
+    "lint": "biome check . --error-on-warnings",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
     "world": "node packages/react/scripts/world.ts",
     "words": "node packages/react/scripts/words.ts",
     "standard": "node scripts/standard.mjs",
     "format": "biome check --write .",
+    "release": "scripts/release.sh",
     "check": "pnpm standard && pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
