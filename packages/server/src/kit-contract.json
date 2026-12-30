@@ -1,0 +1,74 @@
+{
+  "add_file": {
+    "version": 1,
+    "shape": "b8f01d5026f26841"
+  },
+  "base_history": {
+    "version": 1,
+    "shape": "7fc8258e8a2f9b73"
+  },
+  "create_base": {
+    "version": 1,
+    "shape": "bfde123a0270a9e8"
+  },
+  "edit_base": {
+    "version": 1,
+    "shape": "59f14ccdb332dfd0"
+  },
+  "edit_outcome": {
+    "version": 1,
+    "shape": "a65b44a7afe301ad"
+  },
+  "export_csv": {
+    "version": 1,
+    "shape": "74b48f08f8543577"
+  },
+  "find_duplicates": {
+    "version": 1,
+    "shape": "4b14a3a59c6e9078"
+  },
+  "import_csv": {
+    "version": 1,
+    "shape": "2a875adda9f904e1"
+  },
+  "list_bases": {
+    "version": 1,
+    "shape": "91e593dda55b1d25"
+  },
+  "list_edits": {
+    "version": 1,
+    "shape": "dbd06db7bebdf1c0"
+  },
+  "list_functions": {
+    "version": 1,
+    "shape": "c3d34ce75dc0cf1e"
+  },
+  "read_base": {
+    "version": 1,
+    "shape": "4e03b3b01cc76ce6"
+  },
+  "read_file": {
+    "version": 1,
+    "shape": "5ac948b9dedb866e"
+  },
+  "read_record": {
+    "version": 1,
+    "shape": "16585ed07cf04892"
+  },
+  "read_records": {
+    "version": 1,
+    "shape": "ccdacd1a16efd1bf"
+  },
+  "record_history": {
+    "version": 1,
+    "shape": "a6113a2532a203f8"
+  },
+  "summarize_records": {
+    "version": 1,
+    "shape": "752a2ca78575a228"
+  },
+  "undo_change": {
+    "version": 1,
+    "shape": "f432b43e55b083f2"
+  }
+}
