@@ -243,6 +243,20 @@ describe('a synced table', () => {
     server.clock.pass(10 * second)
     expect((await status(server, base)).problem).toBeNull()
   })
+  test('a slow update leaves the source as easy to change as before', async () => {
+    const server = await setUp()
+    const { base } = await report(server)
+    // Each look at the clock is this much later, so an update seems to take a while.
+    let now = 0
+    const slow = vi.spyOn(performance, 'now').mockImplementation(() => (now += 333.333))
+    await server.edit(server.sales, deal('r_ada', 6))
+    server.clock.pass(10 * second)
+    expect(await server.rows(base, 'Deals')).toEqual(['Ada|6|'])
+    slow.mockRestore()
+    await server.edit(server.sales, deal('r_ada', 7))
+    server.clock.pass(minute)
+    expect(await server.rows(base, 'Deals')).toEqual(['Ada|7|'])
+  })
   test('does not run round in a circle forever', async () => {
     const server = await setUp()
     const { base } = await report(server)
