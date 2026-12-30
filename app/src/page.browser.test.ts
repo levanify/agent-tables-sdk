@@ -134,6 +134,7 @@ test('when both wrote in a cell, the page asks whose text stays', async () => {
   await question.getByText('New by Bob').waitFor()
   // Going back leaves what was typed in the box.
   await question.getByRole('button', { name: 'Cancel' }).click()
+  await question.waitFor({ state: 'detached' })
   expect(await box.inputValue()).toBe('New by Ann')
   await box.press('Enter')
   await question.getByRole('button', { name: 'Take theirs' }).click()
