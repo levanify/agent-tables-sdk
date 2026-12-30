@@ -1,12 +1,13 @@
 // biome-ignore lint/suspicious/noImportCycles: a filter reads cells, and a rollup counts the records that pass a filter.
-import { type Cell, cell, gather, isList, numberText, textOf } from './cells.ts'
+import { type Cell, cell, gather, isList, lookOf, numberText, textOf } from './cells.ts'
 import { dayOf, daysOf } from './days.ts'
-import { exactDuration } from './durations.ts'
+import { exactDuration, secondsIn } from './durations.ts'
 import { rulesIn } from './filters.ts'
 import {
   type Base,
   type Field,
   type Filter,
+  isWorkedOut,
   type Measure,
   type Row,
   type Rule,
@@ -15,6 +16,7 @@ import {
   type Table,
   type Value,
 } from './model.ts'
+import { numberFrom } from './numbers.ts'
 import { distance, pointOf } from './places.ts'
 
 export { dayOf }
@@ -30,6 +32,16 @@ function order(field: Field, a: Cell, b: Cell): number {
   if (isDate(field)) return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0
   return collator.compare(String(a), String(b))
 }
+/** What a rule names, as the number that a worked-out field has: only its values tell that it has numbers. */
+function asNumber(base: Base, table: Table, field: Field, wanted: Value): Value {
+  if (typeof wanted !== 'string') return wanted
+  const look = lookOf(base, field, table).field
+  if (look.kind === 'duration') return secondsIn(wanted, look.seconds) ?? wanted
+  const prefix = look.kind === 'counter' ? (look.prefix ?? '') : '',
+    text = wanted.trim(),
+    hasPrefix = text.toLowerCase().startsWith(prefix.toLowerCase())
+  return numberFrom(hasPrefix ? text.slice(prefix.length) : text, look.kind === 'number' ? look.symbol : '') ?? wanted
+}
 const isSaid = (value: Rule['value']): value is Value =>
   value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)
 /** Less than 0 is before what the rule names, 0 is in it, more is after it. A day covers all its hours. */
@@ -39,30 +51,33 @@ function placed({ zone }: Base, field: Field, now: Value, wanted: Value): number
     have = from.length === 10 ? String(now).slice(0, 10) : String(now)
   return have < from ? -1 : have > to ? 1 : 0
 }
-function passes(base: Base, table: Table, row: Row, { field: id, test, value: wanted, to }: Rule): boolean {
+function passes(base: Base, table: Table, row: Row, { field: id, test, value: written, to: until }: Rule): boolean {
   const field = table.fields[id]
   if (field === undefined) return true
   const now = cell(base, table, row, field)
   if (field.kind === 'checkbox') {
     const isOn = now === true
-    return test === 'empty' ? !isOn : test === 'filled' ? isOn : (test === 'isNot') !== (isOn === (wanted === true))
+    return test === 'empty' ? !isOn : test === 'filled' ? isOn : (test === 'isNot') !== (isOn === (written === true))
   }
   if (test === 'empty') return now === undefined
   if (test === 'filled') return now !== undefined
   if (test === 'hasPoint' || test === 'noPoint') return pointsIn(now).length > 0 === (test === 'hasPoint')
   // A rule that is not finished yet lets everything pass.
-  if (!isSaid(wanted) || ((test === 'between' || test === 'near') && !isSaid(to))) return true
+  if (!isSaid(written) || ((test === 'between' || test === 'near') && !isSaid(until))) return true
   if (test === 'near') {
-    const middle = pointOf(wanted)
-    return middle === undefined || pointsIn(now).some((point) => distance(middle, point) <= Number(to))
+    const middle = pointOf(written)
+    return middle === undefined || pointsIn(now).some((point) => distance(middle, point) <= Number(until))
   }
   if (test === 'contains' || test === 'containsNot' || test === 'startsWith' || test === 'endsWith') {
     const text = textOf(base, field, now, table).toLowerCase(),
-      part = String(wanted).toLowerCase()
+      part = String(written).toLowerCase()
     if (test === 'startsWith') return text.startsWith(part)
     if (test === 'endsWith') return text.endsWith(part)
     return text.includes(part) === (test === 'contains')
   }
+  const isNumber = typeof now === 'number' && isWorkedOut(field),
+    wanted = isNumber ? asNumber(base, table, field, written) : written,
+    to = isNumber && isSaid(until) ? asNumber(base, table, field, until) : until
   const list: readonly string[] = Array.isArray(wanted) ? wanted : [String(wanted)]
   if (test === 'anyOf' || test === 'noneOf' || test === 'allOf') {
     const mine: readonly string[] = Array.isArray(now) ? now : now === undefined ? [] : [String(now)]
@@ -225,19 +240,23 @@ export function branches(
       return { ...group, field, path, inside: branches(base, table, group.rows, rest, false, path) }
     })
 }
-/** Counts records, or adds up one of their fields. */
-export function measured(base: Base, table: Table, rows: readonly Row[], { how, field: id }: Measure): number | string {
+/** Counts records, or adds up one of their fields. Undefined when there is nothing to take it from. */
+export function measured(
+  base: Base,
+  table: Table,
+  rows: readonly Row[],
+  { how, field: id }: Measure,
+): number | string | undefined {
   const field = id === undefined ? undefined : table.fields[id]
   if (how === 'count' || field === undefined) return rows.length
-  return (
-    gather(
-      rows.map((row) => cell(base, table, row, field)),
-      how,
-    ) ?? 0
+  return gather(
+    rows.map((row) => cell(base, table, row, field)),
+    how,
   )
 }
-export function measuredText(table: Table, { how, field: id }: Measure, value: number | string): string {
+export function measuredText(table: Table, { how, field: id }: Measure, value: number | string | undefined): string {
   const field = id === undefined ? undefined : table.fields[id]
+  if (value === undefined) return ''
   return typeof value !== 'number'
     ? value
     : how !== 'count' && field?.kind === 'number'

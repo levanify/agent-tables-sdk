@@ -181,8 +181,11 @@ export function chartOf(base: Base, table: Table, widget: Drawn, rows: readonly 
     all =
       isDate(by) && every !== undefined && addsUp(measure) && !timeless.includes(kind) ? withQuiet(found, every) : found
   const total = point({ key: ' total', name: 'Total', rows })
-  // A blank has no place on a line.
-  if (isTrend) return { points: all.filter(({ key }) => key !== '').map(point), series, more: 0, total }
+  // A blank has no place on a line, and neither has the average of nothing.
+  if (isTrend) {
+    const has = ({ key, rows }: Group) => key !== '' && measured(base, table, rows, measure) !== undefined
+    return { points: all.filter(has).map(point), series, more: 0, total }
+  }
   const sort = sortOf(table, widget)
   // Nobody is at a stage that has no name.
   const points = (kind === 'funnel' ? all.filter(({ key }) => key !== '') : all).map(point),
@@ -247,12 +250,14 @@ export function figureOf(base: Base, table: Table, widget: Drawn, rows: readonly
   const { measure, target, compare } = widget,
     of = fieldIn(table, measure.field),
     date = fieldIn(table, compare?.field)
-  const said = (value: number | string) =>
-    typeof value === 'string' && of !== undefined && isDate(of)
-      ? value.slice(0, 10)
-      : typeof value === 'string' && of !== undefined
-        ? textOf(base, of, value, table)
-        : measuredText(table, measure, value)
+  const said = (value: number | string | undefined) =>
+    value === undefined
+      ? '–'
+      : typeof value === 'string' && of !== undefined && isDate(of)
+        ? value.slice(0, 10)
+        : typeof value === 'string' && of !== undefined
+          ? textOf(base, of, value, table)
+          : measuredText(table, measure, value)
   const from = compare === undefined || date === undefined ? undefined : startOf(today, compare.every),
     inPeriod = (start: string) =>
       rows.filter((row) => {

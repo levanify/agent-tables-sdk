@@ -12,7 +12,7 @@ import {
   type Table,
   type Value,
 } from './model.ts'
-import { type DecimalSign, plainDigits } from './numbers.ts'
+import { type DecimalSign, numberFrom } from './numbers.ts'
 import { peopleHere, personName } from './people.ts'
 import { longestPlace, placeIn } from './places.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
@@ -60,16 +60,7 @@ export function dateIn(text: string, withTime: boolean, zone?: string): string |
 }
 function numberIn(input: Json, field: FieldOf<'number'>, sign?: DecimalSign): number | undefined {
   if (typeof input === 'number') return Number.isFinite(input) ? input : undefined
-  // The pattern below takes far too long for a very long text, and no number is that long.
-  if (typeof input !== 'string' || input.length > 400) return undefined
-  const written = input.replaceAll(/\s/g, '').replace(field.symbol, ''),
-    percent = written.endsWith('%'),
-    text = plainDigits(percent ? written.slice(0, -1) : written, sign)
-  if (text === undefined || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return undefined
-  const number = Number(text)
-  // A code with so many digits would come back as another one.
-  if (/^[-+]?\d{16,}$/.test(text) && BigInt(number) !== BigInt(text)) return undefined
-  return Number.isFinite(number) ? (percent ? number / 100 : number) : undefined
+  return typeof input === 'string' ? numberFrom(input, field.symbol, sign) : undefined
 }
 /** Records and people can also be written the way they are read, as {"id": ..., "name": ...}. */
 const listIn = (input: Json): readonly string[] | undefined => {

@@ -635,14 +635,14 @@ export function summary(
   const measure: Measure = { how: ask.measure?.how ?? 'count', ...(of === undefined ? {} : { field: of.id }) }
   return {
     records: rows.length,
-    value: measured(base, table, rows, measure),
+    value: measured(base, table, rows, measure) ?? null,
     ...(by === undefined
       ? {}
       : {
           groups: groups(base, table, rows, by).map((group) => ({
             [by.name]: group.name === '' ? null : group.name,
             records: group.rows.length,
-            value: measured(base, table, group.rows, measure),
+            value: measured(base, table, group.rows, measure) ?? null,
           })),
         }),
   }
