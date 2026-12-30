@@ -28,8 +28,9 @@ import {
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isZone, nextAfter } from '../schedule.ts'
 import { find, valueIn } from '../values.ts'
-import { type Context, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey } from './edit.ts'
-import { deleting, each, filterIn, filterInput, type Held, idOf, sortInput, sortsIn } from './screens.ts'
+import { deleting } from './deleting.ts'
+import { type Context, each, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey } from './edit.ts'
+import { filterIn, filterInput, type Held, idOf, sortInput, sortsIn } from './rules.ts'
 
 const mostWorkflows = 100,
   mostSteps = 50

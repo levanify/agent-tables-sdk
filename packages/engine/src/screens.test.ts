@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { z } from 'zod'
 import { chartOf, dotsOf, figureOf, rowsOf } from './charts.ts'
 import { describeBase } from './describe.ts'
-import { mended } from './edits/screens.ts'
+import { mended } from './edits/forms.ts'
 import { type Answers, asked, endOf, openForm, prefilled, submission } from './forms.ts'
 import { nudged, placesOf, withPlace } from './layout.ts'
 import {

@@ -39,6 +39,7 @@ import {
   before,
   type Context,
   chain,
+  each,
   edit,
   fieldKey,
   idFor,
@@ -50,7 +51,7 @@ import {
   tableKey,
 } from './edit.ts'
 import { addressProblem, countingIn, given, withOptions } from './field-options.ts'
-import { each, filterInput } from './screens.ts'
+import { filterInput } from './rules.ts'
 
 export const mostFields = 200
 export const mostTables = 100
