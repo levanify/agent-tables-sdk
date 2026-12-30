@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { type Done, type RawEdit, undoOf } from './change.ts'
 import { type Base, emptyBase } from './model.ts'
 import { isRefusal } from './refusal.ts'
-import { attempt, made, tableNamed } from './testing.ts'
+import { attempt, crm, made, tableNamed } from './testing.ts'
 
 const clients = made(
   emptyBase,
@@ -62,4 +62,12 @@ test('a new kind that somebody has written in is not undone', () => {
   expect(undoOf(changed.base, changed)).toMatchObject({ base: clients })
   expect(undoOf(made(changed.base, write('r_2', 'Amount', 9)), changed)).toMatchObject(builtOn)
   expect(isRefusal(undoOf(made(changed.base, write('r_2', 'Name', 'Bob')), changed))).toBe(false)
+})
+test.each<RawEdit>([
+  { edit: 'deleteTable', table: 'Companies' },
+  { edit: 'deleteField', table: 'People', field: 'Company' },
+])('$edit is undone, also when a link went to a record that was deleted before', (edit) => {
+  const before = made(crm, { edit: 'deleteRecords', table: 'Companies', records: ['r_acme'] }),
+    change = done(before, edit)
+  expect(undoOf(change.base, change)).toMatchObject({ base: { tables: before.tables } })
 })
