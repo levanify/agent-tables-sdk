@@ -49,6 +49,7 @@ import type { Crowd } from './crowd.ts'
 import { type Files, hasFile, notAdded } from './files.ts'
 import { type Actor, connectionOf, mayOnlyRead } from './people.ts'
 import type { Store } from './store.ts'
+import { mayNotPublish, mayShow } from './strangers.ts'
 import { newId } from './tokens.ts'
 import { Trail } from './trail.ts'
 
@@ -170,11 +171,7 @@ export class Bases {
   }
   /** Whether the actor may open something of this base to people without an account. */
   mayPublish(actor: Actor, base: string): Refusal | undefined {
-    if (!actor.mayPublish)
-      return refuse(
-        'not_allowed',
-        'This agent may not open anything to people without an account. Its person can do it, or connect it again and let it publish',
-      )
+    if (!actor.mayPublish) return mayNotPublish()
     return this.mayBePublic(base)
       ? undefined
       : refuse('not_allowed', 'Your organization does not allow opening things to the internet. Ask an admin')
@@ -743,10 +740,9 @@ export class Bases {
       const now = this.open(actor, base)
       if (isRefusal(now)) return now
       const done = make(whole, now)
-      // Not only the edit of a form opens it. Undo and an earlier version can too.
-      const opens =
-        !isRefusal(done) && Object.entries(done.base.forms).some(([id, { open }]) => open && !whole.forms[id]?.open)
-      return (opens ? this.mayPublish(actor, base) : undefined) ?? done
+      return isRefusal(done)
+        ? done
+        : (mayShow({ store: this.#store, bases: this }, actor, base, whole, done.base) ?? done)
     })
     if (isRefusal(saved)) return saved
     const { change } = saved

@@ -121,6 +121,7 @@ export { canPair } from './matching.ts'
 export { afterStep, allSteps, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
 export * from './model.ts'
 export { mostLevels, type Outlined, outlineOf } from './outline.ts'
+export { type LinkedView, showsMore } from './outside.ts'
 export {
   type Choice,
   canFill,

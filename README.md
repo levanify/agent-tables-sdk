@@ -195,7 +195,11 @@ edit you mean to make. The same request with the same key again changes nothing 
 `GET /v1/bases/:base/outcome?operationKey=...` says whether it was done. Only the same connection can ask.
 
 Sharing a base, deleting it and connecting agents are only on the page, so that text an agent reads in a
-base cannot talk it into them. An agent opens a form or makes a public link only if its person lets it publish.
+base cannot talk it into them.
+
+An agent needs `publish` from its person for whatever shows more to people without an account: a public link, an open
+form, another column, question, option or record in one of these through a change of its settings, and another password
+for a form or none. New records and values need only `write`, and a view with a link shows them if they pass its filter.
 
 A change webhook sends a `POST` for each change: `{hook, base, change, revision, at, by, via, says, changes}`. Each of
 `changes` has its `kind` (`added`, `changed`, `deleted` or `commented`), its `table` and `record`, and the `values` that

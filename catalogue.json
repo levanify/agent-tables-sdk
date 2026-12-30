@@ -1053,6 +1053,7 @@
     "@agent-tables/engine showsEach": [
       "packages/engine/src/fields.test.ts: shows who and when, and before any change who made it"
     ],
+    "@agent-tables/engine showsMore": ["packages/server/src/strangers.test.ts: undo does not show more either"],
     "@agent-tables/engine signedAs": ["app/src/page/places.test.ts: signatures show as they were made"],
     "@agent-tables/engine sizeOf": [
       "app/src/extensions/extensions.test.ts: a widget of an extension is kept in the base, and its text shows where the extension is missing"

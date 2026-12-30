@@ -23,7 +23,7 @@
     "packages/server/src/ai.ts": 560,
     "packages/server/src/automation.test.ts": 602,
     "packages/server/src/automation.ts": 565,
-    "packages/server/src/bases.ts": 923,
+    "packages/server/src/bases.ts": 919,
     "packages/server/src/notify.test.ts": 576,
     "packages/server/src/syncs.test.ts": 607,
     "packages/server/src/syncs.ts": 527

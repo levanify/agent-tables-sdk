@@ -25,6 +25,7 @@ import type { Files } from './files.ts'
 import { Limits } from './limits.ts'
 import type { Actor } from './people.ts'
 import type { Store } from './store.ts'
+import { mayNotPublish } from './strangers.ts'
 import { hashPassword, passwordMatches, printOf } from './tokens.ts'
 
 const minute = 60_000,
@@ -150,6 +151,8 @@ export class Forms {
       return refuse('not_allowed', 'Not all of this base is open to you, so you cannot set up its forms. Ask an owner')
     const form = find('form', open.base.forms, key)
     if (isRefusal(form)) return form
+    // Whoever knows the new one could tell it to anybody, so it opens the form as much as no password does.
+    if (!actor.mayPublish && this.#hashOf(base, form.id) !== undefined) return mayNotPublish()
     if (password === null) this.#store.run('DELETE FROM form_passwords WHERE base = ? AND form = ?', base, form.id)
     else
       this.#store.run(
