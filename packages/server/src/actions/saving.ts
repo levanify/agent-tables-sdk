@@ -1,5 +1,5 @@
 /** How an agent saves edits, and what it hears of them. */
-import { isRefusal, pushesOthers, type RawEdit, unseenStay } from '@agent-tables/engine'
+import { type Change, isRefusal, pushesOthers, type RawEdit, unseenStay } from '@agent-tables/engine'
 import type { Result } from '../action.ts'
 import type { Parts } from '../http.ts'
 import type { Actor } from '../people.ts'
@@ -9,6 +9,7 @@ import { newId } from '../tokens.ts'
 export const sessionOf = (actor: Actor) => `agent ${actor.person.id} ${actor.shownAs}`
 
 const mostMade = 500
+/** What an agent hears of an edit. The same changeId again gives the first change, so `how` gets that one. */
 export function save(
   bases: Parts['bases'],
   actor: Actor,
@@ -18,6 +19,7 @@ export function save(
   says: string,
   changeId = newId(''),
   operation?: { intent: string; fingerprint: string },
+  how?: (change: Change) => object,
 ): Result {
   const change = bases.edit(actor, base, {
     changeId,
@@ -47,5 +49,6 @@ export function save(
     made,
     ...(records > mostMade ? { madeRecords: records } : {}),
     ...(isPart ? { note: unseenStay } : {}),
+    ...how?.(change),
   }
 }

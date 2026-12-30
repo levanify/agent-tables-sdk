@@ -219,16 +219,13 @@ export const recordActions = [
       const found = wouldReplace(now, asked)
       if (isRefusal(found)) return found
       const edits = replacingEdits(found.table.id, found.all)
-      if (edits.length === 0) return refuse('no_change', 'There is nothing to replace')
-      const says = `Replace "${asked.find.slice(0, 80)}" with "${asked.replace.slice(0, 80)}"`,
-        done = save(bases, actor, asked.base, revision, edits, says, changeId)
-      return isRefusal(done)
-        ? done
-        : {
-            ...done,
-            replaced: found.all.filter(({ problem }) => problem === undefined).length,
-            left: found.all.filter(({ problem }) => problem !== undefined).length,
-          }
+      const says = `Replace "${asked.find.slice(0, 80)}" with "${asked.replace.slice(0, 80)}"`
+      // Text that was replaced is not found again, so when this is sent twice, only the change tells what it did.
+      const done = save(bases, actor, asked.base, revision, edits, says, changeId, undefined, ({ puts }) => ({
+        replaced: puts.filter(({ at }) => at.split('/')[4] === 'values').length,
+        left: found.all.filter(({ problem }) => problem !== undefined).length,
+      }))
+      return isRefusal(done) && edits.length === 0 ? refuse('no_change', 'There is nothing to replace') : done
     },
   ),
 ] as const
