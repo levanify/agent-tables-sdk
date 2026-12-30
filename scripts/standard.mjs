@@ -125,6 +125,8 @@ for (const [path, { version, dependencies, devDependencies }] of manifests) {
 for (const [path, text] of workflows) {
   if (/node-version:\s*['"]?\d/.test(text)) report("toolchain", path, "Use `node-version-file: .node-version`.");
   for (const [, version] of text.matchAll(/bun-version:\s*['"]?([\d.]+)/g)) if (version !== BUN) report("toolchain", path, `Use Bun ${BUN}.`);
+  for (const [, action] of text.matchAll(/\buses:\s*["']?([^\s"'#]+)/g))
+    if (!/^(\.\/|levanify\/)|@[0-9a-f]{40}$/.test(action)) report("pinned", path, `Pin ${action} to a commit, with its version as a comment. Whoever has a tag can move it.`);
   if (/--prerelease\b|prerelease:\s*true/.test(text)) report("release", path, "Publish plain numbered releases, not prereleases.");
 }
 for (const path of ours.filter((path) => /(^|\/)[^/]*Dockerfile[^/]*$/.test(path)))
