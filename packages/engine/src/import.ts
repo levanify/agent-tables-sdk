@@ -1,6 +1,6 @@
 import { type Cell, cell, textOf } from './cells.ts'
 import { idsFrom, type RawEdit, request } from './change.ts'
-import { batch, fieldFor, headingsOf, type Input } from './csv.ts'
+import { batch, fieldFor, headingsOf, type Input, isBlank } from './csv.ts'
 import { isUnique, keyOfUnique } from './edits/limits.ts'
 import { mostRecords } from './edits/records.ts'
 import {
@@ -171,7 +171,7 @@ export function importInto(
       writes: Record<string, Json> = {}
     for (const [at, field] of fields.entries()) {
       const input = row[at]
-      if (field === undefined || input === undefined || input === '') continue
+      if (field === undefined || input === undefined || isBlank(input)) continue
       const value = read(field, input)
       if (isRefusal(value)) problems.push({ line, field: field.name, message: value.message })
       else if (value !== null || field.kind === 'checkbox') {

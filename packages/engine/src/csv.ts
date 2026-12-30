@@ -61,6 +61,8 @@ export const batch = 1_000
 export const mostColumns = 100
 /** A cell of a file. A spreadsheet knows numbers and checks, a text file has only text. Dates are text. */
 export type Input = string | number | boolean
+/** Some programs write a space, or a tab, where a cell has nothing. */
+export const isBlank = (input: Input): boolean => typeof input === 'string' && input.trim() === ''
 /** The headings of a file as names for fields: never blank, and each one once. */
 export function headingsOf(first: readonly Input[], columns: number): readonly string[] {
   const names: string[] = []
@@ -122,7 +124,7 @@ export function tableFromRows(
       fields.flatMap(({ name, kind }, at) => {
         const value = row[at] ?? ''
         // An option can look like a number, but it is found by its name.
-        return value === '' ? [] : [[name, kind === 'number' || kind === 'checkbox' ? value : String(value)]]
+        return isBlank(value) ? [] : [[name, kind === 'number' || kind === 'checkbox' ? value : String(value)]]
       }),
     ),
   }))
