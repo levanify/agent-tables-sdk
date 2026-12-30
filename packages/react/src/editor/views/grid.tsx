@@ -48,6 +48,7 @@ import {
   type Box,
   boxOf,
   columnsOf,
+  drawn,
   edgeWidth,
   isIn,
   type Line,
@@ -129,7 +130,6 @@ export function Grid({
   const { lines, tops, isGrouped, toggle, shutAll } = useLines(base, table, view, rows, mayAdd)
   const { high, text: textLines } = rowSizes[view.rowHeight ?? 'short'],
     whole = tops.at(-1) ?? 0,
-    columns = columnsOf(widths, view.frozen ?? 1, seen.left, seen.width),
     hasSums = mayArrange || Object.keys(view.summaries ?? {}).length > 0,
     sumsHeight = hasSums ? lineHeight : 0
   const colorOf = colorsIn(base, table, view)
@@ -139,10 +139,11 @@ export function Grid({
       line = lines.findIndex((one) => one.kind === 'row' && one.row.id === place.row && one.group === place.group)
     return column < 0 || line < 0 ? undefined : { line, column }
   }
-  const rowsOf = (box: Box | undefined): readonly Row[] =>
-    box === undefined
-      ? []
-      : lines.slice(box.top, box.bottom + 1).flatMap((line) => (line.kind === 'row' ? [line.row] : []))
+  const written = writing === undefined ? undefined : spotOf(writing.at),
+    columns = columnsOf(widths, view.frozen ?? 1, seen.left, seen.width, written?.column)
+  const rowsIn = (top: number, bottom: number) =>
+    lines.slice(top, bottom + 1).flatMap((line) => (line.kind === 'row' ? [line.row] : []))
+  const rowsOf = (box: Box | undefined): readonly Row[] => (box === undefined ? [] : rowsIn(box.top, box.bottom))
   const choose = (next: Chosen | undefined) => {
     setChosen(next)
     if (picked === undefined) return
@@ -253,8 +254,6 @@ export function Grid({
       )
   }
 
-  const rowsIn = (top: number, bottom: number) =>
-    lines.slice(top, bottom + 1).flatMap((line) => (line.kind === 'row' ? [line.row] : []))
   /** Writes what the chosen cells continue to, and chooses all of it. */
   const fill = () => {
     fillTo(undefined)
@@ -586,9 +585,8 @@ export function Grid({
             }}
             shutAll={isGrouped ? shutAll : undefined}
           />
-          {lines.slice(top, bottom).map((line, index) => {
-            const lineAt = top + index,
-              style = { top: headHeight + (tops[lineAt] ?? 0), width: wide }
+          {drawn(lines, top, bottom, written?.line).map(({ line, lineAt }) => {
+            const style = { top: headHeight + (tops[lineAt] ?? 0), width: wide }
             if (line.kind === 'group')
               return (
                 <GroupHeading
