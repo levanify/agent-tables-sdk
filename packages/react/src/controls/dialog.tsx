@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { say, sayHeard } from '../words/say.ts'
 import { Press } from './press.tsx'
 
-const open = (dialog: HTMLDialogElement | null): void => {
+export const open = (dialog: HTMLDialogElement | null): void => {
   if (dialog !== null && !dialog.open) dialog.showModal()
 }
 export function Dialog({

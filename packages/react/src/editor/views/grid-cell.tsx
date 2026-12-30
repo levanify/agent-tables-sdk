@@ -1,6 +1,7 @@
 import { aiOf, type Base, type Cell, cell, type Field, type Json, type Row, type Table } from '@agent-tables/engine'
 import {
   type ClipboardEvent,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -8,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { BothWrote } from '../../cells/both-wrote.tsx'
 import { FilesCell } from '../../cells/files-input.tsx'
 import { type Act, pickFor, Stars, typed, typeOf } from '../../cells/input.tsx'
 import { Picker } from '../../cells/picker.tsx'
@@ -119,9 +121,12 @@ function TextWriting({
   readonly value: Cell
   readonly writing: Writing
 }): ReactNode {
-  const before = typed(field, value),
+  const now = typed(field, value),
+    /** What was there when the box opened. Somebody else may have changed it since. */
+    [before] = useState(now),
     ending = useRef<After | 'cancel' | 'scan'>('leave'),
-    [isScanning, setScanning] = useState(false)
+    [isScanning, setScanning] = useState(false),
+    [asked, ask] = useState<{ readonly box: HTMLElement; readonly mine: string; readonly after: After }>()
   const scan = () => {
     ending.current = 'scan'
     setScanning(true)
@@ -132,10 +137,13 @@ function TextWriting({
     'aria-label': field.name,
     defaultValue: start ?? before,
     // Every way out goes through here, so nothing is saved twice.
-    onBlur: ({ currentTarget: { value: text } }: { currentTarget: { value: string } }) => {
+    onBlur: ({ currentTarget: box }: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const text = box.value
       if (ending.current === 'scan') return
       if (ending.current === 'cancel') close()
-      else save(text === before ? undefined : text, ending.current)
+      else if (text === before || text === now) save(undefined, ending.current)
+      else if (now === before) save(text, ending.current)
+      else ask({ box, mine: text, after: ending.current })
     },
     onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       event.stopPropagation()
@@ -163,6 +171,23 @@ function TextWriting({
     onCut: (event: ClipboardEvent) => event.stopPropagation(),
     onPaste: (event: ClipboardEvent) => event.stopPropagation(),
   }
+  const question =
+    asked === undefined ? null : (
+      <Apart>
+        <BothWrote
+          name={field.name}
+          theirs={now}
+          mine={asked.mine}
+          keep={() => save(asked.mine, asked.after)}
+          take={() => save(undefined, asked.after)}
+          back={() => {
+            ask(undefined)
+            ending.current = 'leave'
+            asked.box.focus()
+          }}
+        />
+      </Apart>
+    )
   if (field.kind === 'barcode')
     return (
       <>
@@ -183,12 +208,18 @@ function TextWriting({
           <Icon name="camera" />
         </button>
         {isScanning ? <Scanner field={field} found={(text) => save(text, 'stay')} close={close} /> : null}
+        {question}
       </>
     )
-  return field.kind === 'long' ? (
-    <textarea {...shared} rows={5} />
-  ) : (
-    // Addresses are checked when saved, so a plain box is enough and can place the cursor.
-    <input {...shared} type={field.kind === 'date' ? typeOf(field) : 'text'} />
+  return (
+    <>
+      {field.kind === 'long' ? (
+        <textarea {...shared} rows={5} />
+      ) : (
+        // Addresses are checked when saved, so a plain box is enough and can place the cursor.
+        <input {...shared} type={field.kind === 'date' ? typeOf(field) : 'text'} />
+      )}
+      {question}
+    </>
   )
 }
