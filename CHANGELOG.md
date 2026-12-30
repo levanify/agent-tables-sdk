@@ -9,6 +9,23 @@
 - **Fixed: a file could not be imported** when a cell among numbers or dates held only a space. It is blank now.
 - **Fixed: a change could be answered with an error although it was saved.** It happened when another base filled a
   table from this one and its last update was slow.
+- **Fixed: writing at the same time as somebody else lost text.** An open cell of a grid wrote its old value over a new
+  one, and the text in a record vanished when somebody else saved the same field. What you type stays now, and if both
+  of you wrote, the page asks whose text to keep. Text in a cell also stays while you scroll, and Escape in a record
+  saves it.
+- **An agent needs `publish` for whatever shows more to people without an account**, not only for a new link or an open
+  form: a hidden column, another filter or another formula in a view with a link, more questions, options or time in an
+  open form, and another password for a form or none. An agent without it is refused, and says so to its person.
+- **Fixed: undo took away what others had written.** A new field that somebody has filled, a new option that somebody
+  has chosen and a new kind of field with new values in it can no longer be undone.
+- **Fixed: values changed on their way in.** In a CSV file, text that begins with a date stays text, and so do numbers of
+  more than 15 digits. A decimal comma is read as one: 12,50 is 12.5 and 1.234,56 is 1234.56. A comma before three digits
+  still stands between thousands, unless the column says otherwise. A time with an offset becomes that time in the time
+  zone of the base, and 30 February is refused.
+- **Fixed: a CSV file from here did not come back as it was.** `- milk` returned as `'- milk`.
+- Fixed: filters on formulas, rollups and counters missed records when the number was written as text, as in `INV-0002`.
+- The average, least and most of no numbers are nothing and no longer 0. `GET /v1/bases/:base/summary` says `null`.
+- Fixed: `replace_text` sent again with its `changeId` was refused. It gives the first answer again.
 - When something breaks inside the server, agents hear "Something went wrong here. Try again" and no internal text.
 - An input that does not fit is refused as `Refused (invalid): …` on MCP, as it was over HTTP.
 - It needs Node 26. The Docker image has it.
