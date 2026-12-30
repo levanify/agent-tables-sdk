@@ -51,7 +51,7 @@ jobs:
           at=http://localhost:4500
           curl -fsS $at/ | grep -q "Agent Tables"
           curl -sS -o /dev/null -c jar -H "Origin: $at" --data-urlencode "key=$OWNER_KEY" -d return=/ $at/access/signin
-          curl -fsS -b jar -H "Origin: $at" -H "Content-Type: application/json" -d '{"name":"Teas"}' $at/api/bases
+          curl -fsS -b jar -H "Origin: $at" -H "Content-Type: application/json" -d '{"title":"Teas"}' $at/api/bases
           docker compose restart
           docker compose up --detach --wait
           curl -fsS -b jar $at/api/bases | grep -q Teas
