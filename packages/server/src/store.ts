@@ -60,6 +60,20 @@ const steps = [
    CREATE TABLE syncs (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, in_table TEXT NOT NULL, person TEXT NOT NULL, source TEXT NOT NULL, source_base TEXT, next INTEGER, updated TEXT, problem TEXT, PRIMARY KEY (base, in_table)) STRICT;
    CREATE INDEX syncs_next ON syncs (next);
    CREATE INDEX syncs_source ON syncs (source_base);`,
+  `CREATE TABLE edit_receipts (base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE, actor TEXT NOT NULL,
+   connection TEXT NOT NULL, intent TEXT NOT NULL, fingerprint TEXT NOT NULL, revision INTEGER NOT NULL,
+   PRIMARY KEY(base,actor,connection,intent)) STRICT;
+   CREATE TABLE edit_outcomes (sequence INTEGER PRIMARY KEY, base TEXT NOT NULL REFERENCES bases ON DELETE CASCADE,
+   revision INTEGER NOT NULL, actor TEXT NOT NULL, via TEXT NOT NULL, connection TEXT, trace TEXT, at TEXT NOT NULL,
+   UNIQUE(base,revision)) STRICT;`,
+  `ALTER TABLE edit_outcomes ADD COLUMN event TEXT;
+   ALTER TABLE edit_outcomes ADD COLUMN organization TEXT;
+   ALTER TABLE edit_outcomes ADD COLUMN lease TEXT;
+   ALTER TABLE edit_outcomes ADD COLUMN due INTEGER DEFAULT 0;
+   ALTER TABLE edit_outcomes ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+   CREATE UNIQUE INDEX outcome_id ON edit_outcomes(event);
+   CREATE INDEX outcome_due ON edit_outcomes(due,sequence) WHERE organization IS NOT NULL;
+   CREATE INDEX outcome_lease ON edit_outcomes(lease) WHERE lease IS NOT NULL;`,
 ]
 
 type Row = Record<string, SQLOutputValue>

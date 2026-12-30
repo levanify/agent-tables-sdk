@@ -303,3 +303,9 @@ Not there yet: more than one server for the same bases. [The parity map](docs/pa
 [Agent Whiteboard](https://github.com/levanify/agent-whiteboard-sdk) and
 [Agent Office](https://github.com/levanify/agent-office-sdk) do the same for boards and for documents,
 spreadsheets and slides.
+
+### Kit action receipts in 0.8
+
+Use a new operationKey for each intended edit_base. Reuse that key only with the same base, revision, edits and message. After an ambiguous reply call edit_outcome with the base and key on the original connection. Reads and retries recheck the current role. A different request conflicts. Legacy changeId still follows its earlier comparison rules. For portable links, read_record accepts stable base, table and record IDs.
+
+Back up the SQLite database and key before upgrading. A new database step stores receipt fingerprints and commit metadata atomically with changes. Restore the backup for rollback. To forward organization events set KIT_OUTCOME_URL to the Kit collector's /_kit/outcomes endpoint and KIT_OUTCOME_KEY to its Tables publisher key. Use a tenant-specific installation for that collector key. Local-only work has no remote destination. A stopped collector leaves events queued. The sender renews delivery after failures with backoff and reuses the event ID. Monitor unsent rows in edit_outcomes where organization and due are non-null. Alert on rising tries or an old minimum at. Keep the database private. Audit events omit record values, and the collector deduplicates by ID.

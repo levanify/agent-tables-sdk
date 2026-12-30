@@ -37,7 +37,7 @@ import {
   unseenStay,
 } from '@agent-tables/engine'
 import { z } from 'zod'
-import { type Action, action, type Result } from './action.ts'
+import { type Action, action, fingerprint, type Result } from './action.ts'
 import { type OpenBase, trashItems } from './bases.ts'
 import { hookInput } from './change-hooks.ts'
 import { connectionInput } from './connections.ts'
@@ -54,6 +54,11 @@ const base = z.string().describe('The ID of a base, a_...')
 const revision = z.int().nonnegative()
 const title = z.string().trim().min(1).max(200)
 const workflow = z.string().describe('The ID or name of a workflow')
+const operationKey = z
+  .string()
+  .min(1)
+  .max(128)
+  .describe('One intent for this connection and base. Reuse only with identical inputs, including revision.')
 const changeId = z
   .string()
   .min(1)
@@ -213,6 +218,37 @@ export const actions: readonly Action[] = [
   ),
   action(
     {
+      name: 'read_record',
+      kit: { reference: ['base', 'table', 'record'] },
+      says: 'Open a single visible record by stable table and record IDs. Use read_records to find them.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/records/:table/:record',
+    },
+    { base, table: z.string().min(1), record: z.string().min(1) },
+    ({ bases }, actor, { base, table, record }) => {
+      const now = bases.open(actor, base)
+      if (isRefusal(now)) return now
+      if (!Object.hasOwn(now.base.tables, table)) return refuse('not_there', 'Record unavailable')
+      const found = describeRecords(now.base, { table, ids: [record] }, 0, 1)
+      if (isRefusal(found) || !found.records.length) return refuse('not_there', 'Record unavailable')
+      return { base, table, revision: now.revision, record: found.records[0] }
+    },
+  ),
+  action(
+    {
+      name: 'edit_outcome',
+      kit: {},
+      says: 'Check the outcome of your operationKey before retrying a lost edit_base reply.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/outcome',
+    },
+    { base, operationKey },
+    ({ bases }, actor, { base, operationKey }) => bases.outcome(actor, base, fingerprint({ operationKey })),
+  ),
+  action(
+    {
       name: 'read_records',
       kit: {},
       says: 'Records of a table, found by view, filter, search or ID. Blank fields are left out.',
@@ -316,9 +352,16 @@ export const actions: readonly Action[] = [
         .max(1_000),
       says: z.string().trim().min(1).max(300).describe('What you did, in a few words. People see it in the history'),
       changeId,
+      operationKey: operationKey.optional(),
     },
-    ({ bases }, actor, { base, revision, edits, says, changeId }) =>
-      save(bases, actor, base, revision, edits, says, changeId),
+    ({ bases }, actor, args) => {
+      const { base, revision, edits, says, changeId, operationKey } = args
+      const operation =
+        operationKey === undefined
+          ? undefined
+          : { intent: fingerprint({ operationKey }), fingerprint: fingerprint(args) }
+      return save(bases, actor, base, revision, edits, says, operation ? undefined : changeId, operation)
+    },
   ),
   action(
     {
@@ -1134,8 +1177,16 @@ function save(
   edits: readonly RawEdit[],
   says: string,
   changeId = newId(''),
+  operation?: { intent: string; fingerprint: string },
 ): Result {
-  const change = bases.edit(actor, base, { changeId, says, edits, baseRevision, session: sessionOf(actor) })
+  const change = bases.edit(actor, base, {
+    changeId,
+    says,
+    edits,
+    baseRevision,
+    session: sessionOf(actor),
+    ...(operation && { operation }),
+  })
   if (isRefusal(change)) return change
   // The ID is the last part of the place of everything that is new.
   const news = change.puts.filter(

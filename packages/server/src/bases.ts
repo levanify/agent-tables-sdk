@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { AccessError, type Principal, type Share } from '@agent-access/client'
 import {
   apply,
@@ -69,7 +70,14 @@ export interface Author {
   readonly via: Change['via']
   readonly session: string
 }
+interface Operation {
+  readonly intent: string
+  readonly fingerprint: string
+}
 interface Said {
+  readonly operation?: Operation
+  readonly connection?: string
+  readonly trace?: string
   readonly changeId: string
   readonly says: string
   readonly undoes?: string
@@ -513,10 +521,31 @@ export class Bases {
   }
 
   /** Named edits, from a page or an agent. They are refused where they meet a change that the author had not seen. */
+  outcome(actor: Actor, base: string, intent: string) {
+    const allowed = this.access(actor, base, 'commenter')
+    if (isRefusal(allowed)) return allowed
+    const row = this.#store.one(
+      'SELECT c.id, c.revision FROM edit_receipts r JOIN changes c ON c.base=r.base AND c.revision=r.revision WHERE r.base=? AND r.actor=? AND r.connection=? AND r.intent=?',
+      base,
+      actor.person.id,
+      actor.connection ?? '',
+      intent,
+    )
+    if (!row) return refuse('not_there', 'No visible outcome for this operation')
+    return { change: String(row['id']), revision: Number(row['revision']), status: 'committed' }
+  }
+
   edit(
     actor: Actor,
     base: string,
-    sent: { changeId: string; says: string; session: string; edits: readonly RawEdit[]; baseRevision: number },
+    sent: {
+      changeId: string
+      says: string
+      session: string
+      edits: readonly RawEdit[]
+      baseRevision: number
+      operation?: Operation
+    },
   ): Change | Refusal {
     return this.#as(actor, base, sent, (whole, now) => {
       const { role: may, limited } = now
@@ -712,15 +741,24 @@ export class Bases {
     if (isRefusal(may)) return may
     const { id } = actor.person,
       author = { by: id, byName: actor.shownAs, via: actor.via, session: said.session }
-    const saved = this.#save(author, base, said, ({ base: whole }) => {
-      const now = this.open(actor, base)
-      if (isRefusal(now)) return now
-      const done = make(whole, now)
-      // Not only the edit of a form opens it. Undo and an earlier version can too.
-      const opens =
-        !isRefusal(done) && Object.entries(done.base.forms).some(([id, { open }]) => open && !whole.forms[id]?.open)
-      return (opens ? this.mayPublish(actor, base) : undefined) ?? done
-    })
+    const saved = this.#save(
+      author,
+      base,
+      {
+        ...said,
+        ...(actor.connection && { connection: actor.connection }),
+        ...(actor.trace && { trace: actor.trace }),
+      },
+      ({ base: whole }) => {
+        const now = this.open(actor, base)
+        if (isRefusal(now)) return now
+        const done = make(whole, now)
+        // Not only the edit of a form opens it. Undo and an earlier version can too.
+        const opens =
+          !isRefusal(done) && Object.entries(done.base.forms).some(([id, { open }]) => open && !whole.forms[id]?.open)
+        return (opens ? this.mayPublish(actor, base) : undefined) ?? done
+      },
+    )
     if (isRefusal(saved)) return saved
     const { change } = saved
     if (saved.after !== undefined) return this.#seenBy(this.#sight(base, id, may), saved)
@@ -750,10 +788,24 @@ export class Bases {
   #save(
     author: Author,
     base: string,
-    { changeId, says, undoes }: Said,
+    { changeId, says, undoes, operation, connection, trace }: Said,
     make: (held: Held) => Done | Refusal,
   ): Saved | { readonly change: Change; readonly after?: undefined } | Refusal {
     const done = this.#store.together(() => {
+      if (operation) {
+        const receipt = this.#store.one(
+          'SELECT r.fingerprint,c.content FROM edit_receipts r JOIN changes c ON c.base=r.base AND c.revision=r.revision WHERE r.base=? AND r.actor=? AND r.connection=? AND r.intent=?',
+          base,
+          author.by,
+          connection ?? '',
+          operation.intent,
+        )
+        if (receipt) {
+          if (receipt['fingerprint'] !== operation.fingerprint)
+            return refuse('changed_since', 'Operation key already used with different input')
+          return { change: changeIn(receipt) }
+        }
+      }
       const earlier = this.#store.one(
         'SELECT content FROM changes WHERE base = ? AND by = ? AND change_id = ?',
         base,
@@ -787,6 +839,28 @@ export class Bases {
         changeId,
         author.by,
         JSON.stringify(change),
+      )
+      if (operation)
+        this.#store.run(
+          'INSERT INTO edit_receipts VALUES(?,?,?,?,?,?)',
+          base,
+          author.by,
+          connection ?? '',
+          operation.intent,
+          operation.fingerprint,
+          revision,
+        )
+      this.#store.run(
+        'INSERT INTO edit_outcomes(base,revision,actor,via,connection,trace,at,event,organization) VALUES(?,?,?,?,?,?,?,?,(SELECT organization FROM bases WHERE id=?))',
+        base,
+        revision,
+        author.by,
+        author.via,
+        connection ?? null,
+        trace ?? null,
+        at,
+        randomUUID(),
+        base,
       )
       this.#store.run('UPDATE bases SET revision = ?, updated = ? WHERE id = ?', revision, at, base)
       if (revision % snapshotEvery === 0)
