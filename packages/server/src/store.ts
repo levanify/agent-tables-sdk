@@ -91,7 +91,7 @@ export interface Store {
 
 export function openStore(path: string): Store {
   const db = new DatabaseSync(path)
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000')
+  db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
   const together = <T>(work: () => T): T => {
     if (db.isTransaction) return work()
     db.exec('BEGIN IMMEDIATE')
