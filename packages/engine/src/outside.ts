@@ -18,6 +18,7 @@ export interface LinkedView {
  * filter that lets others pass, and a column that is worked out from something else.
  */
 export function showsMore(before: Base, after: Base, links: readonly LinkedView[]): boolean {
+  if (sameButRecords(before, after)) return false
   const isRedefined = links.length > 0 && redefines(before, after)
   return (
     Object.values(after.forms).some((form) => formShowsMore(before, after, form)) ||
@@ -25,6 +26,22 @@ export function showsMore(before: Base, after: Base, links: readonly LinkedView[
   )
 }
 
+/** A change leaves every part that it does not touch as it is, so most of them are told apart without a look inside. */
+function sameButRecords(before: Base, after: Base): boolean {
+  const { tables: old, comments: _old, ...was } = before,
+    { tables, comments: _comments, ...is } = after
+  const bare = ({ records: _records, ...table }: Table) => Object.values(table)
+  const equal = (a: readonly unknown[], b: readonly unknown[]) =>
+    a.length === b.length && a.every((part, at) => part === b[at])
+  return (
+    equal(Object.values(was), Object.values(is)) &&
+    equal(Object.keys(old), Object.keys(tables)) &&
+    Object.values(tables).every((table) => {
+      const one = old[table.id]
+      return one === table || (one !== undefined && equal(bare(one), bare(table)))
+    })
+  )
+}
 const alike = (a: unknown, b: unknown): boolean => same((a ?? null) as Json, (b ?? null) as Json)
 const isLater = (was: number | undefined, is: number | undefined): boolean =>
   was !== undefined && (is === undefined || is > was)
