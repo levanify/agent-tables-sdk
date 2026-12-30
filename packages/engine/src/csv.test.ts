@@ -68,3 +68,32 @@ test('numbers with more than 15 digits stay text, because a number would lose so
     problems: [{ line: 2, field: 'Price' }],
   })
 })
+test('a decimal comma is one, and a comma between thousands is not', () => {
+  for (const [text, number] of [
+    ['12.50', 12.5],
+    ['12,50', 12.5],
+    ['99,5', 99.5],
+    ['1.234,56', 1234.56],
+    ['1,234.56', 1234.56],
+    ['1.234.567', 1234567],
+    ['1.234.567,8', 1234567.8],
+    ['1,234,567', 1234567],
+    ['12,34,567.5', 1234567.5],
+    ['1 234,5', 1234.5],
+    ['0,125', 0.125],
+    ['-1234,567', -1234.567],
+    ['12,5%', 0.125],
+    ['1.5e-3', 0.0015],
+    // These two can be read both ways. Here a comma stands between thousands, as numbers are shown.
+    ['1,250', 1250],
+    ['1.250', 1.25],
+  ] as const)
+    expect([text, written('Price', text)]).toEqual([text, number])
+  for (const text of ['1.2.3', '1,2.3,4', '12.34,5', ',', 'twelve'])
+    expect(written('Price', text)).toContain('Price needs a number')
+})
+test('a column of a file has one way to write decimals', () => {
+  expect(into('Name;Price\nAda;12,50\nBob;1,250\nCy;1.250\n', 'Price').kept).toEqual([12.5, 1.25, 1250])
+  expect(into('Name,Price\nAda,12.50\nBob,"1,250"\nCy,1.250\n', 'Price').kept).toEqual([12.5, 1250, 1.25])
+  expect(into('Name;Price\nAda;1,250\nBob;3,250\n', 'Price').kept).toEqual([1250, 3250])
+})
