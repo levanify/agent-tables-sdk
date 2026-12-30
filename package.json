@@ -18,7 +18,8 @@
     "test:browser": "vitest run --config vitest.browser.config.ts",
     "world": "node packages/react/scripts/world.ts",
     "words": "node packages/react/scripts/words.ts",
-    "standard": "node scripts/standard.mjs",
+    "bench": "node scripts/bench.mjs node evals/jobs.ts",
+    "standard": "node scripts/standard.mjs && node scripts/bench.mjs --check",
     "format": "biome check --write .",
     "release": "scripts/release.sh",
     "check": "pnpm standard && pnpm lint && pnpm typecheck && pnpm test"
