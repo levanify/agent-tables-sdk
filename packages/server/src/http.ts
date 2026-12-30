@@ -16,6 +16,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import type { AiFields } from './ai.ts'
+import { answer, atMost, body, nameSent } from './answers.ts'
 import { apiFor } from './api.ts'
 import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
@@ -23,7 +24,8 @@ import { connectionInput } from './connections.ts'
 import type { Crowd } from './crowd.ts'
 import { csvOf } from './csv.ts'
 import { headersFor } from './files.ts'
-import { type Door, type Forms, formPassword } from './forms.ts'
+import { formRoutes } from './form-routes.ts'
+import { type Forms, formPassword } from './forms.ts'
 import { mayBeFramed } from './framing.ts'
 import type { Inbox } from './inbox.ts'
 import type { Rooms } from './live.ts'
@@ -34,7 +36,6 @@ import { statusOf } from './refusals.ts'
 import { linkRoutes, visitorRoutes } from './share-routes.ts'
 import type { Syncs } from './syncs.ts'
 import type { ViewLinks } from './view-links.ts'
-import { visitorOf } from './visitors.ts'
 
 export interface Parts {
   readonly people: People
@@ -71,31 +72,15 @@ const scripts = z.object({
 })
 const revision = z.coerce.number().int().nonnegative()
 
-/** Headers hold no letters beyond ASCII, so the name comes percent-encoded. */
-function nameSent(text = ''): string {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
-}
-
 /** Whoever is asked for by a request that only an agent sends. */
 const isForAgents = (path: string) => path === '/mcp' || path.startsWith('/v1/')
 /** What people without an account reach: forms, shared views, and webhooks with a secret of their own. */
 const isOpen = (path: string) => /^\/(api\/(forms|views)\/|v1\/(hooks\/|openapi\.json$))/.test(path)
 
 export function createApp(parts: Parts): Hono<Env> {
-  const { people, crowd, bases, rooms, automation, inbox, forms, aiFields, mostInFile, proxies, maps, origin } = parts
+  const { people, crowd, bases, rooms, automation, inbox, forms, aiFields, mostInFile, maps, origin } = parts
   const app = new Hono<Env>()
   const secure = origin.startsWith('https:')
-  const answer = (c: Context, result: object | undefined | Refusal) =>
-    isRefusal(result)
-      ? c.json({ refused: result.refused, message: result.message }, statusOf(result))
-      : c.json(result ?? {})
-  async function body<T extends z.ZodType>(c: Context, shape: T): Promise<z.output<T>> {
-    return shape.parse(await c.req.json())
-  }
   const id = (c: Context<Env>) => c.req.param('id') ?? ''
 
   app.onError((error, c) => {
@@ -121,16 +106,11 @@ export function createApp(parts: Parts): Hono<Env> {
     await next()
     if (!mayBeFramed(c.req.path)) c.res.headers.set('X-Frame-Options', 'DENY')
   })
-  const most = (megabytes: number) =>
-    bodyLimit({
-      maxSize: megabytes * 1024 * 1024,
-      onError: (c) => c.json({ refused: 'too_large', message: 'Send less at a time' }, 413),
-    })
-  const usual = most(12),
-    wholeBase = most(100)
+  const usual = atMost(12),
+    wholeBase = atMost(100)
   app.get('/healthz', (c) => c.text('ok'))
   // Pages for signing in and out, and what tells agents how to.
-  app.use('/access/*', most(0.0625))
+  app.use('/access/*', atMost(0.0625))
   app.use(async (c, next) => {
     const session = c.req.header('Cookie') ?? '',
       reply = await people.handle(c.req.raw)
@@ -209,67 +189,8 @@ export function createApp(parts: Parts): Hono<Env> {
     },
   )
   app.route('/v1', apiFor(parts))
-  const door = (c: Context): Door => ({
-    base: c.req.param('base') ?? '',
-    form: c.req.param('form') ?? '',
-    pass: c.req.header('X-Form-Pass') ?? '',
-  })
   app.route('/api/views', visitorRoutes(parts))
-  const visitor = (c: Context) => visitorOf(c, proxies),
-    little = most(0.01)
-  app.get('/api/forms/:base/:form', (c) => {
-    const open = forms.open(door(c))
-    return answer(c, isRefusal(open) ? open : { ...open, mostInFile: forms.mostInFile })
-  })
-  app.post('/api/forms/:base/:form/pass', little, async (c) => {
-    const { password } = await body(c, z.object({ password: z.string().max(200) })),
-      { base, form } = door(c)
-    return answer(c, await forms.unlock(base, form, password, visitor(c)))
-  })
-  app.post('/api/forms/:base/:form/records', little, async (c) => {
-    const { field, search } = await body(c, z.object({ field: z.string(), search: z.string().max(200) }))
-    return answer(c, forms.search(door(c), field, search, visitor(c)))
-  })
-  app.post(
-    '/api/forms/:base/:form/files/:field',
-    async (c, next) => {
-      const said = c.req.header('Content-Length'),
-        done = forms.startUpload(
-          door(c),
-          c.req.param('field'),
-          said === undefined ? undefined : Number(said),
-          visitor(c),
-        )
-      if (isRefusal(done)) return answer(c, done)
-      try {
-        return await next()
-      } finally {
-        done()
-      }
-    },
-    bodyLimit({
-      maxSize: forms.mostInFile,
-      onError: (c) =>
-        c.json({ refused: 'too_large', message: `A file takes at most ${sizeText(forms.mostInFile)}` }, 413),
-    }),
-    async (c) => {
-      const content = new Uint8Array(await c.req.arrayBuffer()),
-        file = forms.addFile(door(c), c.req.param('field'), nameSent(c.req.header('X-File-Name')), content)
-      return answer(c, isRefusal(file) ? file : { file })
-    },
-  )
-  app.post(
-    '/api/forms/:base/:form',
-    async (c, next) => {
-      const open = forms.open(door(c))
-      return isRefusal(open) ? answer(c, open) : next()
-    },
-    most(2),
-    async (c) => {
-      const { answers } = await body(c, z.object({ answers: z.record(z.string(), z.json()) }))
-      return answer(c, forms.submit(door(c), answers))
-    },
-  )
+  app.route('/api/forms', formRoutes(parts))
   app.get('/api/me', async (c) => {
     const identity = await people.who(c.req.raw),
       isKnown = identity !== null
@@ -459,12 +380,7 @@ export function createApp(parts: Parts): Hono<Env> {
       onError: (c) => c.json({ refused: 'too_large', message: `A file takes at most ${sizeText(mostInFile)}` }, 413),
     }),
     async (c) => {
-      const file = bases.addFile(
-        c.get('actor'),
-        id(c),
-        nameSent(c.req.header('X-File-Name')),
-        new Uint8Array(await c.req.arrayBuffer()),
-      )
+      const file = bases.addFile(c.get('actor'), id(c), nameSent(c), new Uint8Array(await c.req.arrayBuffer()))
       return answer(c, isRefusal(file) ? file : { file })
     },
   )

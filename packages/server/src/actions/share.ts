@@ -1,15 +1,16 @@
 import { isRefusal } from '@agent-tables/engine'
 import { z } from 'zod'
-import { type Action, action } from './action.ts'
-import { syncAsked, syncChanged } from './syncs.ts'
-import { linkSettings } from './view-links.ts'
+import { action } from '../action.ts'
+import { formPassword } from '../forms.ts'
+import { syncAsked, syncChanged } from '../syncs.ts'
+import { linkSettings } from '../view-links.ts'
+import { ask, base } from './inputs.ts'
 
-const base = z.string().describe('The ID of a base, a_...'),
-  table = z.string().describe('The ID or name of a table'),
+const { table } = ask,
   link = z.string().describe('The ID of a link, l_...')
 
-/** Public links to views, and tables that are filled from elsewhere. */
-export const shareActions: readonly Action[] = [
+/** What outsiders reach, and tables that are filled from elsewhere. */
+export const shareActions = [
   action(
     {
       name: 'list_view_links',
@@ -101,4 +102,15 @@ export const shareActions: readonly Action[] = [
       return isRefusal(done) ? done : { ...done, table }
     },
   ),
-]
+  action(
+    {
+      name: 'set_form_password',
+      says: 'Ask for a password before a form shows its questions, or take the password away. Nobody can read it again, so tell the person what you set. read_base says which forms have one.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/forms/password',
+    },
+    { base, form: z.string().describe('The ID or name of a form'), password: formPassword },
+    ({ forms }, actor, { base, form, password }) => forms.setPassword(actor, base, form, password),
+  ),
+] as const

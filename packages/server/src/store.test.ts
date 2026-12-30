@@ -90,7 +90,9 @@ test('a database of 0.8 keeps everything that was in it', async () => {
   })
   expect((await send(`${at}/history`)).changes).toHaveLength(4)
   expect(await send(`${at}/links`)).toMatchObject({ links: [{ name: 'Teas: All records' }] })
-  expect(await send(`/v1/bases/${shelf}/syncs`)).toMatchObject({ syncs: [{ tableName: 'Teas', from: 'Stock: Teas, All records', problem: null }] })
+  expect(await send(`/v1/bases/${shelf}/syncs`)).toMatchObject({
+    syncs: [{ tableName: 'Teas', from: 'Stock: Teas, All records', problem: null }],
+  })
   expect(await send('/v1/notifications/settings')).toMatchObject({ email: false })
   // The answer to an edit that got lost before the upgrade.
   expect(await send(`${at}/outcome?operationKey=first`)).toMatchObject({ revision: 1, status: 'committed' })
