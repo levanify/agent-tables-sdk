@@ -22,6 +22,8 @@ export function builtOn(now: Base, then: Base, back: readonly Put[]): boolean {
       table = then.tables[tableId]
     if (top !== 'tables' || part !== 'fields' || inside !== undefined || table === undefined) return false
     const [was, is] = [now, then].map((base) => base.tables[tableId]?.fields[fieldId])
+    // Nobody can have written in a field that is not there now. It comes back with what was in it.
+    if (was === undefined) return false
     return Object.values(table.records).some(({ values }) => {
       const value = values[fieldId]
       return value !== undefined && loses(then, was, is, value)
