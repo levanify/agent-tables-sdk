@@ -191,7 +191,20 @@ test('whatever comes as CSV is read without breaking', async () => {
     },
   )
 })
-const formula = fc
+/** Written as the grammar says. A type that does not fit is still refused. */
+const { proper } = fc.letrec<{ proper: string }>((tie) => ({
+  proper: fc.oneof(
+    { maxDepth: 3, withCrossShrink: true },
+    fc.constantFrom('{Name}', '{Deal}', '{Tags}', '{Active}', '"a"', '1', '.5', 'TRUE'),
+    fc
+      .tuple(tie('proper'), fc.constantFrom('+', '-', '*', '/', '&', '<=', '='), tie('proper'))
+      .map(([left, sign, right]) => `(${left} ${sign} ${right})`),
+    fc.tuple(tie('proper'), tie('proper'), tie('proper')).map((parts) => `IF(${parts.join(', ')})`),
+    fc.tuple(tie('proper'), tie('proper')).map((parts) => `SUM(${parts.join(', ')})`),
+    tie('proper').map((part) => `LEN(${part})`),
+  ),
+}))
+const pieces = fc
   .array(
     fc.constantFrom(
       '{Name}',
@@ -224,7 +237,7 @@ const formula = fc
   .map((parts) => parts.join(''))
 test('a formula is worked out or refused, and never breaks', async () => {
   let accepted = 0
-  await always([formula], (written) => {
+  await always([fc.oneof(proper, pieces)], (written) => {
     const done = attempt(crm, {
       edit: 'addField',
       table: 'People',
@@ -238,5 +251,5 @@ test('a formula is worked out or refused, and never breaks', async () => {
     const people = tableNamed(done.base, 'People')
     expect(() => writeCsv(done.base, people, inOrder(people.records))).not.toThrow()
   })
-  expect(accepted).toBeGreaterThan(0)
+  expect(accepted).toBeGreaterThan(numRuns / 20)
 })
