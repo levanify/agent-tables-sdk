@@ -304,7 +304,8 @@ export class Syncs {
       this.#going.delete(key)
       this.#rests.set(
         key,
-        this.#clock.now() + Math.min(60_000, Math.max(shortestGap, (performance.now() - started) * 20)),
+        // The database keeps whole milliseconds.
+        this.#clock.now() + Math.min(60_000, Math.max(shortestGap, Math.ceil((performance.now() - started) * 20))),
       )
     }
   }
