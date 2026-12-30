@@ -47,7 +47,7 @@ same records change as it happens, and the history says who did what.
 
 ## Try it
 
-You need Node 22.19 or later and [pnpm](https://pnpm.io).
+You need Node 26 and pnpm: `npm install --global pnpm@10.11.1`.
 
 ```sh
 pnpm install

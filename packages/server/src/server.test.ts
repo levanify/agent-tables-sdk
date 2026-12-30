@@ -21,7 +21,9 @@ function start(database = ':memory:', sendTo: readonly string[] = [], team = cre
   return { app: tables.app, team }
 }
 type App = ReturnType<typeof start>['app']
-type Reply = { readonly status: number; readonly body: any }
+/** What the server says is whatever it is, and the tests look at it. */
+type Answer = ReturnType<typeof JSON.parse>
+type Reply = { readonly status: number; readonly body: Answer }
 let turn = 0
 
 class Browser {
@@ -57,13 +59,13 @@ class Browser {
       headers: { Cookie: this.who?.cookie ?? '' },
       signal: stop.signal,
     })
-    const reader = response.body!.getReader()
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader()
     closing.push(() => {
       stop.abort()
       void reader.cancel().catch(() => undefined)
     })
     let rest = ''
-    return async (kind: LiveEvent['kind']): Promise<any> => {
+    return async (kind: LiveEvent['kind']): Promise<Answer> => {
       for (;;) {
         const at = rest.indexOf('\n\n')
         if (at < 0) {
@@ -207,19 +209,19 @@ test('anyone with the link sends an open form, and a workflow answers', async ()
   expect(JSON.stringify(shown.body)).not.toContain('Ada')
   expect((await stranger.send('POST', form, { answers: {} })).body.message).toBe('Name: This one is needed')
   expect((await stranger.send('POST', form, { answers: { f_name: 'Zoe', f_deal: 1_000_000 } })).status).toBe(200)
-  const zoe: any = Object.values(await records()).find((row: any) => row.values.f_name === 'Zoe')
+  const zoe: Answer = Object.values(await records()).find((row: Answer) => row.values.f_name === 'Zoe')
   expect(zoe).toMatchObject({ by: 'Ask us', values: { f_name: 'Zoe', f_stage: expect.any(String) } })
   expect(zoe.values.f_deal).toBeUndefined()
   expect((await ann.send('GET', `/api/bases/${base}/runs`)).body.runs).toMatchObject([
     { workflow: 'w_1', records: 1, problem: null },
   ])
   const history = (await ann.send('GET', `/api/bases/${base}/history`)).body.changes
-  expect(history.slice(0, 2).map((one: any) => one.says)).toEqual(['Workflow: New lead', 'Form: Ask us'])
+  expect(history.slice(0, 2).map((one: Answer) => one.says)).toEqual(['Workflow: New lead', 'Form: Ask us'])
   await ann.edit(base, 4, { edit: 'changeForm', form: 'Ask us', open: false })
   expect((await stranger.send('POST', form, { answers: { f_name: 'Late' } })).status).toBe(404)
 })
 test('workflows post only to hosts the server allows', async () => {
-  const got: any[] = []
+  const got: Answer[] = []
   const hook = createServer((request, response) => {
     let text = ''
     request.on('data', (part) => (text += part))
@@ -265,11 +267,11 @@ test('an agent works through MCP, is named, and is held to the same rules', asyn
     )
     closing.push(() => void client.close())
     const forKit = async (name: string, args: Record<string, unknown> = {}) => ({
-      tool: (await client.listTools()).tools.find((one) => one.name === name)?._meta?.['kit'],
-      result: (await client.callTool({ name, arguments: args }))._meta?.['kit'],
+      tool: (await client.listTools()).tools.find((one) => one.name === name)?._meta?.kit,
+      result: (await client.callTool({ name, arguments: args }))._meta?.kit,
     })
     const call = async (name: string, args: object = {}) => {
-      const result: any = await client.callTool({ name, arguments: args as Record<string, unknown> })
+      const result: Answer = await client.callTool({ name, arguments: args as Record<string, unknown> })
       const { text } = result.content[0]
       return result.isError === true ? text : JSON.parse(text)
     }
@@ -388,7 +390,7 @@ test('an agent renames, copies and restores a base, as far as its person may', a
     }
   }
   const agent = await agentOf(ann)
-  const titles = async () => (await ann.send('GET', '/api/bases')).body.bases.map((one: any) => one.title).sort()
+  const titles = async () => (await ann.send('GET', '/api/bases')).body.bases.map((one: Answer) => one.title).sort()
   const next = await ben.live(base, 1)
   expect(await next('base')).toMatchObject({ title: 'Sales' })
   expect((await agent(`/bases/${base}/rename`, { title: ' Clients ' })).body).toEqual({ base, title: 'Clients' })
@@ -424,9 +426,9 @@ test('a keyed operation commits once across HTTP and MCP and only the same conne
   const { app, agent, ben, base, ann, give } = await shared()
   const pass = agent(ben)
   const request = (token: string, path: string, data?: object) =>
-    app.request('/v1/bases/' + base + path, {
+    app.request(`/v1/bases/${base}${path}`, {
       method: data ? 'POST' : 'GET',
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       ...(data ? { body: JSON.stringify(data) } : {}),
     })
   const body = { operationKey: '1234', revision: 1, says: 'Add one', edits: [add('r_liz', { Name: 'Liz' })] }
@@ -438,9 +440,9 @@ test('a keyed operation commits once across HTTP and MCP and only the same conne
   expect((await request(agent(ann), '/outcome?operationKey=1234')).status).toBe(404)
   const client = new Client({ name: 'test', version: '1' })
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(origin + '/mcp'), {
+    new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
       fetch: async (url, init) => app.request(String(url), init as RequestInit),
-      requestInit: { headers: { authorization: 'Bearer ' + pass } },
+      requestInit: { headers: { authorization: `Bearer ${pass}` } },
     }),
   )
   closing.push(() => void client.close())
