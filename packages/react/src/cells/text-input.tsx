@@ -53,7 +53,11 @@ export function TextInput({
       if (event.nativeEvent.isComposing) return
       if (event.key === 'Enter' && rows === undefined) event.preventDefault()
       else if (event.key !== 'Escape') return
-      else if (bothWrote) event.stopPropagation()
+      else if (bothWrote) {
+        event.stopPropagation()
+        // The browser closes an open dialog on Escape, also the one that this very press opens.
+        event.preventDefault()
+      }
       event.currentTarget.blur()
     },
   }
