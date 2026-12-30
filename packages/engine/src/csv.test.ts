@@ -97,3 +97,34 @@ test('a column of a file has one way to write decimals', () => {
   expect(into('Name,Price\nAda,12.50\nBob,"1,250"\nCy,1.250\n', 'Price').kept).toEqual([12.5, 1250, 1.25])
   expect(into('Name;Price\nAda;1,250\nBob;3,250\n', 'Price').kept).toEqual([1250, 3250])
 })
+test('a time with an offset is that moment on the clocks of the base', () => {
+  const singapore = made(prices, { edit: 'setTimeZone', zone: 'Asia/Singapore' })
+  for (const [text, utc, there] of [
+    ['2026-01-31T09:30', '2026-01-31T09:30', '2026-01-31T09:30'],
+    ['2026-01-31T23:30:15Z', '2026-01-31T23:30', '2026-02-01T07:30'],
+    ['2026-01-31 23:30:15.250+08:00', '2026-01-31T15:30', '2026-01-31T23:30'],
+    ['2026-01-31T23:30-0230', '2026-02-01T02:00', '2026-02-01T10:00'],
+  ] as const)
+    expect([text, written('When', text), written('When', text, singapore)]).toEqual([text, utc, there])
+  const file = 'Name,When\nAda,2026-01-31T23:30:15Z\nBob,2026-01-31T23:30:15+08:00\n'
+  expect(brought(file).rows.map(([, when]) => when)).toEqual(['2026-01-31T23:30', '2026-01-31T15:30'])
+  expect(into(file, 'When', singapore).kept).toEqual(['2026-02-01T07:30', '2026-01-31T23:30'])
+})
+test('a day alone stays the day that was written', () => {
+  const base = made(prices, { edit: 'addField', table: 'Prices', field: { name: 'Day', kind: 'date' } })
+  expect(written('Day', '2026-01-31T23:30:00-08:00', base)).toBe('2026-01-31')
+})
+test('a day or an hour that there is not is refused', () => {
+  for (const text of [
+    '2026-02-30T10:00',
+    '2026-02-30',
+    '2026-01-31T25:00',
+    '2026-01-31T10:61',
+    '2026-01-31T10:00+25:00',
+  ])
+    expect(written('When', text)).toContain('When needs a date and time')
+  expect(brought('Name,Start\nAda,2026-02-30T10:00\n')).toEqual({
+    kinds: ['text', 'text'],
+    rows: [['Ada', '2026-02-30T10:00']],
+  })
+})
