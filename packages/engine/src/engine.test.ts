@@ -467,7 +467,8 @@ describe('CSV', () => {
       text = writeCsv(base, table, recordsOf(table)),
       rows = readCsv(text)
     expect(rows[1]?.slice(0, 4)).toEqual(['Ada', 'Lead', '100.1', '2026-02-01'])
-    expect(rows[4]?.[0]).toBe('\'=HYPERLINK("x")\n,')
+    expect(text).toContain('"\'=HYPERLINK(""x"")\n,"')
+    expect(rows[4]?.[0]).toBe('=HYPERLINK("x")\n,')
     expect(rows[4]?.[2]).toBe('-5')
   })
 })

@@ -6,8 +6,20 @@ import { pointOf } from './places.ts'
 import { type Refusal, refuse } from './refusal.ts'
 import { dateIn } from './values.ts'
 
-/** Reads text with commas, semicolons or tabs, also when copied from a spreadsheet. */
-export function readCsv(input: string, separator?: string): readonly (readonly string[])[] {
+/**
+ * A spreadsheet would run text that starts like this as a formula, so it goes out behind a '. A text that has a '
+ * there itself gets one more, so that each can be told from the other. Phone numbers are safe as they are.
+ */
+const isGuarded = (text: string): boolean => /^'*[=+\-@\t\r]/.test(text) && !/^'*[+-][\d\s().-]+$/.test(text)
+const withoutGuard = (text: string): string => (text.startsWith("'") && isGuarded(text) ? text.slice(1) : text)
+
+/**
+ * Reads text with commas, semicolons or tabs. Text that somebody copied comes with its separator, and each cell of it
+ * stays as it is.
+ */
+export const readCsv = (input: string, separator?: string): readonly (readonly string[])[] =>
+  separator === undefined ? cellsIn(input).map((row) => row.map(withoutGuard)) : cellsIn(input, separator)
+function cellsIn(input: string, separator?: string): readonly (readonly string[])[] {
   const text = input.replace(/^\uFEFF/, ''),
     [line = ''] = text.split('\n', 1)
   const count = (sign: string) => line.split(sign).length
@@ -159,9 +171,7 @@ const texts: readonly Kind[] = [
   'match',
 ]
 function quoted(field: Field, text: string): string {
-  // A spreadsheet would run text that starts like this as a formula.
-  const safe =
-    texts.includes(field.kind) && /^[=+\-@\t\r]/.test(text) && !/^[+-][\d\s().-]+$/.test(text) ? `'${text}` : text
+  const safe = texts.includes(field.kind) && isGuarded(text) ? `'${text}` : text
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 export function writeCsv(
