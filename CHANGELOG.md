@@ -12,7 +12,7 @@
 - **Fixed: writing at the same time as somebody else lost text.** An open cell of a grid wrote its old value over a new
   one, and the text in a record vanished when somebody else saved the same field. What you type stays now, and if both
   of you wrote, the page asks whose text to keep. Text in a cell also stays while you scroll, and Escape in a record
-  saves it.
+  saves it, as does going back in the browser.
 - **An agent needs `publish` for whatever shows more to people without an account**, not only for a new link or an open
   form: a hidden column, another filter or another formula in a view with a link, more questions, options or time in an
   open form, and another password for a form or none. An agent without it is refused, and says so to its person.
