@@ -13,7 +13,17 @@ import {
   type ReviewWidget,
   type Widget,
 } from './model.ts'
-import { groupedPages, lostIn, onlyFor, opensAsApp, pagesFor, problemsOf, reviewed, writable } from './pages.ts'
+import {
+  groupedPages,
+  lostIn,
+  onlyFor,
+  opensAsApp,
+  pagesFor,
+  problemsOf,
+  reviewed,
+  reviewedName,
+  writable,
+} from './pages.ts'
 import { isRefusal } from './refusal.ts'
 import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 
@@ -326,6 +336,10 @@ describe('app pages', () => {
     expect(seen(left, { record: 'r_ada', at: 0 })).toBe('r_ada')
     const gone = made(base, { edit: 'deleteRecords', table: 'People', records: ['r_ada'] })
     expect(seen(gone, { record: 'r_ada', at: 0 })).toBe('r_bob')
+    // What follows the review says whose it is.
+    const review = pageOf(left).widgets[0] as ReviewWidget
+    expect(reviewedName(left, review, reviewed(left, pageOf(left), {}).get('g_all'))).toBe('Bob')
+    expect(reviewedName(left, review, undefined)).toBeUndefined()
   })
   test('a button writes today, who pressed it, and blanks', () => {
     const base = paged(desk),

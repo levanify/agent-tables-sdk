@@ -1,0 +1,31 @@
+{
+  "maxLines": {
+    "packages/engine/src/cells.ts": 509,
+    "packages/engine/src/describe.ts": 649,
+    "packages/engine/src/edits/tables.ts": 619,
+    "packages/engine/src/edits/workflows.ts": 642,
+    "packages/engine/src/functions/pattern.ts": 545,
+    "packages/engine/src/model.ts": 962,
+    "packages/engine/src/pages.test.ts": 512,
+    "packages/engine/src/places.test.ts": 612,
+    "packages/engine/src/records.test.ts": 607,
+    "packages/engine/src/share.test.ts": 664,
+    "packages/engine/src/sight.ts": 677,
+    "packages/engine/src/views-and-exchange.test.ts": 640,
+    "packages/engine/src/workflows.ts": 792,
+    "packages/react/src/editor/screens/dashboard.tsx": 566,
+    "packages/react/src/editor/screens/more-charts.tsx": 798,
+    "packages/react/src/editor/screens/workflow-steps.tsx": 588,
+    "packages/react/src/editor/views/grid.tsx": 745,
+    "packages/react/src/live-base.ts": 617,
+    "packages/server/src/access.test.ts": 1130,
+    "packages/server/src/ai.test.ts": 567,
+    "packages/server/src/ai.ts": 560,
+    "packages/server/src/automation.test.ts": 602,
+    "packages/server/src/automation.ts": 565,
+    "packages/server/src/bases.ts": 923,
+    "packages/server/src/notify.test.ts": 576,
+    "packages/server/src/syncs.test.ts": 607,
+    "packages/server/src/syncs.ts": 527
+  }
+}

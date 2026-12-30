@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { actions } from './actions.ts'
-import { type Answer, everybody, type Somebody, type Stock, stockroom } from './stock.ts'
+import { type Answer, everybody, origin, type Somebody, type Stock, stockroom } from './stock.ts'
 
 interface Example {
   /** What stands for the parts of the address, beyond the base. A query can follow. */
@@ -90,7 +90,7 @@ const examples: Readonly<Record<string, Example>> = {
     gives: () => ({}),
   },
   'GET /api/me': { least: 'open', gives: () => ({ isAlone: false, mostInFile: 25_000_000 }) },
-  'GET /api/connecting': { least: 'account', gives: () => ({}) },
+  'GET /api/connecting': { least: 'account', gives: () => ({ address: `${origin}/mcp`, key: null }) },
   'GET /api/inbox': { least: 'account', gives: () => ({ unread: expect.any(Number), items: expect.any(Array) }) },
   'POST /api/inbox/read': { least: 'account', saves: 'ben', sends: () => ({}), gives: () => ({}) },
   'GET /api/inbox/settings': { least: 'account', gives: () => ({ off: [], email: true, sendsMail: false }) },
@@ -137,7 +137,10 @@ const examples: Readonly<Record<string, Example>> = {
     sends: () => ({ title: 'Copy' }),
     gives: () => ({ id: id('a') }),
   },
-  'GET /api/bases/:id/sharing': { least: 'viewer', gives: () => ({}) },
+  'GET /api/bases/:id/sharing': {
+    least: 'viewer',
+    gives: () => ({ name: 'Tea shop', shares: expect.arrayContaining([expect.objectContaining({ name: 'Ann' })]) }),
+  },
   'POST /api/bases/:id/sharing': {
     least: 'owner',
     saves: true,

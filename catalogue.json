@@ -1,0 +1,1454 @@
+{
+  "tools": {
+    "add_change_webhook": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "add_comment_file": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "add_file": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "add_synced_table": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "ai_waiting": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "base_history": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "bring_back": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "cancel_ai": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "change_synced_table": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "change_view_link": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "create_base": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "duplicate_base": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "edit_base": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "edit_outcome": [
+      "packages/server/src/server.test.ts: a keyed operation commits once across HTTP and MCP and only the same connection may check it"
+    ],
+    "export_base": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "export_csv": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "export_excel": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "find_duplicates": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "import_base": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "import_csv": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "import_excel": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "import_records": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "list_bases": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "list_change_webhooks": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "list_connections": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "list_edits": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "list_functions": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "list_synced_tables": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "list_view_links": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "make_webhook": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "mark_notifications_read": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "notification_settings": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "preview_replace": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "read_base": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "read_file": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "read_notifications": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "read_record": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "read_records": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "read_trash": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "record_comments": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "record_history": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "remove_change_webhook": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "remove_connection": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "remove_view_link": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "rename_base": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "replace_text": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "restore_version": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "run_ai_field": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "run_workflow": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "set_connection": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "set_form_password": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "set_notification_settings": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "set_secret_header": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "share_view": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "summarize_records": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "try_workflow": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "undo_change": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "update_synced_table": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "watch_record": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else",
+      "packages/server/src/actions.test.ts: is safe to send again"
+    ],
+    "workflow_runs": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once",
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ]
+  },
+  "endpoints": {
+    "ALL /mcp": [
+      "packages/server/src/endpoints.test.ts: an agent without a key is asked for one, and a page on another site may not ask",
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "DELETE /api/bases/:id": ["packages/server/src/endpoints.test.ts: DELETE /api/bases/:id"],
+    "DELETE /api/bases/:id/links/:link": ["packages/server/src/endpoints.test.ts: DELETE /api/bases/:id/links/:link"],
+    "DELETE /api/bases/:id/sharing": ["packages/server/src/endpoints.test.ts: DELETE /api/bases/:id/sharing"],
+    "GET /api/bases": ["packages/server/src/endpoints.test.ts: GET /api/bases"],
+    "GET /api/bases/:id": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id"],
+    "GET /api/bases/:id/ai": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/ai"],
+    "GET /api/bases/:id/change-hooks": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/change-hooks"],
+    "GET /api/bases/:id/files/:file": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/files/:file"],
+    "GET /api/bases/:id/form-passwords": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/form-passwords"],
+    "GET /api/bases/:id/history": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/history"],
+    "GET /api/bases/:id/links": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/links"],
+    "GET /api/bases/:id/live": ["packages/server/src/endpoints.test.ts: only somebody with the base hears it live"],
+    "GET /api/bases/:id/people": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/people"],
+    "GET /api/bases/:id/runs": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/runs"],
+    "GET /api/bases/:id/secrets": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/secrets"],
+    "GET /api/bases/:id/sharing": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/sharing"],
+    "GET /api/bases/:id/syncs": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/syncs"],
+    "GET /api/bases/:id/syncs/from": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/syncs/from"],
+    "GET /api/bases/:id/tables/:table/csv": [
+      "packages/server/src/endpoints.test.ts: GET /api/bases/:id/tables/:table/csv"
+    ],
+    "GET /api/bases/:id/tables/:table/records/:record/history": [
+      "packages/server/src/endpoints.test.ts: GET /api/bases/:id/tables/:table/records/:record/history"
+    ],
+    "GET /api/bases/:id/trash": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/trash"],
+    "GET /api/connecting": ["packages/server/src/endpoints.test.ts: GET /api/connecting"],
+    "GET /api/forms/:base/:form": ["packages/server/src/endpoints.test.ts: GET /api/forms/:base/:form"],
+    "GET /api/inbox": ["packages/server/src/endpoints.test.ts: GET /api/inbox"],
+    "GET /api/inbox/settings": ["packages/server/src/endpoints.test.ts: GET /api/inbox/settings"],
+    "GET /api/me": ["packages/server/src/endpoints.test.ts: GET /api/me"],
+    "GET /api/views/:token": ["packages/server/src/endpoints.test.ts: GET /api/views/:token"],
+    "GET /api/views/:token/csv": ["packages/server/src/endpoints.test.ts: GET /api/views/:token/csv"],
+    "GET /api/views/:token/files/:file": ["packages/server/src/endpoints.test.ts: GET /api/views/:token/files/:file"],
+    "GET /app/:base/:page?": [
+      "packages/server/src/endpoints.test.ts: an address of the pages of a base goes to them, whatever is in it"
+    ],
+    "GET /healthz": ["packages/server/src/endpoints.test.ts: GET /healthz"],
+    "GET /v1/bases": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/ai": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/change-webhooks": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/comments": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/csv": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/duplicates": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/excel": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/file": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/files/:file": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/history": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/links": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/outcome": [
+      "packages/server/src/server.test.ts: a keyed operation commits once across HTTP and MCP and only the same connection may check it"
+    ],
+    "GET /v1/bases/:base/record-history": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/records": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/records/:table/:record": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/replace": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/summary": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/syncs": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/trash": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/workflows/connections": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/bases/:base/workflows/runs": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/edits": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/functions": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/notifications": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/notifications/settings": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "GET /v1/openapi.json": ["packages/server/src/endpoints.test.ts: GET /v1/openapi.json"],
+    "PATCH /api/bases/:id": ["packages/server/src/endpoints.test.ts: PATCH /api/bases/:id"],
+    "PATCH /api/bases/:id/links/:link": ["packages/server/src/endpoints.test.ts: PATCH /api/bases/:id/links/:link"],
+    "PATCH /api/bases/:id/syncs/:table": ["packages/server/src/endpoints.test.ts: PATCH /api/bases/:id/syncs/:table"],
+    "POST /api/bases": ["packages/server/src/endpoints.test.ts: POST /api/bases"],
+    "POST /api/bases/:id/ai": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/ai"],
+    "POST /api/bases/:id/ai/cancel": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/ai/cancel"],
+    "POST /api/bases/:id/bring-back": [
+      "packages/server/src/endpoints.test.ts: a deleted base is gone for everybody, and only an owner brings it back"
+    ],
+    "POST /api/bases/:id/change-hooks/remove": [
+      "packages/server/src/endpoints.test.ts: POST /api/bases/:id/change-hooks/remove"
+    ],
+    "POST /api/bases/:id/changes": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/changes"],
+    "POST /api/bases/:id/connections": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/connections"],
+    "POST /api/bases/:id/connections/remove": [
+      "packages/server/src/endpoints.test.ts: POST /api/bases/:id/connections/remove"
+    ],
+    "POST /api/bases/:id/duplicate": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/duplicate"],
+    "POST /api/bases/:id/files": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/files"],
+    "POST /api/bases/:id/form-passwords": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/form-passwords"],
+    "POST /api/bases/:id/links": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/links"],
+    "POST /api/bases/:id/press": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/press"],
+    "POST /api/bases/:id/restore": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/restore"],
+    "POST /api/bases/:id/scripts": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/scripts"],
+    "POST /api/bases/:id/secrets": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/secrets"],
+    "POST /api/bases/:id/sharing": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/sharing"],
+    "POST /api/bases/:id/syncs": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/syncs"],
+    "POST /api/bases/:id/syncs/:table/update": [
+      "packages/server/src/endpoints.test.ts: POST /api/bases/:id/syncs/:table/update"
+    ],
+    "POST /api/bases/:id/trash": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/trash"],
+    "POST /api/bases/:id/undo": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/undo"],
+    "POST /api/bases/:id/watch": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/watch"],
+    "POST /api/bases/:id/webhooks": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/webhooks"],
+    "POST /api/bases/import": ["packages/server/src/endpoints.test.ts: POST /api/bases/import"],
+    "POST /api/forms/:base/:form": ["packages/server/src/endpoints.test.ts: POST /api/forms/:base/:form"],
+    "POST /api/forms/:base/:form/files/:field": [
+      "packages/server/src/endpoints.test.ts: POST /api/forms/:base/:form/files/:field"
+    ],
+    "POST /api/forms/:base/:form/pass": ["packages/server/src/endpoints.test.ts: POST /api/forms/:base/:form/pass"],
+    "POST /api/forms/:base/:form/records": [
+      "packages/server/src/endpoints.test.ts: POST /api/forms/:base/:form/records"
+    ],
+    "POST /api/inbox/read": ["packages/server/src/endpoints.test.ts: POST /api/inbox/read"],
+    "POST /api/inbox/settings": ["packages/server/src/endpoints.test.ts: POST /api/inbox/settings"],
+    "POST /api/views/:token/open": ["packages/server/src/view-links.test.ts: can want a password, and limits guessing"],
+    "POST /v1/bases": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/ai/cancel": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/ai/run": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/change-webhooks": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/change-webhooks/remove": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/comments/files": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/duplicate": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/edits": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/files": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/forms/password": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/import": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/import-excel": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/import-records": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/links": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/links/:link": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/links/:link/remove": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/rename": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/replace": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/restore": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/syncs": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/syncs/:table": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/syncs/:table/update": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/trash": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/undo": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/watch": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/workflows/connections": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/workflows/connections/remove": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/workflows/run": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/workflows/secrets": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/workflows/try": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/:base/workflows/webhook": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/bases/import": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/hooks/:base/:workflow/:secret?": [
+      "packages/server/src/endpoints.test.ts: POST /v1/hooks/:base/:workflow/:secret?"
+    ],
+    "POST /v1/notifications/read": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "POST /v1/notifications/settings": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ]
+  },
+  "functions": {
+    "@agent-tables/engine LocalCopy": [
+      "packages/engine/src/engine.test.ts: a page keeps its own edits on top of what others change"
+    ],
+    "@agent-tables/engine Refusal": [
+      "packages/engine/src/people.test.ts: a refusal is told from a value that looks like one"
+    ],
+    "@agent-tables/engine Sight": ["packages/server/src/endpoints.test.ts: answers whoever may ask, and nobody else"],
+    "@agent-tables/engine aboutContent": [
+      "packages/engine/src/files.test.ts: content decides what is a picture, and how large it is"
+    ],
+    "@agent-tables/engine addsUp": [
+      "packages/engine/src/screens.test.ts: dates go together by period, and a quiet month still shows"
+    ],
+    "@agent-tables/engine afterStep": ["packages/engine/src/workflows.test.ts: mistakes are refused with the reason"],
+    "@agent-tables/engine aiDue": ["packages/engine/src/ai.test.ts: a change of a field that the prompt reads"],
+    "@agent-tables/engine aiOf": [
+      "packages/engine/src/ai.test.ts: a field that would be written from itself is refused, however long the way"
+    ],
+    "@agent-tables/engine allSteps": ["packages/engine/src/workflows.test.ts: a change, or only one of certain fields"],
+    "@agent-tables/engine appProblem": [
+      "packages/engine/src/automation.test.ts: a step with a field the service lacks, or without one it needs, is refused"
+    ],
+    "@agent-tables/engine appRequest": [
+      "packages/engine/src/automation.test.ts: nobody can call a whole channel or leave the repository through a value"
+    ],
+    "@agent-tables/engine apply": ["packages/engine/src/grid.test.ts: records of a locked view can still be changed"],
+    "@agent-tables/engine areOffered": [
+      "packages/engine/src/forms.test.ts: the form shows nothing about the other table, and finds only what the picker offers"
+    ],
+    "@agent-tables/engine asFilter": [
+      "packages/engine/src/forms.test.ts: a page is skipped with everything on it, and a section with its questions"
+    ],
+    "@agent-tables/engine asked": [
+      "app/src/page/places.test.ts: a form asks where somebody is, takes a signature and offers to scan"
+    ],
+    "@agent-tables/engine atLeast": ["packages/engine/src/formulas.test.ts: in the writing are refused with a reason"],
+    "@agent-tables/engine authorName": [
+      "packages/engine/src/fields.test.ts: shows who and when, and before any change who made it"
+    ],
+    "@agent-tables/engine baseFromFile": [
+      "packages/engine/src/places.test.ts: a base that leaves as a file takes places along and signatures not"
+    ],
+    "@agent-tables/engine baselineIn": [
+      "packages/engine/src/output.test.ts: a plan is remembered under a name, and says how many days each record slipped"
+    ],
+    "@agent-tables/engine baselinesFor": [
+      "packages/engine/src/output.test.ts: a plan is remembered under a name, and says how many days each record slipped"
+    ],
+    "@agent-tables/engine baselinesOf": [
+      "packages/engine/src/records.test.ts: a base from before templates, answers and reactions opens as it was"
+    ],
+    "@agent-tables/engine branches": ["packages/engine/src/grid.test.ts: options that no record has can be left out"],
+    "@agent-tables/engine broughtBack": [
+      "packages/engine/src/access.test.ts: deleting a hidden field forgets its rule and its values, and undo or the trash bring both back"
+    ],
+    "@agent-tables/engine broughtIn": [
+      "packages/engine/src/share.test.ts: takes over new columns, columns that go, and values that no longer fit"
+    ],
+    "@agent-tables/engine canAsk": [
+      "packages/engine/src/forms.test.ts: a page is skipped with everything on it, and a section with its questions"
+    ],
+    "@agent-tables/engine canBeLane": ["packages/engine/src/grid.test.ts: a kanban keeps its lanes"],
+    "@agent-tables/engine canBeProgress": [
+      "packages/engine/src/views-and-exchange.test.ts: a gantt finds its fields by itself, and an agent can read and change them by name"
+    ],
+    "@agent-tables/engine canFill": [
+      "packages/engine/src/pages.test.ts: a page that lost its table can still leave and come back"
+    ],
+    "@agent-tables/engine canPair": [
+      "packages/engine/src/ai.test.ts: a circle by way of records with equal values is refused too"
+    ],
+    "@agent-tables/engine canPlace": [
+      "app/src/page/places.test.ts: a map shows pins in the colors of the view, one for all records at a place, and a list of the rest"
+    ],
+    "@agent-tables/engine canReplace": [
+      "packages/engine/src/records.test.ts: finding and replacing shows what would change, and what cannot"
+    ],
+    "@agent-tables/engine canType": [
+      "packages/react/src/editor/views/grid.test.ts: many records fit in the edits that are allowed"
+    ],
+    "@agent-tables/engine canWrite": [
+      "packages/react/src/editor/views/grid.test.ts: many records fit in the edits that are allowed"
+    ],
+    "@agent-tables/engine carryOut": [
+      "packages/engine/src/workflows.test.ts: the whole record goes when the body is left out"
+    ],
+    "@agent-tables/engine cell": [
+      "app/src/extensions/extensions.test.ts: a button for a cell shows only where it fits, and one that breaks is left out"
+    ],
+    "@agent-tables/engine cellText": [
+      "packages/engine/src/ai.test.ts: what AI wrote is written again, and what a person wrote stays"
+    ],
+    "@agent-tables/engine chartOf": [
+      "packages/engine/src/screens.test.ts: dates go together by period, and a quiet month still shows"
+    ],
+    "@agent-tables/engine cleanName": [
+      "packages/engine/src/files.test.ts: names are safe to save under and to put in a header"
+    ],
+    "@agent-tables/engine colorsIn": ["app/src/page/print.test.ts: only the chosen fields print"],
+    "@agent-tables/engine columnMade": [
+      "packages/engine/src/views-and-exchange.test.ts: a column can become a new field"
+    ],
+    "@agent-tables/engine columnsFor": [
+      "packages/engine/src/views-and-exchange.test.ts: a cell with nothing but a space in it leaves what is there, and is no problem"
+    ],
+    "@agent-tables/engine commentParts": [
+      "packages/server/src/endpoints.test.ts: answers whoever may ask, and nobody else"
+    ],
+    "@agent-tables/engine commentWords": [
+      "packages/engine/src/notify.test.ts: a comment holds text, files or both, but not nothing"
+    ],
+    "@agent-tables/engine counterText": [
+      "packages/engine/src/fields.test.ts: a counter can look like INV-0042 and stays a number"
+    ],
+    "@agent-tables/engine dateFieldsOf": [
+      "packages/engine/src/output.test.ts: what cannot be moved is refused with the reason"
+    ],
+    "@agent-tables/engine dayNumber": [
+      "packages/react/src/editor/views/days.test.ts: records that meet are drawn on different lines, and beside each other"
+    ],
+    "@agent-tables/engine dayText": [
+      "packages/react/src/editor/views/days.test.ts: a record moves as a whole, and keeps its times and how long it takes"
+    ],
+    "@agent-tables/engine daysOf": [
+      "packages/react/src/editor/filters.test.ts: every way to say a day is written and read back"
+    ],
+    "@agent-tables/engine describeApps": [
+      "packages/engine/src/automation.test.ts: a connection needs what its service needs, and every service says what that is"
+    ],
+    "@agent-tables/engine describeBase": [
+      "packages/engine/src/share.test.ts: is described to agents, and bases from before have none of it"
+    ],
+    "@agent-tables/engine describeRecords": [
+      "packages/engine/src/places.test.ts: all signed records are one group, and a filter finds those that are not signed"
+    ],
+    "@agent-tables/engine distance": [
+      "packages/engine/src/places.test.ts: filters by having a point and by distance, and sorts by the text"
+    ],
+    "@agent-tables/engine dotsOf": [
+      "packages/engine/src/screens.test.ts: a scatter places records by two fields, and leaves out those without both"
+    ],
+    "@agent-tables/engine due": [
+      "packages/engine/src/filters.test.ts: a workflow that matches only groups goes off when a record comes to pass them"
+    ],
+    "@agent-tables/engine duplicates": [
+      "packages/engine/src/records.test.ts: records with the same values are found, exactly or without case and spaces"
+    ],
+    "@agent-tables/engine durationText": [
+      "packages/engine/src/fields.test.ts: what is no length of time is refused, and seconds are never lost"
+    ],
+    "@agent-tables/engine embedCode": [
+      "packages/engine/src/forms.test.ts: the code for another site holds a name safely"
+    ],
+    "@agent-tables/engine endOf": [
+      "packages/engine/src/screens.test.ts: a form ends at its date or its number of answers"
+    ],
+    "@agent-tables/engine exactDuration": [
+      "packages/engine/src/filters.test.ts: people, lengths of time and lookups work in groups, summaries and workflows"
+    ],
+    "@agent-tables/engine fieldFor": ["packages/engine/src/share.test.ts: moves few records when one of many moves"],
+    "@agent-tables/engine fieldTakes": [
+      "packages/engine/src/fields.test.ts: it cannot be turned on over values that repeat, nor go with a default"
+    ],
+    "@agent-tables/engine fieldsIn": ["app/src/page/print.test.ts: only the chosen fields print"],
+    "@agent-tables/engine fieldsOf": [
+      "packages/react/src/editor/places.test.ts: the dialog opens with what was set, and leaves out a field that is gone"
+    ],
+    "@agent-tables/engine figureOf": [
+      "packages/engine/src/screens.test.ts: a number shows its target and the period before"
+    ],
+    "@agent-tables/engine fileOfBase": [
+      "packages/engine/src/views-and-exchange.test.ts: a file with something wrong or harmful in it is refused"
+    ],
+    "@agent-tables/engine filesIn": [
+      "app/src/page/form-place.test.ts: unfinished answers stay in the browser only when asked for, without files"
+    ],
+    "@agent-tables/engine filesNamed": [
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "@agent-tables/engine fillPrompt": [
+      "packages/engine/src/ai.test.ts: a prompt is written and read in names, and follows a new name"
+    ],
+    "@agent-tables/engine find": [
+      "packages/engine/src/share.test.ts: has a use for every field that a chart can be set up with"
+    ],
+    "@agent-tables/engine findOffered": [
+      "packages/engine/src/forms.test.ts: they need a setting that says what strangers will see, and are never asked by themselves"
+    ],
+    "@agent-tables/engine findRecords": [
+      "packages/engine/src/filters.test.ts: a week still starts on Monday when today is a Sunday"
+    ],
+    "@agent-tables/engine fitting": [
+      "packages/engine/src/records.test.ts: a record comes back with its values, links and comments"
+    ],
+    "@agent-tables/engine flatView": ["packages/server/src/endpoints.test.ts: is open to somebody without an account"],
+    "@agent-tables/engine formulaShown": [
+      "packages/engine/src/formulas.test.ts: keep names in text as they are when a field is renamed"
+    ],
+    "@agent-tables/engine goneIn": [
+      "packages/engine/src/records.test.ts: a table comes back without the link to a table that is gone, and together they are whole"
+    ],
+    "@agent-tables/engine groupedPages": [
+      "app/src/page/access.test.ts: only owners see a lock on the fields that are not for everyone"
+    ],
+    "@agent-tables/engine groups": [
+      "packages/engine/src/engine.test.ts: groups keep the order of the options and put blanks last"
+    ],
+    "@agent-tables/engine groupsOf": [
+      "packages/engine/src/records.test.ts: agents read a template in the words they can write back"
+    ],
+    "@agent-tables/engine guessKind": [
+      "packages/engine/src/slow.test.ts: a very long cell of a file that looks like an address is text"
+    ],
+    "@agent-tables/engine hasOptions": [
+      "packages/engine/src/screens.test.ts: only the options a question offers can be seen or picked"
+    ],
+    "@agent-tables/engine hasRecord": [
+      "packages/engine/src/workflows.test.ts: values cannot break out of JSON, an address, a form or a header"
+    ],
+    "@agent-tables/engine hasScripts": [
+      "packages/server/src/automation.test.ts: runs with scripts go one after another, and one that the server did not finish goes on after a restart"
+    ],
+    "@agent-tables/engine hasStranger": [
+      "packages/engine/src/people.test.ts: a page notices a change that names somebody it has not heard of"
+    ],
+    "@agent-tables/engine hasWords": [
+      "packages/engine/src/files.test.ts: files are found, sorted, filtered and exported by their names"
+    ],
+    "@agent-tables/engine headingsOf": [
+      "packages/engine/src/share.test.ts: keeps records that are gone if that was asked for"
+    ],
+    "@agent-tables/engine howOf": [
+      "packages/react/src/editor/places.test.ts: rules fit what a field with values from another table shows"
+    ],
+    "@agent-tables/engine idsFrom": [
+      "packages/engine/src/properties.test.ts: the same edit gives the same steps and IDs, on the page as on the server"
+    ],
+    "@agent-tables/engine importInto": [
+      "packages/engine/src/views-and-exchange.test.ts: records that match are changed, and blanks in the file leave what is there"
+    ],
+    "@agent-tables/engine inOrder": ["packages/engine/src/pages.test.ts: a base from before opens as it was"],
+    "@agent-tables/engine inboxText": ["packages/engine/src/notify.test.ts: each notification is one sentence"],
+    "@agent-tables/engine incomingCsv": [
+      "packages/engine/src/share.test.ts: matches repeated values one by one, and says when the column is gone"
+    ],
+    "@agent-tables/engine inkOf": ["packages/react/src/editor/places.test.ts: a straight line needs two dots"],
+    "@agent-tables/engine inputsOf": [
+      "packages/engine/src/ai.test.ts: a new name of an option or another look of a field is no change"
+    ],
+    "@agent-tables/engine inverse": ["packages/engine/src/engine.test.ts: undo is refused once somebody built on it"],
+    "@agent-tables/engine isAbout": ["packages/server/src/endpoints.test.ts: answers whoever may ask, and nobody else"],
+    "@agent-tables/engine isAboutOthersViews": [
+      "packages/server/src/access.test.ts: others do not hear of a personal view, not even an owner"
+    ],
+    "@agent-tables/engine isAsked": ["packages/engine/src/forms.test.ts: forms from before all this still open"],
+    "@agent-tables/engine isBy": [
+      "app/src/page/access.test.ts: a page that is open follows the rules at once, and keeps an edit that is on its way"
+    ],
+    "@agent-tables/engine isByAi": [
+      "packages/engine/src/ai.test.ts: what AI wrote is written again, and what a person wrote stays"
+    ],
+    "@agent-tables/engine isChart": [
+      "packages/engine/src/pages.test.ts: a page that lost its table can still leave and come back"
+    ],
+    "@agent-tables/engine isEmailAddress": [
+      "packages/engine/src/automation.test.ts: is refused without an address, with a wrong one, and for too many people"
+    ],
+    "@agent-tables/engine isLimited": [
+      "packages/engine/src/access.test.ts: hides a table, records and fields, and whatever is worked out from them"
+    ],
+    "@agent-tables/engine isList": [
+      "packages/engine/src/filters.test.ts: the fields that hold several values are known, also when they take them from another table"
+    ],
+    "@agent-tables/engine isNumeric": [
+      "packages/engine/src/views-and-exchange.test.ts: a kanban takes a link for its lanes, and a total"
+    ],
+    "@agent-tables/engine isOwnLink": [
+      "packages/engine/src/views-and-exchange.test.ts: settings of a view that cannot work are refused with the reason"
+    ],
+    "@agent-tables/engine isPicture": [
+      "app/src/page/files.test.ts: without a server, what is no picture cannot run at its address either"
+    ],
+    "@agent-tables/engine isPoint": [
+      "packages/engine/src/places.test.ts: text that a spreadsheet would run is made safe"
+    ],
+    "@agent-tables/engine isRefusal": [
+      "packages/engine/src/automation.test.ts: nobody can call a whole channel or leave the repository through a value"
+    ],
+    "@agent-tables/engine isSameUnit": [
+      "packages/engine/src/pages.test.ts: columns and a line share an axis only when they count the same thing"
+    ],
+    "@agent-tables/engine isSection": [
+      "packages/engine/src/forms.test.ts: a page is skipped with everything on it, and a section with its questions"
+    ],
+    "@agent-tables/engine isTimed": [
+      "packages/react/src/editor/views/days.test.ts: a record moves as a whole, and keeps its times and how long it takes"
+    ],
+    "@agent-tables/engine isWorkedOut": ["packages/engine/src/records.test.ts: a merge that makes no sense is refused"],
+    "@agent-tables/engine isZone": ["packages/engine/src/workflows.test.ts: one time runs once"],
+    "@agent-tables/engine keepRules": [
+      "packages/engine/src/grid.test.ts: colors come from a choice, or from the first condition that passes, for a record or one cell"
+    ],
+    "@agent-tables/engine keptIn": ["packages/server/src/endpoints.test.ts: answers whoever may ask, and nobody else"],
+    "@agent-tables/engine limitedRequest": [
+      "packages/engine/src/access.test.ts: merging keeps what is hidden in either record"
+    ],
+    "@agent-tables/engine limitedUndo": [
+      "packages/engine/src/access.test.ts: undo by a limited person takes back only what is all theirs to see and change"
+    ],
+    "@agent-tables/engine lineOf": [
+      "packages/engine/src/pages.test.ts: columns and a line share an axis only when they count the same thing"
+    ],
+    "@agent-tables/engine linkBetween": [
+      "packages/engine/src/pages.test.ts: reviews are found by title, and the link by itself"
+    ],
+    "@agent-tables/engine lookOf": ["app/src/page/places.test.ts: signatures show as they were made"],
+    "@agent-tables/engine lookedUp": [
+      "packages/engine/src/fields.test.ts: a lookup keeps every value and reads like the field it takes"
+    ],
+    "@agent-tables/engine lostIn": ["packages/engine/src/pages.test.ts: a %s says so when its field is gone"],
+    "@agent-tables/engine lostInChart": [
+      "packages/engine/src/share.test.ts: says what is missing after a field of it was deleted"
+    ],
+    "@agent-tables/engine makerNames": [
+      "packages/engine/src/access.test.ts: an owner sees everything, and with no rules in the way it is the same base"
+    ],
+    "@agent-tables/engine matcher": [
+      "packages/engine/src/records.test.ts: what cannot be told apart is refused, and nothing changes"
+    ],
+    "@agent-tables/engine mayChange": [
+      "packages/react/src/editor/views/grid.test.ts: across, each record goes on by itself, and values fit the field they come to"
+    ],
+    "@agent-tables/engine measured": [
+      "packages/engine/src/pages.test.ts: the parts that a treemap or sankey leaves out come together, so the whole is right"
+    ],
+    "@agent-tables/engine measuredText": [
+      "packages/engine/src/screens.test.ts: a number shows its target and the period before"
+    ],
+    "@agent-tables/engine meet": [
+      "packages/engine/src/engine.test.ts: two changes meet only at the same place or inside each other"
+    ],
+    "@agent-tables/engine mended": [
+      "packages/engine/src/forms.test.ts: the answer is a list of records, and nothing can depend on it"
+    ],
+    "@agent-tables/engine mentionsIn": [
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "@agent-tables/engine minuteOf": [
+      "packages/react/src/editor/views/days.test.ts: times and several days are read from the dates"
+    ],
+    "@agent-tables/engine mixedIn": [
+      "packages/engine/src/workflows.test.ts: what cannot work or would leak is refused at once"
+    ],
+    "@agent-tables/engine mixedShown": [
+      "packages/engine/src/automation.test.ts: are read as they are written, and a workflow from before opens as it was"
+    ],
+    "@agent-tables/engine nameField": [
+      "packages/engine/src/engine.test.ts: groups keep the order of the options and put blanks last"
+    ],
+    "@agent-tables/engine nameOf": [
+      "packages/engine/src/engine.test.ts: groups keep the order of the options and put blanks last"
+    ],
+    "@agent-tables/engine needsRecord": [
+      "packages/engine/src/pages.test.ts: what does not work is refused with a way out"
+    ],
+    "@agent-tables/engine nextAfter": [
+      "packages/engine/src/workflows.test.ts: minutes and hours, also where the zone is not whole hours from UTC"
+    ],
+    "@agent-tables/engine nudged": [
+      "packages/engine/src/screens.test.ts: one press of a key always goes somewhere if there is somewhere to go"
+    ],
+    "@agent-tables/engine numberText": [
+      "packages/engine/src/engine.test.ts: values are read the way people and agents write them"
+    ],
+    "@agent-tables/engine onDay": [
+      "packages/react/src/editor/views/days.test.ts: with working days, weekends are skipped and the work stays as long"
+    ],
+    "@agent-tables/engine onlyFor": [
+      "packages/engine/src/pages.test.ts: the next record comes up after a button took the last one off the list"
+    ],
+    "@agent-tables/engine openForm": ["packages/engine/src/ai.test.ts: people outside do not see the prompt"],
+    "@agent-tables/engine opensAsApp": ["packages/engine/src/pages.test.ts: a base from before opens as it was"],
+    "@agent-tables/engine optionsIn": ["packages/engine/src/engine.test.ts: records move before others, however often"],
+    "@agent-tables/engine outlineOf": [
+      "packages/engine/src/views-and-exchange.test.ts: a list puts records under their parent, and loses none of them in a loop"
+    ],
+    "@agent-tables/engine packFile": [
+      "packages/engine/src/files.test.ts: every file that a base names is found, and nothing else is taken for one"
+    ],
+    "@agent-tables/engine packInk": ["packages/react/src/editor/places.test.ts: a straight line needs two dots"],
+    "@agent-tables/engine pagesFor": [
+      "packages/engine/src/pages.test.ts: pages have an icon, a group, an order and the role they are for"
+    ],
+    "@agent-tables/engine passesAll": [
+      "app/src/page/print.test.ts: a calendar prints every record of its month, and only of that month"
+    ],
+    "@agent-tables/engine peopleHere": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "@agent-tables/engine personName": [
+      "packages/engine/src/records.test.ts: a copy leaves out what only one record may have, and says who made it"
+    ],
+    "@agent-tables/engine placeOf": ["packages/engine/src/places.test.ts: nothing can make reading one slow"],
+    "@agent-tables/engine placeText": ["packages/engine/src/places.test.ts: nothing can make reading one slow"],
+    "@agent-tables/engine placesOf": ["packages/engine/src/screens.test.ts: bases from before open as they were"],
+    "@agent-tables/engine planOf": [
+      "packages/engine/src/views-and-exchange.test.ts: the critical path is what decides the end, and a record without an end is a milestone"
+    ],
+    "@agent-tables/engine plannedIn": [
+      "packages/engine/src/access-around.test.ts: plans are remembered for the records that somebody sees, and views lose what is hidden"
+    ],
+    "@agent-tables/engine pointOf": [
+      "packages/engine/src/places.test.ts: filters by having a point and by distance, and sorts by the text"
+    ],
+    "@agent-tables/engine prefilled": [
+      "app/src/page/screens.test.ts: a form shows one page at a time, with what the address brought"
+    ],
+    "@agent-tables/engine problemsOf": [
+      "packages/engine/src/screens.test.ts: a filter of the dashboard counts for every widget of its table"
+    ],
+    "@agent-tables/engine promptIn": [
+      "packages/engine/src/ai.test.ts: a field that would be written from itself is refused, however long the way"
+    ],
+    "@agent-tables/engine promptShown": [
+      "packages/engine/src/ai.test.ts: a base from a file has its prompts, and runs nothing by itself"
+    ],
+    "@agent-tables/engine pushed": [
+      "packages/engine/src/output.test.ts: without a setting only the record itself moves"
+    ],
+    "@agent-tables/engine pushesOthers": [
+      "packages/engine/src/access-around.test.ts: moving in time takes along only what somebody sees, and the note about it is always the same"
+    ],
+    "@agent-tables/engine query": ["packages/engine/src/grid.test.ts: options that no record has can be left out"],
+    "@agent-tables/engine readChange": [
+      "packages/engine/src/ai.test.ts: bases and changes from before AI fields still open"
+    ],
+    "@agent-tables/engine readCsv": [
+      "packages/react/src/editor/places.test.ts: pasting cannot sign, and a blank takes a signature away"
+    ],
+    "@agent-tables/engine readExcel": [
+      "packages/engine/src/slow.test.ts: a very long look of an Excel cell is read at once"
+    ],
+    "@agent-tables/engine readWhen": [
+      "packages/react/src/editor/filters.test.ts: every way to say a day is written and read back"
+    ],
+    "@agent-tables/engine readable": [
+      "packages/engine/src/fields.test.ts: two people on other fields of a record do not clash, and each can undo"
+    ],
+    "@agent-tables/engine recordChange": [
+      "packages/engine/src/records.test.ts: an amount with more decimals than its field shows is not rounded"
+    ],
+    "@agent-tables/engine recordsOf": [
+      "packages/react/src/editor/places.test.ts: pasting cannot sign, and a blank takes a signature away"
+    ],
+    "@agent-tables/engine refuse": [
+      "packages/server/src/kit.test.ts: an unknown name does not hide the edits that are known"
+    ],
+    "@agent-tables/engine replaced": [
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "@agent-tables/engine replacingEdits": [
+      "packages/server/src/actions.test.ts: works for the roles that may do it, and for nobody else"
+    ],
+    "@agent-tables/engine reportOf": [
+      "packages/engine/src/automation.test.ts: a very large change names the first ones and counts the rest"
+    ],
+    "@agent-tables/engine request": ["packages/engine/src/fields.test.ts: writing what is there already is no change"],
+    "@agent-tables/engine reshaped": [
+      "packages/react/src/editor/views/days.test.ts: an end that is pulled stops at the other one, and gives a milestone a length"
+    ],
+    "@agent-tables/engine reviewFor": [
+      "packages/engine/src/pages.test.ts: pages go along in a file, without the people that their buttons name"
+    ],
+    "@agent-tables/engine reviewed": [
+      "packages/engine/src/pages.test.ts: what follows the chosen record shows only what belongs to it"
+    ],
+    "@agent-tables/engine reviewedName": [
+      "packages/engine/src/pages.test.ts: the next record comes up after a button took the last one off the list"
+    ],
+    "@agent-tables/engine rowsOf": [
+      "packages/engine/src/pages.test.ts: a funnel goes through the stages in their order, without those who are at none"
+    ],
+    "@agent-tables/engine ruleField": [
+      "packages/engine/src/forms.test.ts: the answer is a list of records, and nothing can depend on it"
+    ],
+    "@agent-tables/engine rulesIn": ["packages/engine/src/ai.test.ts: a circle by way of another table is refused too"],
+    "@agent-tables/engine safeAddress": [
+      "packages/engine/src/fields.test.ts: an address that comes from the record is checked for each record"
+    ],
+    "@agent-tables/engine sameRules": [
+      "packages/server/src/endpoints.test.ts: answers whoever may ask, and nobody else"
+    ],
+    "@agent-tables/engine scalesOf": [
+      "packages/engine/src/views-and-exchange.test.ts: a gantt finds its fields by itself, and an agent can read and change them by name"
+    ],
+    "@agent-tables/engine scopeOf": [
+      "packages/engine/src/workflows.test.ts: what cannot work or would leak is refused at once"
+    ],
+    "@agent-tables/engine secondsIn": [
+      "packages/engine/src/fields.test.ts: what is no length of time is refused, and seconds are never lost"
+    ],
+    "@agent-tables/engine seenBy": [
+      "packages/engine/src/access.test.ts: hides a table, records and fields, and whatever is worked out from them"
+    ],
+    "@agent-tables/engine seenChange": [
+      "packages/server/src/endpoints.test.ts: answers whoever may ask, and nobody else"
+    ],
+    "@agent-tables/engine seenInHistory": [
+      "packages/engine/src/access.test.ts: the history of a record has no hidden fields or links"
+    ],
+    "@agent-tables/engine settingEdits": ["packages/server/src/actions.test.ts: is safe to send again"],
+    "@agent-tables/engine showsEach": [
+      "packages/engine/src/fields.test.ts: shows who and when, and before any change who made it"
+    ],
+    "@agent-tables/engine signedAs": ["app/src/page/places.test.ts: signatures show as they were made"],
+    "@agent-tables/engine sizeOf": [
+      "app/src/extensions/extensions.test.ts: a widget of an extension is kept in the base, and its text shows where the extension is missing"
+    ],
+    "@agent-tables/engine sizeText": ["app/src/page/files.test.ts: a page says what is too large before it sends it"],
+    "@agent-tables/engine slippedIn": [
+      "packages/engine/src/output.test.ts: a plan is remembered under a name, and says how many days each record slipped"
+    ],
+    "@agent-tables/engine sourceOf": ["packages/engine/src/workflows.test.ts: mistakes are refused with the reason"],
+    "@agent-tables/engine sourceTable": [
+      "packages/engine/src/fields.test.ts: a lookup keeps every value and reads like the field it takes"
+    ],
+    "@agent-tables/engine stepsOf": [
+      "packages/engine/src/pages.test.ts: a waterfall starts each step where the last one ended, and shows quiet months"
+    ],
+    "@agent-tables/engine submission": [
+      "packages/engine/src/forms.test.ts: answers to questions that were not shown are not taken, nor needed"
+    ],
+    "@agent-tables/engine summariesFor": [
+      "app/src/page/print.test.ts: a grid prints every record that passes the filter, with headings, groups and sums"
+    ],
+    "@agent-tables/engine summary": ["packages/engine/src/engine.test.ts: sums come with their groups"],
+    "@agent-tables/engine summaryIn": [
+      "app/src/page/print.test.ts: a grid prints every record that passes the filter, with headings, groups and sums"
+    ],
+    "@agent-tables/engine summaryOf": [
+      "app/src/page/print.test.ts: a grid prints every record that passes the filter, with headings, groups and sums"
+    ],
+    "@agent-tables/engine summaryText": ["packages/engine/src/grid.test.ts: nothing to take it from shows nothing"],
+    "@agent-tables/engine tableFrom": [
+      "packages/server/src/endpoints.test.ts: answers whoever may ask, and nobody else"
+    ],
+    "@agent-tables/engine tableFromCsv": [
+      "packages/engine/src/engine.test.ts: a file becomes a table with fitting kinds"
+    ],
+    "@agent-tables/engine tableOf": ["packages/engine/src/pages.test.ts: what does not work is refused with a way out"],
+    "@agent-tables/engine tablesFromSheets": [
+      "packages/engine/src/views-and-exchange.test.ts: an Excel file comes back as it went out, with dates, numbers, checks and odd letters"
+    ],
+    "@agent-tables/engine takenBack": [
+      "packages/engine/src/engine.test.ts: deleting a link takes both ends, and undo brings the values back"
+    ],
+    "@agent-tables/engine takesFrom": [
+      "packages/engine/src/fields.test.ts: a lookup keeps every value and reads like the field it takes"
+    ],
+    "@agent-tables/engine templatesOf": [
+      "packages/engine/src/grid.test.ts: a grid saved with its one old group still has it, and the first change keeps it"
+    ],
+    "@agent-tables/engine textOf": [
+      "packages/engine/src/engine.test.ts: what does not fit is refused with the choices there are"
+    ],
+    "@agent-tables/engine threadsOf": [
+      "packages/engine/src/files.test.ts: a cell keeps files small, in order and once, and gives them back as they were written"
+    ],
+    "@agent-tables/engine together": [
+      "packages/engine/src/properties.test.ts: the saved steps give the same base everywhere, one by one and together"
+    ],
+    "@agent-tables/engine touchedIn": [
+      "packages/engine/src/records.test.ts: it says which fields changed from what to what, at both ends of a link"
+    ],
+    "@agent-tables/engine trashName": [
+      "packages/server/src/endpoints.test.ts: answers whoever may ask, and nobody else"
+    ],
+    "@agent-tables/engine tryOut": [
+      "packages/engine/src/automation.test.ts: a value in a record adds neither headers nor more addresses"
+    ],
+    "@agent-tables/engine undoOf": [
+      "packages/engine/src/notify.test.ts: changing a comment adds and removes files, and leaves alone what is not named"
+    ],
+    "@agent-tables/engine valueIn": ["packages/engine/src/slow.test.ts: a very long number is refused at once"],
+    "@agent-tables/engine wallTime": [
+      "packages/engine/src/filters.test.ts: before, after and between take the ends of a period"
+    ],
+    "@agent-tables/engine wasAt": [
+      "packages/engine/src/records.test.ts: undoing an import leaves the whole table in the trash, not an empty one"
+    ],
+    "@agent-tables/engine weekday": [
+      "app/src/page/print.test.ts: a calendar prints every record of its month, and only of that month"
+    ],
+    "@agent-tables/engine withMentions": [
+      "packages/engine/src/records.test.ts: people are kept by ID and shown by the name they have now"
+    ],
+    "@agent-tables/engine withPlace": [
+      "packages/engine/src/screens.test.ts: widgets never cover each other or leave the grid"
+    ],
+    "@agent-tables/engine withoutSources": [
+      "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
+    ],
+    "@agent-tables/engine wordsIn": ["packages/engine/src/grid.test.ts: records of a group keep the order of the view"],
+    "@agent-tables/engine wouldLoop": [
+      "packages/engine/src/views-and-exchange.test.ts: records that wait for each other are shown as a loop and break nothing"
+    ],
+    "@agent-tables/engine writable": [
+      "packages/engine/src/pages.test.ts: a button writes today, who pressed it, and blanks"
+    ],
+    "@agent-tables/engine writeBaseExcel": [
+      "packages/engine/src/views-and-exchange.test.ts: text never goes into Excel as a formula"
+    ],
+    "@agent-tables/engine writeCsv": [
+      "packages/engine/src/engine.test.ts: what goes out comes back the same, and never runs as a formula"
+    ],
+    "@agent-tables/engine writeExcel": [
+      "packages/engine/src/views-and-exchange.test.ts: files that are damaged, not Excel, or made to fill the memory are refused"
+    ],
+    "@agent-tables/engine wroteIn": [
+      "packages/engine/src/notify.test.ts: what a change wrote, with links at both ends"
+    ],
+    "@agent-tables/react BaseApp": [
+      "app/src/page/pages.test.ts: the app draws what extensions add to a page, and offers none to add"
+    ],
+    "@agent-tables/react BaseEditor": [
+      "app/src/page/access.test.ts: who may not change everything gets no way to build, and still changes records"
+    ],
+    "@agent-tables/react ChooseFiles": [
+      "app/src/page/notify.test.ts: a comment shows its files, and its box takes some"
+    ],
+    "@agent-tables/react FormPage": ["app/src/page/form-place.test.ts: files and records can be chosen on a form"],
+    "@agent-tables/react IconPress": [
+      "app/src/page/places.test.ts: scanning is offered at a barcode, and says plainly where it does not work"
+    ],
+    "@agent-tables/react LiveBase": ["app/src/page/files.test.ts: a page says what is too large before it sends it"],
+    "@agent-tables/react MemoryBase": [
+      "app/src/page/share.test.ts: the dialogs for links and synced tables have a name for every control"
+    ],
+    "@agent-tables/react PopupPress": [
+      "app/src/page/notify.test.ts: the bell and its list say who, what, where and when"
+    ],
+    "@agent-tables/react Press": [
+      "app/src/extensions/extensions.test.ts: a broken extension shows a message in its place"
+    ],
+    "@agent-tables/react Resource": [
+      "packages/react/src/resource.test.ts: an answer that comes late does not take the place of a newer one"
+    ],
+    "@agent-tables/react SharedView": ["app/src/page/share.test.ts: a shared view follows what changes"],
+    "@agent-tables/react VisitedView": [
+      "app/src/page/share.test.ts: the panel of a record has nothing for visitors but what the view shows"
+    ],
+    "@agent-tables/react language": [
+      "packages/react/src/words/words.test.ts: a text is in the language of the page, and in English where nobody has translated it"
+    ],
+    "@agent-tables/react languageFor": [
+      "packages/react/src/words/words.test.ts: the language is the first one that the browser asks for and the editor speaks"
+    ],
+    "@agent-tables/react messageOf": [
+      "packages/react/src/resource.test.ts: when a read fails, the last answer stays, with what went wrong"
+    ],
+    "@agent-tables/react newId": [
+      "app/src/page/share.test.ts: the dialogs for links and synced tables have a name for every control"
+    ],
+    "@agent-tables/react roleNames": [
+      "packages/react/src/words/words.test.ts: roles and colors have a name in the language of the page"
+    ],
+    "@agent-tables/react say": [
+      "packages/react/src/words/words.test.ts: a name with braces or dollars in it stays as somebody wrote it"
+    ],
+    "@agent-tables/react sayCount": ["packages/react/src/editor/print/paper.test.ts: records are counted in words"],
+    "@agent-tables/react sayHeard": [
+      "packages/react/src/words/words.test.ts: a refusal of the server is looked up by its English text"
+    ],
+    "@agent-tables/react sayList": [
+      "packages/react/src/words/words.test.ts: names after each other follow the language"
+    ],
+    "@agent-tables/react sayWhen": [
+      "packages/react/src/words/words.test.ts: periods of a chart are named the way of the language"
+    ],
+    "@agent-tables/react speak": [
+      "packages/react/src/words/words.test.ts: a text is in the language of the page, and in English where nobody has translated it"
+    ],
+    "@agent-tables/react speakIn": [
+      "packages/react/src/words/words.test.ts: dates and numbers follow the kind of the language that the reader uses"
+    ],
+    "@agent-tables/react useAction": [
+      "app/src/page/form-place.test.ts: a form with a password asks for it first, and names nothing"
+    ],
+    "@agent-tables/react useBase": [
+      "app/src/page/access-around.test.ts: a map moves and adds no pins where the place is locked"
+    ],
+    "@agent-tables/react useResource": [
+      "app/src/page/notify.test.ts: the bell and its list say who, what, where and when"
+    ],
+    "@agent-tables/server claude": [
+      "packages/server/src/ai.test.ts: asks once, for JSON of the given shape and without tools"
+    ],
+    "@agent-tables/server createTables": [
+      "packages/server/src/guard.test.ts: a large body is not taken in from somebody unknown"
+    ],
+    "@agent-tables/server mayBeFramed": [
+      "packages/server/src/public-forms.test.ts: other sites can frame the page of a form and no other"
+    ],
+    "@agent-tables/server pagePolicy": [
+      "packages/server/src/places.test.ts: without a setting, pictures of a page come only from here"
+    ],
+    "@agent-tables/server peopleOf": [
+      "packages/server/src/places.test.ts: only our own page may use the camera and the position"
+    ],
+    "@agent-tables/server readMaps": [
+      "packages/server/src/places.test.ts: with map tiles, pages may load pictures from that one host and nowhere else"
+    ],
+    "@agent-tables/server smtpMail": [
+      "packages/server/src/automation.test.ts: SMTP gets one address and one line of subject, whatever is in them"
+    ],
+    "edit addBaseline": [
+      "packages/engine/src/share.test.ts: has the days of the saved plan that a gantt compares with, and not what it is called"
+    ],
+    "edit addComment": [
+      "packages/engine/src/notify.test.ts: a base as a file, and a copy of a record, leave the files of comments behind"
+    ],
+    "edit addDashboard": ["packages/engine/src/screens.test.ts: a setting that does not fit the kind is refused"],
+    "edit addField": ["packages/engine/src/formulas.test.ts: with a pattern that repeats too much"],
+    "edit addForm": ["packages/engine/src/screens.test.ts: a mistake in a question is said in words that help"],
+    "edit addFromTemplate": [
+      "packages/engine/src/records.test.ts: a record comes with the values, and with new records that link to it"
+    ],
+    "edit addRecords": ["packages/engine/src/engine.test.ts: new options can be made on the way"],
+    "edit addTable": [
+      "app/src/page/share.test.ts: the dialogs for links and synced tables have a name for every control"
+    ],
+    "edit addTemplate": [
+      "packages/engine/src/forms.test.ts: an open form tells nobody what fields start with, which templates there are, or what the table is called"
+    ],
+    "edit addView": ["packages/engine/src/pages.test.ts: only a chart takes chart settings"],
+    "edit addWorkflow": [
+      "packages/engine/src/workflows.test.ts: a schedule, a webhook and a press wait for something else than a change"
+    ],
+    "edit changeComment": [
+      "packages/engine/src/notify.test.ts: comments from before there were files open and change as they did"
+    ],
+    "edit changeDashboard": [
+      "packages/engine/src/filters.test.ts: groups of rules hold in the conditions of a form and in the filter of a dashboard"
+    ],
+    "edit changeField": ["packages/engine/src/fields.test.ts: new limits leave the values alone"],
+    "edit changeForm": ["packages/engine/src/screens.test.ts: a form ends at its date or its number of answers"],
+    "edit changeTable": ["packages/engine/src/share.test.ts: takes edits of everything else"],
+    "edit changeTemplate": ["packages/engine/src/records.test.ts: what is gone since then is left out"],
+    "edit changeView": ["packages/engine/src/filters.test.ts: a fourth level and too many rules are refused"],
+    "edit changeWorkflow": [
+      "packages/engine/src/workflows.test.ts: one saved before there were step IDs, schedules and methods still opens and runs"
+    ],
+    "edit deleteBaseline": [
+      "packages/engine/src/output.test.ts: a saved plan survives a file, a copy of the table and an undo, and what it points at may go"
+    ],
+    "edit deleteComment": [
+      "packages/engine/src/records.test.ts: answers join the thread, also when its first comment is deleted"
+    ],
+    "edit deleteDashboard": [
+      "packages/engine/src/pages.test.ts: the app has a name and a color, and can be what people below editor see"
+    ],
+    "edit deleteField": ["packages/engine/src/engine.test.ts: the field that names the records stays"],
+    "edit deleteForm": [
+      "packages/engine/src/records.test.ts: what is deleted is gone, and a comment can be done and open again"
+    ],
+    "edit deleteRecords": ["packages/engine/src/engine.test.ts: a link shows and can be written at both ends"],
+    "edit deleteTable": [
+      "packages/engine/src/engine.test.ts: a batch happens completely or not at all, and says which edit is wrong"
+    ],
+    "edit deleteTemplate": [
+      "packages/engine/src/records.test.ts: what is deleted is gone, and a comment can be done and open again"
+    ],
+    "edit deleteView": ["packages/engine/src/records.test.ts: a view comes back"],
+    "edit deleteWorkflow": ["packages/engine/src/workflows.test.ts: what an agent reads, it can write back"],
+    "edit duplicateField": [
+      "packages/engine/src/records.test.ts: a field is copied beside itself, with or without its values"
+    ],
+    "edit duplicateRecords": [
+      "packages/engine/src/records.test.ts: a copy leaves out what only one record may have, and says who made it"
+    ],
+    "edit duplicateTable": [
+      "packages/engine/src/records.test.ts: a table whose links are held by the other one is copied the same way, and can be copied empty"
+    ],
+    "edit duplicateView": [
+      "packages/engine/src/grid.test.ts: a copy has the settings, stands behind the original, and is open"
+    ],
+    "edit mergeRecords": ["packages/engine/src/records.test.ts: a merge that makes no sense is refused"],
+    "edit moveInTime": [
+      "packages/engine/src/output.test.ts: overlap moves what follows, through others, only as far as needed"
+    ],
+    "edit moveRecords": [
+      "packages/react/src/editor/views/lanes.test.ts: a card goes into the place it is dropped, in its own lane or another"
+    ],
+    "edit reactToComment": ["packages/engine/src/records.test.ts: people react once with each, and take it back"],
+    "edit setAccess": [
+      "packages/engine/src/access.test.ts: says in setAccess what is wrong, and lets nobody but an owner do it"
+    ],
+    "edit setApp": [
+      "packages/engine/src/share.test.ts: does not have dashboards, pages, what the app is called or the records that its filter leaves out"
+    ],
+    "edit setCommentDone": [
+      "packages/engine/src/records.test.ts: what is deleted is gone, and a comment can be done and open again"
+    ],
+    "edit setTimeZone": ["packages/engine/src/zones.test.ts: a time zone has to be one, and can be taken away"],
+    "edit setValues": ["packages/engine/src/engine.test.ts: IDs that are not IDs never reach the base"],
+    "edit stopSync": [
+      "packages/engine/src/share.test.ts: is a table like any other after its sync is stopped, and in a copy"
+    ],
+    "edit upsertRecords": [
+      "packages/engine/src/records.test.ts: the record that matches is updated, and the others are added"
+    ],
+    "formula ABS": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula ADDDAYS": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula AND": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula ARRAYCOMPACT": ["packages/engine/src/formulas.test.ts: take choices, links and rollups one by one"],
+    "formula ARRAYFLATTEN": ["packages/engine/src/formulas.test.ts: take choices, links and rollups one by one"],
+    "formula ARRAYJOIN": ["packages/engine/src/formulas.test.ts: take choices, links and rollups one by one"],
+    "formula ARRAYSLICE": ["packages/engine/src/formulas.test.ts: take choices, links and rollups one by one"],
+    "formula ARRAYUNIQUE": ["packages/engine/src/formulas.test.ts: take choices, links and rollups one by one"],
+    "formula AVERAGE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula BLANK": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula CEILING": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula CONCATENATE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula CONTAINS": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula COUNT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula COUNTA": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula COUNTALL": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula CREATED_TIME": ["packages/engine/src/formulas.test.ts: know its ID, when it was made and its fields"],
+    "formula DATEADD": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula DATESTR": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula DATETIME_DIFF": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula DATETIME_FORMAT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula DATETIME_PARSE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula DAY": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula DAYS": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula DISTANCE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula ENCODE_URL_COMPONENT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula ERROR": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula EVEN": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula EXP": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula FALSE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula FIND": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula FLOOR": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula FROMNOW": ["packages/engine/src/formulas.test.ts: moves on in a base that nobody changes"],
+    "formula HOUR": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula IF": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula INT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula ISERROR": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula IS_AFTER": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula IS_BEFORE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula IS_SAME": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula LATITUDE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula LEFT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula LEN": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula LOG": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula LONGITUDE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula LOWER": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula MAX": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula MID": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula MIN": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula MINUTE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula MOD": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula MONTH": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula NOT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula NOW": ["packages/engine/src/formulas.test.ts: moves on in a base that nobody changes"],
+    "formula ODD": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula OR": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula POWER": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula RECORD_ID": ["packages/engine/src/formulas.test.ts: know its ID, when it was made and its fields"],
+    "formula REGEX_EXTRACT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula REGEX_MATCH": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula REGEX_REPLACE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula REPLACE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula REPT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula RIGHT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula ROUND": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula ROUNDDOWN": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula ROUNDUP": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula SEARCH": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula SECOND": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula SET_TIMEZONE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula SQRT": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula SUBSTITUTE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula SUM": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula SWITCH": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula T": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula TIMESTR": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula TODAY": ["packages/engine/src/formulas.test.ts: moves on in a base that nobody changes"],
+    "formula TONOW": ["packages/engine/src/formulas.test.ts: moves on in a base that nobody changes"],
+    "formula TRIM": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula TRUE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula UPPER": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula VALUE": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula WEEKDAY": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula WEEKNUM": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula WORKDAY": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula WORKDAY_DIFF": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula XOR": ["packages/engine/src/formulas.test.ts: $example gives $gives"],
+    "formula YEAR": ["packages/engine/src/formulas.test.ts: $example gives $gives"]
+  },
+  "commands": {
+    "pnpm build": [
+      "app/src/page.browser.test.ts: the page that pnpm build makes lets its owner in, and shows what an agent does"
+    ],
+    "pnpm dev": ["app/src/main.test.ts: pnpm dev serves the page from its sources, beside the same server"],
+    "pnpm start": [
+      "app/src/main.test.ts: pnpm start needs no settings, tells its key once made, and has everything after a restart"
+    ]
+  },
+  "panels": {
+    "read_base": ["packages/server/src/panel.browser.test.ts: it reads and changes a real base, for whoever may"]
+  }
+}
