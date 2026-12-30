@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { guessKind, readCsv, tableFromCsv, writeCsv } from './csv.ts'
+import { guessKind, readCsv, tableFromCsv } from './csv.ts'
 import { columnsFor, importInto } from './import.ts'
 import { type Base, emptyBase, fieldsOf, recordsOf } from './model.ts'
 import { isRefusal, type Refusal } from './refusal.ts'

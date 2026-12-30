@@ -40,13 +40,17 @@ export function readCsv(input: string, separator?: string): readonly (readonly s
   if (value !== '' || row.length > 0) endRow()
   return rows
 }
+/** Something like 007 is a code, not a number, and so is one with more digits than a number keeps. */
+const isNumber = (value: string): boolean =>
+  /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(value) &&
+  !/^-?0\d/.test(value) &&
+  value.replaceAll(/\D/g, '').length <= 15
 /** The kind that fits everything in a column. */
 export function guessKind(values: readonly string[]): Kind {
   const filled = values.map((value) => value.trim()).filter((value) => value !== '')
   if (filled.length === 0) return 'text'
   const all = (test: (value: string) => boolean) => filled.every(test)
-  // Something like 007 is a code, not a number.
-  if (all((value) => /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(value) && !/^-?0\d/.test(value))) return 'number'
+  if (all(isNumber)) return 'number'
   if (all((value) => dateIn(value, false) !== undefined)) return 'date'
   if (all((value) => /^(?:yes|no|true|false)$/i.test(value))) return 'checkbox'
   if (all((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return 'email'

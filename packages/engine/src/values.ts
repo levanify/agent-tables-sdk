@@ -47,7 +47,9 @@ export function dateIn(text: string, withTime: boolean): string | undefined {
     if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== trimmed) return undefined
     return withTime ? `${trimmed}T00:00` : trimmed
   }
-  const parts = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(trimmed)
+  const parts = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:[.,]\d+)?)?\s?(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(
+    trimmed,
+  )
   if (parts === null || Number.isNaN(Date.parse(`${parts[1]}T${parts[2]}Z`))) return undefined
   return withTime ? `${parts[1]}T${parts[2]}` : parts[1]
 }
@@ -61,6 +63,8 @@ function numberIn(input: Json, field: FieldOf<'number'>): number | undefined {
   if (percent) text = text.slice(0, -1)
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return undefined
   const number = Number(text)
+  // A code with so many digits would come back as another one.
+  if (/^[-+]?\d{16,}$/.test(text) && BigInt(number) !== BigInt(text)) return undefined
   return Number.isFinite(number) ? (percent ? number / 100 : number) : undefined
 }
 /** Records and people can also be written the way they are read, as {"id": ..., "name": ...}. */
@@ -127,7 +131,8 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
       const { lowest, highest } = field,
         number = numberIn(input, field)
       const shown = (limit: number) => numberText(limit, field)
-      if (number === undefined) return no('a number')
+      if (number === undefined)
+        return no(/^\D*\d{16,}\D*$/.test(String(input)) ? 'a number of at most 15 digits' : 'a number')
       if (lowest !== undefined && number < lowest)
         return no(highest === undefined ? `${shown(lowest)} or more` : `${shown(lowest)} to ${shown(highest)}`)
       if (highest !== undefined && number > highest)
