@@ -205,6 +205,7 @@ export async function stockroom() {
     return {
       ...here,
       who,
+      ...{ colleague: cy, stranger: zoe },
       /** What the agent of this person sends. */
       agent: team.agent(who),
       reader: team.agent(who, false),

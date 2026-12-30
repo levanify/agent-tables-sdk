@@ -5,7 +5,7 @@ import type { Parts } from '../http.ts'
 import type { Actor } from '../people.ts'
 import { newId } from '../tokens.ts'
 
-/** Edits of one agent do not clash with each other, however far apart they are. */
+/** Kept with each change. An agent has to have seen even its own changes: another chat may have made them. */
 export const sessionOf = (actor: Actor) => `agent ${actor.person.id} ${actor.shownAs}`
 
 const mostMade = 500

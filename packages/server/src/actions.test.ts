@@ -31,7 +31,7 @@ const sencha = (s: Stock, values: object) =>
   ['read_record', { base: s.base, table: 't_teas', record: 'r_sencha' }, { record: { values } }] as const
 const text = (said: string) => Buffer.from(said).toString('base64')
 
-/** What edit_outcome finds depends on the connection that asks. outcome.test.ts tries it. */
+/** What edit_outcome finds depends on the connection that asks. server.test.ts tries it. */
 const examples: Record<Exclude<ActionName, 'edit_outcome'>, Example> = {
   list_bases: {
     least: 'anyone',
@@ -560,8 +560,7 @@ describe.each(actions.filter(({ name }) => name !== 'edit_outcome'))('$name', (a
       twice = here.contents()
     expect(first.isError).toBeUndefined()
     if (reads) expect(once, 'A read changed something').toEqual(before)
-    // It looks at the source again, and only the time of that is new.
-    else if (name !== 'update_synced_table') expect(once, 'Nothing was saved').not.toEqual(before)
+    else expect(once, 'Nothing was saved').not.toEqual(before)
     if (repeats !== undefined) expect(twice, 'It no longer repeats, so remove `repeats`').not.toEqual(once)
     else {
       expect(twice).toEqual(once)
