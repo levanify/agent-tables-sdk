@@ -121,6 +121,9 @@ describe('formulas about a record', () => {
     expect(answer('ARRAYJOIN({Tags}, "; ") & " " & COUNTA({Tags})')).toBe('VIP; Press 2')
     expect(answer('COUNTA({Tags}) & COUNTALL({Tags}, {Stage})', 'r_cy')).toBe('02')
     expect(answer('ARRAYSLICE({Tags}, -1)')).toBe('Press')
+    expect(answer('ARRAYJOIN(ARRAYCOMPACT({Tags}), "+") & ARRAYJOIN(ARRAYFLATTEN({Tags}), "-")')).toBe(
+      'VIP+PressVIP-Press',
+    )
     const base = made(
       crm,
       { edit: 'addField', table: 'People', field: { name: 'Twice', kind: 'formula', formula: 'ROUND({Deal} / 1000)' } },
@@ -186,6 +189,7 @@ describe('the clock', () => {
     expect(shown(base)).toBe('2026-01-05T23:58 2026-01-05 5 days')
     vi.setSystemTime(new Date('2026-01-06T00:01:00Z'))
     expect(shown(base)).toBe('2026-01-06T00:01 2026-01-06 5 days')
+    expect(shown(withField('TONOW("2026-01-10")'))).toBe('4 days')
   })
   test.each(['UTC', 'Asia/Singapore', 'America/New_York'])('of the computer does not matter: %s', (zone) => {
     vi.stubEnv('TZ', zone)

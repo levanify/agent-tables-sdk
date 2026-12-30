@@ -4,6 +4,7 @@ import { collect, textsIn } from '../../scripts/collect.ts'
 import { refusals } from '../../scripts/heard.ts'
 import { sayPeriod } from '../editor/screens/names.ts'
 import { languageFor, languages, speakIn } from './languages.ts'
+import { colorNames, roleNames } from './names.ts'
 import { language, say, sayCount, sayHeard, sayList, speak, type Words } from './say.ts'
 
 afterEach(() => speak('en-US'))
@@ -13,6 +14,11 @@ test('a text is in the language of the page, and in English where nobody has tra
   expect(say('Delete {name}?', { name: 'Deals' })).toBe('Deals löschen?')
   expect(say('Rename {name}', { name: 'Deals' })).toBe('Rename Deals')
   expect(language()).toBe('de')
+})
+test('roles and colors have a name in the language of the page', () => {
+  speak('de', { viewer: 'Betrachter', green: 'Grün' })
+  expect(roleNames()).toEqual({ viewer: 'Betrachter', commenter: 'commenter', editor: 'editor', owner: 'owner' })
+  expect(colorNames()).toMatchObject({ green: 'Grün', red: 'red' })
 })
 test('a name with braces or dollars in it stays as somebody wrote it', () => {
   expect(say('Delete {name}?', { name: '{name} $& $1' })).toBe('Delete {name} $& $1?')

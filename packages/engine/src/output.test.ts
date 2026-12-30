@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { baseFromFile, fileOfBase } from './base-file.ts'
+import { baselinesFor } from './baselines.ts'
 import { idsFrom, type RawEdit, request, undoOf } from './change.ts'
 import { describeBase, describeRecords } from './describe.ts'
 import { type Base, emptyBase, base as shape } from './model.ts'
@@ -230,6 +231,12 @@ test('a plan is remembered under a name, and says how many days each record slip
   if (isRefusal(read)) throw new Error(read.message)
   const slipped = Object.fromEntries(read.records.map((one) => [one.id, 'slipped' in one ? one.slipped : undefined]))
   expect(slipped).toMatchObject({ r_plan: 7, r_build: 5, r_paint: 1, r_other: 0 })
+  const tasks = tableNamed(base, 'Tasks'),
+    [start, end] = ['Starts', 'Ends'].map((name) => fieldNamed(base, 'Tasks', name).id)
+  if (start === undefined || end === undefined) throw new Error('The dates are missing')
+  // Another view can show it only when it has the same dates.
+  expect(baselinesFor(tasks, { start, end }).map(({ name }) => name)).toEqual(['January'])
+  expect(baselinesFor(tasks, { start: end, end: start })).toEqual([])
   expect(slipped.r_new).toBeUndefined()
   // The records themselves know nothing of it.
   expect(JSON.stringify(tableNamed(base, 'Tasks').records)).not.toContain('b_')
