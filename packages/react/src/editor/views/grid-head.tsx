@@ -1,4 +1,3 @@
-// biome-ignore-all lint/a11y/useFocusableInteractive: focus stays on the grid, which names its active cell.
 import {
   aiOf,
   type Base,
@@ -74,6 +73,7 @@ export function GridHead({
     const next = all[all.indexOf(field) + 1],
       mayRun = aiOf(field) !== undefined && host.ai !== undefined && mayWrite(table, field)
     return (
+      // biome-ignore lint/a11y/useFocusableInteractive: focus stays on the grid, which names its active cell
       <div
         key={field.id}
         role="columnheader"
@@ -248,6 +248,7 @@ export function GridHead({
     )
   }
   return (
+    // biome-ignore lint/a11y/useFocusableInteractive: focus stays on the grid, which names its active cell
     <div className="at-line at-head" role="row" aria-rowindex={1}>
       <div className="at-edge" style={{ width: edgeWidth }}>
         {shutAll === undefined ? null : (

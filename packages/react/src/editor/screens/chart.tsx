@@ -1,4 +1,3 @@
-// biome-ignore-all lint/a11y/useKeyWithClickEvents: the arrow keys and Enter of the reader around the bars do the same.
 import {
   addsUp,
   type Base,
@@ -328,6 +327,7 @@ function Bars({
                         const index = marks.findIndex(({ id }) => id === `${point.key}/${part.key}`),
                           mark = marks[index]
                         return (
+                          // biome-ignore lint/a11y/useKeyWithClickEvents: the arrow keys and Enter of the reader around the bars do the same
                           <i
                             key={part.key}
                             className="at-part"
