@@ -6,7 +6,7 @@ import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import type { Json } from '../tree.ts'
 import { valueIn } from '../values.ts'
 import { dayAsked } from './keeping.ts'
-import { filterIn, type filterInput, heldBy } from './screens.ts'
+import { filterIn, type filterInput, heldBy } from './rules.ts'
 
 /** Only the parts that say something. */
 export const given = <Parts extends object>(parts: Parts) =>

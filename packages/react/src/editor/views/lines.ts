@@ -102,6 +102,13 @@ export function step(lines: readonly Line[], from: number, by: number): number {
     }
   return at
 }
+/** The lines to draw, from top to bottom. The one that is written in stays, because its box holds the text. */
+export function drawn(lines: readonly Line[], top: number, bottom: number, written = top) {
+  const all = lines.slice(top, bottom).map((line, index) => ({ line, lineAt: top + index })),
+    line = lines[written]
+  if (line === undefined || (written >= top && written < bottom)) return all
+  return written < top ? [{ line, lineAt: written }, ...all] : [...all, { line, lineAt: written }]
+}
 
 export interface Columns {
   /** How many of the first columns stay while the rest scrolls. */
@@ -114,8 +121,14 @@ export interface Columns {
 /** Where a column stands that stays while the rest scrolls. */
 export const leftOf = (widths: readonly number[], at: number): number =>
   widths.slice(0, at).reduce((sum, width) => sum + width, edgeWidth)
-/** The columns on the screen: the ones that stay, and the ones scrolled to. */
-export function columnsOf(widths: readonly number[], frozen: number, left: number, room: number): Columns {
+/** The columns on the screen: the ones that stay, the ones scrolled to, and up to the one that is written in. */
+export function columnsOf(
+  widths: readonly number[],
+  frozen: number,
+  left: number,
+  room: number,
+  written?: number,
+): Columns {
   // On a small screen fewer columns stay, so that there is room to see the others.
   let still = 0
   for (let taken = edgeWidth; still < Math.min(frozen, widths.length); still++) {
@@ -128,7 +141,7 @@ export function columnsOf(widths: readonly number[], frozen: number, left: numbe
     before = 0
   for (let at = still; at < widths.length; at++) {
     const wide = widths[at] ?? 0
-    if (x + wide >= left - 200 && x <= left + room) {
+    if ((x + wide >= left - 200 && x <= left + room) || at === written) {
       if (from === widths.length) {
         from = at
         before = x

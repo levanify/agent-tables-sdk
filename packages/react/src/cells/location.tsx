@@ -1,7 +1,8 @@
 import { type Cell, type Field, type Json, longestPlace, placeOf, placeText } from '@agent-tables/engine'
-import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { IconPress } from '../controls/press.tsx'
 import { say } from '../words/say.ts'
+import { TextInput } from './text-input.tsx'
 
 /** Only a page that came over https, or from this computer, may ask where it is. */
 const locator = (): Geolocation | undefined =>
@@ -35,7 +36,6 @@ export function LocationInput({
     )
   }
   const shared = {
-    className: 'ao-input',
     'aria-label': label,
     maxLength: longestPlace,
     placeholder: say('Address (1.3521, 103.8198)'),
@@ -43,21 +43,9 @@ export function LocationInput({
   return (
     <span className="at-beside">
       {isLive ? (
-        <input {...shared} value={text} onChange={(event) => save(event.currentTarget.value)} />
+        <input {...shared} className="ao-input" value={text} onChange={(event) => save(event.currentTarget.value)} />
       ) : (
-        <input
-          key={text}
-          {...shared}
-          defaultValue={text}
-          onBlur={(event) => {
-            if (event.currentTarget.value !== text) save(event.currentTarget.value)
-          }}
-          onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-            if (event.key !== 'Enter') return
-            event.preventDefault()
-            event.currentTarget.blur()
-          }}
-        />
+        <TextInput {...shared} name={field.name} now={text} save={save} />
       )}
       {locator() === undefined ? null : (
         <IconPress

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
+import { isList } from './cells.ts'
 import { describeBase, describeRecords, summary } from './describe.ts'
 import { edits } from './edits/all.ts'
-import { filterInput } from './edits/screens.ts'
+import { filterInput } from './edits/rules.ts'
 import { asked, openForm, submission } from './forms.ts'
-import { type Base, base as baseShape, type ChartWidget, type Filter } from './model.ts'
+import { type Base, base as baseShape, type ChartWidget, type Filter, fieldsOf } from './model.ts'
 import { query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { summariesFor, summaryOf, summaryText } from './summaries.ts'
@@ -15,11 +16,25 @@ import { due } from './workflows.ts'
 beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-04-15T12:00:00Z') }))
 afterEach(() => void vi.useRealTimers())
 
+test('the fields that hold several values are known, also when they take them from another table', () => {
+  const base = made(
+    crm,
+    { edit: 'addField', table: 'People', field: { name: 'Photo', kind: 'files' } },
+    { edit: 'addField', table: 'Companies', field: { name: 'Stages', kind: 'lookup', link: 'People', field: 'Stage' } },
+  )
+  const several = (table: string) =>
+    fieldsOf(tableNamed(base, table))
+      .filter(isList)
+      .map(({ name }) => name)
+  expect(several('People')).toEqual(['Tags', 'Company', 'Photo'])
+  expect(several('Companies')).toEqual(['People', 'Stages'])
+})
+
 const read = (filter: object) => filterInput.parse(filter)
 const found = (base: Base, table: string, filter: object) => {
   const records = describeRecords(base, { table, filter: read(filter) }, 0, 100)
   if (isRefusal(records)) throw new Error(records.message)
-  return records.records.map(({ values }) => values['Name'])
+  return records.records.map(({ values }) => values.Name)
 }
 const rule = (field: string, test: string, value?: unknown, to?: unknown) => ({
   field,
@@ -352,7 +367,7 @@ test('a form can still be changed after a field that a question depends on came 
       { edit: 'changeField', table: 'People', field: 'Why', kind: 'files' },
       { edit: 'changeForm', form: 'Asks', intro: 'Hello' },
     )
-  expect(changed.forms['m_asks']?.questions).toEqual([
+  expect(changed.forms.m_asks?.questions).toEqual([
     { field: fieldNamed(changed, 'People', 'Name').id, required: false },
     { field: fieldNamed(changed, 'People', 'Deal').id, required: false },
   ])
@@ -402,8 +417,8 @@ test('groups of rules hold in the conditions of a form and in the filter of a da
       { edit: 'changeForm', form: 'Deep', intro: 'Hello' },
       { edit: 'changeDashboard', dashboard: 'Deep', name: 'Deeper' },
     )
-  expect(base.forms['m_deep']?.questions[2]).toMatchObject({ when: { groups: [{ match: 'any' }] } })
-  expect(base.dashboards['d_deep']?.filters).toMatchObject([{ filter: { groups: [{ match: 'any' }] } }])
+  expect(base.forms.m_deep?.questions[2]).toMatchObject({ when: { groups: [{ match: 'any' }] } })
+  expect(base.dashboards.d_deep?.filters).toMatchObject([{ filter: { groups: [{ match: 'any' }] } }])
   const early = [{ field: 'Deal', when: { groups } }, { field: 'Stage' }, { field: 'Active' }]
   expect(refusal(attempt(base, { edit: 'changeForm', form: 'Deep', questions: early }))).toContain('before it')
 })
@@ -423,7 +438,7 @@ test('steps of a workflow take groups of rules, and never reach more records whe
       ],
     }
   const base = made(crm, clean),
-    stepsOf = (from: Base) => from.workflows['w_clean']?.steps
+    stepsOf = (from: Base) => from.workflows.w_clean?.steps
   expect(stepsOf(base)).toMatchObject([{ filter: { groups: [{}] } }, {}, { filter: { groups: [{}] } }])
   const save = (from: Base) => ({ edit: 'changeWorkflow', workflow: 'Clean', name: 'Cleaner', steps: stepsOf(from) })
   // An option that is gone matches nobody, so it can stay.

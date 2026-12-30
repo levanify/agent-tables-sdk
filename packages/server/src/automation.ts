@@ -538,7 +538,7 @@ export class Automation {
   /** How often a form was sent, whatever became of its records. */
   #answers(base: string, form: string): number {
     const row = this.#store.one('SELECT COUNT(*) AS sent FROM changes WHERE base = ? AND by = ?', base, `form ${form}`)
-    return Number(row?.['sent'] ?? 0)
+    return Number(row?.sent ?? 0)
   }
   /** Anyone with the link can send a form, so each form takes only so many a minute. */
   submit(base: string, id: string, answers: FormAnswers): Refusal | undefined {

@@ -143,16 +143,16 @@ test('plans are remembered for the records that somebody sees, and views lose wh
   )
   const [baseline] = Object.values(tableNamed(seenOf(whole), 'Jobs').baselines ?? {})
   expect(Object.keys(baseline?.days ?? {}).toSorted()).toEqual(['r_dig', 'r_wall'])
-  expect(tableNamed(seenOf(whole), 'Jobs').views['v_plan']).toMatchObject({ baseline: baseline?.id, push: 'overlap' })
+  expect(tableNamed(seenOf(whole), 'Jobs').views.v_plan).toMatchObject({ baseline: baseline?.id, push: 'overlap' })
   expect(JSON.stringify(seenOf(whole))).not.toMatch(/r_pour/)
   // A plan by a date that is hidden is gone, and so is the view that shows it.
   const late = made(whole, { edit: 'setAccess', table: 'Jobs', fields: { Ends: { see: 'owner' } } }),
     seen = tableNamed(seenOf(late), 'Jobs')
   expect(Object.values(seen.baselines ?? {})).toEqual([])
-  expect(seen.views['v_plan']).toBeUndefined()
+  expect(seen.views.v_plan).toBeUndefined()
   // The same without the field that says what waits for what.
   const loose = seenOf(made(whole, { edit: 'setAccess', table: 'Jobs', fields: { 'Waits for': { see: 'owner' } } }))
-  expect(tableNamed(loose, 'Jobs').views['v_plan']).toBeUndefined()
+  expect(tableNamed(loose, 'Jobs').views.v_plan).toBeUndefined()
   expect(JSON.stringify(loose)).not.toMatch(/f_waits/)
 })
 
@@ -162,9 +162,7 @@ test('moving in time takes along only what somebody sees, and the note about it 
     done = work(whole, [move])
   if (isRefusal(done) || done.whole === undefined) throw new Error('It was refused')
   const starts = (base: Base) =>
-    Object.fromEntries(
-      Object.values(tableNamed(base, 'Jobs').records).map(({ id, values }) => [id, values['f_starts']]),
-    )
+    Object.fromEntries(Object.values(tableNamed(base, 'Jobs').records).map(({ id, values }) => [id, values.f_starts]))
   expect(starts(done.whole.base)).toEqual({ r_dig: '2026-01-10', r_wall: '2026-01-12', r_pour: '2026-01-07' })
   expect(pushesOthers(seenOf(whole), [move])).toBe(true)
   expect(pushesOthers(seenOf(whole), [{ ...move, push: 'never' }])).toBe(false)

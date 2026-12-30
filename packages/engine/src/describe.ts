@@ -3,7 +3,7 @@ import { baselineIn, baselinesOf, slippedIn } from './baselines.ts'
 import { optionsIn } from './cells.ts'
 import { threadsOf } from './comments.ts'
 import { given } from './edits/field-options.ts'
-import { filterIn, sortsIn } from './edits/screens.ts'
+import { filterIn, sortsIn } from './edits/rules.ts'
 import { formulaShown } from './edits/tables.ts'
 import { fitting, templatesOf } from './edits/templates.ts'
 import { describeExtras } from './edits/view-extras.ts'
@@ -635,14 +635,14 @@ export function summary(
   const measure: Measure = { how: ask.measure?.how ?? 'count', ...(of === undefined ? {} : { field: of.id }) }
   return {
     records: rows.length,
-    value: measured(base, table, rows, measure),
+    value: measured(base, table, rows, measure) ?? null,
     ...(by === undefined
       ? {}
       : {
           groups: groups(base, table, rows, by).map((group) => ({
             [by.name]: group.name === '' ? null : group.name,
             records: group.rows.length,
-            value: measured(base, table, group.rows, measure),
+            value: measured(base, table, group.rows, measure) ?? null,
           })),
         }),
   }

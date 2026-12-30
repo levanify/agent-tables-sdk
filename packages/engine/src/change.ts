@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { newCircle } from './ai.ts'
+import { builtOn } from './built-on.ts'
 import { editNamed } from './edits/all.ts'
 import type { Context } from './edits/edit.ts'
 import { repeated, tooManyLinks } from './edits/limits.ts'
@@ -86,15 +87,15 @@ export function request(base: Base, edits: readonly RawEdit[], context: Context,
 }
 export function undoOf(base: Base, change: Pick<Change, 'puts'>): Done | Refusal {
   const done = takenBack(base, change)
-  return isRefusal(done) ? done : (syncedProblem(base, done.puts) ?? done)
+  if (isRefusal(done)) return done
+  return builtOn(base, done.base, done.puts) ? changedSince : (syncedProblem(base, done.puts) ?? done)
 }
+const changedSince = refuse('changed_since', 'Somebody changed this afterwards, so it can no longer be undone')
 /** The same for going back to an earlier version, which also passes what came from elsewhere. */
 export function takenBack(base: Base, { puts }: Pick<Change, 'puts'>): Done | Refusal {
   const back = inverse(withoutOldStamps(base, puts)),
     next = apply(base, back)
-  return isRefusal(next)
-    ? refuse('changed_since', 'Somebody changed this afterwards, so it can no longer be undone')
-    : (repeated(next, back) ?? { base: next, puts: back })
+  return isRefusal(next) ? changedSince : (repeated(next, back) ?? { base: next, puts: back })
 }
 /** Several changes as one that has the same result. */
 export function together(changes: readonly Pick<Change, 'puts'>[]): readonly Put[] {

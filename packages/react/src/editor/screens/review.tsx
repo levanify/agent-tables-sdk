@@ -1,4 +1,3 @@
-// biome-ignore-all lint/a11y/useKeyWithClickEvents: the list around the records handles the keys.
 import {
   atLeast,
   type Choice,
@@ -120,6 +119,7 @@ export function ReviewShow({
           }}
         >
           {listed.map((one) => (
+            // biome-ignore lint/a11y/useKeyWithClickEvents: the list around the records handles the keys
             <div
               key={one.id}
               id={`${id} ${one.id}`}

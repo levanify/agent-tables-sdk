@@ -1,4 +1,3 @@
-// biome-ignore-all lint/a11y/useKeyWithClickEvents: the name in a card is a button that does the same.
 import { type Base, cell, colorsIn, fieldsIn, nameOf, type Row, type Table, type View } from '@agent-tables/engine'
 import type { DragEvent, KeyboardEvent, ReactNode } from 'react'
 import { Cover } from '../../cells/files.tsx'
@@ -41,6 +40,7 @@ export function Card({
       return value === undefined ? [] : [{ field, value }]
     })
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the name in a card is a button that does the same
     <article
       className="at-card"
       draggable={mayDrag}

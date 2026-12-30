@@ -53,7 +53,7 @@ function tasks(filter: object | null) {
   return host
 }
 const parts = (base: Base): { table: Table; view: View } => {
-  const table = base.tables['t_tasks'],
+  const table = base.tables.t_tasks,
     view = Object.values(table?.views ?? {})[0]
   if (table === undefined || view === undefined) throw new Error('No table')
   return { table, view }

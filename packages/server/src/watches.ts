@@ -20,7 +20,7 @@ export class Watches {
   of(person: string, base: string): readonly string[] {
     return this.#store
       .all('SELECT tbl, record FROM watches WHERE base = ? AND person = ? AND watching = 1', base, person)
-      .map((row) => placeOf(String(row['tbl']), String(row['record'])))
+      .map((row) => placeOf(String(row.tbl), String(row.record)))
   }
   /** Who watches these records, or has stopped. */
   around(base: string, places: ReadonlySet<string>): ReadonlyMap<string, ReadonlyMap<string, boolean>> {
@@ -32,9 +32,9 @@ export class Watches {
       JSON.stringify([...places].map((place) => place.split('/'))),
       base,
     )) {
-      const place = placeOf(String(row['tbl']), String(row['record'])),
+      const place = placeOf(String(row.tbl), String(row.record)),
         people = found.get(place) ?? new Map<string, boolean>()
-      found.set(place, people.set(String(row['person']), row['watching'] === 1))
+      found.set(place, people.set(String(row.person), row.watching === 1))
     }
     return found
   }

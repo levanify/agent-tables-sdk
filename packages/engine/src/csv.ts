@@ -6,8 +6,20 @@ import { pointOf } from './places.ts'
 import { type Refusal, refuse } from './refusal.ts'
 import { dateIn } from './values.ts'
 
-/** Reads text with commas, semicolons or tabs, also when copied from a spreadsheet. */
-export function readCsv(input: string, separator?: string): readonly (readonly string[])[] {
+/**
+ * A spreadsheet would run text that starts like this as a formula, so it goes out behind a '. A text that has a '
+ * there itself gets one more, so that each can be told from the other. Phone numbers are safe as they are.
+ */
+const isGuarded = (text: string): boolean => /^'*[=+\-@\t\r]/.test(text) && !/^'*[+-][\d\s().-]+$/.test(text)
+const withoutGuard = (text: string): string => (text.startsWith("'") && isGuarded(text) ? text.slice(1) : text)
+
+/**
+ * Reads text with commas, semicolons or tabs. Text that somebody copied comes with its separator, and each cell of it
+ * stays as it is.
+ */
+export const readCsv = (input: string, separator?: string): readonly (readonly string[])[] =>
+  separator === undefined ? cellsIn(input).map((row) => row.map(withoutGuard)) : cellsIn(input, separator)
+function cellsIn(input: string, separator?: string): readonly (readonly string[])[] {
   const text = input.replace(/^\uFEFF/, ''),
     [line = ''] = text.split('\n', 1)
   const count = (sign: string) => line.split(sign).length
@@ -40,13 +52,17 @@ export function readCsv(input: string, separator?: string): readonly (readonly s
   if (value !== '' || row.length > 0) endRow()
   return rows
 }
+/** Something like 007 is a code, not a number, and so is one with more digits than a number keeps. */
+const isNumber = (value: string): boolean =>
+  /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(value) &&
+  !/^-?0\d/.test(value) &&
+  value.replaceAll(/\D/g, '').length <= 15
 /** The kind that fits everything in a column. */
 export function guessKind(values: readonly string[]): Kind {
   const filled = values.map((value) => value.trim()).filter((value) => value !== '')
   if (filled.length === 0) return 'text'
   const all = (test: (value: string) => boolean) => filled.every(test)
-  // Something like 007 is a code, not a number.
-  if (all((value) => /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(value) && !/^-?0\d/.test(value))) return 'number'
+  if (all(isNumber)) return 'number'
   if (all((value) => dateIn(value, false) !== undefined)) return 'date'
   if (all((value) => /^(?:yes|no|true|false)$/i.test(value))) return 'checkbox'
   if (all((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return 'email'
@@ -61,6 +77,8 @@ export const batch = 1_000
 export const mostColumns = 100
 /** A cell of a file. A spreadsheet knows numbers and checks, a text file has only text. Dates are text. */
 export type Input = string | number | boolean
+/** Some programs write a space, or a tab, where a cell has nothing. */
+export const isBlank = (input: Input): boolean => typeof input === 'string' && input.trim() === ''
 /** The headings of a file as names for fields: never blank, and each one once. */
 export function headingsOf(first: readonly Input[], columns: number): readonly string[] {
   const names: string[] = []
@@ -122,7 +140,7 @@ export function tableFromRows(
       fields.flatMap(({ name, kind }, at) => {
         const value = row[at] ?? ''
         // An option can look like a number, but it is found by its name.
-        return value === '' ? [] : [[name, kind === 'number' || kind === 'checkbox' ? value : String(value)]]
+        return isBlank(value) ? [] : [[name, kind === 'number' || kind === 'checkbox' ? value : String(value)]]
       }),
     ),
   }))
@@ -153,9 +171,7 @@ const texts: readonly Kind[] = [
   'match',
 ]
 function quoted(field: Field, text: string): string {
-  // A spreadsheet would run text that starts like this as a formula.
-  const safe =
-    texts.includes(field.kind) && /^[=+\-@\t\r]/.test(text) && !/^[+-][\d\s().-]+$/.test(text) ? `'${text}` : text
+  const safe = texts.includes(field.kind) && isGuarded(text) ? `'${text}` : text
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 export function writeCsv(

@@ -1,18 +1,14 @@
-import { isRefusal, type Refusal } from '@agent-tables/engine'
+import { isRefusal } from '@agent-tables/engine'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
+import { answer, body } from './answers.ts'
 import { headersFor } from './files.ts'
 import type { Env, Parts } from './http.ts'
-import { statusOf } from './refusals.ts'
 import { syncAsked, syncChanged } from './syncs.ts'
 import { linkSettings } from './view-links.ts'
 import { visitorOf } from './visitors.ts'
 
-const answer = (c: Context, result: object | undefined | Refusal) =>
-  isRefusal(result)
-    ? c.json({ refused: result.refused, message: result.message }, statusOf(result))
-    : c.json(result ?? {})
 const csvHeaders = {
   'Content-Type': 'text/csv; charset=utf-8',
   'Content-Disposition': 'attachment; filename="view.csv"',
@@ -58,9 +54,6 @@ export function visitorRoutes({ links, proxies }: Parts): Hono {
 export function linkRoutes({ links, syncs }: Parts): Hono<Env> {
   const app = new Hono<Env>()
   const id = (c: Context) => c.req.param('id') ?? ''
-  async function body<T extends z.ZodType>(c: Context, shape: T): Promise<z.output<T>> {
-    return shape.parse(await c.req.json())
-  }
   app.get('/links', (c) => answer(c, links.list(c.get('actor'), id(c))))
   app.post('/links', async (c) => {
     const asked = await body(c, z.strictObject({ table: z.string(), view: z.string(), ...linkSettings }))

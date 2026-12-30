@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { AccessError, type Principal, type Share } from '@agent-access/client'
 import {
   apply,
@@ -48,8 +47,9 @@ import {
 import { z } from 'zod'
 import type { Crowd } from './crowd.ts'
 import { type Files, hasFile, notAdded } from './files.ts'
-import { type Actor, mayOnlyRead } from './people.ts'
+import { type Actor, connectionOf, mayOnlyRead } from './people.ts'
 import type { Store } from './store.ts'
+import { mayNotPublish, mayShow } from './strangers.ts'
 import { newId } from './tokens.ts'
 import { Trail } from './trail.ts'
 
@@ -77,7 +77,6 @@ interface Operation {
 interface Said {
   readonly operation?: Operation
   readonly connection?: string
-  readonly trace?: string
   readonly changeId: string
   readonly says: string
   readonly undoes?: string
@@ -172,11 +171,7 @@ export class Bases {
   }
   /** Whether the actor may open something of this base to people without an account. */
   mayPublish(actor: Actor, base: string): Refusal | undefined {
-    if (!actor.mayPublish)
-      return refuse(
-        'not_allowed',
-        'This agent may not open anything to people without an account. Its person can do it, or connect it again and let it publish',
-      )
+    if (!actor.mayPublish) return mayNotPublish()
     return this.mayBePublic(base)
       ? undefined
       : refuse('not_allowed', 'Your organization does not allow opening things to the internet. Ask an admin')
@@ -218,7 +213,7 @@ export class Bases {
     if (role === 'owner') return 0
     const key = `${base} ${role}`,
       { upTo, until: known } = this.#hidden.get(key) ?? { upTo: 0, until: 0 },
-      now = Number(this.#store.one('SELECT revision FROM bases WHERE id = ?', base)?.['revision'])
+      now = Number(this.#store.one('SELECT revision FROM bases WHERE id = ?', base)?.revision)
     let until = known
     for (let before = now + 1; before > upTo; ) {
       const row = this.#store.one(
@@ -248,11 +243,11 @@ export class Bases {
         JSON.stringify(actor.identity.principals),
       )
       .map((row) => ({
-        id: String(row['id']),
-        title: String(row['title']),
-        updated: String(row['updated']),
-        revision: Number(row['revision']),
-        role: role.parse(row['role']),
+        id: String(row.id),
+        title: String(row.title),
+        updated: String(row.updated),
+        revision: Number(row.revision),
+        role: role.parse(row.role),
       }))
     // Somebody can have a base in more than one way. The best one counts.
     const mine = new Map<string, (typeof all)[number]>()
@@ -367,7 +362,7 @@ export class Bases {
          ORDER BY b.deleted DESC`,
         JSON.stringify(actor.identity.principals),
       )
-      .map((row) => ({ id: String(row['id']), title: String(row['title']), deleted: String(row['deleted']) }))
+      .map((row) => ({ id: String(row.id), title: String(row.title), deleted: String(row.deleted) }))
   }
   bringBack(actor: Actor, base: string): Refusal | undefined {
     if (!this.deleted(actor).some(({ id }) => id === base)) return notThere()
@@ -404,11 +399,11 @@ export class Bases {
   }
   /** Null if the base belongs to one person alone. */
   organization(base: string): string | null {
-    const id = this.#store.one('SELECT organization FROM bases WHERE id = ?', base)?.['organization']
+    const id = this.#store.one('SELECT organization FROM bases WHERE id = ?', base)?.organization
     return typeof id === 'string' ? id : null
   }
   title(base: string): string {
-    return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.['title'])
+    return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.title)
   }
 
   /** What a page is told first about a base, and again when that is different. */
@@ -451,9 +446,9 @@ export class Bases {
     const known = this.#open.get(base)
     if (known !== undefined) return this.#keep(base, known)
     const row = this.#store.one('SELECT snapshot, snapshot_at FROM bases WHERE id = ?', base)
-    if (!(row?.['snapshot'] instanceof Uint8Array)) throw new Error('This base has no snapshot')
-    let now: Base = baseShape.parse(JSON.parse(new TextDecoder().decode(row['snapshot']))),
-      revision = Number(row['snapshot_at'])
+    if (!(row?.snapshot instanceof Uint8Array)) throw new Error('This base has no snapshot')
+    let now: Base = baseShape.parse(JSON.parse(new TextDecoder().decode(row.snapshot))),
+      revision = Number(row.snapshot_at)
     for (const change of this.#changesAfter(base, revision)) {
       const next = apply(now, change.puts)
       if (isRefusal(next)) throw new Error(`Change ${change.id} does not fit its base`)
@@ -528,11 +523,11 @@ export class Bases {
       'SELECT c.id, c.revision FROM edit_receipts r JOIN changes c ON c.base=r.base AND c.revision=r.revision WHERE r.base=? AND r.actor=? AND r.connection=? AND r.intent=?',
       base,
       actor.person.id,
-      actor.connection ?? '',
+      connectionOf(actor),
       intent,
     )
     if (!row) return refuse('not_there', 'No visible outcome for this operation')
-    return { change: String(row['id']), revision: Number(row['revision']), status: 'committed' }
+    return { change: String(row.id), revision: Number(row.revision), status: 'committed' }
   }
 
   edit(
@@ -741,24 +736,14 @@ export class Bases {
     if (isRefusal(may)) return may
     const { id } = actor.person,
       author = { by: id, byName: actor.shownAs, via: actor.via, session: said.session }
-    const saved = this.#save(
-      author,
-      base,
-      {
-        ...said,
-        ...(actor.connection && { connection: actor.connection }),
-        ...(actor.trace && { trace: actor.trace }),
-      },
-      ({ base: whole }) => {
-        const now = this.open(actor, base)
-        if (isRefusal(now)) return now
-        const done = make(whole, now)
-        // Not only the edit of a form opens it. Undo and an earlier version can too.
-        const opens =
-          !isRefusal(done) && Object.entries(done.base.forms).some(([id, { open }]) => open && !whole.forms[id]?.open)
-        return (opens ? this.mayPublish(actor, base) : undefined) ?? done
-      },
-    )
+    const saved = this.#save(author, base, { ...said, connection: connectionOf(actor) }, ({ base: whole }) => {
+      const now = this.open(actor, base)
+      if (isRefusal(now)) return now
+      const done = make(whole, now)
+      return isRefusal(done)
+        ? done
+        : (mayShow({ store: this.#store, bases: this }, actor, base, whole, done.base) ?? done)
+    })
     if (isRefusal(saved)) return saved
     const { change } = saved
     if (saved.after !== undefined) return this.#seenBy(this.#sight(base, id, may), saved)
@@ -788,7 +773,7 @@ export class Bases {
   #save(
     author: Author,
     base: string,
-    { changeId, says, undoes, operation, connection, trace }: Said,
+    { changeId, says, undoes, operation, connection = '' }: Said,
     make: (held: Held) => Done | Refusal,
   ): Saved | { readonly change: Change; readonly after?: undefined } | Refusal {
     const done = this.#store.together(() => {
@@ -797,11 +782,11 @@ export class Bases {
           'SELECT r.fingerprint,c.content FROM edit_receipts r JOIN changes c ON c.base=r.base AND c.revision=r.revision WHERE r.base=? AND r.actor=? AND r.connection=? AND r.intent=?',
           base,
           author.by,
-          connection ?? '',
+          connection,
           operation.intent,
         )
         if (receipt) {
-          if (receipt['fingerprint'] !== operation.fingerprint)
+          if (receipt.fingerprint !== operation.fingerprint)
             return refuse('changed_since', 'Operation key already used with different input')
           return { change: changeIn(receipt) }
         }
@@ -845,23 +830,11 @@ export class Bases {
           'INSERT INTO edit_receipts VALUES(?,?,?,?,?,?)',
           base,
           author.by,
-          connection ?? '',
+          connection,
           operation.intent,
           operation.fingerprint,
           revision,
         )
-      this.#store.run(
-        'INSERT INTO edit_outcomes(base,revision,actor,via,connection,trace,at,event,organization) VALUES(?,?,?,?,?,?,?,?,(SELECT organization FROM bases WHERE id=?))',
-        base,
-        revision,
-        author.by,
-        author.via,
-        connection ?? null,
-        trace ?? null,
-        at,
-        randomUUID(),
-        base,
-      )
       this.#store.run('UPDATE bases SET revision = ?, updated = ? WHERE id = ?', revision, at, base)
       if (revision % snapshotEvery === 0)
         this.#store.run(
@@ -943,4 +916,4 @@ const isGone = (base: Base, place: string): boolean => {
     now = base.tables[table]
   return (part === undefined ? now : now?.[part as 'records' | 'fields' | 'views'][id]) === undefined
 }
-const changeIn = (row: Readonly<Record<string, unknown>>): Change => readChange(JSON.parse(String(row['content'])))
+const changeIn = (row: Readonly<Record<string, unknown>>): Change => readChange(JSON.parse(String(row.content)))

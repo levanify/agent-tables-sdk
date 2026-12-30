@@ -1,6 +1,6 @@
 import { type Cell, cell, textOf } from './cells.ts'
 import { idsFrom, type RawEdit, request } from './change.ts'
-import { batch, fieldFor, headingsOf, type Input } from './csv.ts'
+import { batch, fieldFor, headingsOf, type Input, isBlank } from './csv.ts'
 import { isUnique, keyOfUnique } from './edits/limits.ts'
 import { mostRecords } from './edits/records.ts'
 import {
@@ -14,6 +14,7 @@ import {
   type Table,
   type Value,
 } from './model.ts'
+import { type DecimalSign, decimalSignOf } from './numbers.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import { type Json, same } from './tree.ts'
 import { find, type NewOption, valueIn } from './values.ts'
@@ -127,10 +128,11 @@ export function importInto(
   const untouched = new Set<string>()
   // The same names come again and again, and finding a record by its name is slow.
   const linked = new Map<string, ReturnType<typeof valueIn>>()
-  const read = (field: Field, input: Input) => {
+  const signs = fields.map((_field, at) => decimalSignOf(rows.map((row) => row[at])))
+  const read = (field: Field, input: Input, sign: DecimalSign | undefined) => {
     if (field.kind === 'choice' || field.kind === 'choices')
       return valueIn(ready.base, field, String(input), makeOption)
-    if (field.kind !== 'link') return valueIn(ready.base, field, input)
+    if (field.kind !== 'link') return valueIn(ready.base, field, input, undefined, sign)
     const key = `${field.id} ${String(input)}`
     let value = linked.get(key)
     if (value === undefined) {
@@ -171,8 +173,8 @@ export function importInto(
       writes: Record<string, Json> = {}
     for (const [at, field] of fields.entries()) {
       const input = row[at]
-      if (field === undefined || input === undefined || input === '') continue
-      const value = read(field, input)
+      if (field === undefined || input === undefined || isBlank(input)) continue
+      const value = read(field, input, signs[at])
       if (isRefusal(value)) problems.push({ line, field: field.name, message: value.message })
       else if (value !== null || field.kind === 'checkbox') {
         values[field.id] = value

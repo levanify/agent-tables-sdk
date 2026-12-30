@@ -1,0 +1,213 @@
+/** Bases themselves, their history and their trash. */
+import { describeBase, fileOfBase, isRefusal, refuse } from '@agent-tables/engine'
+import { z } from 'zod'
+import { action } from '../action.ts'
+import { trashItems } from '../bases.ts'
+import { newId } from '../tokens.ts'
+import { base, changeId, revision, title } from './inputs.ts'
+import { sessionOf } from './saving.ts'
+
+export const baseActions = [
+  action(
+    {
+      name: 'list_bases',
+      kit: { home: 'text' },
+      says: 'The bases this person can open, newest change first. With a text, only those that have it in their title.',
+      reads: true,
+      method: 'GET',
+      path: '/bases',
+    },
+    { text: z.string().trim().min(1).max(200).optional() },
+    ({ bases, origin }, actor, { text = '' }) => ({
+      bases: bases
+        .list(actor)
+        .filter(({ title }) => title.toLowerCase().includes(text.toLowerCase()))
+        .map((one) => ({ ...one, address: `${origin}/#${one.id}` })),
+    }),
+  ),
+  action(
+    {
+      name: 'create_base',
+      kit: {},
+      says: 'Make an empty base. Only this person can open it until they share it.',
+      reads: false,
+      method: 'POST',
+      path: '/bases',
+    },
+    { title },
+    ({ bases, origin }, actor, { title }) => {
+      const made = bases.create(actor, title)
+      return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
+    },
+  ),
+  action(
+    {
+      name: 'rename_base',
+      says: 'Give a base another name. Everybody in it sees the new one.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/rename',
+    },
+    { base, title },
+    ({ bases }, actor, { base, title }) => bases.rename(actor, base, title) ?? { base, title },
+  ),
+  action(
+    {
+      name: 'duplicate_base',
+      says: 'Make a copy of a base with its records and files. Only this person can open the copy. It has no comments, its forms are closed, its workflows are off and nothing fills its tables from elsewhere.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/duplicate',
+    },
+    { base, title: title.describe('The name of the copy') },
+    ({ bases, origin }, actor, { base, title }) => {
+      const made = bases.duplicate(actor, base, title)
+      return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
+    },
+  ),
+  action(
+    {
+      name: 'read_base',
+      kit: {},
+      panel: 'opens',
+      says: 'The tables with their fields and views, and the forms, pages (as "dashboards") and workflows. Not the records. Pass revision on to edit_base.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base',
+    },
+    { base },
+    ({ bases, forms, origin }, actor, { base }) => {
+      const now = bases.open(actor, base),
+        kept = forms.passwords(actor, base)
+      if (isRefusal(now)) return now
+      if (isRefusal(kept)) return kept
+      const described = describeBase(now.base),
+        locked = new Set(kept.map(({ form }) => form))
+      return {
+        title: bases.title(base),
+        yourRole: now.role,
+        mayEdit: actor.mayEdit && (now.role === 'editor' || now.role === 'owner'),
+        ...(now.limited
+          ? { notAll: 'Only a part of this base is open to you. You change its records, not how it is built' }
+          : {}),
+        revision: now.revision,
+        ...described,
+        forms: described.forms.map((form) => ({
+          ...form,
+          address: `${origin}/#form/${base}/${form.id}`,
+          /** The one that other sites can show in a frame. */
+          embedAddress: `${origin}/form/${base}/${form.id}`,
+          hasPassword: locked.has(form.id),
+        })),
+      }
+    },
+  ),
+  action(
+    {
+      name: 'export_base',
+      says: 'The whole base as a file for import_base. Without comments, names of people and the addresses workflows send to.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/file',
+    },
+    { base },
+    ({ bases }, actor, { base }) => {
+      const now = bases.open(actor, base)
+      if (isRefusal(now)) return now
+      return now.limited
+        ? refuse('not_allowed', 'Not all of this base is open to you, so you cannot export it. Ask an owner')
+        : { file: fileOfBase(bases.title(base), now.base) }
+    },
+  ),
+  action(
+    {
+      name: 'import_base',
+      says: 'Make a new base from a file of export_base. Its forms are closed and its workflows are off.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/import',
+    },
+    { file: z.record(z.string(), z.unknown()).describe('"file" of export_base'), title: title.optional() },
+    ({ bases, origin }, actor, { file, title }) => {
+      const made = bases.createFrom(actor, file, { title })
+      return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
+    },
+  ),
+  action(
+    {
+      name: 'undo_change',
+      kit: {},
+      says: 'Take back one change of this person or their agents. It is refused if others have built on it.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/undo',
+    },
+    { base, change: z.string().describe('The ID of a change, h_...'), changeId },
+    ({ bases }, actor, { base, change, changeId }) => {
+      const undone = bases.undo(actor, base, {
+        undoes: change,
+        session: sessionOf(actor),
+        changeId: changeId ?? newId(''),
+      })
+      return isRefusal(undone) ? undone : { revision: undone.revision, change: undone.id }
+    },
+  ),
+  action(
+    {
+      name: 'restore_version',
+      says: 'Put the whole base back as it was at a revision, also what other people changed since. Ask the person first. To take back one change, use undo_change. This is one new change, so undo_change can take it back.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/restore',
+    },
+    { base, revision: revision.describe('From base_history. What this change did stays'), changeId },
+    ({ bases }, actor, { base, revision, changeId }) => {
+      const change = bases.restore(actor, base, revision, changeId ?? newId(''))
+      return isRefusal(change) ? change : { revision: change.revision, change: change.id }
+    },
+  ),
+  action(
+    {
+      name: 'base_history',
+      kit: {},
+      says: 'Who changed what, newest first.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/history',
+    },
+    { base, before: revision.optional().describe('Only changes before this revision') },
+    ({ bases }, actor, { base, before }) => {
+      const changes = bases.history(actor, base, before)
+      return isRefusal(changes) ? changes : { changes }
+    },
+  ),
+  action(
+    {
+      name: 'read_trash',
+      says: 'Tables, records, fields and views that were deleted in the last 30 days, with who and when. Pass item on to bring_back.',
+      reads: true,
+      method: 'GET',
+      path: '/bases/:base/trash',
+    },
+    { base, after: z.int().nonnegative().default(0), limit: z.int().min(1).max(1_000).default(100) },
+    ({ bases }, actor, { base, after, limit }) => bases.trash(actor, base, after, limit),
+  ),
+  action(
+    {
+      name: 'bring_back',
+      says: 'Put things from the trash back where they were, with their values and links. The reply says what is missing because it is gone itself.',
+      reads: false,
+      method: 'POST',
+      path: '/bases/:base/trash',
+    },
+    { base, items: trashItems.describe('From read_trash'), changeId },
+    ({ bases }, actor, { base, items, changeId }) => {
+      const back = bases.bringBackFromTrash(actor, base, {
+        items,
+        changeId: changeId ?? newId(''),
+        session: sessionOf(actor),
+      })
+      return isRefusal(back) ? back : { revision: back.change.revision, change: back.change.id, missing: back.missing }
+    },
+  ),
+] as const

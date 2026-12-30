@@ -19,6 +19,7 @@ import {
   type Table,
   type Value,
 } from './model.ts'
+import { decimalSignOf } from './numbers.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import { apply, type Json, same } from './tree.ts'
 import { valueIn } from './values.ts'
@@ -207,9 +208,9 @@ function rising(numbers: readonly number[]): readonly number[] {
 
 /**
  * Text with commas as what a source holds. The kinds that fit the first time stay, until something no longer fits.
- * Records are matched by one column, the first if none is named.
+ * Records are matched by one column, the first if none is named. `zone` is the time zone of the base it comes into.
  */
-export function incomingCsv(text: string, match: string | undefined, was?: Table): Incoming | Refusal {
+export function incomingCsv(text: string, match: string | undefined, was?: Table, zone?: string): Incoming | Refusal {
   const [first, ...lines] = readCsv(text)
   if (first === undefined) return refuse('invalid', 'There is nothing in this file')
   if (first.length > mostColumns) return refuse('too_large', `A file can have at most ${mostColumns} columns`)
@@ -239,9 +240,9 @@ export function incomingCsv(text: string, match: string | undefined, was?: Table
     const about = { id, name, order: column + 1 },
       guess = guessed(about, cells, column === 0)
     const read =
-      (isKnown && old !== undefined ? columnRead(likeOld(old, guess, about), cells) : undefined) ??
-      (isKnown ? undefined : columnRead(guess, cells)) ??
-      columnRead({ ...about, kind: cells.some((cell) => cell.includes('\n')) ? 'long' : 'text' }, cells)
+      (isKnown && old !== undefined ? columnRead(likeOld(old, guess, about), cells, zone) : undefined) ??
+      (isKnown ? undefined : columnRead(guess, cells, zone)) ??
+      columnRead({ ...about, kind: cells.some((cell) => cell.includes('\n')) ? 'long' : 'text' }, cells, zone)
     if (read === undefined) return refuse('too_large', `The column "${name}" has a text that is too long`)
     fields[id] = read.field
     for (const [index, value] of read.values.entries()) {
@@ -290,6 +291,7 @@ function likeOld({ synced: _synced, ...old }: Field, guess: Field, about: About)
 function columnRead(
   given: Field,
   cells: readonly string[],
+  zone: string | undefined,
 ): { readonly field: Field; readonly values: readonly (Value | null)[] } | undefined {
   let field = given
   const make = (_field: unknown, name: string): string | undefined => {
@@ -305,10 +307,12 @@ function columnRead(
     field = { ...(field as FieldOf<'choice'>), options: [...options, option] }
     return option.id
   }
-  const values: (Value | null)[] = []
+  const values: (Value | null)[] = [],
+    sign = decimalSignOf(cells),
+    base = zone === undefined ? emptyBase : { ...emptyBase, zone }
   for (const cell of cells) {
     const isBlank = cell.trim() === '',
-      value = isBlank ? null : valueIn(emptyBase, field, cell, make)
+      value = isBlank ? null : valueIn(base, field, cell, make, sign)
     if (isRefusal(value)) return undefined
     values.push(value)
   }

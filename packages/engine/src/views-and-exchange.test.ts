@@ -442,6 +442,15 @@ test('records that match are changed, and blanks in the file leave what is there
   expect(unsure).toMatchObject({ added: 0, changed: 0, problems: [{ line: 2 }] })
   expect(said(importInto(crm, 'People', readCsv('Deal\n1'), [{ field: 'Deal' }], 'Name'))).toContain('has to go to it')
 })
+test('a cell with nothing but a space in it leaves what is there, and is no problem', () => {
+  const { edits, problems } = brought(crm, 'Name,Stage,Deal,Next call\nAda, ,\t, \nBob,Lost,5,', 'Name')
+  expect(problems).toEqual([])
+  expect(shown(made(crm, ...edits), 'People')).toMatchObject([
+    { Name: 'Ada', Stage: 'Lead', Deal: '$100.10' },
+    { Name: 'Bob', Stage: 'Lost', Deal: '$5.00' },
+    { Name: 'Cy' },
+  ])
+})
 test('a column can become a new field', () => {
   const rows = readCsv('Name,Name,Size\nAda,A,12\nBob,B,7'),
     people = tableNamed(crm, 'People')
@@ -555,7 +564,7 @@ test('people, files, keys and templates are left out of a base file, wherever th
   for (const secret of ['Ann', 'u_ann', 'x_secretfile', 'plan.pdf', 'key-one', 'key-two', 'key-three'])
     expect(text).not.toContain(secret)
   const back = good(baseFromFile(JSON.parse(text), 'Ben')).base
-  expect(Object.values(back.tables['t_people']?.templates ?? {})[0]?.name).toBe('Mine')
+  expect(Object.values(back.tables.t_people?.templates ?? {})[0]?.name).toBe('Mine')
   expect(shown(back, 'People')).toHaveLength(shown(base, 'People').length)
 })
 test('a kanban has a lane for each person', () => {

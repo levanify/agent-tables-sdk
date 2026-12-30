@@ -164,7 +164,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
       }
     },
     restart: () => {
-      tables.close()
+      void tables.close()
       tables = open()
     },
     agent: async (method: string, address: string, body?: unknown) => {

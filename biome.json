@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/dist", "!**/*.md"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/vendor",
+      "!**/*.md",
+      "!scripts/standard.mjs",
+      "!scripts/bench.mjs",
+      "!evals/baselines"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
@@ -17,11 +25,13 @@
     "rules": {
       "nursery": {
         "noFloatingPromises": "error",
-        "noMisusedPromises": "error"
+        "noMisusedPromises": "error",
+        "useExhaustiveSwitchCases": "error"
       },
       "suspicious": {
         "noImportCycles": "error",
-        "noArrayIndexKey": "off"
+        "noArrayIndexKey": "off",
+        "noExplicitAny": "error"
       },
       "correctness": {
         "useImportExtensions": {
@@ -29,7 +39,9 @@
           "options": {
             "forceJsExtensions": false
           }
-        }
+        },
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
       },
       "a11y": {
         "useValidAnchor": "off",
@@ -40,6 +52,22 @@
         "noInteractiveElementToNoninteractiveRole": "off",
         "noAutofocus": "off",
         "noLabelWithoutControl": "off"
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "noDescendingSpecificity": "off",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "node:sqlite": "Only store.ts opens the database. Take a Store and use all, one, run and together.",
+              "react": {
+                "importNames": ["useEffect", "useLayoutEffect", "useInsertionEffect"],
+                "message": "Load data through app/src/page/resource.ts, and act in the event that asks for it."
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -48,5 +76,91 @@
       "semicolons": "asNeeded",
       "quoteStyle": "single"
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/server/src/store.ts", "packages/server/src/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/engine/src/**",
+        "packages/react/src/**",
+        "app/src/page/**",
+        "app/src/extensions/**",
+        "!**/*.test.ts",
+        "!packages/engine/src/testing.ts"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "error",
+            "noProcessGlobal": "error"
+          },
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Buffer": "This also runs in browsers. Use Uint8Array."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/react/src/**", "app/src/page/**", "app/src/extensions/**", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": {
+                    "importNames": ["useEffect", "useLayoutEffect", "useInsertionEffect"],
+                    "message": "Load data through app/src/page/resource.ts, and act in the event that asks for it."
+                  }
+                },
+                "patterns": [
+                  {
+                    "group": ["@agent-tables/server", "**/server/**"],
+                    "message": "A page knows the server only by its addresses. Ask through the page's client."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/engine/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@agent-tables/*", "@agent-access/*", "react", "react-dom", "hono"],
+                    "message": "The engine is pure and knows no page and no server. Give it what it needs as input."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/a11y/useKeyWithClickEvents: the arrow keys and Enter of the reader around the parts do the same.
 import {
   type ChartData,
   type ChartWidget,
@@ -196,6 +195,7 @@ export function Funnel({ data, open }: ChartProps): ReactNode {
                   {stage.name}
                 </span>
                 <span className="at-bar-track">
+                  {/** biome-ignore lint/a11y/useKeyWithClickEvents: the arrow keys and Enter of the reader around the parts do the same */}
                   <i
                     className="at-part"
                     data-slot={1}

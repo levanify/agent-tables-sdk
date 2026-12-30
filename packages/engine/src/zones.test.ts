@@ -24,7 +24,7 @@ const due = (base: typeof crm) =>
   )
 test('a day starts when it does in the time zone of the base', () => {
   const singapore = inZone('Asia/Singapore'),
-    row = tableNamed(singapore, 'People').records['r_ada']
+    row = tableNamed(singapore, 'People').records.r_ada
   if (row === undefined) throw new Error('No Ada')
   const at = (base: typeof crm, field: string) =>
     cell(base, tableNamed(base, 'People'), row, fieldNamed(base, 'People', field))

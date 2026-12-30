@@ -198,7 +198,7 @@ async function shared({ role = 'editor', mail }: { role?: string; mail?: Mail } 
     },
   )
   const restart = () => {
-    tables.close()
+    void tables.close()
     tables = open()
     for (const person of [ann, ben, cy]) person.app = tables.app
   }

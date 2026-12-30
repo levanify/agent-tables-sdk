@@ -78,7 +78,7 @@ test('people of a base come from the server, keep their name when they leave, an
   const id = people.find(({ name }) => name === 'ben')?.id
   const read = (await ann.send('GET', `/api/bases/${base}`)).body.base
   expect(read.people).toBeUndefined()
-  expect(read.tables.t_jobs.records['r_one']).toMatchObject({ by: id, values: { f_who: [id] } })
+  expect(read.tables.t_jobs.records.r_one).toMatchObject({ by: id, values: { f_who: [id] } })
   expect((await ben.edit(base, 1, job('r_two', { Name: 'one' }))).body.message).toContain('no two may have the same')
 
   expect(await team.share(tables.app, first.cookie, base, second, null)).toBe(200)
@@ -91,7 +91,7 @@ test('people of a base come from the server, keep their name when they leave, an
   expect((await ann.edit(base, 1, job('r_two', { Name: 'Two', Who: 'ben' }))).body.message).toContain(
     'Nobody called "ben"',
   )
-  tables.close()
+  await tables.close()
 
   // Opened again, the names are still there.
   const again = createTables({ people: team.people, database, origin, sendTo: [] })

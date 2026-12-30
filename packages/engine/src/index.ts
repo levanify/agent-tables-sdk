@@ -56,9 +56,11 @@ export { type Ask, describeBase, describeRecords, findRecords, summary } from '.
 export { durationText, exactDuration, secondsIn } from './durations.ts'
 export { edits } from './edits/all.ts'
 export { partsOfChart } from './edits/chart-parts.ts'
+export { widgetParts } from './edits/dashboards.ts'
 export { fieldTakes } from './edits/field-options.ts'
+export { mended } from './edits/forms.ts'
 export { mostRecords } from './edits/records.ts'
-export { filterInput, mended, sortInput, widgetParts } from './edits/screens.ts'
+export { filterInput, sortInput } from './edits/rules.ts'
 export { formulaShown } from './edits/tables.ts'
 export { fitting, templatesOf } from './edits/templates.ts'
 export { headerName, isEmailAddress } from './edits/workflows.ts'
@@ -119,6 +121,7 @@ export { canPair } from './matching.ts'
 export { afterStep, allSteps, hasRecord, mixedIn, mixedShown, type Scope, scopeOf, sourceOf } from './mixed.ts'
 export * from './model.ts'
 export { mostLevels, type Outlined, outlineOf } from './outline.ts'
+export { type LinkedView, showsMore } from './outside.ts'
 export {
   type Choice,
   canFill,

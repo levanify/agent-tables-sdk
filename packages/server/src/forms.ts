@@ -25,6 +25,7 @@ import type { Files } from './files.ts'
 import { Limits } from './limits.ts'
 import type { Actor } from './people.ts'
 import type { Store } from './store.ts'
+import { mayNotPublish } from './strangers.ts'
 import { hashPassword, passwordMatches, printOf } from './tokens.ts'
 
 const minute = 60_000,
@@ -115,7 +116,7 @@ export class Forms {
 
   #hashOf(base: string, form: string): string | undefined {
     const row = this.#store.one('SELECT hash FROM form_passwords WHERE base = ? AND form = ?', base, form)
-    return row === undefined ? undefined : String(row['hash'])
+    return row === undefined ? undefined : String(row.hash)
   }
   /** Signed with the hash of the password, so a new password ends the passes of the one before. */
   #passFor(base: string, form: string, hash: string, until: number): string {
@@ -150,6 +151,8 @@ export class Forms {
       return refuse('not_allowed', 'Not all of this base is open to you, so you cannot set up its forms. Ask an owner')
     const form = find('form', open.base.forms, key)
     if (isRefusal(form)) return form
+    // Whoever knows the new one could tell it to anybody, so it opens the form as much as no password does.
+    if (!actor.mayPublish && this.#hashOf(base, form.id) !== undefined) return mayNotPublish()
     if (password === null) this.#store.run('DELETE FROM form_passwords WHERE base = ? AND form = ?', base, form.id)
     else
       this.#store.run(
@@ -199,7 +202,7 @@ export class Forms {
         base,
       ),
       most = this.#files.limits.base / 2
-    return Number(row?.['held'] ?? 0) + size > most || Number(row?.['waiting'] ?? 0) + size > most / 4
+    return Number(row?.held ?? 0) + size > most || Number(row?.waiting ?? 0) + size > most / 4
       ? refuse('too_large', 'This form has no room for more files right now. Try again later, or send it without')
       : undefined
   }

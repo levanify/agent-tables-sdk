@@ -1,7 +1,4 @@
 import { z } from 'zod'
-import { isByAi } from '../ai.ts'
-import { cell, lookOf, textOf } from '../cells.ts'
-import { exactDuration } from '../durations.ts'
 import { parseFormula, renameFields } from '../formula.ts'
 import { canPair } from '../matching.ts'
 import {
@@ -23,22 +20,22 @@ import {
   type Option,
   optionId,
   ratingIcons,
-  recordsOf,
   rollupHow,
   type Table,
   tableId,
-  type Value,
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isZone } from '../schedule.ts'
-import type { Json, Put } from '../tree.ts'
-import { find, valueIn } from '../values.ts'
+import type { Put } from '../tree.ts'
+import { find } from '../values.ts'
 import { forgetFields } from './access.ts'
-import { aiInput, noteAi, withAi } from './ai.ts'
+import { aiInput, withAi } from './ai.ts'
+import { convert } from './convert.ts'
 import {
   before,
   type Context,
   chain,
+  each,
   edit,
   fieldKey,
   idFor,
@@ -50,7 +47,7 @@ import {
   tableKey,
 } from './edit.ts'
 import { addressProblem, countingIn, given, withOptions } from './field-options.ts'
-import { each, filterInput } from './screens.ts'
+import { filterInput } from './rules.ts'
 
 export const mostFields = 200
 export const mostTables = 100
@@ -368,40 +365,6 @@ function linkFrom(
   )
   return isRefusal(next) ? next : withAi(target, next, input.ai, undefined)
 }
-/** A cell the way it can be read as another kind. */
-function readAgain(base: Base, table: Table, old: Field, next: Field, value: Value): Json {
-  if (old.kind === 'person' && next.kind === 'person')
-    return Array.isArray(value) && !next.many ? value.slice(0, 1) : value
-  if (typeof value !== 'number') return textOf(base, old, value, table)
-  if (old.kind === 'rating' && next.kind === 'rating') return Math.min(value, next.most ?? 5)
-  if (next.kind === 'number' || next.kind === 'duration' || next.kind === 'rating') return value
-  if (lookOf(base, old, table).field.kind === 'duration') return exactDuration(value)
-  return old.kind === 'counter' ? textOf(base, old, value) : String(value)
-}
-/** Reads what every record holds again as the new kind. What does not fit becomes blank. */
-function convert(puts: Puts, table: Table, old: Field, next: Field, context: Context): void {
-  const { base } = puts
-  let options = next.kind === 'choice' || next.kind === 'choices' ? next.options : []
-  const make = (_field: Field, name: string): string | undefined => {
-    if (options.length >= 200 || name === '') return undefined
-    const known = options.find((option) => option.name.toLowerCase() === name.toLowerCase())
-    if (known !== undefined) return known.id
-    const id = context.id('o_')
-    options = [
-      ...options,
-      { id, name: name.slice(0, 200), color: colors[(options.length + 1) % colors.length] ?? 'gray' },
-    ]
-    return id
-  }
-  for (const row of recordsOf(table)) {
-    const value = cell(base, table, row, old),
-      read = value === undefined ? null : valueIn(base, next, readAgain(base, table, old, next, value), make)
-    puts.set(`tables/${table.id}/records/${row.id}/values/${next.id}`, isRefusal(read) ? null : read)
-    if (isByAi(row, old.id)) noteAi(puts, table.id, row.id, next.id, isRefusal(read) ? null : read)
-  }
-  puts.set(at(table.id, next.id), next.kind === 'choice' || next.kind === 'choices' ? { ...next, options } : next)
-}
-
 export const tableEdits = [
   edit(
     {

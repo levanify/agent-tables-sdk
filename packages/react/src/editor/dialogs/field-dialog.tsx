@@ -78,11 +78,11 @@ export function FieldDialog({
   const save = () => {
     const parts = partsOf(kind, draft, options, format !== 'percent')
     if (kind === 'choice' || kind === 'choices')
-      parts['options'] = options.filter((option) => option.name.trim() !== '').map(({ key: _key, ...option }) => option)
+      parts.options = options.filter((option) => option.name.trim() !== '').map(({ key: _key, ...option }) => option)
     if (kind === 'number') Object.assign(parts, { format, decimals, symbol: format === 'money' ? symbol : '' })
-    if (kind === 'date') parts['time'] = time
-    if (kind === 'link' && field === undefined) parts['table'] = target
-    if (kind === 'formula') parts['formula'] = formula
+    if (kind === 'date') parts.time = time
+    if (kind === 'link' && field === undefined) parts.table = target
+    if (kind === 'formula') parts.formula = formula
     if (isTaken) Object.assign(parts, { link, ...(kind === 'rollup' ? { how } : {}) })
     if (kind === 'match') {
       const pairs = match.pairs.filter(({ here, there }) => here !== '' && there !== '')

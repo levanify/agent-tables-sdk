@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { describeBase } from './describe.ts'
-import { mended } from './edits/screens.ts'
+import { mended } from './edits/forms.ts'
 import { embedCode } from './embedding.ts'
 import { type HeldFile, packFile } from './files.ts'
 import { areOffered, findOffered } from './form-links.ts'

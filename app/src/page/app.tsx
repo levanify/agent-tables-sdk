@@ -1,6 +1,7 @@
 import { opensAsApp } from '@agent-tables/engine'
 import { LiveBase, type Opened, say, VisitedView } from '@agent-tables/react'
 import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { AppPage } from './app-page.tsx'
 import { BasePage } from './base-page.tsx'
 import { Door } from './door.tsx'
@@ -92,7 +93,16 @@ function startIn(base: LiveBase, table = '', record = ''): Opened | undefined {
   return undefined
 }
 const shown = new Resource<Shown>(look)
-addEventListener('hashchange', () => void shown.refresh())
+/** Goes where the address says. Going back leaves no box, so what is typed in one is saved first, as leaving it does. */
+function follow(): void {
+  const box = document.activeElement
+  if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) flushSync(() => box.blur())
+  // Going on now would lose the text while the page asks whose stays. Cancel goes on writing it here.
+  const question = document.querySelector<HTMLDialogElement>('dialog[open]:has(.at-both)')
+  if (question === null) return void shown.refresh()
+  question.addEventListener('close', () => question.returnValue !== '' && void shown.refresh(), { once: true })
+}
+addEventListener('hashchange', follow)
 addEventListener('beforeunload', (event) => {
   if (open !== undefined && open.view().waiting > 0) event.preventDefault()
 })

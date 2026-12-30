@@ -24,7 +24,7 @@ const refusal = (result: ReturnType<typeof attempt>): string => (isRefusal(resul
 const names = (base: Base, table: string, ask: object = {}) => {
   const found = describeRecords(base, { table, ...ask }, 0, 100)
   if (isRefusal(found)) throw new Error(found.message)
-  return found.records.map(({ values }) => values['Name'])
+  return found.records.map(({ values }) => values.Name)
 }
 
 describe('records', () => {
@@ -467,7 +467,8 @@ describe('CSV', () => {
       text = writeCsv(base, table, recordsOf(table)),
       rows = readCsv(text)
     expect(rows[1]?.slice(0, 4)).toEqual(['Ada', 'Lead', '100.1', '2026-02-01'])
-    expect(rows[4]?.[0]).toBe('\'=HYPERLINK("x")\n,')
+    expect(text).toContain('"\'=HYPERLINK(""x"")\n,"')
+    expect(rows[4]?.[0]).toBe('=HYPERLINK("x")\n,')
     expect(rows[4]?.[2]).toBe('-5')
   })
 })

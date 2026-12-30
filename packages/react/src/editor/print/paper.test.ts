@@ -28,8 +28,8 @@ const context = { id: idsFrom('paper'), by: 'u_1', byName: 'Ann', isOwner: true,
 const people = () => {
   const done = request(emptyBase, edits, context, 'owner')
   if (isRefusal(done)) throw new Error(done.message)
-  const table = done.base.tables['t_1'],
-    view = table?.views['v_1']
+  const table = done.base.tables.t_1,
+    view = table?.views.v_1
   if (table === undefined || view === undefined) throw new Error('No table')
   return { base: done.base, table, view }
 }

@@ -1,4 +1,5 @@
 import { type Cell, cell, isList, lookedUp, lookOf, nameOf, numberText } from './cells.ts'
+import { wallTime } from './days.ts'
 import { exactDuration, secondsIn } from './durations.ts'
 import { filesIn, mostInCell, packedFiles } from './files.ts'
 import {
@@ -11,6 +12,7 @@ import {
   type Table,
   type Value,
 } from './model.ts'
+import { type DecimalSign, numberFrom } from './numbers.ts'
 import { peopleHere, personName } from './people.ts'
 import { longestPlace, placeIn } from './places.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
@@ -40,28 +42,25 @@ export function find<Item extends { readonly id: string; readonly name: string }
   )
 }
 
-export function dateIn(text: string, withTime: boolean): string | undefined {
-  const trimmed = text.trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const date = new Date(`${trimmed}T00:00:00Z`)
-    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== trimmed) return undefined
-    return withTime ? `${trimmed}T00:00` : trimmed
-  }
-  const parts = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(trimmed)
-  if (parts === null || Number.isNaN(Date.parse(`${parts[1]}T${parts[2]}Z`))) return undefined
-  return withTime ? `${parts[1]}T${parts[2]}` : parts[1]
+const written =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::[0-5]\d(?:[.,]\d+)?)?\s?(Z|([+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?$/i
+/**
+ * Reads a day, with or without a time. A time with an offset is a moment, so it becomes the time that the clocks of
+ * the base show then. Where only the day counts, it is the day that was written.
+ */
+export function dateIn(text: string, withTime: boolean, zone?: string): string | undefined {
+  const [, day, time = '00:00', offset, way, hours = 0, minutes = 0] = written.exec(text.trim()) ?? []
+  if (day === undefined) return undefined
+  const start = Date.parse(`${day}T${time}Z`)
+  if (Number.isNaN(start) || new Date(start).toISOString().slice(0, 10) !== day) return undefined
+  if (!withTime) return day
+  if (offset === undefined) return `${day}T${time}`
+  const ahead = (Number(hours) * 60 + Number(minutes)) * (way === '-' ? -1 : 1)
+  return new Date(wallTime(zone, start - ahead * 60_000)).toISOString().slice(0, 16)
 }
-function numberIn(input: Json, field: FieldOf<'number'>): number | undefined {
+function numberIn(input: Json, field: FieldOf<'number'>, sign?: DecimalSign): number | undefined {
   if (typeof input === 'number') return Number.isFinite(input) ? input : undefined
-  // The pattern below takes far too long for a very long text, and no number is that long.
-  if (typeof input !== 'string' || input.length > 400) return undefined
-  let text = input.trim().replaceAll(/[,\s]/g, '')
-  if (field.symbol !== '') text = text.replace(field.symbol, '')
-  const percent = text.endsWith('%')
-  if (percent) text = text.slice(0, -1)
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return undefined
-  const number = Number(text)
-  return Number.isFinite(number) ? (percent ? number / 100 : number) : undefined
+  return typeof input === 'string' ? numberFrom(input, field.symbol, sign) : undefined
 }
 /** Records and people can also be written the way they are read, as {"id": ..., "name": ...}. */
 const listIn = (input: Json): readonly string[] | undefined => {
@@ -116,8 +115,17 @@ function personIn(base: Base, field: Field, text: string): string | Refusal {
 const splitUnless = (input: Json, isOne: (text: string) => boolean): readonly string[] | undefined =>
   typeof input === 'string' && !isOne(input) ? input.split(',').filter((part) => part.trim() !== '') : listIn(input)
 
-/** Turns what a person or an agent wrote into what the field keeps. Null is blank. */
-export function valueIn(base: Base, field: Field, input: Json, make?: NewOption): Value | null | Refusal {
+/**
+ * Turns what a person or an agent wrote into what the field keeps. Null is blank. `sign` is for a number out of a
+ * column that says how it writes decimals.
+ */
+export function valueIn(
+  base: Base,
+  field: Field,
+  input: Json,
+  make?: NewOption,
+  sign?: DecimalSign,
+): Value | null | Refusal {
   if (isWorkedOut(field)) return refuse('invalid', `${field.name} is worked out by itself and cannot be written`)
   if (input === null || input === '' || (Array.isArray(input) && input.length === 0)) return null
   const no = (needs: string) =>
@@ -125,9 +133,10 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
   switch (field.kind) {
     case 'number': {
       const { lowest, highest } = field,
-        number = numberIn(input, field)
+        number = numberIn(input, field, sign)
       const shown = (limit: number) => numberText(limit, field)
-      if (number === undefined) return no('a number')
+      if (number === undefined)
+        return no(/^\D*\d{16,}\D*$/.test(String(input)) ? 'a number of at most 15 digits' : 'a number')
       if (lowest !== undefined && number < lowest)
         return no(highest === undefined ? `${shown(lowest)} or more` : `${shown(lowest)} to ${shown(highest)}`)
       if (highest !== undefined && number > highest)
@@ -165,7 +174,7 @@ export function valueIn(base: Base, field: Field, input: Json, make?: NewOption)
     }
     case 'date':
       return (
-        (typeof input === 'string' ? dateIn(input, field.time) : undefined) ??
+        (typeof input === 'string' ? dateIn(input, field.time, base.zone) : undefined) ??
         no(field.time ? 'a date and time such as 2026-01-31T09:30' : 'a date such as 2026-01-31')
       )
     case 'choice':

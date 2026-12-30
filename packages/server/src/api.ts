@@ -1,7 +1,9 @@
+import { traceOf } from '@agent-access/client'
 import { isRefusal } from '@agent-tables/engine'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import type { Action } from './action.ts'
+import manifest from '../package.json' with { type: 'json' }
+import { type Action, perform } from './action.ts'
 import { actions } from './actions.ts'
 import type { Env, Parts } from './http.ts'
 import { statusOf } from './refusals.ts'
@@ -34,7 +36,8 @@ const textFields = new Set([
 export function apiFor(parts: Parts): Hono<Env> {
   const api = new Hono<Env>()
   api.get('/openapi.json', (c) => c.json(describeApi(parts.origin)))
-  for (const { method, path, input, run } of actions)
+  for (const action of actions) {
+    const { method, path } = action
     api.on(method, path, async (c) => {
       const query = Object.entries(c.req.query()).map(([name, text]) => [
         name,
@@ -42,13 +45,13 @@ export function apiFor(parts: Parts): Hono<Env> {
       ])
       const given =
         method === 'GET' ? Object.fromEntries(query) : z.record(z.string(), z.unknown()).parse(await c.req.json())
-      const asked = input.safeParse({ ...given, ...c.req.param() })
-      if (!asked.success) return c.json({ refused: 'invalid', message: z.prettifyError(asked.error) }, 400)
-      const result = await run(parts, c.get('actor'), asked.data)
+      const asked = { ...given, ...c.req.param() },
+        result = await perform(parts, c.get('agent'), action, asked, traceOf(c.req.raw))
       return isRefusal(result)
         ? c.json({ refused: result.refused, message: result.message }, statusOf(result))
         : c.json(result)
     })
+  }
   api.all('*', (c) => c.json({ refused: 'not_there', message: 'There is nothing here. See /v1/openapi.json' }, 404))
   return api
 }
@@ -104,7 +107,7 @@ export function describeApi(origin: string) {
     openapi: '3.1.0',
     info: {
       title: 'Agent Tables',
-      version: '0.8.0',
+      version: manifest.version,
       description: 'Read and change bases. The MCP server at /mcp does the same.',
     },
     servers: [{ url: `${origin}/v1` }],

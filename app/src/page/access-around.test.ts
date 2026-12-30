@@ -164,7 +164,7 @@ test('extensions get the base as the person sees it, and know what is locked', (
   }
   expect(editorOf(made(open, locked('Stage')), 'editor', 'r_1', {}, [extension])).toContain('Spied')
   const [props] = got,
-    table = props?.base.tables['t_jobs']
+    table = props?.base.tables.t_jobs
   if (props === undefined || table === undefined) throw new Error('It got nothing')
   expect(JSON.stringify(props.base)).not.toMatch(/Cost|771/)
   expect(JSON.stringify([props.table, props.rows, props.chosen])).not.toMatch(/Cost|771/)

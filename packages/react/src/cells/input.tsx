@@ -11,7 +11,7 @@ import {
   personName,
   type Table,
 } from '@agent-tables/engine'
-import { type KeyboardEvent, type ReactNode, use, useState } from 'react'
+import { type ReactNode, use, useState } from 'react'
 import { Popup } from '../controls/popup.tsx'
 import type { BaseHost } from '../host.ts'
 import { newId } from '../host.ts'
@@ -22,6 +22,7 @@ import { Picker } from './picker.tsx'
 import { ScanPress } from './scan.tsx'
 import { CellShow, ratingSigns } from './show.tsx'
 import { SignatureField, SignaturePad } from './signature.tsx'
+import { TextInput } from './text-input.tsx'
 
 export const typeOf = (field: Field): string =>
   field.kind === 'date'
@@ -71,12 +72,6 @@ export function Stars({
       ))}
     </span>
   )
-}
-const blurOnEnter = (event: KeyboardEvent<HTMLElement>): void => {
-  if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement)) {
-    event.preventDefault()
-    event.currentTarget.blur()
-  }
 }
 /** One value outside the grid: in a form, a rule or a workflow. It calls `save` when the person is done with it. */
 export function ValueInput({
@@ -153,27 +148,22 @@ export function ValueInput({
         <SignatureField field={field} value={value} save={save} />
       )
     default: {
-      const shared = {
+      const kind =
+        field.kind === 'long'
+          ? { rows: 4 }
+          : ({ type: typeOf(field), inputMode: field.kind === 'number' ? 'decimal' : undefined } as const)
+      const live = {
         className: 'ao-input',
         'aria-label': label,
-        ...(isLive
-          ? {
-              value: String(value ?? ''),
-              onChange: (event: { currentTarget: { value: string } }) => save(event.currentTarget.value),
-            }
-          : {
-              key: typed(field, value),
-              defaultValue: typed(field, value),
-              onBlur: (event: { currentTarget: { value: string } }) => {
-                if (event.currentTarget.value !== typed(field, value)) save(event.currentTarget.value)
-              },
-              onKeyDown: blurOnEnter,
-            }),
+        value: String(value ?? ''),
+        onChange: (event: { currentTarget: { value: string } }) => save(event.currentTarget.value),
       }
-      const { key, ...rest } = shared as typeof shared & { key?: string }
-      if (field.kind === 'long') return <textarea key={key} rows={4} {...rest} />
-      const input = (
-        <input key={key} type={typeOf(field)} inputMode={field.kind === 'number' ? 'decimal' : undefined} {...rest} />
+      const input = !isLive ? (
+        <TextInput {...kind} name={field.name} aria-label={label} now={typed(field, value)} save={save} />
+      ) : field.kind === 'long' ? (
+        <textarea {...kind} {...live} />
+      ) : (
+        <input {...kind} {...live} />
       )
       return field.kind === 'barcode' ? (
         <span className="at-beside">

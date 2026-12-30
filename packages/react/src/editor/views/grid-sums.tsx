@@ -1,4 +1,3 @@
-// biome-ignore-all lint/a11y/useFocusableInteractive: focus stays on the grid, which names its active cell.
 import {
   type Base,
   type Field,

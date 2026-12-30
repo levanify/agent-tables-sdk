@@ -33,8 +33,8 @@ function permitted(
     field !== undefined && !mayChange(base, table, field, role)
   if (edit === 'addFromTemplate') {
     // The template itself may fill such a field, like a default does.
-    const table = find('table', base.tables, String(input['table']))
-    for (const name of isRefusal(table) ? [] : Object.keys((input['values'] as object | undefined) ?? {})) {
+    const table = find('table', base.tables, String(input.table))
+    for (const name of isRefusal(table) ? [] : Object.keys((input.values as object | undefined) ?? {})) {
       const field = isRefusal(table) ? table : find('field', table.fields, name)
       if (!isRefusal(field) && !isRefusal(table) && isLocked(table, field)) return lockedField(field)
     }
@@ -157,10 +157,10 @@ function carried({ whole, seen }: Both, steps: readonly Put[], context: Context)
 }
 /** One edit on the whole base, when working on what the person sees would lose something. */
 function mergedWhole({ whole, seen }: Both, edit: RawEdit, context: Context, role: Role): readonly Put[] | Refusal {
-  const table = find('table', seen.tables, String(edit['table']))
+  const table = find('table', seen.tables, String(edit.table))
   if (isRefusal(table)) return table
   const take: Record<string, unknown> = {}
-  for (const [name, from] of Object.entries((edit['take'] as object | undefined) ?? {})) {
+  for (const [name, from] of Object.entries((edit.take as object | undefined) ?? {})) {
     const field = find('field', table.fields, name)
     if (isRefusal(field)) return field
     take[field.id] = from

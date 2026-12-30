@@ -428,12 +428,12 @@ test('runs with scripts go one after another, and one that the server did not fi
     fields: [{ name: 'Name', kind: 'text' }],
   })
   await server.edit({ edit: 'deleteRecords', table: 'People', records: ['r_Gone'] })
-  server.stop()
+  await server.stop()
   server.restart()
   server.clock.pass(0)
   await soon(server.log).toEqual(['Hi Bo', 'Hi Cy'])
   await soon(async () => (await server.runs())[0]).toMatchObject({ problem: 'The records were deleted before it ran' })
-  server.stop()
+  await server.stop()
   server.restart()
   server.clock.pass(0)
   expect(await server.runs()).toHaveLength(3)
@@ -514,7 +514,7 @@ test('a program hears what changed, signed, in order and again after a failure',
       .hooks as readonly Said[]
   }
   expect(JSON.stringify(await hooks())).not.toMatch(/very-secret|whsec_/)
-  server.stop()
+  await server.stop()
   server.restart()
   server.clock.pass(10_000)
   await soon(() => got.length).toBe(3)
