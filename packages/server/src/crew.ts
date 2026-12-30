@@ -27,8 +27,10 @@ export function crew(origin: string) {
     share: (app: App, by: string, base: string, who: Pretender, role: string | null) =>
       shareWith(app, by, base, who.in(home), role),
     join: (name: string) => people.person(name, home),
-    /** What an agent sends that somebody allowed everything, or only to read. */
-    agent: (who: Pretender, mayEdit = true) =>
-      people.allow(who.id, { scopes: mayEdit ? ['read', 'write', 'publish'] : ['read'] }),
+    /** What an agent sends that somebody allowed everything, only to read, or all but to publish. */
+    agent: (who: Pretender, mayEdit = true, mayPublish = mayEdit) =>
+      people.allow(who.id, {
+        scopes: ['read', ...(mayEdit ? (['write'] as const) : []), ...(mayPublish ? (['publish'] as const) : [])],
+      }),
   }
 }

@@ -175,8 +175,8 @@ export async function setUp({
       expect(await team.share(tables.app, cookieOf(by), base, them, role)).toBe(200)
     },
     /** What an agent gets that acts for this person. */
-    agent: async (who = 'ann', edits = true) => {
-      const key = team.agent(enter(who), edits)
+    agent: async (who = 'ann', edits = true, publishes = edits) => {
+      const key = team.agent(enter(who), edits, publishes)
       return async (method: string, path: string, body?: unknown) => {
         const response = await raw(
           method,
