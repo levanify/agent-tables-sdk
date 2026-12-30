@@ -1,6 +1,12 @@
 /** What Agent Access hears of the calls that do not work, and what the caller hears. */
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
-import { stockroom } from './stock.ts'
+import { perform } from './action.ts'
+import { actions } from './actions.ts'
+import { crew } from './crew.ts'
+import type { Parts } from './http.ts'
+import { kitTool } from './kit.ts'
+import { agentOf } from './people.ts'
+import { origin, stockroom } from './stock.ts'
 
 let room: Awaited<ReturnType<typeof stockroom>>
 beforeAll(async () => {
@@ -38,6 +44,27 @@ test('Agent Access hears of a call that was refused, with its trace and nothing 
   expect(told.every(({ ms }) => typeof ms === 'number' && ms >= 0)).toBe(true)
   expect(JSON.stringify(told)).not.toContain(secret)
   await here.close()
+})
+
+test('a panel that looks for news is no agent that did something, but what it changes is reported', async () => {
+  const { people, home, join, agent: allow } = crew(origin),
+    headers = { Authorization: `Bearer ${allow(join('Ann'))}` },
+    identity = await people.agent(new Request(`${origin}/mcp`, { headers }))
+  if (identity instanceof Response) throw new Error('Nobody')
+  const agent = agentOf(identity),
+    parts = { people } as unknown as Parts
+  const [read, write] = ['read_base', 'edit_base'].map((name) => actions.find((one) => one.name === name))
+  if (read === undefined || write === undefined) throw new Error('No such action')
+  const run = () => ({ base: 'x' })
+  for (const action of [read, write] as const) {
+    await perform(parts, agent, { ...action, panel: 'only', run }, {}, null)
+    await perform(parts, agent, { ...action, run }, {}, null)
+  }
+  expect(people.actions).toMatchObject(
+    ['read_base', 'edit_base', 'edit_base'].map((action) => ({ action, organization: home })),
+  )
+  // Agent Kit and chat apps keep it from the model.
+  expect(kitTool({ ...read, panel: 'only' }, 'ui://panel')).toMatchObject({ _meta: { ui: { visibility: ['app'] } } })
 })
 
 test('a call that breaks is reported as failed, and its cause stays here', async () => {

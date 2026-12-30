@@ -6,7 +6,7 @@ import type { Action } from './action.ts'
  * What Agent Kit reads in `_meta.kit`. Kit has no knowledge of its own about these tools:
  * https://github.com/levanify/agent-kit/blob/main/docs/product-contract.md
  */
-export function kitTool({ kit, reads, opensPanel }: Action, panel: string) {
+export function kitTool({ kit, reads, panel }: Action, page: string) {
   if (kit === undefined) return {}
   const { home, ...rest } = kit
   const contract: KitTool = {
@@ -14,7 +14,8 @@ export function kitTool({ kit, reads, opensPanel }: Action, panel: string) {
     ...rest,
     ...(home === undefined ? {} : { home: { search: home } }),
   }
-  return { _meta: { kit: contract, ...(opensPanel && { ui: { resourceUri: panel } }) } }
+  const ui = { opens: { resourceUri: page }, only: { visibility: ['app'] } }
+  return { _meta: { kit: contract, ...(panel && { ui: ui[panel] }) } }
 }
 
 /** Refusals that are about the request. Any other can mean that somebody lost their access. */

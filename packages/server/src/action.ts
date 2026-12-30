@@ -22,8 +22,8 @@ export interface Action<Name extends string = string> {
   readonly path: string
   /** Agent Kit offers it too. */
   readonly kit?: ForKit
-  /** Its result opens the panel beside a chat. */
-  readonly opensPanel?: true
+  /** Its result `opens` the panel beside a chat, or `only` that panel calls it and no agent. */
+  readonly panel?: 'opens' | 'only'
   readonly input: z.ZodObject
   /** Checks the input first. `perform` calls it. */
   readonly run: (parts: Parts, agent: Agent, given: unknown) => Result | Promise<Result>
@@ -77,20 +77,25 @@ function baseIn(...said: readonly unknown[]): string | undefined {
       return one.base
   return undefined
 }
-/** The one way to run an action. Agent Access hears of each call, however it came in and however it ended. */
+/**
+ * The one way to run an action. Agent Access hears of each call, however it came in and however it ended. Only a panel
+ * that looks for news is not an agent that did something.
+ */
 export async function perform(
   parts: Parts,
   agent: Agent,
-  { name, run }: Action,
+  { name, run, reads, panel }: Action,
   given: unknown,
   trace: string | null,
 ): Promise<Result> {
   const began = performance.now()
-  const report = (outcome: Done['outcome'], result?: Result) =>
+  const report = (outcome: Done['outcome'], result?: Result) => {
+    if (reads && panel === 'only') return
     parts.people.record(agent.identity, {
       ...{ action: name, outcome, trace, item: baseIn(given, result) },
       ms: performance.now() - began,
     })
+  }
   try {
     const result = await run(parts, agent, given)
     report(isRefusal(result) ? 'refused' : 'ok', result)
