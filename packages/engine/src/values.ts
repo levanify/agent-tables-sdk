@@ -1,4 +1,5 @@
 import { type Cell, cell, isList, lookedUp, lookOf, nameOf, numberText } from './cells.ts'
+import { wallTime } from './days.ts'
 import { exactDuration, secondsIn } from './durations.ts'
 import { filesIn, mostInCell, packedFiles } from './files.ts'
 import {
@@ -41,18 +42,21 @@ export function find<Item extends { readonly id: string; readonly name: string }
   )
 }
 
-export function dateIn(text: string, withTime: boolean): string | undefined {
-  const trimmed = text.trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const date = new Date(`${trimmed}T00:00:00Z`)
-    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== trimmed) return undefined
-    return withTime ? `${trimmed}T00:00` : trimmed
-  }
-  const parts = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:[.,]\d+)?)?\s?(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(
-    trimmed,
-  )
-  if (parts === null || Number.isNaN(Date.parse(`${parts[1]}T${parts[2]}Z`))) return undefined
-  return withTime ? `${parts[1]}T${parts[2]}` : parts[1]
+const written =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::[0-5]\d(?:[.,]\d+)?)?\s?(Z|([+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?$/i
+/**
+ * Reads a day, with or without a time. A time with an offset is a moment, so it becomes the time that the clocks of
+ * the base show then. Where only the day counts, it is the day that was written.
+ */
+export function dateIn(text: string, withTime: boolean, zone?: string): string | undefined {
+  const [, day, time = '00:00', offset, way, hours = 0, minutes = 0] = written.exec(text.trim()) ?? []
+  if (day === undefined) return undefined
+  const start = Date.parse(`${day}T${time}Z`)
+  if (Number.isNaN(start) || new Date(start).toISOString().slice(0, 10) !== day) return undefined
+  if (!withTime) return day
+  if (offset === undefined) return `${day}T${time}`
+  const ahead = (Number(hours) * 60 + Number(minutes)) * (way === '-' ? -1 : 1)
+  return new Date(wallTime(zone, start - ahead * 60_000)).toISOString().slice(0, 16)
 }
 function numberIn(input: Json, field: FieldOf<'number'>, sign?: DecimalSign): number | undefined {
   if (typeof input === 'number') return Number.isFinite(input) ? input : undefined
@@ -179,7 +183,7 @@ export function valueIn(
     }
     case 'date':
       return (
-        (typeof input === 'string' ? dateIn(input, field.time) : undefined) ??
+        (typeof input === 'string' ? dateIn(input, field.time, base.zone) : undefined) ??
         no(field.time ? 'a date and time such as 2026-01-31T09:30' : 'a date such as 2026-01-31')
       )
     case 'choice':

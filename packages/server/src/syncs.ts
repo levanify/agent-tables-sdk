@@ -258,8 +258,8 @@ export class Syncs {
       { host } = new URL(from.url)
     if (isRefusal(text)) return text
     if (/^\s*<(?:!doctype|html)/i.test(text)) return refuse('invalid', `${host} sent a web page and not CSV`)
-    const was = table === undefined ? undefined : this.#bases.whole(target).base.tables[table],
-      incoming = incomingCsv(text, from.match, was)
+    const { base } = this.#bases.whole(target),
+      incoming = incomingCsv(text, from.match, table === undefined ? undefined : base.tables[table], base.zone)
     return isRefusal(incoming) ? incoming : { incoming, name: host }
   }
 
