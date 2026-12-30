@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { guessKind, readCsv, tableFromCsv } from './csv.ts'
+import { guessKind, readCsv, tableFromCsv, writeCsv } from './csv.ts'
 import { columnsFor, importInto } from './import.ts'
 import { type Base, emptyBase, fieldsOf, recordsOf } from './model.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
@@ -127,4 +127,15 @@ test('a day or an hour that there is not is refused', () => {
     kinds: ['text', 'text'],
     rows: [['Ada', '2026-02-30T10:00']],
   })
+})
+test('a file from here comes back as it was, and no spreadsheet runs a text in it', () => {
+  const names = ['- milk', '=1+1', '@ann', '+ more', "'quoted", "'=1+1", "''- milk", '+65 1234 5678', '-', '\tfar'],
+    base = made(prices, { edit: 'addRecords', table: 'Prices', records: names.map((Name) => ({ values: { Name } })) }),
+    csv = writeCsv(base, tableNamed(base, 'Prices'), recordsOf(tableNamed(base, 'Prices')))
+  expect(readCsv(csv).map(([name]) => name)).toEqual(['Name', ...names])
+  expect(csv.match(/^"?[=@\t]|^"?[+-](?![\d\s().-]+,)/gm)).toBe(null)
+  expect(into(csv, 'Name', base).kept).toEqual([...names, ...names])
+})
+test('what is pasted keeps a quote in front, because nothing was put there', () => {
+  expect(readCsv("'- milk\t'=1+1", '\t')).toEqual([["'- milk", "'=1+1"]])
 })

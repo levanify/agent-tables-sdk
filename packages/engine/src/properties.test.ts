@@ -164,14 +164,8 @@ test('a text is the same after a trip through CSV', async () => {
     )
     const notes = tableNamed(base, 'Notes'),
       kept = recordsOf(notes).map((row) => fieldsOf(notes).map(({ id }) => row.values[id] ?? ''))
-    // A spreadsheet would run what starts like a formula, so that goes out behind a '.
-    const safe = (one: Json) =>
-      /^[=+\-@\t\r]/.test(String(one)) && !/^[+-][\d\s().-]+$/.test(String(one)) ? `'${one}` : one
     const read = readCsv(writeCsv(base, notes, recordsOf(notes)))
-    expect(read).toEqual([
-      ['One', 'Two'],
-      ...kept.filter((row) => row.some((one) => one !== '')).map((row) => row.map(safe)),
-    ])
+    expect(read).toEqual([['One', 'Two'], ...kept.filter((row) => row.some((one) => one !== ''))])
   })
 })
 test('a cell with nothing but a space in it is blank, also among numbers and dates', () => {
