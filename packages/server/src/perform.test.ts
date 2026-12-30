@@ -10,16 +10,17 @@ afterAll(() => room.end())
 
 test('Agent Access hears of a call that was refused, with its trace and nothing that somebody wrote', async () => {
   const { stock, team } = room,
-    here = await room.copy('viewer'),
+    here = await room.copy(),
+    { agent, reader } = await here.as('viewer'),
     trace = '0af76519-16cd-43dd-8448-eb211c80319c',
     headers = { 'X-Kit-Trace': trace },
     heard = team.people.actions.length
   const secret = 'Words of a person'
   const answers = [
-    await here.tool(here.agent, 'rename_base', { base: stock.base, title: secret }, headers),
-    await here.tool(here.agent, 'read_base', { base: secret }, headers),
-    await here.tool(here.agent, 'rename_base', { base: stock.base, title: 5, [secret]: secret }, headers),
-    await here.tool(here.reader, 'rename_base', { base: stock.base, title: secret }, headers),
+    await here.tool(agent, 'rename_base', { base: stock.base, title: secret }, headers),
+    await here.tool(agent, 'read_base', { base: secret }, headers),
+    await here.tool(agent, 'rename_base', { base: stock.base, title: 5, [secret]: secret }, headers),
+    await here.tool(reader, 'rename_base', { base: stock.base, title: secret }, headers),
   ]
   expect(answers.map((one) => one.structuredContent.refused)).toEqual([
     'not_allowed',
@@ -82,7 +83,7 @@ test('it stops only when Agent Access has heard of everything', async () => {
 
 test('an old revision cannot write over what somebody else did since', async () => {
   const { stock, team, ann } = room,
-    here = await room.copy('editor'),
+    here = await room.copy(),
     edits = [{ edit: 'setValues', table: 'Teas', records: [{ id: 'r_sencha', values: { Left: 9 } }] }],
     asked = { base: stock.base, revision: 1, says: 'Count', edits }
   const before = here.contents()

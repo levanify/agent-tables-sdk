@@ -498,7 +498,7 @@ describe.each(actions.filter(({ name }) => name !== 'edit_outcome'))('$name', (a
   test('gives the same over MCP and HTTP, and Agent Access hears of it once', async () => {
     const { stock, team } = room,
       asked = input(stock)
-    const mcp = await room.copy('owner'),
+    const mcp = await room.copy(),
       { agent: token, who } = mcp,
       before = team.people.actions.length
     const answer = await mcp.call(token, name, asked)
@@ -515,7 +515,7 @@ describe.each(actions.filter(({ name }) => name !== 'edit_outcome'))('$name', (a
     }
     await mcp.close()
 
-    const http = await room.copy('owner'),
+    const http = await room.copy(),
       heard = team.people.actions.length,
       response = await overHttp(http, token, action, asked),
       said: Answer = await response.json()
@@ -527,30 +527,35 @@ describe.each(actions.filter(({ name }) => name !== 'edit_outcome'))('$name', (a
 
   test('works for the roles that may do it, and for nobody else', async () => {
     const { stock, team } = room
+    let here = await room.copy()
     for (const role of everybody.toReversed()) {
-      const here = await room.copy(role),
+      const { agent, reader } = await here.as(role),
         before = here.contents(),
         heard = team.people.actions.length
       const enough = least === 'anyone' || (!isWithout(role) && everybody.indexOf(role) <= everybody.indexOf(least))
       const status = async (token: string) => (await overHttp(here, token, action, input(stock))).status
       if (!reads) {
-        expect([role, await status(here.reader)], 'A connection that may only read').toEqual([role, 403])
+        expect([role, await status(reader)], 'A connection that may only read').toEqual([role, 403])
         expect(here.contents()).toEqual(before)
       }
       const outcome = enough ? 'ok' : isWithout(role) ? 'not_there' : 'not_allowed'
-      expect([role, await status(here.agent)]).toEqual([role, statusFor[outcome]])
+      expect([role, await status(agent)]).toEqual([role, statusFor[outcome]])
       if (!enough) expect(here.contents()).toEqual(before)
       expect(team.people.actions.slice(heard).map((done) => done.outcome)).toEqual([
         ...(reads ? [] : ['refused']),
         enough ? 'ok' : 'refused',
       ])
-      await here.close()
+      if (enough && !reads) {
+        await here.close()
+        here = await room.copy()
+      }
     }
+    await here.close()
   })
 
   test('is safe to send again', async () => {
     const { stock } = room,
-      here = await room.copy('owner'),
+      here = await room.copy(),
       token = here.agent,
       before = here.contents()
     const asked = input(stock),

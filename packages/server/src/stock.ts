@@ -194,21 +194,22 @@ export async function stockroom() {
   }
   const stock = await fill()
 
-  /** A copy, where `role` of the base is Ben's. */
-  async function copy(role: Somebody = 'owner') {
+  /** A copy, where Ben is an owner until `as` gives him another role. */
+  async function copy() {
     const database = join(folder, `${++copies}.db`)
     copyFileSync(first, database)
-    const here = open(database),
-      isBen = role !== 'colleague' && role !== 'stranger',
-      who = isBen ? ben : role === 'colleague' ? cy : zoe
-    for (const base of [stock.base, stock.shelf]) await team.share(here.app, ann.cookie, base, ben, isBen ? role : null)
+    const here = open(database)
+    /** Somebody with this role, and what their agents send. */
+    const as = async (role: Somebody) => {
+      const who = role === 'colleague' ? cy : role === 'stranger' ? zoe : ben
+      if (who === ben)
+        for (const base of [stock.base, stock.shelf]) await team.share(here.app, ann.cookie, base, ben, role)
+      return { who, agent: team.agent(who), reader: team.agent(who, false) }
+    }
     return {
       ...here,
-      who,
-      ...{ colleague: cy, stranger: zoe },
-      /** What the agent of this person sends. */
-      agent: team.agent(who),
-      reader: team.agent(who, false),
+      ...(await as('owner')),
+      ...{ as, colleague: cy, stranger: zoe },
       /** Everything that is stored, but for what is only worked out from the rest. */
       contents: () => contentsOf(database),
     }

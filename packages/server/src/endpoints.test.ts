@@ -343,7 +343,7 @@ beforeAll(async () => {
 afterAll(() => room.end())
 type Copy = Awaited<ReturnType<typeof room.copy>>
 
-async function ask(here: Copy, route: string, who: Copy['who'] | undefined) {
+async function ask(here: Copy, route: string, who?: Copy['who']) {
   const { stock, team } = room,
     { at, query, sends, onShelf } = examples[route] ?? { gives: () => ({}) },
     [method = '', pattern = ''] = route.split(' ')
@@ -390,7 +390,7 @@ describe.each(isFor((least) => least === 'open'))('%s', (route, { gives, saves }
   test('is open to somebody without an account', async () => {
     const here = await room.copy(),
       before = here.contents()
-    const { text } = await ask(here, route, undefined),
+    const { text } = await ask(here, route),
       now = here.contents()
     expectAnswer(text, gives(room.stock))
     if (saves) expect(now, 'Nothing was saved').not.toEqual(before)
@@ -401,30 +401,35 @@ describe.each(isFor((least) => least === 'open'))('%s', (route, { gives, saves }
 
 describe.each(isFor((least) => least !== 'open'))('%s', (route, { gives, least, saves }) => {
   test('answers whoever may ask, and nobody else', async () => {
-    for (const role of [undefined, ...everybody.toReversed()]) {
-      const here = await room.copy(role),
+    let here = await room.copy()
+    const nothing = here.contents()
+    expect((await ask(here, route)).status, 'Somebody who is not signed in').toBe(401)
+    expect(here.contents()).toEqual(nothing)
+    for (const role of everybody.toReversed()) {
+      const { who } = await here.as(role),
         before = here.contents(),
-        { status, text } = await ask(here, route, role === undefined ? undefined : here.who)
-      const isEnough =
-        least === 'account' ||
-        (role !== undefined && !isWithout(role) && everybody.indexOf(role) <= roles.indexOf(least))
-      if (role === undefined) expect([role, status]).toEqual([role, 401])
-      else if (isEnough) {
+        { status, text } = await ask(here, route, who)
+      const isEnough = least === 'account' || (!isWithout(role) && everybody.indexOf(role) <= roles.indexOf(least))
+      if (isEnough) {
         expect([role, status, text]).toEqual([role, 200, text])
         expectAnswer(text, gives(room.stock))
       } else expect([role, status]).toEqual([role, isWithout(role) ? 404 : 403])
       const now = here.contents()
-      if (role !== undefined && isEnough && (saves === true || (saves === 'ben' && !isWithout(role))))
+      if (isEnough && (saves === true || (saves === 'ben' && !isWithout(role))))
         expect(now, 'Nothing was saved').not.toEqual(before)
       else expect(now, 'Something was saved').toEqual(before)
-      await here.close()
+      if (isEnough && saves) {
+        await here.close()
+        here = await room.copy()
+      }
     }
+    await here.close()
   })
 })
 
 test('a deleted base is gone for everybody, and only an owner brings it back', async () => {
   const { stock } = room,
-    here = await room.copy('owner'),
+    here = await room.copy(),
     base = `/api/bases/${stock.base}`
   expect((await here.page(here.who, 'DELETE', base)).status).toBe(200)
   expect((await here.page(here.who, 'GET', base)).status).toBe(404)
@@ -438,13 +443,13 @@ test('a deleted base is gone for everybody, and only an owner brings it back', a
 })
 test('only somebody with the base hears it live', async () => {
   const { stock } = room,
-    here = await room.copy('viewer'),
+    here = await room.copy(),
     live = `/api/bases/${stock.base}/live?after=${stock.revision}`
   expect((await here.page(undefined, 'GET', live)).status).toBe(401)
   for (const [who, expected] of [
     [here.stranger, '"kind":"closed"'],
     [here.colleague, '"kind":"closed"'],
-    [here.who, '"title":"Tea shop","role":"viewer"'],
+    [(await here.as('viewer')).who, '"title":"Tea shop","role":"viewer"'],
   ] as const) {
     const reader = (await here.page(who, 'GET', live)).body?.getReader()
     const { value } = (await reader?.read()) ?? {}
