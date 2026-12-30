@@ -118,9 +118,7 @@ describe.each(actions.filter(({ name }) => name !== 'edit_outcome'))('$name', (a
     if (repeats !== undefined) expect(twice, 'It no longer repeats, so remove `repeats`').not.toEqual(once)
     else {
       expect(twice).toEqual(once)
-      // Text that was replaced is not found again.
-      if (asked.changeId !== undefined && name !== 'replace_text')
-        expect(second.structuredContent).toEqual(first.structuredContent)
+      if (asked.changeId !== undefined) expect(second.structuredContent).toEqual(first.structuredContent)
     }
     await here.close()
   })
