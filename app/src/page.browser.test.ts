@@ -10,7 +10,7 @@ let folder = ''
 beforeAll(() => {
   folder = mkdtempSync(join(tmpdir(), 'agent-tables-page-'))
   execFileSync('pnpm', ['build'], { cwd: resolve(import.meta.dirname, '..') })
-}, 120_000)
+})
 afterAll(() => rmSync(folder, { recursive: true }))
 
 test('the page that pnpm build makes lets its owner in, and shows what an agent does', async () => {
@@ -22,12 +22,7 @@ test('the page that pnpm build makes lets its owner in, and shows what an agent 
       errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto(origin)
-    await page
-      .getByRole('link', { name: /sign in/i })
-      .or(page.getByLabel('Owner key'))
-      .first()
-      .waitFor()
-    if ((await page.getByLabel('Owner key').count()) === 0) await page.getByRole('link', { name: /sign in/i }).click()
+    await page.getByRole('link', { name: 'Sign in' }).click()
     await page.getByLabel('Owner key').fill(keyIn(output()))
     await page.getByRole('button', { name: 'Sign in' }).click()
     await page.waitForURL(`${origin}/**`)

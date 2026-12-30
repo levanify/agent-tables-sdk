@@ -103,15 +103,15 @@ test('undoing what was done gives the base from before', async () => {
   await always([days, work], (earlier, edits) => {
     const { base } = after(crm, earlier.flat()),
       before = JSON.stringify(base),
-      done = does(base, edits)
-    if (isRefusal(done)) return
-    const back = undoOf(done.base, done)
+      { base: next, steps } = after(base, edits)
+    if (steps.length === 0) return
+    const back = undoOf(next, { puts: together(steps) })
     if (isRefusal(back)) throw new Error(back.message)
     expect(plain(back.base)).toEqual(plain(base))
     expect(JSON.stringify(base), 'It was changed in place').toBe(before)
     undone++
   })
-  expect(undone).toBeGreaterThan(numRuns / 10)
+  expect(undone).toBeGreaterThan(numRuns / 4)
 })
 
 test('the saved steps give the same base everywhere, one by one and together', async () => {
