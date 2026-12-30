@@ -184,6 +184,7 @@ export const actions: readonly Action[] = [
     {
       name: 'read_base',
       kit: {},
+      opensPanel: true,
       says: 'The tables with their fields and views, and the forms, pages (as "dashboards") and workflows. Not the records. Pass revision on to edit_base.',
       reads: true,
       method: 'GET',

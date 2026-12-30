@@ -91,7 +91,7 @@ test('people of a base come from the server, keep their name when they leave, an
   expect((await ann.edit(base, 1, job('r_two', { Name: 'Two', Who: 'ben' }))).body.message).toContain(
     'Nobody called "ben"',
   )
-  tables.close()
+  await tables.close()
 
   // Opened again, the names are still there.
   const again = createTables({ people: team.people, database, origin, sendTo: [] })

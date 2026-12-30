@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { AccessError, type Principal, type Share } from '@agent-access/client'
 import {
   apply,
@@ -48,7 +47,7 @@ import {
 import { z } from 'zod'
 import type { Crowd } from './crowd.ts'
 import { type Files, hasFile, notAdded } from './files.ts'
-import { type Actor, mayOnlyRead } from './people.ts'
+import { type Actor, connectionOf, mayOnlyRead } from './people.ts'
 import type { Store } from './store.ts'
 import { newId } from './tokens.ts'
 import { Trail } from './trail.ts'
@@ -77,7 +76,6 @@ interface Operation {
 interface Said {
   readonly operation?: Operation
   readonly connection?: string
-  readonly trace?: string
   readonly changeId: string
   readonly says: string
   readonly undoes?: string
@@ -528,7 +526,7 @@ export class Bases {
       'SELECT c.id, c.revision FROM edit_receipts r JOIN changes c ON c.base=r.base AND c.revision=r.revision WHERE r.base=? AND r.actor=? AND r.connection=? AND r.intent=?',
       base,
       actor.person.id,
-      actor.connection ?? '',
+      connectionOf(actor),
       intent,
     )
     if (!row) return refuse('not_there', 'No visible outcome for this operation')
@@ -741,24 +739,15 @@ export class Bases {
     if (isRefusal(may)) return may
     const { id } = actor.person,
       author = { by: id, byName: actor.shownAs, via: actor.via, session: said.session }
-    const saved = this.#save(
-      author,
-      base,
-      {
-        ...said,
-        ...(actor.connection && { connection: actor.connection }),
-        ...(actor.trace && { trace: actor.trace }),
-      },
-      ({ base: whole }) => {
-        const now = this.open(actor, base)
-        if (isRefusal(now)) return now
-        const done = make(whole, now)
-        // Not only the edit of a form opens it. Undo and an earlier version can too.
-        const opens =
-          !isRefusal(done) && Object.entries(done.base.forms).some(([id, { open }]) => open && !whole.forms[id]?.open)
-        return (opens ? this.mayPublish(actor, base) : undefined) ?? done
-      },
-    )
+    const saved = this.#save(author, base, { ...said, connection: connectionOf(actor) }, ({ base: whole }) => {
+      const now = this.open(actor, base)
+      if (isRefusal(now)) return now
+      const done = make(whole, now)
+      // Not only the edit of a form opens it. Undo and an earlier version can too.
+      const opens =
+        !isRefusal(done) && Object.entries(done.base.forms).some(([id, { open }]) => open && !whole.forms[id]?.open)
+      return (opens ? this.mayPublish(actor, base) : undefined) ?? done
+    })
     if (isRefusal(saved)) return saved
     const { change } = saved
     if (saved.after !== undefined) return this.#seenBy(this.#sight(base, id, may), saved)
@@ -788,7 +777,7 @@ export class Bases {
   #save(
     author: Author,
     base: string,
-    { changeId, says, undoes, operation, connection, trace }: Said,
+    { changeId, says, undoes, operation, connection = '' }: Said,
     make: (held: Held) => Done | Refusal,
   ): Saved | { readonly change: Change; readonly after?: undefined } | Refusal {
     const done = this.#store.together(() => {
@@ -797,7 +786,7 @@ export class Bases {
           'SELECT r.fingerprint,c.content FROM edit_receipts r JOIN changes c ON c.base=r.base AND c.revision=r.revision WHERE r.base=? AND r.actor=? AND r.connection=? AND r.intent=?',
           base,
           author.by,
-          connection ?? '',
+          connection,
           operation.intent,
         )
         if (receipt) {
@@ -845,23 +834,11 @@ export class Bases {
           'INSERT INTO edit_receipts VALUES(?,?,?,?,?,?)',
           base,
           author.by,
-          connection ?? '',
+          connection,
           operation.intent,
           operation.fingerprint,
           revision,
         )
-      this.#store.run(
-        'INSERT INTO edit_outcomes(base,revision,actor,via,connection,trace,at,event,organization) VALUES(?,?,?,?,?,?,?,?,(SELECT organization FROM bases WHERE id=?))',
-        base,
-        revision,
-        author.by,
-        author.via,
-        connection ?? null,
-        trace ?? null,
-        at,
-        randomUUID(),
-        base,
-      )
       this.#store.run('UPDATE bases SET revision = ?, updated = ? WHERE id = ?', revision, at, base)
       if (revision % snapshotEvery === 0)
         this.#store.run(

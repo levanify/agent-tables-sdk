@@ -78,7 +78,6 @@ const { app, close } = createTables({
   database,
   origin,
   sendTo,
-  publishOutcome: collector(),
   mail,
   fileLimits,
   secret: secretIn(`${database}.key`),
@@ -143,32 +142,7 @@ server.listen(port, host, () => {
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {
     server.close(() => {
-      close()
-      process.exit(0)
+      void close().finally(() => process.exit(0))
     })
     server.closeAllConnections()
   })
-
-function collector() {
-  const url = process.env.KIT_OUTCOME_URL,
-    key = process.env.KIT_OUTCOME_KEY
-  if (!url && !key) return
-  if (!url || !key) throw Error('Set both KIT_OUTCOME_URL and KIT_OUTCOME_KEY')
-  const target = new URL(url)
-  if (
-    target.protocol !== 'https:' &&
-    !(target.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(target.hostname))
-  )
-    throw Error('Use a secure outcome collector')
-  return async (event: object, signal: AbortSignal) => {
-    const result = await fetch(url, {
-      method: 'POST',
-      redirect: 'error',
-      signal,
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
-      body: JSON.stringify(event),
-    })
-    await result.body?.cancel()
-    if (!result.ok) throw Error('No acknowledgment from the outcome collector')
-  }
-}

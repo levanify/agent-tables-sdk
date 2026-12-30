@@ -12,7 +12,6 @@ import { Inbox } from './inbox.ts'
 import { Rooms } from './live.ts'
 import type { Mail } from './mail.ts'
 import type { MapTiles } from './maps.ts'
-import { delivery, type Publish } from './outcomes.ts'
 import { openStore } from './store.ts'
 import { Syncs } from './syncs.ts'
 import { newToken } from './tokens.ts'
@@ -25,7 +24,6 @@ export { type Mail, smtpMail } from './mail.ts'
 export { type MapTiles, pagePolicy, readMaps } from './maps.ts'
 
 export interface Settings {
-  readonly publishOutcome?: Publish | undefined
   /** The SQLite file, or ":memory:". */
   readonly database: string
   /** The address people open. Changes from pages at any other address are refused. */
@@ -101,8 +99,6 @@ export function createTables(settings: Settings) {
       aiPerDay,
       aiCredits,
     )
-  const outcomes = settings.publishOutcome ? delivery(store, settings.publishOutcome) : undefined
-  outcomes?.start()
   return {
     app: createApp({
       people,
@@ -120,8 +116,8 @@ export function createTables(settings: Settings) {
       maps,
       origin: new URL(origin).origin,
     }),
-    close: () => {
-      outcomes?.close()
+    /** Resolves when Agent Access has heard of the last actions. The database is closed at once. */
+    close: (): Promise<void> => {
       rooms.close()
       inbox.close()
       forms.close()
@@ -129,6 +125,7 @@ export function createTables(settings: Settings) {
       automation.close()
       aiFields.close()
       store.close()
+      return people.recorded()
     },
   }
 }

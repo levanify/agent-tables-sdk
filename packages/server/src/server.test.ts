@@ -174,7 +174,7 @@ test('everything is there after a restart, also past a snapshot', async () => {
   await ann.edit(base, 0, people)
   for (let at = 0; at < 60; at++) await ann.edit(base, at + 1, add(`r_${at}`, { Name: `P${at}` }))
   const before = (await ann.send('GET', `/api/bases/${base}`)).body
-  first.close()
+  await first.close()
   const again = new Browser(start(file, [], team).app, ann.who)
   expect((await again.send('GET', `/api/bases/${base}`)).body).toEqual(before)
   expect(Object.keys(before.base.tables.t_people.records)).toHaveLength(60)

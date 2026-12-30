@@ -2,14 +2,14 @@ import { expect, test } from 'vitest'
 import { z } from 'zod'
 import { actions } from './actions.ts'
 import type { Parts } from './http.ts'
-import type { Actor } from './people.ts'
+import type { Agent } from './people.ts'
 
 const offered = actions.filter(({ kit }) => kit !== undefined)
 
 const listEdits = (input: object) => {
   const list = actions.find(({ name }) => name === 'list_edits')
   if (list === undefined) throw new Error('No list_edits')
-  return list.run({} as Parts, { mayEdit: true } as Actor, input)
+  return list.run({} as Parts, { mayEdit: true } as Agent, input)
 }
 
 test('what Agent Kit offers sends nobody to a tool that it leaves out', async () => {

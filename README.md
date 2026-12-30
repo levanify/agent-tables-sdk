@@ -162,7 +162,7 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer me_...
 | `GET /v1/bases`, `POST /v1/bases` | List bases, make one |
 | `GET /v1/bases/:base` | Its tables, fields, views, forms, dashboards and workflows |
 | `POST /v1/bases/:base/rename`, `.../duplicate` | Rename a base, copy it |
-| `GET /v1/bases/:base/records` | Records of a table or view, filtered, sorted and searched |
+| `GET /v1/bases/:base/records`, `.../records/:table/:record` | Records of a table or view, filtered, sorted and searched, or one by its IDs |
 | `GET /v1/bases/:base/summary` | Counts, sums and averages, by group |
 | `GET /v1/edits`, `GET /v1/functions` | Every edit and every formula function, with examples |
 | `POST /v1/bases/:base/edits` | Make a batch of edits, all or none |
@@ -189,6 +189,10 @@ curl http://localhost:4500/v1/bases/a_.../edits -H "Authorization: Bearer me_...
 | `POST /v1/bases/import`, `GET /v1/bases/:base/file` | A whole base as JSON |
 
 `GET /v1/openapi.json` describes all of it for code generators.
+
+If an answer to `POST /v1/bases/:base/edits` can get lost, send an `operationKey` of your own with it, a new one for each
+edit you mean to make. The same request with the same key again changes nothing twice, and
+`GET /v1/bases/:base/outcome?operationKey=...` says whether it was done. Only the same connection can ask.
 
 Sharing a base, deleting it and connecting agents are only on the page, so that text an agent reads in a
 base cannot talk it into them. An agent opens a form or makes a public link only if its person lets it publish.
@@ -257,7 +261,8 @@ groups, everybody in the organization, or somebody outside by their email addres
 at once. Whoever leaves the organization loses it within about a minute, also while they have it open. An organization
 that does not allow opening things to the internet has no open forms and no public links.
 
-Databases of earlier versions had accounts of their own, and do not open any more.
+Databases from before 0.4 had accounts of their own, and do not open any more. Later ones are brought up to date when
+the server starts, and an older server does not open them then. So copy the database and its `.key` file before an upgrade.
 
 ### Settings
 
@@ -287,7 +292,7 @@ HTTPS or on localhost. Scanning also needs a browser that can read barcodes, suc
 
 ## Status
 
-This is version 0.3 and has not had production use.
+Agent Tables is young, and has not had long use in production. [The changelog](CHANGELOG.md) says what changed.
 
 Not there yet: more than one server for the same bases. [The parity map](docs/parity.md) compares it with Airtable, Univer and others.
 
@@ -303,9 +308,3 @@ Not there yet: more than one server for the same bases. [The parity map](docs/pa
 [Agent Whiteboard](https://github.com/levanify/agent-whiteboard-sdk) and
 [Agent Office](https://github.com/levanify/agent-office-sdk) do the same for boards and for documents,
 spreadsheets and slides.
-
-### Kit action receipts in 0.8
-
-Use a new operationKey for each intended edit_base. Reuse that key only with the same base, revision, edits and message. After an ambiguous reply call edit_outcome with the base and key on the original connection. Reads and retries recheck the current role. A different request conflicts. Legacy changeId still follows its earlier comparison rules. For portable links, read_record accepts stable base, table and record IDs.
-
-Back up the SQLite database and key before upgrading. A new database step stores receipt fingerprints and commit metadata atomically with changes. Restore the backup for rollback. To forward organization events set KIT_OUTCOME_URL to the Kit collector's /_kit/outcomes endpoint and KIT_OUTCOME_KEY to its Tables publisher key. Use a tenant-specific installation for that collector key. Local-only work has no remote destination. A stopped collector leaves events queued. The sender renews delivery after failures with backoff and reuses the event ID. Monitor unsent rows in edit_outcomes where organization and due are non-null. Alert on rising tries or an old minimum at. Keep the database private. Audit events omit record values, and the collector deduplicates by ID.

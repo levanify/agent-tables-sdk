@@ -3,7 +3,7 @@ import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from 'node:sqli
 /** Databases of earlier versions had accounts of their own, and nobody in them is anybody here. */
 const first = 12
 /** Each step runs once, in order. Add a step at the end; never change one that has been released. */
-const steps = [
+export const steps = [
   // People are known elsewhere. A base without an organization belongs to one person alone, and `publicly` is what its
   // organization allows. The crowd is who can open a base as last heard, and without a role who could once.
   `CREATE TABLE bases (id TEXT PRIMARY KEY, organization TEXT, publicly INTEGER NOT NULL DEFAULT 1, title TEXT NOT NULL, revision INTEGER NOT NULL, snapshot BLOB NOT NULL, snapshot_at INTEGER NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL, deleted TEXT) STRICT;
@@ -74,6 +74,8 @@ const steps = [
    CREATE UNIQUE INDEX outcome_id ON edit_outcomes(event);
    CREATE INDEX outcome_due ON edit_outcomes(due,sequence) WHERE organization IS NOT NULL;
    CREATE INDEX outcome_lease ON edit_outcomes(lease) WHERE lease IS NOT NULL;`,
+  // Agent Access keeps what agents did. Nothing here reads this any more.
+  'DROP TABLE edit_outcomes;',
 ]
 
 type Row = Record<string, SQLOutputValue>

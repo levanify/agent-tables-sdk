@@ -167,7 +167,7 @@ async function setUp({
       )
     },
     restart: (secret?: string) => {
-      tables.close()
+      void tables.close()
       tables = open(secret)
     },
     team,

@@ -29,7 +29,7 @@ import type { Inbox } from './inbox.ts'
 import type { Rooms } from './live.ts'
 import type { MapTiles } from './maps.ts'
 import { handleMcp } from './mcp.ts'
-import { type Actor, agentOf, personOf } from './people.ts'
+import { type Actor, type Agent, agentOf, personOf } from './people.ts'
 import { statusOf } from './refusals.ts'
 import { linkRoutes, visitorRoutes } from './share-routes.ts'
 import type { Syncs } from './syncs.ts'
@@ -55,7 +55,8 @@ export interface Parts {
   /** The address people open, such as https://tables.example.com. */
   readonly origin: string
 }
-export type Env = { Variables: { actor: Actor } }
+/** Requests of agents have an `agent`, and those of a page an `actor`. */
+export type Env = { Variables: { actor: Actor; agent: Agent } }
 
 const title = z.string().trim().min(1).max(200),
   organization = z.string().max(100).optional()
@@ -168,12 +169,8 @@ export function createApp(parts: Parts): Hono<Env> {
         'WWW-Authenticate': agent.headers.get('WWW-Authenticate') ?? 'Bearer',
       })
     }
-    const trace = c.req.header('x-kit-trace')
     return agent.scopes.includes('read')
-      ? {
-          ...agentOf(agent),
-          ...(agent.kit && trace && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(trace) ? { trace } : {}),
-        }
+      ? agentOf(agent)
       : c.json({ refused: 'not_allowed', message: 'This agent may not read bases. Connect it again and let it' }, 403)
   }
   // Before anything of a request is read. Files and what is open to everybody have limits of their own.
@@ -182,7 +179,8 @@ export function createApp(parts: Parts): Hono<Env> {
     if ((!isForAgents(path) && !path.startsWith('/api/')) || path === '/api/me' || isOpen(path)) return next()
     const actor = await whoAsks(c)
     if (actor instanceof Response) return actor
-    c.set('actor', actor)
+    if (actor.via === 'agent') c.set('agent', actor)
+    else c.set('actor', actor)
     if (method === 'GET' || /^\/api\/bases\/[^/]+\/files$/.test(path)) return next()
     return (path === '/api/bases/import' ? wholeBase : usual)(c, next)
   })
@@ -193,7 +191,7 @@ export function createApp(parts: Parts): Hono<Env> {
   }
   app.use('/api/bases/:id/*', known)
   app.use('/api/forms/:id/*', known)
-  app.all('/mcp', (c) => handleMcp(parts, c.req.raw, c.get('actor')))
+  app.all('/mcp', (c) => handleMcp(parts, c.req.raw, c.get('agent')))
   // What sets off a workflow from outside. The secret is in the address, or in a header where the caller can set one.
   app.post(
     '/v1/hooks/:base/:workflow/:secret?',

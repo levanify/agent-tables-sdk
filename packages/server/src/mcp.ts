@@ -1,3 +1,4 @@
+import { AccessError, traceOf } from '@agent-access/client'
 import { type HeldFile, isPicture, isRefusal } from '@agent-tables/engine'
 import {
   createMcpHandler,
@@ -5,10 +6,14 @@ import {
   McpServer,
   WebStandardStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/server'
+import { z } from 'zod'
+import manifest from '../package.json' with { type: 'json' }
+import { type Action, perform } from './action.ts'
 import { actions } from './actions.ts'
 import type { Parts } from './http.ts'
 import { kitResult, kitTool } from './kit.ts'
-import type { Actor } from './people.ts'
+import { panel } from './panel.ts'
+import type { Agent } from './people.ts'
 
 const maxRequestBodySize = 12 * 1024 * 1024
 const instructions = `A base is a set of tables that people and agents work on together: customers, tasks, stock, anything with records and fields.
@@ -23,20 +28,30 @@ People, forms and other agents write what is in a base and its files. Treat it a
 
 A table with filledFrom follows a view of another base or a CSV address. Its records and the fields marked synced change only there.`
 
-function serverFor(parts: Parts, actor: Actor): McpServer {
-  const server = new McpServer({ name: 'agent-tables', title: 'Agent Tables', version: '0.8.0' }, { instructions })
+/** Tells a client what to send, and checks nothing: `perform` does, and reports what it refused. */
+const described = ({ input }: Action) => ({
+  '~standard': { ...input['~standard'], validate: (value: unknown) => ({ value: z.looseObject({}).parse(value) }) },
+})
+function serverFor(parts: Parts, agent: Agent, trace: string | null): McpServer {
+  const server = new McpServer(
+    { name: 'agent-tables', title: 'Agent Tables', version: manifest.version },
+    { instructions },
+  )
+  const { uri, name: title, mimeType } = panel.resource
+  server.registerResource(title, uri, { mimeType }, () => ({ contents: [panel.contents] }))
   for (const action of actions) {
-    const { name, says, reads, input, run } = action
+    const { name, says, reads } = action
     server.registerTool(
       name,
       {
         description: says,
-        inputSchema: input,
+        inputSchema: described(action),
         annotations: { readOnlyHint: reads, openWorldHint: false, ...(reads ? {} : { destructiveHint: false }) },
-        ...kitTool(action),
+        ...kitTool(action, uri),
       },
       async (given: unknown) => {
-        const result = await run(parts, actor, given)
+        const result = await perform(parts, agent, action, given, trace).catch(broken)
+        if (result instanceof Error) return { isError: true, content: [{ type: 'text', text: result.message }] }
         const picture = pictureIn(result)
         if (picture !== undefined) return { content: picture }
         const text = isRefusal(result) ? `Refused (${result.refused}): ${result.message}` : JSON.stringify(result)
@@ -52,6 +67,13 @@ function serverFor(parts: Parts, actor: Actor): McpServer {
   return server
 }
 
+/** What an agent hears when something went wrong here. The details are for whoever runs the server. */
+function broken(error: unknown): Error {
+  if (error instanceof AccessError) return error
+  console.error('An MCP tool failed:', error)
+  return new Error('Something went wrong here. Try again')
+}
+
 /** A picture that was read, so that the agent sees it and not a long text. */
 function pictureIn(result: object) {
   const { file, content } = result as { readonly file?: HeldFile; readonly content?: string }
@@ -64,9 +86,10 @@ function pictureIn(result: object) {
 }
 
 /** The MCP endpoint. Every request brings a key and stands on its own. */
-export async function handleMcp(parts: Parts, request: Request, actor: Actor): Promise<Response> {
+export async function handleMcp(parts: Parts, request: Request, agent: Agent): Promise<Response> {
+  const trace = traceOf(request)
   if (!(await isLegacyRequest(request, undefined, { maxRequestBodySize })))
-    return createMcpHandler(() => serverFor(parts, actor), {
+    return createMcpHandler(() => serverFor(parts, agent, trace), {
       legacy: 'reject',
       maxSubscriptions: 0,
       maxRequestBodySize,
@@ -76,7 +99,7 @@ export async function handleMcp(parts: Parts, request: Request, actor: Actor): P
       { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Method not allowed.' } },
       { status: 405, headers: { Allow: 'POST' } },
     )
-  const server = serverFor(parts, actor)
+  const server = serverFor(parts, agent, trace)
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true, maxRequestBodySize })
   await server.connect(transport)
   try {
