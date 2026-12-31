@@ -6,6 +6,7 @@ import { Effect, Layer } from 'effect'
 import { afterEach } from 'vitest'
 import type { Clock } from './server.ts'
 import { type Settings, tablesOn } from './server.ts'
+import { type GivenDatabase, layerOfGiven } from './services/given-database.ts'
 import { type Database, openStore } from './store.ts'
 
 export { testDatabase }
@@ -25,7 +26,7 @@ async function counted<T>(work: Promise<T>): Promise<T> {
   }
 }
 /** The databases behind those that count. */
-const counts = new WeakMap<Database, Database>()
+const counts = new WeakMap<object, Database>()
 const counting = <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
   Effect.acquireUseRelease(
     Effect.sync(() => working++),
@@ -33,7 +34,7 @@ const counting = <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R>
     () => Effect.sync(() => working--),
   )
 /** The same database for effects, where what goes on is counted too. */
-const countedLayer = (database: Database) =>
+const countedLayer = (database: GivenDatabase) =>
   Layer.effect(
     DatabaseService,
     Effect.map(DatabaseService, (db) =>
@@ -46,7 +47,7 @@ const countedLayer = (database: Database) =>
         transaction: (work, options) => counting(db.transaction(work, options)),
       }),
     ),
-  ).pipe(Layer.provide(DatabaseService.layerFrom(counts.get(database) ?? database)))
+  ).pipe(Layer.provide(layerOfGiven(counts.get(database) ?? database)))
 /** The server on a database of `emptyStore`, or on any other. */
 export const tablesFor = (settings: Settings) => tablesOn(countedLayer(settings.database), settings)
 /** Until nothing reads or writes a database any more, so that all that a request set off has happened. */
@@ -83,7 +84,7 @@ export async function newStore(): Promise<Database> {
   return database
 }
 /** A server, on a new database if none is given. */
-export async function serve({ database, ...settings }: Omit<Settings, 'database'> & { database?: Database }) {
+export async function serve({ database, ...settings }: Omit<Settings, 'database'> & { database?: GivenDatabase }) {
   const tables = tablesFor({ ...settings, database: database ?? (await newStore()) })
   closing.push(tables.close)
   return tables

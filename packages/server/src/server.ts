@@ -1,8 +1,8 @@
 /** The whole server: as services on Effect, and with promises for programs that have none. */
 import type { People } from '@agent-access/client'
 import { layerFrom } from '@agent-access/client/effect'
-import type { Bucket, Database } from '@agent-kit/database'
-import { Database as DatabaseLayer } from '@agent-kit/database/effect'
+import type { Bucket } from '@agent-kit/database'
+import type { Database as DatabaseLayer } from '@agent-kit/database/effect'
 import { Stopping, webHandler } from '@agent-kit/product/effect'
 import { Deferred, Effect, Fiber, Layer, ManagedRuntime } from 'effect'
 import { Site } from './actions/site.ts'
@@ -13,6 +13,7 @@ import type { MapTiles } from './rules/maps.ts'
 import { newToken } from './rules/tokens.ts'
 import { allOfTables } from './services/all.ts'
 import { askClaude, type ClaudeSettings } from './services/claude.ts'
+import { checkDatabase, type GivenDatabase, layerOfGiven } from './services/given-database.ts'
 import { Going } from './services/going.ts'
 import { plainLog } from './services/log.ts'
 import type { Mail } from './services/mail.ts'
@@ -28,8 +29,11 @@ export interface Clock {
 }
 
 export interface Settings {
-  /** What `openStore` gives. It is closed with everything else. */
-  readonly database: Database
+  /**
+   * What `openStore` gives, or an object of your own around it. Its functions are used as they are at that moment.
+   * It is closed with everything else.
+   */
+  readonly database: GivenDatabase
   /** Where the contents of files go, from `bucketFrom` of `@agent-kit/database`. Into the database if left out. */
   readonly bucket?: Bucket | undefined
   /** The address people open. Changes from pages at any other address are refused. */
@@ -99,8 +103,9 @@ const timeBy = ({ now, lookEvery, after }: Clock) =>
 /** The services that the app of `tablesApp` works with. They end with the scope, and the database after them. */
 export function tablesLayer(
   settings: Settings,
-  database: Layer.Layer<DatabaseLayer> = DatabaseLayer.layerFrom(settings.database),
+  database: Layer.Layer<DatabaseLayer> = layerOfGiven(settings.database),
 ) {
+  checkDatabase(settings.database)
   const { bucket, people, checkEvery, sendTo = [], fileLimits, mail, proxies = 0, maps, clock } = settings,
     { ai, aiPerDay, aiCredits, secret = newToken() } = settings,
     origin = new URL(settings.origin).origin
@@ -164,7 +169,7 @@ export const peopleOf = (origin: string) =>
     ...{ project: 'tables', origin: new URL(origin).origin, resource: new URL('/mcp', origin).href },
     scopes: ['read', 'write', 'publish'],
   }) as const
-export const createTables = (settings: Settings) => tablesOn(DatabaseLayer.layerFrom(settings.database), settings)
+export const createTables = (settings: Settings) => tablesOn(layerOfGiven(settings.database), settings)
 /** Asks Claude, for whoever runs a server or asks by themselves. */
 export function claude(settings: ClaudeSettings): Ai {
   const ask = askClaude(settings)
