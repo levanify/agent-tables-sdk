@@ -3,7 +3,8 @@
  * after another, so what one of them changes shows in the answers to those after it.
  */
 import { beforeAll, expect, test } from 'vitest'
-import { ask, openShop, type Question, type Shop } from './shop.ts'
+import { ask, type Question, type Shop, shop } from './shop.ts'
+import { forAll } from './support.ts'
 
 const at = '/api/bases/{base}',
   form = '/api/forms/{base}/m_ask',
@@ -124,15 +125,15 @@ const asked: readonly (readonly [method: string, path: string, question?: Questi
   ['POST', '/access/signout'],
 ]
 
-let shop: Shop
+let tea: Shop
 beforeAll(async () => {
-  const opened = await openShop()
-  shop = opened.shop
-  return opened.close
+  const [opened, end] = await forAll(shop)
+  tea = opened
+  return end
 })
 test.each(asked.map(([method, path, question], at) => ({ at: at + 1, method, path, question })))(
   '$at $method $path',
   async ({ method, path, question }) => {
-    expect({ question, ...(await ask(shop, method, path, question)) }).toMatchSnapshot()
+    expect({ question, ...(await ask(tea, method, path, question)) }).toMatchSnapshot()
   },
 )

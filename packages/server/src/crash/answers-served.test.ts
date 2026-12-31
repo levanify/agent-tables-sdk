@@ -1,15 +1,13 @@
 /** What a browser or a program gets from the started server itself, where the answers of the app go through a socket. */
 import { connect } from 'node:net'
 import { beforeAll, expect, test } from 'vitest'
-import { closing, Program } from './support.ts'
+import { forAll, Program } from './support.ts'
 
 let program: Program
 beforeAll(async () => {
-  program = await Program.start()
-  const stays = closing.splice(0)
-  return async () => {
-    for (const close of stays.reverse()) await close()
-  }
+  const [started, end] = await forAll(() => Program.start())
+  program = started
+  return end
 })
 /** Everything but what is different each time. */
 const still = (text: string) => text.replaceAll(program.origin, '{origin}').replaceAll(/\d+(?=ms)/g, '0')

@@ -3,8 +3,8 @@
  * through the same calls one after another, so a call that changes something shows in the answers to those after it.
  */
 import { beforeAll, expect, test } from 'vitest'
-import { filledIn, openShop, type Shop, still } from './shop.ts'
-import type { Answer } from './support.ts'
+import { filledIn, type Shop, shop, still } from './shop.ts'
+import { type Answer, forAll } from './support.ts'
 
 const teas = { base: '{base}', table: 'Teas' },
   sencha = { ...teas, record: 'r_sencha' },
@@ -118,8 +118,8 @@ let shops: readonly [mcp: Shop, http: Shop]
 let routes: ReadonlyMap<string, Route>
 let schemas: ReadonlyMap<string, Answer>
 beforeAll(async () => {
-  const opened = [await openShop(), await openShop()] as const
-  shops = [opened[0].shop, opened[1].shop]
+  const [opened, end] = await forAll(async () => [await shop(), await shop()] as const)
+  shops = opened
   const { paths }: Answer = await (await shops[1].here.fetch('/v1/openapi.json')).json()
   routes = new Map(
     Object.entries(paths).flatMap(([path, methods]) =>
@@ -131,9 +131,7 @@ beforeAll(async () => {
   )
   const { result }: Answer = await rpc('tools/list')
   schemas = new Map(result.tools.map((tool: Answer) => [tool.name, tool.inputSchema]))
-  return async () => {
-    for (const { close } of opened) await close()
-  }
+  return end
 })
 
 const post = ({ here, key }: Shop, method: string, params: object) =>

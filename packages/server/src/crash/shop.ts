@@ -1,6 +1,6 @@
 /** The tea shop that the tests of whole answers ask, with one of everything. */
 import { createHash } from 'node:crypto'
-import { type Answer, type Ask, closing, company, origin, receiver } from './support.ts'
+import { type Answer, type Ask, company, origin, receiver } from './support.ts'
 
 const base64 = (text: string) => Buffer.from(text).toString('base64')
 /** A tea shop with one of everything, for tests that look at whole answers. Nothing happens in it by itself. */
@@ -161,16 +161,5 @@ export async function ask(shop: Shop, method: string, path: string, { as, header
       }),
     ),
     said: text !== '' && response.headers.get('Content-Type')?.includes('json') === true ? JSON.parse(said) : said,
-  }
-}
-/** The same for a whole file of tests: it stays until the last of them is over. */
-export async function openShop(): Promise<{ readonly shop: Shop; readonly close: () => Promise<void> }> {
-  const opened = await shop(),
-    stays = closing.splice(0)
-  return {
-    shop: opened,
-    close: async () => {
-      for (const one of stays.reverse()) await one()
-    },
   }
 }

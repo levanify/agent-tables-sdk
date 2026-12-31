@@ -3,7 +3,8 @@
  * in the shop changes here, so each of them stands on its own. At the end the shop has to be as it was.
  */
 import { beforeAll, expect, test } from 'vitest'
-import { ask, openShop, type Question, type Shop } from './shop.ts'
+import { ask, type Question, type Shop, shop } from './shop.ts'
+import { forAll } from './support.ts'
 
 const at = '/api/bases/{base}',
   v1 = '/v1/bases/{base}',
@@ -343,11 +344,11 @@ const overMcp: readonly Asked[] = [
   ['an ID of 0', 'POST', '/mcp', mcp(call('ping', undefined, 0))],
 ]
 
-let shop: Shop
+let tea: Shop
 beforeAll(async () => {
-  const opened = await openShop()
-  shop = opened.shop
-  return opened.close
+  const [opened, end] = await forAll(shop)
+  tea = opened
+  return end
 })
 /** A long body says nothing more than its length does. */
 const short = ({ sends, ...rest }: Question = {}) => ({
@@ -362,7 +363,7 @@ test.each(asked.map(([about, ...rest]) => ({ about, rest })))(
     expect({
       asked: `${method} ${path}`,
       ...short(question),
-      answer: await ask(shop, method, path, question),
+      answer: await ask(tea, method, path, question),
     }).toMatchSnapshot()
   },
 )
@@ -372,18 +373,18 @@ test.each(overMcp.map(([about, ...rest]) => ({ about, rest })))(
     expect({
       asked: `${method} ${path}`,
       ...short(question),
-      answer: await ask(shop, method, path, question),
+      answer: await ask(tea, method, path, question),
     }).toMatchSnapshot()
   },
 )
 test('nothing of this changed anything', async () => {
-  const { here, known } = shop
+  const { here, known } = tea
   const bases = (await here.page('ann')('GET', '/api/bases')).body.bases
   expect(bases.map((one: { title: string }) => one.title).toSorted()).toEqual(['Cupboard', 'Shelf', 'Tea shop'])
   expect((await here.page('ann')('GET', `/api/bases/${known.base}`)).body.revision).toBe(Number(known.revision))
 })
 test('every answer has the headers that keep a browser safe', async () => {
-  const headers = async (path: string) => Object.fromEntries((await shop.here.fetch(path)).headers)
+  const headers = async (path: string) => Object.fromEntries((await tea.here.fetch(path)).headers)
   expect({
     'something for everybody': await headers('/healthz'),
     'a page without a session': await headers('/api/bases'),

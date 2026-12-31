@@ -18,6 +18,17 @@ import { openStore, type Settings } from '../index.ts'
 import { closing, newStore, serve, TestClock } from '../test-server.ts'
 
 export { closing }
+/** For what all tests of a file use: it gives that and what ends it, where a test would end it after itself. */
+export async function forAll<T>(start: () => Promise<T>): Promise<readonly [T, () => Promise<void>]> {
+  const started = await start(),
+    ends = closing.splice(0)
+  return [
+    started,
+    async () => {
+      for (const end of ends.reverse()) await end()
+    },
+  ]
+}
 export const second = 1_000,
   minute = 60 * second,
   hour = 60 * minute,
@@ -291,14 +302,17 @@ export interface Heard {
 }
 /** Reads the events of a line until it ends. */
 export function listenTo(response: Response) {
-  const heard: Heard[] = []
+  const heard: Heard[] = [],
+    reader = response.body?.getReader()
   let isOver = false
   const ended = (async () => {
     let rest = ''
     const decoder = new TextDecoder()
     try {
-      for await (const part of response.body ?? []) {
-        rest += decoder.decode(part as Uint8Array, { stream: true })
+      for (;;) {
+        const part = await reader?.read()
+        if (part === undefined || part.done) break
+        rest += decoder.decode(part.value, { stream: true })
         const blocks = rest.split('\n\n')
         rest = blocks.pop() ?? ''
         for (const block of blocks) {
@@ -318,6 +332,11 @@ export function listenTo(response: Response) {
     heard,
     ended,
     isOver: () => isOver,
+    /** Goes away, as a browser does that is closed. */
+    leave: async () => {
+      await reader?.cancel()
+      await ended
+    },
     /** The revisions of the changes, in the order in which they came. */
     revisions: () => heard.flatMap(({ kind, data }) => (kind === 'changed' ? [Number(data.change.revision)] : [])),
     kinds: () => heard.map(({ kind }) => kind),
@@ -379,3 +398,9 @@ export async function newBase(ask: Ask, edits: readonly object[] = people) {
     runs: async (): Promise<readonly Answer[]> => (await ask('GET', `${path}/runs`)).body.runs,
   }
 }
+/** A workflow that posts the name of each record to this address, when somebody presses its button. */
+export const posts = (name: string, url: string, more: object = {}) => ({
+  ...{ edit: 'addWorkflow', table: 'People', id: `w_${name}`, name, when: 'pressed' },
+  steps: [{ kind: 'send', url, body: '"{Name}"' }],
+  ...more,
+})
