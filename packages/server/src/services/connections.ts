@@ -4,8 +4,8 @@ import { stored } from '@agent-tables/engine/schema'
 import { Context, Effect, Layer, Schema } from 'effect'
 import { type Fails, orRefuse, refuse } from '../data/refusals.ts'
 import { fromJson } from '../data/stored.ts'
-import { type ConnectionInput, connectionKept } from '../data/work.ts'
 import { momentOf } from '../rules/moments.ts'
+import { type ConnectionInput, connectionKept } from '../rules/work.ts'
 import { Time } from './time.ts'
 
 const mostConnections = 50
