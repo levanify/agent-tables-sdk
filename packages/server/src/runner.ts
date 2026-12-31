@@ -12,11 +12,11 @@ import {
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
 import type { Going } from './going.ts'
+import { newId } from './rules/tokens.ts'
 import type { Runs } from './runs.ts'
 import { Answers, type Scripts } from './scripts.ts'
 import type { Sends } from './sends.ts'
 import type { Database } from './store.ts'
-import { newId } from './tokens.ts'
 import { Queue } from './turns.ts'
 
 const runsAMinute = 300

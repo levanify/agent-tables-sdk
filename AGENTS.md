@@ -15,6 +15,53 @@ You need the Node version in `.node-version`. Three packages build on each other
 
 ## Where things go
 
+<!-- map: made from standard.json by `node scripts/standard.mjs --write` -->
+
+| Path | Kind | Holds |
+| --- | --- | --- |
+| `packages/engine/src/refusal.ts` | data | why something was not done, and who may do what |
+| `packages/engine/src/index.ts` | index | what others use of the engine |
+| `packages/engine/src/` | rules | what a base is, and all that is worked out from one: edits, formulas, filters, undo, who sees what |
+| `packages/server/src/data/` | data | the tables of the database, and why something is refused |
+| `packages/server/src/rules/` | rules | who asks, what a file is, what may be in a change |
+| `packages/server/src/services/` | services | bases with their changes, people and files, and the work that goes on beside them |
+| `packages/server/src/actions/` | actions | what people and agents can do |
+| `packages/server/src/index.ts` | runtime | the published server with promises |
+| `packages/server/src/store.ts` | start | opens the database |
+| `packages/server/src/crash/` | tests | what survives a stop in the middle |
+| `packages/server/src/stock.ts` | tests | what the tests share |
+| `packages/server/src/crew.ts` | tests | what the tests share |
+| `packages/server/src/test-server.ts` | tests | what the tests share |
+| `packages/server/src/action-examples.ts` | tests | what the tests share |
+| `packages/server/src/` | edge | the actions over HTTP and MCP, the live connection and the pages for people without an account |
+| `packages/server/panel/` | pages | the small page inside a chat |
+| `packages/react/src/index.ts` | index | what others use of the editor |
+| `packages/react/src/` | pages | the editor of a base, and its live connection |
+| `packages/react/scripts/` | script | words in other languages, and the map of the world |
+| `app/src/main.ts` | start | the server of its own |
+| `app/src/running.ts` | start | listening, and the end |
+| `app/src/page/` | pages | the page of the app |
+| `app/src/extensions/` | pages | what an extension brings |
+| `app/vite.config.ts` | script | how the page is built |
+| `evals/` | script | how long typical jobs take |
+| `scripts/` | script | checks and the release |
+
+| Kind | What it is | May import |
+| --- | --- | --- |
+| data | schemas, IDs and errors | data |
+| index | what a package shows to others: only export lines | what it shows |
+| rules | product logic and calculations, as plain functions | rules, data |
+| services | rights, transactions, jobs and calls to other systems | services, rules, data, settings |
+| actions | one definition for each thing that an agent or a program can do | actions, services, rules, data |
+| runtime | the one bridge between promises and Effect, and the public functions with promises | everything |
+| start | starts the program and puts all services together | everything |
+| tests | tests, and what only they use | everything |
+| edge | MCP, HTTP and commands: takes a call and gives it to an action | edge, actions, data, settings, views, client |
+| pages | what runs in a browser | pages, client, rules, data |
+| script | tools for the people and agents who work here | everything |
+
+<!-- /map -->
+
 | To add or change | Start in |
 | --- | --- |
 | A kind of field | `packages/engine/src/model.ts` and `values.ts`, then `packages/react/src/cells` |

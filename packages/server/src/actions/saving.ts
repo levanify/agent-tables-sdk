@@ -3,7 +3,7 @@ import { type Change, isRefusal, pushesOthers, type RawEdit, unseenStay } from '
 import type { Answer } from '../action.ts'
 import type { Parts } from '../http.ts'
 import type { Actor } from '../people.ts'
-import { newId } from '../tokens.ts'
+import { newId } from '../rules/tokens.ts'
 
 /** Kept with each change. An agent has to have seen even its own changes: another chat may have made them. */
 export const sessionOf = (actor: Actor) => `agent ${actor.person.id} ${actor.shownAs}`

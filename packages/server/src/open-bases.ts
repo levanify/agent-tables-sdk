@@ -10,7 +10,8 @@ import {
 } from '@agent-tables/engine'
 import { stored } from '@agent-tables/engine/schema'
 import { knownIn } from './crowd.ts'
-import { type Database, mostInPart } from './store.ts'
+import { mostInPart } from './data/tables.ts'
+import type { Database } from './store.ts'
 
 export interface Held {
   readonly base: Base

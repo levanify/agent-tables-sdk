@@ -31,8 +31,8 @@ import { hold } from './credits.ts'
 import type { Crowd } from './crowd.ts'
 import type { Going } from './going.ts'
 import type { Actor } from './people.ts'
+import { newId } from './rules/tokens.ts'
 import type { Database } from './store.ts'
-import { newId } from './tokens.ts'
 
 /** How long to wait before each new try. */
 const waits = [10_000, 60_000, 10 * 60_000, 60 * 60_000]

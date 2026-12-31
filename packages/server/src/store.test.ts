@@ -7,7 +7,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { testDatabase } from '@agent-kit/database/testing'
 import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { mostInPart, oldSteps, openStore, steps } from './store.ts'
+import { oldSteps } from './data/old-tables.ts'
+import { mostInPart, steps } from './data/tables.ts'
+import { openStore } from './store.ts'
 import { closing, emptyStore, serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
@@ -158,18 +160,20 @@ test('everything belongs to a base, and so to its organization, and goes with it
   expect(rows.map(({ name }) => name).toSorted()).toEqual(outside)
 })
 
+/** Only their types are still used, by what has not moved. */
+const gone = ['bases.ts', 'crowd.ts', 'files.ts', 'open-bases.ts', 'trail.ts', 'data/old-tables.ts']
 /** Whoever else needs to write in one of these asks its owner, so that its rules are in one file. */
 const owners: Readonly<Record<string, readonly string[]>> = {
-  bases: ['bases.ts', 'crowd.ts'],
-  snapshots: ['open-bases.ts'],
-  shares: ['bases.ts'],
-  changes: ['bases.ts'],
-  edit_receipts: ['bases.ts'],
-  crowd: ['bases.ts', 'crowd.ts'],
-  gone: ['trail.ts'],
-  touches: ['trail.ts'],
-  trails: ['trail.ts'],
-  base_files: ['files.ts'],
+  bases: ['services/catalog.ts', 'services/changes.ts', 'services/crowd.ts'],
+  snapshots: ['services/open-bases.ts'],
+  shares: ['services/catalog.ts'],
+  changes: ['services/changes.ts'],
+  edit_receipts: ['services/changes.ts'],
+  crowd: ['services/catalog.ts', 'services/crowd.ts'],
+  gone: ['services/trail.ts'],
+  touches: ['services/trail.ts'],
+  trails: ['services/trail.ts'],
+  base_files: ['services/files.ts'],
   form_files: ['forms.ts'],
   form_passwords: ['forms.ts'],
   runs: ['runs.ts'],
@@ -193,7 +197,7 @@ const owners: Readonly<Record<string, readonly string[]>> = {
 test('each table is written in one place', () => {
   const found: Record<string, string[]> = {}
   for (const file of readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' })) {
-    if (!file.endsWith('.ts') || file.endsWith('.test.ts') || file === 'store.ts') continue
+    if (!file.endsWith('.ts') || file.endsWith('.test.ts') || gone.includes(file)) continue
     const text = readFileSync(join(import.meta.dirname, file), 'utf8')
     for (const [, table = ''] of text.matchAll(/\b(?:INSERT(?: OR \w+)? INTO|UPDATE|DELETE FROM)\s+([a-z_]+)/g))
       found[table] = [...new Set([...(found[table] ?? []), file])].toSorted()

@@ -25,10 +25,11 @@ import type { Clock } from './clock.ts'
 import type { Files } from './files.ts'
 import type { Going } from './going.ts'
 import { Limits } from './limits.ts'
+import { hashPassword, passwordMatches } from './passwords.ts'
 import type { Actor } from './people.ts'
+import { printOf } from './rules/tokens.ts'
 import type { Database } from './store.ts'
 import { mayNotPublish } from './strangers.ts'
-import { hashPassword, passwordMatches, printOf } from './tokens.ts'
 
 const minute = 60_000,
   hour = 60 * minute

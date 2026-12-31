@@ -1,7 +1,7 @@
 /** The kinds of input that this product takes. What Effect has itself is used as it is. */
 
 import { explain, int, nothing, problemText, reading, trimmed } from '@agent-kit/product/effect/schema'
-import { Schema, type SchemaIssue } from 'effect'
+import { Result, Schema, type SchemaIssue } from 'effect'
 
 export {
   dropping,
@@ -50,8 +50,14 @@ export const loosely = <T>(schema: Schema.ConstraintDecoder<T>) =>
 /** What is wrong with it, one line for each problem. */
 export const wrongWith = (error: Schema.SchemaError | SchemaIssue.Issue): string => problemText(explain(error))
 /** Reads what this product saved itself. Anything else there is a mistake in it, so it throws. */
-export const stored = <T>(schema: Schema.ConstraintDecoder<T>) =>
-  Schema.decodeUnknownSync(schema, { onExcessProperty: 'ignore' })
+export function stored<T>(schema: Schema.ConstraintDecoder<T>): (value: unknown) => T {
+  const decode = Schema.decodeUnknownResult(schema, { onExcessProperty: 'ignore' })
+  return (value) => {
+    const given = decode(value)
+    if (Result.isSuccess(given)) return given.success
+    throw new Error(`What is stored here is wrong: ${wrongWith(given.failure)}`, { cause: given.failure })
+  }
+}
 /** The input of an action or an edit. Without any fields it takes none, where `Schema.Struct({})` would take everything. */
 export function inputOf<Shape extends Fields>(shape: Shape): Schema.Codec<Schema.Struct.Type<Shape>, unknown> {
   const all = Object.keys(shape).length === 0 ? nothing : Schema.Struct(shape)

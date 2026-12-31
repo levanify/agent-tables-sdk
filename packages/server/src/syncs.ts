@@ -27,9 +27,9 @@ import type { Going } from './going.ts'
 import { Limits } from './limits.ts'
 import { mayPassOn, viewToPassOn } from './passing-on.ts'
 import { type Actor, personOf } from './people.ts'
+import { newId } from './rules/tokens.ts'
 import type { Database } from './store.ts'
 import { type fromView, minutes, type syncAsked, type syncChanged } from './sync-input.ts'
-import { newId } from './tokens.ts'
 
 /** Changes that come within this time are one update. */
 const settles = 2_000,

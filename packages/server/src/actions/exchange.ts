@@ -5,7 +5,7 @@ import { Schema } from 'effect'
 import { action } from '../action.ts'
 import { csvOf } from '../csv.ts'
 import { excelOf, planImport, tablesFromExcel } from '../exchange.ts'
-import { newId } from '../tokens.ts'
+import { newId } from '../rules/tokens.ts'
 import { ask, base, changeId, title } from './inputs.ts'
 import { save } from './saving.ts'
 

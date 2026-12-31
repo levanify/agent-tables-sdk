@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
+import { newToken, printOf } from './rules/tokens.ts'
 import type { Database } from './store.ts'
-import { newToken, printOf } from './tokens.ts'
 
 /** The secrets of webhooks. Only their prints are kept, and each is shown once. */
 export class Webhooks {

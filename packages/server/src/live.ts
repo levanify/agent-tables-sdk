@@ -4,7 +4,7 @@ import type { Crowd } from './crowd.ts'
 import type { Going } from './going.ts'
 import type { Inbox } from './inbox.ts'
 import type { Actor } from './people.ts'
-import { newId } from './tokens.ts'
+import { newId } from './rules/tokens.ts'
 
 /** Asks who sent the request that opened a line. Nobody, once they have signed out or their account has ended. */
 interface Who {

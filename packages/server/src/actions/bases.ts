@@ -4,7 +4,7 @@ import { int, trimmedText, whole, withDefault } from '@agent-tables/engine/schem
 import { Schema } from 'effect'
 import { action } from '../action.ts'
 import { trashItems } from '../bases.ts'
-import { newId } from '../tokens.ts'
+import { newId } from '../rules/tokens.ts'
 import { base, changeId, revision, title } from './inputs.ts'
 import { sessionOf } from './saving.ts'
 

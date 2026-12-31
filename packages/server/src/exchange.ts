@@ -18,7 +18,7 @@ import {
   writeBaseExcel,
   writeExcel,
 } from '@agent-tables/engine'
-import { newId } from './tokens.ts'
+import { newId } from './rules/tokens.ts'
 
 /** Excel files go through JSON, where bytes are written in base64. */
 const bytesIn = (text: string): Uint8Array<ArrayBuffer> => new Uint8Array(Buffer.from(text, 'base64'))

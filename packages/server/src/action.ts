@@ -5,7 +5,7 @@ import { type Fields, inputOf, strictly, wrongWith } from '@agent-tables/engine/
 import { Result, type Schema } from 'effect'
 import type { Parts } from './http.ts'
 import { type Agent, mayOnlyRead } from './people.ts'
-import { printOf } from './tokens.ts'
+import { printOf } from './rules/tokens.ts'
 
 export type Answer = object | Refusal
 /** What Agent Kit needs to know beyond the rest of an action. */

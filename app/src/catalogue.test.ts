@@ -11,8 +11,11 @@ import catalogue from '../../catalogue.json' with { type: 'json' }
 import { stockroom } from '../../packages/server/src/stock.ts'
 import { scripts } from '../package.json' with { type: 'json' }
 
+/** A schema can be called too, but it says what something is. */
 const functionsOf = (name: string, parts: object) =>
-  Object.entries(parts).flatMap(([part, value]) => (typeof value === 'function' ? [`${name} ${part}`] : []))
+  Object.entries(parts).flatMap(([part, value]) =>
+    typeof value === 'function' && !Schema.isSchema(value) ? [`${name} ${part}`] : [],
+  )
 
 test('every tool, address, panel, function and command is in the catalogue', async () => {
   const { copy } = await stockroom(),

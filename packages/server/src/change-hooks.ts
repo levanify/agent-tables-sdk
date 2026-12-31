@@ -16,8 +16,8 @@ import type { Clock } from './clock.ts'
 import type { Going } from './going.ts'
 import type { Actor } from './people.ts'
 import { notAllowed, post } from './post.ts'
+import { newId } from './rules/tokens.ts'
 import type { Database } from './store.ts'
-import { newId } from './tokens.ts'
 import type { Turns } from './turns.ts'
 
 /** How long to wait before each new try: a report gets about a day. Then the hook stops. */

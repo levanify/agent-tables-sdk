@@ -16,8 +16,8 @@ import {
   sizeText,
 } from '@agent-tables/engine'
 import { stored } from '@agent-tables/engine/schema'
+import { newId } from './rules/tokens.ts'
 import type { Database } from './store.ts'
-import { newId } from './tokens.ts'
 import type { Turns } from './turns.ts'
 
 /** In bytes. */

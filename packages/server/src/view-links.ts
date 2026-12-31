@@ -19,9 +19,10 @@ import type { Files } from './files.ts'
 import { Limits } from './limits.ts'
 import type { MapTiles } from './maps.ts'
 import { mayPassOn, stillShows, viewToPassOn } from './passing-on.ts'
+import { hashPassword, passwordMatches } from './passwords.ts'
 import type { Actor } from './people.ts'
+import { newId, printOf } from './rules/tokens.ts'
 import type { Database } from './store.ts'
-import { hashPassword, newId, passwordMatches, printOf } from './tokens.ts'
 
 const mostLinks = 100,
   /** How long a password counts before it is asked for again. */

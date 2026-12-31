@@ -1,12 +1,13 @@
 import type { People } from '@agent-access/client'
+import { layerFrom } from '@agent-access/client/effect'
 import type { Bucket, Database } from '@agent-kit/database'
+import { Database as DatabaseLayer } from '@agent-kit/database/effect'
+import { Layer, ManagedRuntime } from 'effect'
 import { AiFields } from './ai.ts'
 import type { Ai } from './asks.ts'
 import { Automation } from './automation.ts'
-import { Bases } from './bases.ts'
 import { type Clock, realClock } from './clock.ts'
-import { Crowd } from './crowd.ts'
-import { type FileLimits, Files } from './files.ts'
+import type { FileLimits } from './files.ts'
 import { Forms } from './forms.ts'
 import { Going } from './going.ts'
 import { createApp } from './http.ts'
@@ -14,9 +15,10 @@ import { Inbox } from './inbox.ts'
 import { Rooms } from './live.ts'
 import type { Mail } from './mail.ts'
 import type { MapTiles } from './maps.ts'
+import { oldCore } from './old-core.ts'
+import { newToken } from './rules/tokens.ts'
+import { coreLayer } from './services/core.ts'
 import { Syncs } from './syncs.ts'
-import { newToken } from './tokens.ts'
-import { Turns } from './turns.ts'
 import { ViewLinks } from './view-links.ts'
 
 export { type Bucket, bucketFrom } from '@agent-kit/database'
@@ -73,7 +75,9 @@ export const peopleOf = (origin: string) =>
   }) as const
 /** How long what is going on may take when the server stops, in milliseconds. */
 const longestEnd = 10_000
-export function createTables(settings: Settings) {
+export const createTables = (settings: Settings) => tablesOn(DatabaseLayer.layerFrom(settings.database), settings)
+/** The same with a database of effects beside that of promises. Both are the same one. */
+export function tablesOn(database: Layer.Layer<DatabaseLayer>, settings: Settings) {
   const {
     database: db,
     bucket,
@@ -91,11 +95,11 @@ export function createTables(settings: Settings) {
     secret = newToken(),
     clock = realClock,
   } = settings
+  const runtime = ManagedRuntime.make(
+    coreLayer({ bucket, limits: fileLimits }).pipe(Layer.provideMerge(Layer.mergeAll(database, layerFrom(people)))),
+  )
+  const { turns, crowd, files, bases } = oldCore(runtime, fileLimits)
   const going = new Going(),
-    turns = new Turns(db),
-    crowd = new Crowd(db, people),
-    files = new Files(db, turns, bucket, fileLimits),
-    bases = new Bases(db, turns, files, crowd),
     // Before the workflows, so that what sets one off is told before what it does.
     inbox = new Inbox({ db, bases, crowd, people, clock, going }, new URL(origin).origin, mail),
     automation = new Automation({ db, turns, bases, crowd, people, clock, going }, sendTo, mail),
@@ -136,6 +140,7 @@ export function createTables(settings: Settings) {
       automation.close()
       aiFields.close()
       await going.over(longestEnd)
+      await runtime.dispose()
       await db.close()
       await people.recorded()
     },

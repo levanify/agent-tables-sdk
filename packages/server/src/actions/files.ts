@@ -15,7 +15,7 @@ import {
 import { text, withDefault } from '@agent-tables/engine/schema'
 import { Schema } from 'effect'
 import { action } from '../action.ts'
-import { newId } from '../tokens.ts'
+import { newId } from '../rules/tokens.ts'
 import { placeOf } from '../watches.ts'
 import { ask, base, changeId, record } from './inputs.ts'
 import { sessionOf } from './saving.ts'
