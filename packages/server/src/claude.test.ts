@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { claude } from './index.ts'
 import { closing } from './test-server.ts'
 
@@ -26,6 +26,7 @@ describe('Claude', () => {
     }
     return {
       calls,
+      ask,
       answer: () => ask({ system: 'Rules', prompt: 'Question', shape, signal: new AbortController().signal }),
     }
   }
@@ -70,11 +71,25 @@ describe('Claude', () => {
       problem: 'The answer of AI was too long',
     })
     expect(await problem(200, message('schema_enforcement_failed'))).toMatchObject({ tryAgain: true })
+    // A gateway that answers with something else is asked again.
+    expect(await problem(200, {})).toEqual({ problem: 'AI gave no complete answer', tryAgain: true })
     expect(await problem(429, failing('rate_limit_error'), { 'Retry-After': '30' })).toMatchObject({
       tryAgain: true,
       rest: 30_000,
     })
     expect(await problem(529, failing('overloaded_error'))).toMatchObject({ tryAgain: true })
     expect(await problem(500, failing('api_error'))).toMatchObject({ tryAgain: true })
+  })
+  test('reads the question before it gives its promise, and says a wrong key in one plain line', async () => {
+    const heard = vi.spyOn(console, 'error').mockReturnValue()
+    closing.push(() => heard.mockRestore())
+    const { ask, calls } = await service(401, failing('authentication_error')),
+      asked = { system: 'Rules', prompt: 'Question', shape: {}, signal: new AbortController().signal },
+      answer = ask(asked)
+    asked.prompt = 'Something else'
+    expect(await answer).toEqual({ problem: 'The AI service does not accept the key of this server' })
+    expect(calls[0]?.sent).toMatchObject({ messages: [{ content: 'Question' }] })
+    expect(heard.mock.calls.map(([first]) => first)).toEqual(['The AI service answered 401:'])
+    await expect(ask(JSON.parse('null'))).rejects.toThrow(TypeError)
   })
 })

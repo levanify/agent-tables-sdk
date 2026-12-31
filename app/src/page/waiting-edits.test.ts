@@ -218,6 +218,35 @@ test('an edit whose request never arrives is shown at once, and sent again until
   expect((await history()).slice(0, 3)).toEqual(['Mend it', 'Paint it', 'Add a door'])
   expect(ann.view().notices).toEqual([])
 })
+test('a listener that throws stops no edit, neither now nor while it is sent again', async () => {
+  const { ann, ways, kept } = await setUp(),
+    seen: unknown[] = [],
+    see = (error: unknown) => seen.push(error)
+  const others = process.listeners('unhandledRejection')
+  process.removeAllListeners('unhandledRejection').on('unhandledRejection', see)
+  closing.push(() => {
+    process.removeAllListeners('unhandledRejection')
+    for (const other of others) process.on('unhandledRejection', other)
+  })
+  ways.ann.push(lost, lost)
+  const stop = ann.subscribe(() => {
+    throw new Error('A listener failed')
+  })
+  expect(() => ann.edit([add('r_2', 'Door')], 'Add a door')).toThrow('A listener failed')
+  await saved(ann)
+  stop()
+  ann.edit([write('r_2', 'Red door')], 'Paint it')
+  await saved(ann)
+  expect(await kept()).toEqual({ r_1: 'Roof', r_2: 'Red door' })
+  // Nobody waited for these, and still they are seen.
+  expect(new Set(seen.map(String))).toEqual(new Set(['Error: A listener failed']))
+})
+test('without a connection a promise rejects with the error of fetch', async () => {
+  const { ann, ways } = await setUp(),
+    failed = new TypeError('Failed to fetch')
+  ways.ann.push(() => Promise.reject(failed))
+  expect(await ann.watch('t_jobs', 'r_1', true).catch((error: unknown) => error)).toBe(failed)
+})
 test('an edit that the server took, but whose answer got lost, is done once and can be undone', async () => {
   const { ann, ways, kept, sent, history } = await setUp()
   ways.ann.push(answerLost)

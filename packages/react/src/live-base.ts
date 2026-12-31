@@ -43,6 +43,7 @@ import {
   viewLink,
   viewLinks,
 } from './answers.ts'
+import { doAll, unheard } from './do-all.ts'
 import {
   type BaseHost,
   type BaseView,
@@ -98,9 +99,11 @@ const ask = Effect.fnUntraced(function* <T>(
   if (ok) return yield* readAs(shape, came)
   return yield* new NotDone({ status, message: messageIn(answer) ?? say('The base could not be opened') })
 })
-/** The same as a promise, which rejects with that reason. */
+/** The same as a promise, which rejects with that reason, or with the error of `fetch` if nothing came back. */
 const get = <T>(address: string, shape: Schema.ConstraintDecoder<T>, body?: object, method?: string): Promise<T> =>
-  Effect.runPromise(ask(address, shape, body, method))
+  Effect.runPromise(
+    Effect.catchTag(ask(address, shape, body, method), 'NoConnection', ({ cause }) => Effect.die(cause)),
+  )
 
 /**
  * A base that lives on a server. Edits show at once and are sent one after another in the background.
@@ -183,15 +186,28 @@ export class LiveBase implements BaseHost {
       canRedo: undone.length > 0,
     }
   }
-  /** The one way in which something changes here: `update` says what, and the rest is done from here. */
+  /**
+   * The one way in which something changes here: `update` says what, and the rest is done from here. A listener that
+   * throws stops none of it, because the page counts on what it asked for.
+   */
   #happened(message: Message): void {
     const [model, commands] = update(this.#model, message)
     this.#model = model
     // The copy goes first, so that everything about one message shows at once.
     for (const command of commands) if (isForCopy(command)) this.#copyDoes(command)
     this.#view = this.#look()
-    for (const listener of this.#listeners) listener()
-    for (const command of commands) if (!isForCopy(command)) this.#carryOut(command)
+    doAll([
+      () => doAll(this.#listeners),
+      ...commands.flatMap((command) => (isForCopy(command) ? [] : [() => this.#carryOut(command)])),
+    ])
+  }
+  /** The same for what a request says. The request goes on, whatever a listener throws. */
+  #heard(message: Message): void {
+    try {
+      this.#happened(message)
+    } catch (error) {
+      unheard(error)
+    }
   }
   #copyDoes(command: CopyCommand): void {
     switch (command.do) {
@@ -434,13 +450,13 @@ export class LiveBase implements BaseHost {
         if (this.#model.closed !== undefined && came === undefined) return Effect.succeed(undefined)
         const answer = answerIn(came)
         if (answer !== undefined) return Effect.succeed(answer)
-        if (came?.status === 401) this.#happened({ is: 'signed out' })
-        this.#happened({ is: 'not reached' })
+        if (came?.status === 401) this.#heard({ is: 'signed out' })
+        this.#heard({ is: 'not reached' })
         return Effect.fail(again)
       }),
       Effect.retry(calmly),
       Effect.catch(() => Effect.succeed(undefined)),
-      Effect.map((answer) => this.#happened(told(answer))),
+      Effect.map((answer) => this.#heard(told(answer))),
     )
 
   #listen(after: number): void {
@@ -455,7 +471,7 @@ export class LiveBase implements BaseHost {
   }
   readonly #lookLater = Effect.sleep(5_000).pipe(
     Effect.andThen(Effect.suspend(() => tryToSend(this.#address))),
-    Effect.map((came) => this.#happened({ is: 'looked', status: came?.status })),
+    Effect.map((came) => this.#heard({ is: 'looked', status: came?.status })),
   )
   readonly #load = Effect.suspend(() => ask(this.#address, opened)).pipe(
     // What comes may be from before the change that made the page load it.
@@ -464,7 +480,7 @@ export class LiveBase implements BaseHost {
       () => again,
     ),
     Effect.retry(calmly),
-    Effect.map((now) => this.#happened({ is: 'loaded', now })),
+    Effect.map((now) => this.#heard({ is: 'loaded', now })),
   )
 }
 /** The one place that asks who has a base. */

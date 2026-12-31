@@ -4,7 +4,7 @@ import { layerFrom } from '@agent-access/client/effect'
 import type { Bucket, Database } from '@agent-kit/database'
 import { Database as DatabaseLayer } from '@agent-kit/database/effect'
 import { Stopping, webHandler } from '@agent-kit/product/effect'
-import { Deferred, Effect, Fiber, Layer, ManagedRuntime, References } from 'effect'
+import { Deferred, Effect, Fiber, Layer, ManagedRuntime } from 'effect'
 import { Site } from './actions/site.ts'
 import { tablesApp } from './edge/app.ts'
 import type { Ai } from './rules/asks.ts'
@@ -168,5 +168,11 @@ export const createTables = (settings: Settings) => tablesOn(DatabaseLayer.layer
 /** Asks Claude, for whoever runs a server or asks by themselves. */
 export function claude(settings: ClaudeSettings): Ai {
   const ask = askClaude(settings)
-  return (asked) => Effect.runPromise(Effect.provideService(ask(asked), References.LogToStderr, true))
+  return (asked) =>
+    Effect.runPromise(
+      Effect.provide(
+        Effect.suspend(() => ask(asked)),
+        plainLog,
+      ),
+    )
 }

@@ -333,6 +333,10 @@ test('each table is a sheet with a name of its own, and an empty base still make
   expect(good(await readExcel(await bytesOf(emptyBase)))).toHaveLength(1)
   expect(await writeExcel(emptyBase, [])).toEqual(await writeExcel(emptyBase, []))
 })
+test('a list of tables that is none rejects, and is not thrown at once', async () => {
+  const written = writeExcel(emptyBase, JSON.parse('null'))
+  await expect(written).rejects.toThrow(TypeError)
+})
 
 const page = (rows: string) =>
   `<?xml version="1.0"?><x:worksheet xmlns:x="m"><x:sheetData>${rows}</x:sheetData></x:worksheet>`

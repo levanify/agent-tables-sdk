@@ -405,6 +405,6 @@ export const readExcel = (bytes: Uint8Array<ArrayBuffer>): Promise<readonly Shee
   Effect.runPromise(excelIn(bytes))
 /** `excelOf` for code with promises. */
 export const writeExcel = (base: Base, written: readonly Written[]): Promise<Uint8Array<ArrayBuffer>> =>
-  Effect.runPromise(excelOf(base, written))
+  Effect.runPromise(Effect.suspend(() => excelOf(base, written)))
 /** `excelOfBase` for code with promises. */
 export const writeBaseExcel = (base: Base): Promise<Uint8Array<ArrayBuffer>> => Effect.runPromise(excelOfBase(base))
