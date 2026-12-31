@@ -19,7 +19,6 @@ import { streamSSE } from 'hono/streaming'
 import type { AiFields } from './ai.ts'
 import { answer, atMost, body, checked, exactBody, nameSent, WrongInput } from './answers.ts'
 import { apiFor } from './api.ts'
-import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
 import { connectionInput } from './connections.ts'
 import type { Crowd } from './crowd.ts'
@@ -30,11 +29,12 @@ import { type Forms, formPassword } from './forms.ts'
 import { mayBeFramed } from './framing.ts'
 import type { Going } from './going.ts'
 import type { Inbox } from './inbox.ts'
-import type { Rooms } from './live.ts'
+import type { Promised, Rooms } from './live.ts'
 import type { MapTiles } from './maps.ts'
 import { handleMcp } from './mcp.ts'
 import { type Actor, type Agent, agentOf, personOf } from './people.ts'
 import { statusOf } from './refusals.ts'
+import type { Automation as Work } from './services/automation.ts'
 import { linkRoutes, visitorRoutes } from './share-routes.ts'
 import type { Syncs } from './syncs.ts'
 import type { ViewLinks } from './view-links.ts'
@@ -45,7 +45,7 @@ export interface Parts {
   readonly bases: Bases
   readonly going: Going
   readonly rooms: Rooms
-  readonly automation: Automation
+  readonly automation: Promised<Work['Service']>
   readonly inbox: Inbox
   readonly forms: Forms
   readonly aiFields: AiFields
