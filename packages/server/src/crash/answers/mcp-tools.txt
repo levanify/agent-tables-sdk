@@ -4405,8 +4405,7 @@
          "description": "How often it is read, from 15 minutes to 1440, which is a day. 60 if left out"
         }
        },
-       "additionalProperties": false,
-       "description": "Fill the table from a CSV address"
+       "additionalProperties": false
       },
       "keeps": {
        "type": "boolean",
