@@ -8,9 +8,11 @@ import {
   sizeText,
 } from '@agent-tables/engine'
 import { FormPage, say } from '@agent-tables/react'
+import { program, useProgram } from '@agent-tables/react/beside'
 import { NotDone } from '@agent-tables/react/send'
 import { Schema } from 'effect'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
+import { startWith, update } from './form-lock.ts'
 import { Form, useAction, Wrong } from './parts.tsx'
 import { messageOf } from './resource.ts'
 import { ask, nothing, openForm } from './server.ts'
@@ -25,7 +27,7 @@ export interface FormAt {
 export interface OpenAt extends FormAt {
   readonly opened: Opened | undefined
 }
-interface Opened {
+export interface Opened {
   readonly open: OpenForm
   readonly mostInFile: number
 }
@@ -76,21 +78,15 @@ function tellHeight(place: HTMLElement | null) {
 
 /** A form for people without an account, on a page of its own or in a frame on another site. */
 export function FormPlace({ address, given, opened: start }: OpenAt): ReactNode {
-  const [opened, setOpened] = useState(start),
-    [pass, setPass] = useState(''),
-    [isLocked, setLocked] = useState(start === undefined)
-  /** A pass lasts only so long. When it has ended, the password is asked again and the answers stay. */
+  const [{ opened, pass, isLocked }, tell] = useProgram(() => program(startWith(start), update))
   const failed = (error: unknown): string => {
     if (!needsPassword(error)) return messageOf(error)
-    setLocked(true)
+    tell({ is: 'pass ended' })
     return say('Type the password again, and then go on')
   }
   const unlock = async (password: string) => {
     const got = await ask('POST', `${address}/pass`, Schema.Struct({ pass: Schema.String }), { password })
-    const next = await read(address, got.pass)
-    setPass(got.pass)
-    setOpened((now) => now ?? next)
-    setLocked(false)
+    tell({ is: 'unlocked', pass: got.pass, opened: await read(address, got.pass) })
   }
   const addFile = async (field: string, file: File): Promise<HeldFile | Refusal> => {
     const most = opened?.mostInFile ?? 0

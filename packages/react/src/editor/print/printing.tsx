@@ -20,10 +20,14 @@ const printWhenReady =
     const pictures = [...part.querySelectorAll('img')]
     for (const picture of pictures) picture.loading = 'eager'
     // A picture that cannot be shown does not keep the others from being printed.
-    const print = Effect.forEach(pictures, (picture) => Effect.ignore(Effect.tryPromise(() => picture.decode())), {
-      concurrency: 'unbounded',
-      discard: true,
-    }).pipe(
+    const print = Effect.forEach(
+      pictures,
+      (picture) => Effect.ignore(Effect.tryPromise({ try: () => picture.decode(), catch: () => 'broken' as const })),
+      {
+        concurrency: 'unbounded',
+        discard: true,
+      },
+    ).pipe(
       Effect.timeoutOption('10 seconds'),
       Effect.andThen(nextFrame),
       Effect.andThen(nextFrame),

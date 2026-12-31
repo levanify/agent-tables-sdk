@@ -23,7 +23,6 @@ import {
   useContext,
   useImperativeHandle,
   useRef,
-  useState,
 } from 'react'
 import { useMayBuild, useMayWrite } from '../../cells/base-now.ts'
 import { addFiles } from '../../cells/files-input.tsx'
@@ -31,6 +30,7 @@ import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { CellActions, ExtensionsHere } from '../../extensions/extension.tsx'
 import { type BaseHost, newId } from '../../host.ts'
+import { program, useProgram } from '../../program.ts'
 import { say } from '../../words/say.ts'
 import { changeView, startValues } from '../fields.ts'
 import type { Paper } from '../print/paper.ts'
@@ -44,6 +44,7 @@ import { type After, GridCell } from './grid-cell.tsx'
 import { GridFoot } from './grid-foot.tsx'
 import { GroupHeading } from './grid-group.tsx'
 import { GridHead } from './grid-head.tsx'
+import { type Chosen, type Place, start as untouched, update } from './grid-state.ts'
 import { ColumnSum } from './grid-sums.tsx'
 import {
   type Box,
@@ -89,16 +90,6 @@ export interface ViewProps {
   /** Only the grid finds one match after the other. */
   readonly find?: Find
 }
-/** A cell by what it is, so it stays chosen when records move. */
-interface Place {
-  readonly row: string
-  readonly field: string
-  readonly group: string | undefined
-}
-interface Chosen {
-  readonly at: Place
-  readonly from: Place
-}
 export function Grid({
   host,
   act,
@@ -114,12 +105,8 @@ export function Grid({
   const [seen, watch, onScroll] = useSeen(),
     box = useRef<HTMLDivElement>(null)
   const hasExtensions = useContext(ExtensionsHere) !== undefined,
-    tell = useTell(),
-    [chosen, setChosen] = useState<Chosen>(),
-    [writing, write] = useState<{ readonly at: Place; readonly start?: string }>(),
-    [sizing, size] = useState<{ readonly field: string; readonly width: number }>(),
-    /** How far the chosen cells are being continued. Nothing is written until that ends. */
-    [filling, fillTo] = useState<Spot>(),
+    tellAll = useTell(),
+    [{ chosen, writing, sizing, filling }, tell] = useProgram(() => program(untouched, update)),
     mayWrite = useMayWrite(),
     mayBuild = useMayBuild()
 
@@ -147,12 +134,12 @@ export function Grid({
     lines.slice(top, bottom + 1).flatMap((line) => (line.kind === 'row' ? [line.row] : []))
   const rowsOf = (box: Box | undefined): readonly Row[] => (box === undefined ? [] : rowsIn(box.top, box.bottom))
   const choose = (next: Chosen | undefined) => {
-    setChosen(next)
+    tell({ is: 'choose', cells: next })
     // Only extensions want to know, and every arrow key comes here.
     if (!hasExtensions) return
     const [at, from] = next === undefined ? [] : [spotOf(next.at), spotOf(next.from)],
       box = at === undefined || from === undefined ? undefined : boxOf(at, from)
-    tell({ is: 'pick records', view: view.id, records: [...new Set(rowsOf(box).map(({ id }) => id))] })
+    tellAll({ is: 'pick records', view: view.id, records: [...new Set(rowsOf(box).map(({ id }) => id))] })
   }
   const at = chosen === undefined ? undefined : spotOf(chosen.at),
     from = chosen === undefined ? undefined : (spotOf(chosen.from) ?? at),
@@ -198,7 +185,7 @@ export function Grid({
   }
   useImperativeHandle(find?.step, () => findNext)
   const back = () => {
-    write(undefined)
+    tell({ is: 'stop writing' })
     box.current?.focus({ preventScroll: true })
   }
   const move = (after: After) => {
@@ -213,7 +200,7 @@ export function Grid({
     if (field?.kind === 'person') void host.loadPeople()
     if (field === undefined || row === undefined || !mayWrite(table, field)) return
     if (field.kind === 'checkbox') set(place, cell(base, table, row, field) !== true)
-    else write({ at: place, ...(text === undefined ? {} : { start: text }) })
+    else tell({ is: 'write', at: place, ...(text === undefined ? {} : { start: text }) })
   }
   /** A button in the chosen cell. Everybody who sees it can use it. */
   const press = ({ row: record, field: id }: Place): boolean => {
@@ -244,7 +231,7 @@ export function Grid({
     if (first === undefined) return
     const place = { row: id, field: first.id, group: within.at(-1)?.path }
     choose({ at: place, from: place })
-    write({ at: place })
+    tell({ is: 'write', at: place })
   }
   const clear = () => {
     const values = Object.fromEntries(
@@ -259,7 +246,7 @@ export function Grid({
 
   /** Writes what the chosen cells continue to, and chooses all of it. */
   const fill = () => {
-    fillTo(undefined)
+    tell({ is: 'stop filling' })
     if (filled === undefined || range === undefined) return
     const { way } = filled,
       isBack = way === 'up' || way === 'left',
@@ -318,7 +305,7 @@ export function Grid({
     let column = 0
     while (column < fields.length - 1 && leftOf(widths, column + 1) <= across) column++
     const spot = { line: lineAtHeight(tops, clientY - top - headHeight + grid.scrollTop), column }
-    fillTo(spot)
+    tell({ is: 'fill to', spot })
     show(spot)
   }
 
@@ -347,7 +334,7 @@ export function Grid({
                 ),
               ),
             }
-      fillTo(spot)
+      tell({ is: 'fill to', spot })
       show(spot)
       event.preventDefault()
       return
@@ -356,7 +343,7 @@ export function Grid({
       if (event.key === 'Alt') return
       event.preventDefault()
       if (event.key === 'Enter') fill()
-      else fillTo(undefined)
+      else tell({ is: 'stop filling' })
       return
     }
     const page = Math.max(1, Math.floor(seen.height / high) - 2)
@@ -456,7 +443,7 @@ export function Grid({
         style={{ width: widths[column], ...(column < columns.still ? { left: leftOf(widths, column) } : {}) }}
         onPointerDown={(event) => {
           if (event.button !== 0 || isWriting || (event.target as Element).closest('a, button') !== null) return
-          fillTo(undefined)
+          tell({ is: 'stop filling' })
           if (event.shiftKey && chosen !== undefined) choose({ at: place, from: chosen.from })
           else choose({ at: place, from: place })
           if (field.kind === 'checkbox' && !event.shiftKey && isAt) start(place)
@@ -487,7 +474,7 @@ export function Grid({
                   close: back,
                   save: (value, after) => {
                     if (value !== undefined) set(place, value)
-                    if (after === 'leave') write(undefined)
+                    if (after === 'leave') tell({ is: 'stop writing' })
                     else back()
                     move(after)
                   },
@@ -506,7 +493,7 @@ export function Grid({
               // This corner may scroll out of the page, and the grid stays.
               box.current?.focus({ preventScroll: true })
               box.current?.setPointerCapture(event.pointerId)
-              fillTo({ line: lineAt, column })
+              tell({ is: 'fill to', spot: { line: lineAt, column } })
             }}
             onDoubleClick={(event) => event.stopPropagation()}
           />
@@ -563,7 +550,7 @@ export function Grid({
         onPointerUp={(event) => {
           if (event.currentTarget.hasPointerCapture(event.pointerId)) fill()
         }}
-        onPointerCancel={() => fillTo(undefined)}
+        onPointerCancel={() => tell({ is: 'stop filling' })}
       >
         <div style={{ height: Math.max(headHeight + whole + sumsHeight + 40, seen.height), width: wide }}>
           <GridHead
@@ -578,13 +565,13 @@ export function Grid({
             columns={columns}
             mayBuild={mayBuild}
             mayArrange={mayArrange}
-            size={size}
+            size={(column) => tell({ is: 'size', ...column })}
             sized={(field, width) => {
               act(
                 [changeView(table, view, { widths: { ...view.widths, [field]: width } })],
                 'Change the width of a column',
               )
-              size(undefined)
+              tell({ is: 'sized' })
             }}
             shutAll={isGrouped ? shutAll : undefined}
           />
