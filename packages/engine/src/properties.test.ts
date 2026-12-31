@@ -12,10 +12,11 @@ const numRuns = Number(process.env.FAST_CHECK_RUNS || 60)
 const always = <Given extends [unknown, ...unknown[]]>(
   given: { [Part in keyof Given]: fc.Arbitrary<Given[Part]> },
   holds: (...given: Given) => void,
+  runs = numRuns,
 ) =>
   fc.assert(
     fc.property(fc.tuple<Given>(...given), (all) => holds(...all)),
-    { numRuns },
+    { numRuns: runs },
   )
 
 const field = fc.constantFrom('Name', 'Stage', 'Deal', 'Tags', 'Company', 'Active', 'Extra'),
@@ -136,19 +137,25 @@ test('the same edit gives the same steps and IDs, on the page as on the server',
 
 test('two people who do not touch the same thing both keep what they wrote', async () => {
   let apart = 0
-  await always([work, work], (mine, theirs) => {
-    const first = after(crm, theirs),
-      second = does(first.base, mine),
-      before = together(first.steps)
-    if (isRefusal(second) || meet(second.puts, before)) return
-    isKept(second.base, before)
-    isKept(second.base, second.puts)
-    // And each can still take back their own.
-    const back = undoOf(second.base, { puts: before })
-    if (!isRefusal(back)) isKept(back.base, second.puts)
-    apart++
-  })
-  expect(apart).toBeGreaterThan(numRuns / 20)
+  // Only one pair in nine is apart, so with fewer there would be too few of them by chance.
+  const runs = numRuns * 5
+  await always(
+    [work, work],
+    (mine, theirs) => {
+      const first = after(crm, theirs),
+        second = does(first.base, mine),
+        before = together(first.steps)
+      if (isRefusal(second) || meet(second.puts, before)) return
+      isKept(second.base, before)
+      isKept(second.base, second.puts)
+      // And each can still take back their own.
+      const back = undoOf(second.base, { puts: before })
+      if (!isRefusal(back)) isKept(back.base, second.puts)
+      apart++
+    },
+    runs,
+  )
+  expect(apart).toBeGreaterThan(runs / 20)
 })
 
 const words = fc.string({
