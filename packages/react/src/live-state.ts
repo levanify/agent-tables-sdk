@@ -42,6 +42,7 @@ export interface Model {
   readonly watching: BaseView['watching']
   readonly notices: BaseView['notices']
   readonly connected: boolean
+  readonly isLineOpen: boolean
   readonly closed: BaseView['closed']
   /** The page shows something else now. What was written before is still sent. */
   readonly hasLeft: boolean
@@ -108,7 +109,15 @@ export const modelOf = ({ title, role, limited, revision }: Omit<Loaded, 'base'>
     steps: [],
     undoes: undefined,
   },
-  ...{ people: [], watching: undefined, notices: [], connected: true, closed: undefined, hasLeft: false },
+  ...{
+    people: [],
+    watching: undefined,
+    notices: [],
+    connected: true,
+    isLineOpen: false,
+    closed: undefined,
+    hasLeft: false,
+  },
 })
 
 export const update = (model: Model, message: Message): Next => goOn(react(model, message))
@@ -149,13 +158,16 @@ function react(model: Model, message: Message): Next {
       return [{ ...model, waiting: [...model.waiting, message.edit], undone: [] }, []]
     case 'saved': {
       const { change, changeId } = message
-      return receive({ ...model, done: [...model.done, change.id], sending: { changeId, isAnswered: true } }, change)
+      return receive(
+        { ...reached(model), done: [...model.done, change.id], sending: { changeId, isAnswered: true } },
+        change,
+      )
     }
     case 'refused': {
       const { changeId, why, notice } = message,
         change = model.waiting.find((one) => one.changeId === changeId)?.says ?? ''
       return [
-        noticed(drop({ ...model, sending: undefined }, changeId), {
+        noticed(drop({ ...reached(model), sending: undefined }, changeId), {
           id: notice,
           message: say('“{change}” was taken back. {problem}', { change, problem: why }),
         }),
@@ -171,7 +183,7 @@ function react(model: Model, message: Message): Next {
       ]
     case 'stepped': {
       const way = model.steps[0]?.way,
-        next = stepOver(model)
+        next = stepOver(reached(model))
       // Redo undoes the undo, so both are changes like any other and everybody sees them.
       return receive(
         way === 'undo'
@@ -181,7 +193,7 @@ function react(model: Model, message: Message): Next {
       )
     }
     case 'step refused':
-      return [noticed(stepOver(model), { id: message.notice, message: message.why }), []]
+      return [noticed(stepOver(reached(model)), { id: message.notice, message: message.why }), []]
     case 'brought back':
       return receive({ ...model, done: [...model.done, message.change.id], undone: [] }, message.change)
     case 'given up':
@@ -189,10 +201,13 @@ function react(model: Model, message: Message): Next {
     case 'not reached':
       return [{ ...model, connected: false }, []]
     case 'line opened':
-      return [{ ...model, connected: true }, [{ do: 'look at ai' }]]
+      return [{ ...model, connected: true, isLineOpen: true }, [{ do: 'look at ai' }]]
     case 'line lost':
       // The browser tries again by itself, but not after an answer such as 401 or 502.
-      return [{ ...model, connected: false }, message.isOver && !isOver(model) ? [{ do: 'look later' }] : []]
+      return [
+        { ...model, connected: false, isLineOpen: false },
+        message.isOver && !isOver(model) ? [{ do: 'look later' }] : [],
+      ]
     case 'looked':
       if (isOver(model)) return [model, []]
       if (message.status === 401) return end(model, 'signed_out')
@@ -214,6 +229,8 @@ function react(model: Model, message: Message): Next {
       return [{ ...model, hasLeft: true }, [{ do: 'hang up' }]]
   }
 }
+/** After an answer the page is connected again, unless it still hears nothing. */
+const reached = (model: Model): Model => ({ ...model, connected: model.connected || model.isLineOpen })
 const noticed = (model: Model, notice: Model['notices'][number]): Model => ({
   ...model,
   notices: [...model.notices.slice(-3), { id: notice.id, message: sayHeard(notice.message) }],

@@ -149,6 +149,14 @@ test('the line is opened again after what was heard last, or the page says why n
   })
   expect(after(over.now, { is: 'line opened' })).toMatchObject({ did: ['look at ai'], now: { connected: true } })
 })
+test('the page is connected again after an answer, but not while it hears nothing', () => {
+  const lost = after(start, { is: 'line opened' }, edited('a'), { is: 'not reached' }).now
+  expect(lost.connected).toBe(false)
+  expect(after(lost, savedAt('a', 4)).now.connected).toBe(true)
+  expect(after(lost, { is: 'line lost', isOver: false }, savedAt('a', 4)).now.connected).toBe(false)
+  const refused: Message = { is: 'refused', changeId: 'a', why: 'No', notice: 'n_1' }
+  expect(after(lost, refused).now.connected).toBe(true)
+})
 test('whoever has no access any more sends nothing, and what they wrote stays to be read', () => {
   const closed: Message = { is: 'heard', event: { kind: 'closed', why: 'no_access' } }
   const { now, did } = after(

@@ -437,3 +437,30 @@ test('whoever leaves the base while several edits wait finds all of them again',
   await vi.waitFor(async () => expect(await kept()).toEqual({ r_1: 'Roof', r_2: 'Red door', r_3: 'Wall' }), 4_000)
   expect(shown(await page('ann'))).toEqual({ r_1: 'Roof', r_2: 'Red door', r_3: 'Wall' })
 })
+test('the page is connected again once a lost request got through', async () => {
+  const { ann, ways } = await setUp()
+  ways.ann.push(lost)
+  ann.edit([add('r_2', 'Door')], 'Add a door')
+  await vi.waitFor(() => expect(ann.view().connected).toBe(false))
+  await saved(ann)
+  await vi.waitFor(() => expect(ann.view().connected).toBe(true), 3_000)
+})
+test('an edit that is saved while an undo is on its way can be undone too', async () => {
+  const { ann, ways } = await setUp(),
+    { opened, open } = gate()
+  ann.edit([add('r_2', 'Door')], 'Add a door')
+  await saved(ann)
+  ways.ann.push(async (send) => {
+    await opened
+    return send()
+  })
+  const undone = ann.undo()
+  await new Promise((done) => setTimeout(done, 50))
+  ann.edit([add('r_3', 'Wall')], 'Add a wall')
+  await vi.waitFor(() => expect(ann.view().waiting).toBe(0))
+  open()
+  await undone
+  await vi.waitFor(() => expect(shown(ann)).toEqual({ r_1: 'Roof', r_3: 'Wall' }))
+  await ann.undo()
+  expect(shown(ann)).toEqual({ r_1: 'Roof' })
+})
