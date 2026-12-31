@@ -3,7 +3,7 @@ import type { People } from '@agent-access/client'
 import { layerFrom } from '@agent-access/client/effect'
 import type { Bucket } from '@agent-kit/database'
 import type { Database as DatabaseLayer } from '@agent-kit/database/effect'
-import { bridge, webHandler } from '@agent-kit/product/effect'
+import { bridge, handlerOf } from '@agent-kit/product/effect'
 import { Effect, Fiber, Layer } from 'effect'
 import { Site } from './actions/site.ts'
 import { tablesApp } from './edge/app.ts'
@@ -14,6 +14,7 @@ import { newToken } from './rules/tokens.ts'
 import { allOfTables } from './services/all.ts'
 import { askClaude, type ClaudeSettings } from './services/claude.ts'
 import { type GivenDatabase, layerOfGiven, problemWith } from './services/given-database.ts'
+import { Going } from './services/going.ts'
 import { plainLog } from './services/log.ts'
 import type { Mail } from './services/mail.ts'
 import { Time } from './services/time.ts'
@@ -130,7 +131,7 @@ export function tablesLayer(
     Layer.provideMerge(Layer.merge(plainLog, Layer.effectDiscard(Effect.addFinalizer(() => last)))),
   )
 }
-/** What is sent on beside the requests gets ten of these seconds, and then the database closes. */
+/** What is going on gets ten of these seconds, and then the database closes. */
 const longestEnd = '12 seconds'
 /** The server with promises, on a database of effects beside that of promises. Both are the same one. */
 export function tablesOn(
@@ -138,9 +139,18 @@ export function tablesOn(
   settings: Settings,
 ): { readonly app: TablesApp; readonly close: () => Promise<void> } {
   const app = tablesApp(new URL(settings.origin).origin),
-    { runtime, close } = bridge(tablesLayer(settings, database), { longestClose: longestEnd }),
-    // Workflows go on where they stopped, also before the first request.
-    handler = runtime.runPromise(webHandler(app))
+    // Its clock does not keep a program alive for the next look at what is due.
+    { runtime, close } = bridge(tablesLayer(settings, database), { longestClose: longestEnd })
+  // Workflows go on where they stopped, also before the first request.
+  const handler = runtime.runPromise(
+    Effect.gen(function* () {
+      const { watch } = yield* Going,
+        handle = handlerOf(app),
+        // Not on the runtime itself, which cuts off what runs on it when it is closed.
+        run = Effect.runPromiseWith(yield* Effect.context<Effect.Services<ReturnType<typeof handle>>>())
+      return (request: Request, peer?: string) => run(watch(handle(request, peer)))
+    }),
+  )
   const fetch = (request: Request, connection?: Connection) =>
     handler.then((handle) => handle(request, connection?.incoming?.socket?.remoteAddress))
   return {
@@ -154,7 +164,7 @@ export function tablesOn(
     },
     /** Lets what is going on come to an end, closes the database, and waits until Agent Access has heard of it all. */
     close: () => {
-      // Requests that came before this are known only when there is a handler.
+      // After this, `Going` knows of every request that came before.
       const end = () => close()
       return handler.then(end, end)
     },
