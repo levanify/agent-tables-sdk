@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { attempt, crm, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { cell } from './cells.ts'
 import { describeBase, describeRecords } from './describe.ts'
-import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 
 // Late in the evening of the 4th in UTC, it is already the 5th in Singapore and still midday in New York.
 beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-03-04T17:30:00Z') }))

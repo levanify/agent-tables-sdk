@@ -103,7 +103,7 @@
         "app/src/page/**",
         "app/src/extensions/**",
         "!**/*.test.ts",
-        "!packages/engine/src/testing.ts"
+        "!packages/engine/src/base.testing.ts"
       ],
       "linter": {
         "rules": {

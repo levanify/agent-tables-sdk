@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { attempt, crm, fieldNamed, made } from './base.testing.ts'
 import {
   base as baseShape,
   commentWords,
@@ -13,7 +14,6 @@ import {
   wroteIn,
 } from './index.ts'
 import { stored } from './schema.ts'
-import { attempt, crm, fieldNamed, made } from './testing.ts'
 
 const file = (id: string, name = `${id}.png`) => ({ id: `x_${id}`, name, type: 'image/png', size: 10 })
 const add = (parts: object) => ({ edit: 'addComment', table: 'People', record: 'r_ada', ...parts })

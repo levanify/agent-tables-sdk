@@ -1,9 +1,14 @@
+import process from 'node:process'
 import { type Change, idsFrom, type RawEdit, request } from './change.ts'
-import { type Base, emptyBase, fieldsOf, type Table } from './model.ts'
+import { type Base, base, emptyBase, fieldsOf, type Table, view } from './model.ts'
 import { isRefusal } from './refusal.ts'
+import { stored } from './schema.ts'
 import { find } from './values.ts'
 
 let count = 0
+/** A base as it is read from what is stored. */
+export const baseIn = stored(base)
+export const viewIn = stored(view)
 export const ann = { by: 'u_ann', byName: 'Ann', isOwner: true }
 export function attempt(base: Base, ...edits: readonly RawEdit[]) {
   return request(base, edits, { id: idsFrom(`test-${count++}`), now: '2026-01-05T10:00:00.000Z', ...ann }, 'owner')

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { ann, attempt, crm, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { cell, safeAddress, textOf } from './cells.ts'
 import { idsFrom, type RawEdit, readChange, request, undoOf } from './change.ts'
 import { writeCsv } from './csv.ts'
@@ -9,7 +10,6 @@ import { type Base, base as baseShape, fieldsOf, kinds, recordsOf } from './mode
 import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { stored } from './schema.ts'
-import { ann, attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 import { meet } from './tree.ts'
 
 const people = { u_ann: { id: 'u_ann', name: 'Ann' }, u_ben: { id: 'u_ben', name: 'Ben' } }

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { ann, attempt, fieldNamed, made, tableNamed, worked } from './base.testing.ts'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { baselinesFor } from './baselines.ts'
 import { idsFrom, type RawEdit, request, undoOf } from './change.ts'
@@ -6,7 +7,6 @@ import { describeBase, describeRecords } from './describe.ts'
 import { type Base, emptyBase, base as shape } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { stored } from './schema.ts'
-import { ann, attempt, fieldNamed, made, tableNamed, worked } from './testing.ts'
 
 /** The 5th of January 2026 is a Monday. */
 const project = made(

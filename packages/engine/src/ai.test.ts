@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { isByAi } from './ai.ts'
 import { aiDue } from './ai-due.ts'
+import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { idsFrom, type RawEdit, readChange, request, undoOf } from './change.ts'
 import { describeBase } from './describe.ts'
@@ -8,7 +9,6 @@ import { openForm } from './forms.ts'
 import { type Base, base as baseShape, fieldsOf } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { stored } from './schema.ts'
-import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed } from './testing.ts'
 
 const add = (field: object, table = 'People'): RawEdit => ({ edit: 'addField', table, field })
 const change = (field: string, parts: object, table = 'People'): RawEdit => ({

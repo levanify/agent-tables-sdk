@@ -1,9 +1,9 @@
 import { Effect } from 'effect'
 import { expect, test } from 'vitest'
+import { fieldNamed, made } from './base.testing.ts'
 import { guessKind } from './csv.ts'
 import { readExcel } from './excel.ts'
 import { emptyBase } from './model.ts'
-import { fieldNamed, made } from './testing.ts'
 import { valueIn } from './values.ts'
 import { zipped } from './zip.ts'
 

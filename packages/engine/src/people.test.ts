@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
+import { attempt, crm, made } from './base.testing.ts'
 import type { RawEdit } from './change.ts'
 import { hasStranger } from './people.ts'
 import { isRefusal, refuse } from './refusal.ts'
-import { attempt, crm, made } from './testing.ts'
 
 test('a page notices a change that names somebody it has not heard of', () => {
   const base = made({ ...crm, people: { u_ann: { id: 'u_ann', name: 'Ann' }, u_ben: { id: 'u_ben', name: 'Ben' } } }, {

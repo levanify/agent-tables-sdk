@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
+import { made, tableNamed } from './base.testing.ts'
 import { chartOf, figureOf } from './charts.ts'
 import { describeRecords, summary } from './describe.ts'
 import { emptyBase, recordsOf, type Widget } from './model.ts'
 import { isRefusal } from './refusal.ts'
-import { made, tableNamed } from './testing.ts'
 
 const orders = made(
   emptyBase,

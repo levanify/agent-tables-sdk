@@ -1,7 +1,9 @@
 import { inputJsonSchema } from '@agent-kit/product/effect/schema'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { attempt, crm, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { isList } from './cells.ts'
 import { describeBase, describeRecords, summary } from './describe.ts'
+import { due } from './due.ts'
 import { edits } from './edits/all.ts'
 import { filterInput } from './edits/rules.ts'
 import { asked, openForm, submission } from './forms.ts'
@@ -10,8 +12,6 @@ import { query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { stored as readStored } from './schema.ts'
 import { summariesFor, summaryOf, summaryText } from './summaries.ts'
-import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
-import { due } from './workflows.ts'
 
 // A Wednesday.
 beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-04-15T12:00:00Z') }))

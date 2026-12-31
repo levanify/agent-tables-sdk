@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { attempt, crm, fieldNamed, made, tableNamed, worked } from './base.testing.ts'
 import { undoOf } from './change.ts'
 import { describeBase, describeRecords } from './describe.ts'
 import { type Base, base as baseShape, inOrder, type SummaryKind, type View } from './model.ts'
@@ -6,7 +7,6 @@ import { type Branch, branches, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { stored } from './schema.ts'
 import { summariesFor, summaryOf, summaryText } from './summaries.ts'
-import { attempt, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { colorsIn, fieldsIn, groupsOf } from './views.ts'
 
 const refusal = (result: ReturnType<typeof attempt>): string => (isRefusal(result) ? result.message : 'done')

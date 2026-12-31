@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { attempt, crm, fieldNamed, made } from './base.testing.ts'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { describeBase } from './describe.ts'
 import { mended } from './edits/forms.ts'
@@ -9,7 +10,6 @@ import { type Answers, asked, openForm, prefilled, submission } from './forms.ts
 import { type Base, base as baseShape, type Form } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { stored } from './schema.ts'
-import { attempt, crm, fieldNamed, made } from './testing.ts'
 
 const id = (name: string) => fieldNamed(base, 'People', name).id
 const base = made(crm, {
