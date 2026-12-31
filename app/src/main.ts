@@ -154,8 +154,12 @@ async function listener() {
 }
 const server = createServer(await listener())
 server.listen(port, host, () => {
-  console.log(`Agent Tables is at ${origin}`)
-  if (ownerKey !== undefined) console.log(`Sign in with this key: ${ownerKey}`)
+  // In one piece, so that who waits for the address has the key with it.
+  console.log(
+    [`Agent Tables is at ${origin}`, ...(ownerKey === undefined ? [] : [`Sign in with this key: ${ownerKey}`])].join(
+      '\n',
+    ),
+  )
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {
