@@ -22,6 +22,27 @@ jobs:
       # Exactly what an agent runs before it is done.
       - run: pnpm check
 
+  # The same tests on a server, for what the built-in database does otherwise.
+  postgres:
+    name: postgres
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm vitest run packages/server app
+        env: { TEST_DATABASE_URL: "postgres://postgres:test@localhost:5432/postgres" }
+
   # The built page and the panel for chats, in the Chrome that GitHub has installed.
   browser:
     name: browser
@@ -49,11 +70,26 @@ jobs:
       - run: |
           . ./.env
           at=http://localhost:4500
-          curl -fsS $at/ | grep -q "Agent Tables"
-          curl -sS -o /dev/null -c jar -H "Origin: $at" --data-urlencode "key=$OWNER_KEY" -d return=/ $at/access/signin
-          curl -fsS -b jar -H "Origin: $at" -H "Content-Type: application/json" -d '{"title":"Teas"}' $at/api/bases
-          docker compose restart
+          use() {
+            curl -fsS $at/ | grep -q "Agent Tables"
+            curl -sS -o /dev/null -c jar -H "Origin: $at" --data-urlencode "key=$OWNER_KEY" -d return=/ $at/access/signin
+            curl -fsS -b jar $at/api/bases | grep -q '"bases":\[\]'
+            curl -fsS -b jar -H "Origin: $at" -H "Content-Type: application/json" -d '{"title":"Teas"}' $at/api/bases
+            docker compose restart
+            docker compose up --detach --wait
+            curl -fsS -b jar $at/api/bases | grep -q Teas
+          }
+          use
+          # The same again on a Postgres server, which starts empty.
+          docker compose down --volumes
+          docker network create tables
+          docker run --detach --name postgres --network tables --env POSTGRES_PASSWORD=test postgres:18
+          # While it sets itself up, it does not listen here yet.
+          timeout 60 sh -c 'until docker exec postgres pg_isready -h 127.0.0.1; do sleep 1; done'
+          printf 'networks: { default: { name: tables, external: true } }\n' > compose.override.yaml
+          export DATABASE_URL=postgres://postgres:test@postgres:5432/postgres
           docker compose up --detach --wait
-          curl -fsS -b jar $at/api/bases | grep -q Teas
+          use
+          docker exec postgres psql -U postgres -tAc "SELECT title FROM bases" | grep -qx Teas
       - if: failure()
         run: docker compose logs
