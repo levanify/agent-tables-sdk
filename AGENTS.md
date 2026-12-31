@@ -46,7 +46,6 @@ not fit.
 | `app/src/settings.ts` | settings | all settings, from the environment |
 | `app/src/main.ts` | start | the server of its own |
 | `app/src/kept.ts` | start | the keys that it makes for itself once |
-| `app/src/last-answers.ts` | start | what becomes of requests when it stops |
 | `app/src/page-files.ts` | start | the page as it was built |
 | `app/src/page/` | pages | the page of the app |
 | `app/src/extensions/` | pages | what an extension brings |

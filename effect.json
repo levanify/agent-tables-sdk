@@ -85,7 +85,6 @@
               "packages/server/src/store.ts",
               "app/src/main.ts",
               "app/src/kept.ts",
-              "app/src/last-answers.ts",
               "app/src/page-files.ts"
             ],
             "options": {

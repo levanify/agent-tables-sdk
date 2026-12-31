@@ -104,6 +104,12 @@ const plain = <R>({ handler, ...rest }: Route<R>): Route<R> => ({
   ...rest,
   handler: (ask) => answered(ask, handler(ask)),
 })
+/** The type of a text as this server has always said it. A `Response` leaves out the space. */
+function spaced(response: Response): Response {
+  if (response.headers.get('Content-Type') === 'text/plain;charset=UTF-8')
+    response.headers.set('Content-Type', 'text/plain; charset=UTF-8')
+  return response
+}
 
 /** `origin` is the address people open, such as https://tables.example.com. `pages` are files that everybody may load. */
 export function tablesApp(origin: string, pages: readonly Route[] = []) {
@@ -125,7 +131,7 @@ export function tablesApp(origin: string, pages: readonly Route[] = []) {
       ),
     routes,
     missing,
-    after: (response, { url }) => secured(response, url.pathname, headers),
+    after: (response, { url }) => secured(spaced(response), url.pathname, headers),
     // Who asks comes before how much they send, so the doors hold a request to its limit.
     maxBytes: Number.POSITIVE_INFINITY,
     refusals: tables.refusals,
