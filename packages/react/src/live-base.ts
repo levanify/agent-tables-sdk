@@ -423,7 +423,7 @@ export class LiveBase implements BaseHost {
    * Asks until there is an answer, or until the base is closed. The server does a change once, however often it is
    * sent. A request that has begun is never cut off, because what somebody typed is in it.
    */
-  readonly #ask = (what: 'changes' | 'undo', body: unknown, say: (answer: Answer | undefined) => Message) =>
+  readonly #ask = (what: 'changes' | 'undo', body: unknown, told: (answer: Answer | undefined) => Message) =>
     Effect.suspend(() =>
       isOver(this.#model) ? Effect.succeed(undefined) : tryToSend(`${this.#address}/${what}`, posting(body)),
     ).pipe(
@@ -437,7 +437,7 @@ export class LiveBase implements BaseHost {
       }),
       Effect.retry(calmly),
       Effect.catch(() => Effect.succeed(undefined)),
-      Effect.map((answer) => this.#happened(say(answer))),
+      Effect.map((answer) => this.#happened(told(answer))),
     )
 
   #listen(after: number): void {
