@@ -23,7 +23,7 @@ certain. Reading a code with a real camera was not tried either.
 Things to know:
 
 - Behind a proxy, set `PROXIES`, or all visitors share one limit on tries. These limits start again with the server.
-- Keep the file `<database>.key` together with the database. Without it, addresses of shared views cannot be copied again.
+- Keep the file `<database>.key`, or `LINK_SECRET`, together with the database. Without it, addresses of shared views cannot be copied again.
 - A shared chart sends the values it is drawn from, not only its totals.
 - A field without equal values, or the number of a record, can show somebody that a record they cannot see is there.
 

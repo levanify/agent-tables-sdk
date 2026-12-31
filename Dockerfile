@@ -16,7 +16,7 @@ FROM base
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4500 DATABASE=/data/tables.db
 WORKDIR /app
 COPY --from=build /app ./
-# Only this folder is written to. The rest can be read-only.
+# Only this folder is written to, and nothing is with DATABASE_URL and LINK_SECRET. The rest can be read-only.
 RUN mkdir /data && chown node:node /data
 USER node
 EXPOSE 4500
