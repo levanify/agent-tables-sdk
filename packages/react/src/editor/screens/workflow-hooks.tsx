@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, ChangeHook } from '../../host.ts'
-import { messageOf, Resource, useResource } from '../../resource.ts'
+import { attempt, Resource, useResource } from '../../resource.ts'
 import { say } from '../../words/say.ts'
 
 /** Programs that hear about every change of the base. They are added over the API, and can be removed here. */
@@ -32,9 +32,7 @@ function Hooks({
             {mayEdit && removeChangeHook !== undefined ? (
               <Press
                 says={say('Remove {host}', { host: one.host })}
-                onPress={() =>
-                  void removeChangeHook(one.hook).then(hooks.refresh, (error: unknown) => host.say(messageOf(error)))
-                }
+                onPress={() => attempt(() => removeChangeHook(one.hook), hooks.refresh, host.say)}
               />
             ) : null}
           </li>

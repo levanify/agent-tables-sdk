@@ -10,6 +10,7 @@ import {
   type Table,
   type View,
 } from '@agent-tables/engine'
+import { Effect } from 'effect'
 import { Component, type ComponentType, createContext, type ReactNode, useContext, useState } from 'react'
 import type { IconName } from '../controls/icon.tsx'
 import { Press } from '../controls/press.tsx'
@@ -213,19 +214,26 @@ export function CellActions(at: CellSpot): ReactNode {
   const here = useContext(ExtensionsHere),
     [running, setRunning] = useState<string>()
   if (here === undefined) return null
-  const run = async (id: string, name: string, action: CellAction) => {
+  const run = (id: string, name: string, action: CellAction) => {
+    const done = () => setRunning(undefined)
     setRunning(id)
-    try {
-      await action.run({ ...at, ...here.common })
-    } catch (error) {
-      here.common.say(
-        error instanceof Error
-          ? say('“{name}” could not do that: {problem}', { name, problem: error.message })
-          : say('“{name}” could not do that', { name }),
-      )
-    } finally {
-      setRunning(undefined)
-    }
+    Effect.runFork(
+      Effect.match(
+        // It may throw at once or later, and is somebody else's code.
+        Effect.tryPromise({ try: async () => action.run({ ...at, ...here.common }), catch: (cause) => ({ cause }) }),
+        {
+          onSuccess: done,
+          onFailure: ({ cause }) => {
+            here.common.say(
+              cause instanceof Error
+                ? say('“{name}” could not do that: {problem}', { name, problem: cause.message })
+                : say('“{name}” could not do that', { name }),
+            )
+            done()
+          },
+        },
+      ),
+    )
   }
   return here.list.map(({ id, name, icon, cellAction: action }) =>
     action === undefined || !fitsIn(action, at) ? null : (
@@ -234,7 +242,7 @@ export function CellActions(at: CellSpot): ReactNode {
         says={action.says}
         off={running === id}
         {...(icon === undefined ? {} : { icon })}
-        onPress={() => void run(id, name, action)}
+        onPress={() => run(id, name, action)}
       />
     ),
   )

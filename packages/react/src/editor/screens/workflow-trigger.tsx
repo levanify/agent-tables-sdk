@@ -12,10 +12,12 @@ import {
 import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
+import { attempt } from '../../resource.ts'
 import { say, sayWhen } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { ZoneChoice, zoneHere } from '../zone-choice.tsx'
 import { Text } from './form.tsx'
+import { CopyPress } from './form-sharing.tsx'
 
 const whens = (): Readonly<Record<Workflow['when'], string>> => ({
   added: say('a record is added'),
@@ -266,19 +268,11 @@ function ScheduleEditor({
 /** The address of a webhook. It has a secret in it, so it is shown only when it is made. */
 function Address({ host, workflow }: { readonly host: BaseHost; readonly workflow: Workflow }): ReactNode {
   const [address, setAddress] = useState<string>(),
-    [copied, setCopied] = useState(false),
     { makeWebhook } = host
   if (makeWebhook === undefined) return <p className="ao-quiet">{say('This needs a server.')}</p>
   if (workflow.when !== 'webhook')
     return <p className="ao-quiet">{say('Save this first. Then you can make its address.')}</p>
-  const make = () =>
-    void makeWebhook(workflow.id).then(
-      (made) => {
-        setAddress(made)
-        setCopied(false)
-      },
-      (error: unknown) => host.say(error instanceof Error ? error.message : say('The address could not be made')),
-    )
+  const make = () => attempt(() => makeWebhook(workflow.id), setAddress, host.say)
   return (
     <>
       <p className="ao-quiet">
@@ -300,16 +294,7 @@ function Address({ host, workflow }: { readonly host: BaseHost; readonly workflo
               value={address}
               onFocus={(event) => event.currentTarget.select()}
             />
-            <Press
-              look="plain"
-              says={copied ? say('Copied') : say('Copy')}
-              onPress={() =>
-                void navigator.clipboard.writeText(address).then(
-                  () => setCopied(true),
-                  () => undefined,
-                )
-              }
-            />
+            <CopyPress key={address} text={address} />
           </span>
         </label>
       )}

@@ -21,6 +21,7 @@ import { ChooseFiles } from '../controls/choose-files.tsx'
 import { PopupPress } from '../controls/popup.tsx'
 import { Press } from '../controls/press.tsx'
 import type { BaseHost, BaseView } from '../host.ts'
+import { attempt } from '../resource.ts'
 import { say, sayCount, sayWhen } from '../words/say.ts'
 import { CommentFiles } from './comment-files.tsx'
 
@@ -313,16 +314,22 @@ function Writing({
     setWord(undefined)
     area.focus()
   }
-  const add = async (chosen: readonly File[]) => {
+  const add = (chosen: readonly File[]) => {
     const some = chosen.slice(0, Math.max(0, mostInComment - files.length - adding))
     if (some.length < chosen.length) host.say(say('A comment holds at most {count} files', { count: mostInComment }))
     if (some.length === 0) return
     setAdding((count) => count + some.length)
-    const added = await keepFiles(host, some)
-    setFiles((before) => [...before, ...added])
-    setAdding((count) => count - some.length)
+    const kept = (added: readonly HeldFile[]) => {
+      setFiles((before) => [...before, ...added])
+      setAdding((count) => count - some.length)
+    }
+    attempt(
+      () => keepFiles(host, some),
+      kept,
+      () => kept([]),
+    )
   }
-  const take = host.files === undefined ? undefined : (chosen: readonly File[]) => void add(chosen)
+  const take = host.files === undefined ? undefined : add
   const paste = (event: ClipboardEvent) => {
     const { files: pasted, types } = event.clipboardData
     // Text from a spreadsheet brings a picture of itself along.

@@ -1,11 +1,14 @@
 import type { Field } from '@agent-tables/engine'
+import { Effect } from 'effect'
 import { type ReactNode, type RefCallback, useState } from 'react'
 import { Dialog } from '../../controls/dialog.tsx'
 import { say, sayCount } from '../../words/say.ts'
 import { askAbove, type Paper, papers, type Way } from './paper.ts'
 
-const longestWait = 10_000
-const nextFrame = () => new Promise((done) => requestAnimationFrame(done))
+const nextFrame = Effect.callback<void>((resume) => {
+  const frame = requestAnimationFrame(() => resume(Effect.void))
+  return Effect.sync(() => cancelAnimationFrame(frame))
+})
 /** Prints once pictures are there and charts have their size. The name of the page becomes the name of a PDF. */
 const printWhenReady =
   (title: string, done: () => void): RefCallback<HTMLElement> =>
@@ -14,21 +17,21 @@ const printWhenReady =
     const stopped = new AbortController(),
       { signal } = stopped,
       before = document.title
-    const print = async () => {
-      const pictures = [...part.querySelectorAll('img')]
-      for (const picture of pictures) picture.loading = 'eager'
-      await Promise.race([
-        Promise.allSettled(pictures.map((picture) => picture.decode())),
-        new Promise((late) => setTimeout(late, longestWait)),
-      ])
-      await nextFrame()
-      await nextFrame()
-      if (signal.aborted) return
-      window.addEventListener('afterprint', done, { signal })
-      document.title = title
-      window.print()
-    }
-    void print()
+    const pictures = [...part.querySelectorAll('img')]
+    for (const picture of pictures) picture.loading = 'eager'
+    const print = Effect.promise(() => Promise.allSettled(pictures.map((picture) => picture.decode()))).pipe(
+      Effect.timeoutOption('10 seconds'),
+      Effect.andThen(nextFrame),
+      Effect.andThen(nextFrame),
+      Effect.andThen(
+        Effect.sync(() => {
+          window.addEventListener('afterprint', done, { signal })
+          document.title = title
+          window.print()
+        }),
+      ),
+    )
+    Effect.runFork(print, { signal })
     return () => {
       stopped.abort()
       if (document.title === title) document.title = before

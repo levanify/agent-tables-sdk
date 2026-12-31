@@ -1073,7 +1073,6 @@
   "Text on the button": "ボタンのテキスト",
   "Text, in Markdown": "テキスト（Markdown）",
   "That changes nothing": "変更される内容がありません",
-  "That did not work": "実行できませんでした",
   "That is not in the trash. It keeps things for 30 days": "ゴミ箱に見つかりません。ゴミ箱の項目は30日間保存されます",
   "That is {count} records, which takes a while and a lot of paper. A filter in the view makes it less.": {
     "other": "レコードは{count}件あり、印刷には時間と大量の用紙が必要です。ビューにフィルターを設定すると減らせます。"
@@ -1087,7 +1086,6 @@
   "The JSON that came in": "受信したJSON",
   "The JSON that comes in": "受信するJSON",
   "The address can bring answers along, by the name of a field:": "URLにフィールド名を付けて、回答をあらかじめ入力できます:",
-  "The address could not be made": "URLを作成できませんでした",
   "The agent then asks you to sign in and to choose what it may do.": "その後、エージェントからサインインと、許可する操作の選択を求められます。",
   "The app of this base": "このベースのアプリ",
   "The arrow keys move it, plus and minus zoom, and Home shows everything": "矢印キーで移動、+と-で拡大と縮小、Homeで全体を表示します",
@@ -1148,7 +1146,6 @@
   "The records have no values that differ.": "レコード間で値の違いはありません。",
   "The records of this view": "このビューのレコード",
   "The rules": "条件",
-  "The runs could not be read": "実行履歴を読み込めませんでした",
   "The same as FIND, but blank if it is not there.": "FINDと同じですが、見つからない場合は空白を返します。",
   "The same moment on the clock of a time zone, for DATETIME_FORMAT.": "同じ日時を、指定したタイムゾーンの時刻で返します。DATETIME_FORMATで使います。",
   "The second, 0 to 59.": "秒を0～59で返します。",

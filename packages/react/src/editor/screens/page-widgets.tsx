@@ -25,8 +25,9 @@ import { keepFiles } from '../../cells/files-input.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
+import { attempt } from '../../resource.ts'
 import { roleNames } from '../../words/names.ts'
-import { say, sayCount, sayHeard, sayList } from '../../words/say.ts'
+import { say, sayCount, sayList } from '../../words/say.ts'
 import { FilesAnswer } from '../form-answers.tsx'
 import type { OpenRecord } from './record-list.tsx'
 
@@ -90,13 +91,15 @@ export function ButtonShow({
       if (act([{ edit: 'addRecords', table: table.id, records: [{ values }] }], title)) setState('done')
       return
     }
-    if (does.kind !== 'run' || host.press === undefined) return
+    const { press } = host
+    if (does.kind !== 'run' || press === undefined) return
     setState('busy')
-    host.press(does.workflow, only?.record === undefined ? [] : [only.record]).then(
+    attempt(
+      () => press(does.workflow, only?.record === undefined ? [] : [only.record]),
       () => setState('done'),
-      (error: unknown) => {
+      (why) => {
         setState('ready')
-        setProblem(error instanceof Error ? sayHeard(error.message) : String(error))
+        setProblem(why)
       },
     )
   }
@@ -198,14 +201,20 @@ export function FormShow({
     mayEdit = isEditor && locked === undefined,
     isWaiting = widget.follows !== undefined && only?.record === undefined
   const filesOf = (id: string) => filesIn(answers[id] as Value | undefined)
-  const addFiles = async (id: string, chosen: readonly File[]) => {
+  const addFiles = (id: string, chosen: readonly File[]) => {
     const room = chosen.slice(0, mostAsked - filesOf(id).length)
     if (room.length < chosen.length) host.say(say('At most {count} files can be added here', { count: mostAsked }))
     setAdding(id)
-    const more = (await keepFiles(host, room)).map(packFile)
-    setAdding(undefined)
-    // Other answers may have changed since.
-    setAnswers((now) => ({ ...now, [id]: [...((now[id] ?? []) as readonly string[]), ...more] }))
+    const kept = (added: readonly HeldFile[]) => {
+      setAdding(undefined)
+      // Other answers may have changed since.
+      setAnswers((now) => ({ ...now, [id]: [...((now[id] ?? []) as readonly string[]), ...added.map(packFile)] }))
+    }
+    attempt(
+      () => keepFiles(host, room),
+      kept,
+      () => kept([]),
+    )
   }
   const send = (form: HTMLFormElement) => {
     if (asked.some((one) => one.required && one.isBlank)) {
@@ -256,7 +265,7 @@ export function FormShow({
                 isAdding={adding === field.id}
                 isBusy={adding !== undefined}
                 problem={undefined}
-                add={host.files === undefined ? undefined : (chosen) => void addFiles(field.id, chosen)}
+                add={host.files === undefined ? undefined : (chosen) => addFiles(field.id, chosen)}
                 remove={({ id }) =>
                   setAnswers({
                     ...answers,

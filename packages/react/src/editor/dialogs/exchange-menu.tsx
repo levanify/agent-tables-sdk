@@ -16,6 +16,7 @@ import type { Act } from '../../cells/input.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
+import { attempt } from '../../resource.ts'
 import { say } from '../../words/say.ts'
 import { PrintView } from '../print/print-view.tsx'
 import { saveFile } from '../save-file.ts'
@@ -51,7 +52,8 @@ export function ExchangeMenu({
     { limited } = use(MayNow)
   const fields = fieldsIn(table, view).filter((field) => field === nameField(table) || !view.hidden.includes(field.id))
   const saved = (name: string, bytes: Promise<Uint8Array<ArrayBuffer>>) =>
-    void bytes.then(
+    attempt(
+      () => bytes,
       (file) => saveFile(name, excelType, file),
       () => host.say(say('The file could not be made')),
     )

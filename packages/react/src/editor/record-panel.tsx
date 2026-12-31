@@ -19,6 +19,7 @@ import { addFiles, FilesField, takesFiles } from '../cells/files-input.tsx'
 import { type Act, PickField, pickFor, ValueInput } from '../cells/input.tsx'
 import { RichField } from '../cells/rich.tsx'
 import { CellShow } from '../cells/show.tsx'
+import { useCopied } from '../controls/hooks/use-copied.ts'
 import { Icon } from '../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
@@ -278,7 +279,7 @@ function PanelMenu({
   readonly deleted: () => void
 }): ReactNode {
   const [isNaming, setNaming] = useState(false),
-    [hasLink, setLink] = useState(false),
+    [hasLink, copy] = useCopied(),
     [isPrinting, setPrinting] = useState(false)
   const mayEdit = atLeast(role, 'editor')
   const saveTemplate = (name: string): boolean => {
@@ -298,9 +299,8 @@ function PanelMenu({
           icon={hasLink ? 'check' : 'link'}
           says={hasLink ? say('Link copied') : say('Copy a link to this record')}
           onPress={() =>
-            void navigator.clipboard.writeText(address).then(
-              () => setLink(true),
-              () => tell(say('This browser does not let the page copy. The link is {address}', { address })),
+            copy(address, () =>
+              tell(say('This browser does not let the page copy. The link is {address}', { address })),
             )
           }
         />

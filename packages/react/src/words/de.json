@@ -1093,7 +1093,6 @@
   "Text on the button": "Text auf der Schaltfläche",
   "Text, in Markdown": "Text in Markdown",
   "That changes nothing": "Das ändert nichts",
-  "That did not work": "Das hat nicht geklappt",
   "That is not in the trash. It keeps things for 30 days": "Das ist nicht im Papierkorb. Er bewahrt alles 30 Tage lang auf",
   "That is {count} records, which takes a while and a lot of paper. A filter in the view makes it less.": {
     "one": "Das ist {count} Datensatz. Mit einem Filter in der Ansicht wird es weniger.",
@@ -1108,7 +1107,6 @@
   "The JSON that came in": "Das empfangene JSON",
   "The JSON that comes in": "Das eingehende JSON",
   "The address can bring answers along, by the name of a field:": "Die Adresse kann Antworten mitbringen, jeweils mit dem Namen eines Felds:",
-  "The address could not be made": "Die Adresse konnte nicht erstellt werden",
   "The agent then asks you to sign in and to choose what it may do.": "Der Agent bittet dich dann, dich anzumelden und zu wählen, was er darf.",
   "The app of this base": "Die App dieser Datenbank",
   "The arrow keys move it, plus and minus zoom, and Home shows everything": "Die Pfeiltasten verschieben sie, Plus und Minus zoomen, und Pos1 zeigt alles",
@@ -1169,7 +1167,6 @@
   "The records have no values that differ.": "Die Datensätze haben keine unterschiedlichen Werte.",
   "The records of this view": "Die Datensätze dieser Ansicht",
   "The rules": "Die Regeln",
-  "The runs could not be read": "Die Ausführungen konnten nicht gelesen werden",
   "The same as FIND, but blank if it is not there.": "Wie FIND, aber leer, wenn nichts gefunden wird.",
   "The same moment on the clock of a time zone, for DATETIME_FORMAT.": "Derselbe Moment nach der Uhr einer Zeitzone, für DATETIME_FORMAT.",
   "The second, 0 to 59.": "Die Sekunde, 0 bis 59.",

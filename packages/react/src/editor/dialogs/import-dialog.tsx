@@ -8,6 +8,7 @@ import {
   type Input,
   importInto,
   isRefusal,
+  type Refusal,
   readCsv,
   type Table,
 } from '@agent-tables/engine'
@@ -17,6 +18,7 @@ import type { Act } from '../../cells/input.tsx'
 import { DropFiles } from '../../controls/choose-files.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
+import { attempt } from '../../resource.ts'
 import { say, sayCount } from '../../words/say.ts'
 import { kindNames } from '../fields.ts'
 import { readTableFile, type TableFile, tableFiles } from '../read-file.ts'
@@ -38,8 +40,7 @@ export function ImportDialog({
 }): ReactNode {
   const [file, setFile] = useState<TableFile>(),
     [problem, setProblem] = useState<string>()
-  const read = async (chosen: File) => {
-    const next = await readTableFile(chosen)
+  const read = (next: TableFile | Refusal) => {
     if (isRefusal(next)) setProblem(next.message)
     else if (next.sheets.length === 0) setProblem(say('There is nothing in this file'))
     else {
@@ -55,7 +56,7 @@ export function ImportDialog({
         says={say('Choose a CSV, TSV or Excel file')}
         accept={tableFiles}
         onFiles={([chosen]) => {
-          if (chosen !== undefined) void read(chosen)
+          if (chosen !== undefined) attempt(() => readTableFile(chosen), read, setProblem)
         }}
       />
       <label className="ao-field">

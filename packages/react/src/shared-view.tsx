@@ -9,16 +9,16 @@ import { RecordPanel } from './editor/record-panel.tsx'
 import { itsOpened, useEditor } from './editor/state.ts'
 import { TableView } from './editor/views/table-view.tsx'
 import { type BaseHost, type BaseView, type FileHome, type MapTiles, useBase } from './host.ts'
-import { messageIn, posting, readAs, tryToSend } from './send.ts'
+import { messageIn, NotDone, posting, readAs, tryToSend } from './send.ts'
 import { say, sayHeard } from './words/say.ts'
 
 const answered = Schema.Union([
     Schema.Struct({ locked: Schema.Literal(true) }),
     Schema.Struct({ csv: Schema.Boolean, maps: Schema.optional(mapTiles), base: baseShape }),
   ]),
-  readAnswer = loosely(answered),
-  looksAgain = 20_000
-const noOne = () => ({ id: '', name: say('Visitor') }),
+  readAnswer = loosely(answered)
+const noServer = () => say('There is no connection to the server'),
+  noOne = () => ({ id: '', name: say('Visitor') }),
   doNothing = async (): Promise<void> => undefined
 
 /**
@@ -30,8 +30,7 @@ export class VisitedView implements BaseHost {
   readonly #listeners = new Set<() => void>()
   #pass = ''
   #print = ''
-  #timer: ReturnType<typeof setTimeout> | undefined
-  #isClosed = false
+  readonly #closed = new AbortController()
   #problem: string | undefined
   #base: Base | undefined
   #revision = 0
@@ -46,14 +45,13 @@ export class VisitedView implements BaseHost {
   /** Throws with the reason if the link does not work. */
   static async open(token: string, server = ''): Promise<VisitedView> {
     const visited = new VisitedView(token, server)
-    await visited.#read()
-    if (visited.#problem !== undefined) throw new Error(visited.#problem)
-    visited.#wait()
+    await Effect.runPromise(visited.#read)
+    if (visited.#problem !== undefined) return Promise.reject(new NotDone({ status: 404, message: visited.#problem }))
+    Effect.runFork(visited.#lookAgain, { signal: visited.#closed.signal })
     return visited
   }
   readonly close = (): void => {
-    this.#isClosed = true
-    clearTimeout(this.#timer)
+    this.#closed.abort()
   }
   /** Whether it needs its password first. */
   get isLocked(): boolean {
@@ -64,39 +62,42 @@ export class VisitedView implements BaseHost {
     return this.#problem
   }
   /** Throws with the reason if the password is not taken. */
-  readonly unlock = async (password: string): Promise<void> => {
-    const came = await Effect.runPromise(tryToSend(`${this.#address}/open`, posting({ password })))
-    if (came?.ok !== true) throw new Error(messageIn(came?.answer) ?? say('There is no connection to the server'))
-    this.#pass = (await Effect.runPromise(readAs(onePass, came))).pass
-    await this.#read()
-  }
-  #wait(): void {
-    if (this.#isClosed || this.#problem !== undefined) return
-    this.#timer = setTimeout(() => {
-      // Nobody sees a page in the background.
-      void (document.hidden ? Promise.resolve() : this.#read()).then(() => this.#wait())
-    }, looksAgain)
-  }
-  async #read(): Promise<void> {
+  readonly unlock = (password: string): Promise<void> =>
+    Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const came = yield* tryToSend(`${this.#address}/open`, posting({ password }))
+        if (came?.ok !== true)
+          return yield* new NotDone({ status: came?.status ?? 0, message: messageIn(came?.answer) ?? noServer() })
+        this.#pass = (yield* readAs(onePass, came)).pass
+        return yield* this.#read
+      }),
+    )
+  readonly #read: Effect.Effect<void, NotDone> = Effect.gen({ self: this }, function* () {
     const headers = {
         ...(this.#pass === '' ? {} : { 'X-View-Pass': this.#pass }),
         ...(this.#print === '' ? {} : { 'If-None-Match': this.#print }),
       },
-      response = await Effect.runPromise(tryToSend(this.#address, { headers })),
-      answer = response?.answer
-    if (this.#isClosed) return
-    const read = response?.ok === true ? Result.getOrUndefined(readAnswer(answer)) : undefined
-    this.#connected = response?.status === 304 || read !== undefined
-    if (response?.status === 404) this.#problem = sayHeard(messageIn(answer) ?? say('This link does not work'))
+      came = yield* tryToSend(this.#address, { headers }),
+      answer = came?.answer
+    if (this.#closed.signal.aborted) return undefined
+    const read = came?.ok === true ? Result.getOrUndefined(readAnswer(answer)) : undefined
+    this.#connected = came?.status === 304 || read !== undefined
+    if (came?.status === 404) this.#problem = sayHeard(messageIn(answer) ?? say('This link does not work'))
     else if (read !== undefined) {
-      this.#print = response?.headers.get('ETag') ?? ''
-      this.#base = 'base' in read ? (read.base as Base) : undefined
+      this.#print = came?.headers.get('ETag') ?? ''
+      this.#base = 'base' in read ? read.base : undefined
       this.#csv = 'csv' in read && read.csv
       if ('maps' in read && read.maps !== undefined) this.maps = read.maps
       this.#revision++
-    } else if (this.#revision === 0) throw new Error(say('There is no connection to the server'))
+    } else if (this.#revision === 0) return yield* new NotDone({ status: 0, message: noServer() })
     this.#tell()
-  }
+    return undefined
+  })
+  /** Asks again and again, but not for a page in the background, which nobody sees. */
+  readonly #lookAgain = Effect.suspend(() => (document.hidden ? Effect.void : this.#read)).pipe(
+    Effect.delay('20 seconds'),
+    Effect.repeat({ while: () => this.#problem === undefined }),
+  )
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)

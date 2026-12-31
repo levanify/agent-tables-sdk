@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, Run } from '../../host.ts'
+import { attempt } from '../../resource.ts'
 import { say, sayCount, sayWhen } from '../../words/say.ts'
 
 const timeOf = (at: string) => sayWhen(at, { dateStyle: 'medium', timeStyle: 'medium' })
@@ -15,11 +16,7 @@ export function Runs({ host, workflow }: { readonly host: BaseHost; readonly wor
   const [runs, setRuns] = useState<readonly Run[]>(),
     { runs: load } = host
   if (load === undefined) return null
-  const show = () =>
-    void load().then(
-      (all) => setRuns(all.filter((run) => run.workflow === workflow)),
-      (error: unknown) => host.say(error instanceof Error ? error.message : say('The runs could not be read')),
-    )
+  const show = () => attempt(load, (all) => setRuns(all.filter((run) => run.workflow === workflow)), host.say)
   return (
     <section className="at-step" aria-label={say('What it did')}>
       <div className="ao-row">

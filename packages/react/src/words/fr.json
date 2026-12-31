@@ -1093,7 +1093,6 @@
   "Text on the button": "Texte du bouton",
   "Text, in Markdown": "Texte, en Markdown",
   "That changes nothing": "Cela ne change rien",
-  "That did not work": "Cela n’a pas fonctionné",
   "That is not in the trash. It keeps things for 30 days": "Cet élément n’est pas dans la corbeille. Elle conserve les éléments pendant 30 jours",
   "That is {count} records, which takes a while and a lot of paper. A filter in the view makes it less.": {
     "one": "Cela fait {count} enregistrement. Un filtre dans la vue peut en réduire le nombre.",
@@ -1108,7 +1107,6 @@
   "The JSON that came in": "Le JSON reçu",
   "The JSON that comes in": "Le JSON à recevoir",
   "The address can bring answers along, by the name of a field:": "L’adresse peut contenir des réponses, avec le nom d’un champ :",
-  "The address could not be made": "Impossible de créer l’adresse",
   "The agent then asks you to sign in and to choose what it may do.": "L’agent vous demande ensuite de vous connecter et de choisir ce qu’il peut faire.",
   "The app of this base": "L’application de cette base",
   "The arrow keys move it, plus and minus zoom, and Home shows everything": "Les flèches la déplacent, plus et moins changent le zoom, et Début affiche tout",
@@ -1169,7 +1167,6 @@
   "The records have no values that differ.": "Les enregistrements n’ont aucune valeur différente.",
   "The records of this view": "Les enregistrements de cette vue",
   "The rules": "Les règles",
-  "The runs could not be read": "Impossible de lire les exécutions",
   "The same as FIND, but blank if it is not there.": "Comme FIND, mais vide si le texte n’est pas trouvé.",
   "The same moment on the clock of a time zone, for DATETIME_FORMAT.": "Le même instant à l’heure d’un fuseau horaire, pour DATETIME_FORMAT.",
   "The second, 0 to 59.": "La seconde, de 0 à 59.",

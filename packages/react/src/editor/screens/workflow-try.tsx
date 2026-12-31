@@ -22,7 +22,7 @@ import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
-import { messageOf } from '../../resource.ts'
+import { attempt, messageOf } from '../../resource.ts'
 import { say, sayCount, sayHeard } from '../../words/say.ts'
 
 /** Lets somebody choose records of a table from a list. */
@@ -253,9 +253,10 @@ export function RunByHand({
   const chosen = records.filter((id) => table.records[id] !== undefined)
   const run = () => {
     setSays(say('Running'))
-    void press(workflow.id, chosen).then(
+    attempt(
+      () => press(workflow.id, chosen),
       () => setSays(sayCount(chosen.length, 'Done for {count} record', 'Done for {count} records')),
-      (error: unknown) => setSays(error instanceof Error ? error.message : say('That did not work')),
+      setSays,
     )
   }
   return (

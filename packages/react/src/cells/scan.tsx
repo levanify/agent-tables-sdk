@@ -1,4 +1,5 @@
 import type { FieldOf } from '@agent-tables/engine'
+import { Effect, Schedule } from 'effect'
 import { type ReactNode, type RefCallback, useState } from 'react'
 import { Popup } from '../controls/popup.tsx'
 import { IconPress, Press } from '../controls/press.tsx'
@@ -26,64 +27,54 @@ const noReader = () =>
 const kindOfDetector = (): DetectorKind | undefined =>
   (globalThis as { readonly BarcodeDetector?: DetectorKind }).BarcodeDetector
 /** Something that reads this kind of code. Undefined if the browser has none. */
-async function detectorFor(code: Code): Promise<Detector | undefined> {
+const detectorFor = Effect.fnUntraced(function* (code: Code) {
   const Kind = kindOfDetector(),
-    known = (await Kind?.getSupportedFormats()) ?? [],
+    known = Kind === undefined ? [] : yield* fromBrowser(() => Kind.getSupportedFormats()),
     fit = formats[code].filter((format) => known.includes(format))
   return Kind === undefined || fit.length === 0 ? undefined : new Kind({ formats: fit })
+})
+/** What the browser gives, or its error as it is. */
+const fromBrowser = <T,>(ask: () => Promise<T>): Effect.Effect<T, NotGiven> =>
+  Effect.tryPromise({ try: ask, catch: (cause) => ({ cause }) })
+interface NotGiven {
+  readonly cause: unknown
 }
 export const readAs = (code: Code, raw: string): string =>
   code === 'upca' && /^0\d{12}$/.test(raw) ? raw.slice(1) : raw
-async function codeIn(detector: Detector, code: Code, from: ImageBitmapSource): Promise<string | undefined> {
-  const [first] = await detector.detect(from)
-  return first === undefined || first.rawValue === '' ? undefined : readAs(code, first.rawValue)
-}
-const cameraProblem = (error: unknown): string => {
-  const name = error instanceof DOMException ? error.name : ''
+const codeIn = (detector: Detector, code: Code, from: ImageBitmapSource): Effect.Effect<string | undefined, NotGiven> =>
+  Effect.map(
+    fromBrowser(() => detector.detect(from)),
+    ([first]) => (first === undefined || first.rawValue === '' ? undefined : readAs(code, first.rawValue)),
+  )
+const cameraProblem = ({ cause }: NotGiven): string => {
+  const name = cause instanceof DOMException ? cause.name : ''
   return name === 'NotAllowedError'
     ? say('Your browser does not let this page use the camera. Allow it there, or choose a picture of the code.')
     : name === 'NotFoundError' || name === 'OverconstrainedError'
       ? say('There is no camera here. Choose a picture of the code instead.')
       : say('The camera did not start. Choose a picture of the code instead.')
 }
-/** Shows the camera in a video and looks for a code until there is one. Gives what turns the camera off. */
-function watch(
-  video: HTMLVideoElement,
-  code: Code,
-  found: (text: string) => void,
-  tell: (problem: string) => void,
-): () => void {
-  let isOver = false,
-    stream: MediaStream | undefined
-  const stop = () => {
-    isOver = true
-    for (const track of stream?.getTracks() ?? []) track.stop()
-    video.srcObject = null
-  }
-  const look = async () => {
-    const detector = await detectorFor(code)
-    if (isOver) return
-    if (detector === undefined) return tell(noReader())
-    if (navigator.mediaDevices === undefined) return tell(cameraProblem(undefined))
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-    if (isOver) return stop()
-    video.srcObject = stream
-    await video.play()
-    while (!isOver) {
-      // A frame that is not ready yet is an error, and the next one may be fine.
-      const text = await codeIn(detector, code, video).catch(() => undefined)
-      if (text !== undefined && !isOver) {
-        stop()
-        return found(text)
-      }
-      await new Promise((resolve) => setTimeout(resolve, 150))
-    }
-  }
-  look().catch((error: unknown) => {
-    if (!isOver) tell(cameraProblem(error))
-  })
-  return stop
-}
+/** Shows the camera in a video and looks for a code until there is one. The camera goes off when this ends. */
+const watch = Effect.fnUntraced(function* (video: HTMLVideoElement, code: Code) {
+  const detector = yield* detectorFor(code),
+    { mediaDevices } = navigator
+  if (detector === undefined) return yield* Effect.fail(noReader())
+  const camera = Effect.acquireRelease(
+    mediaDevices === undefined
+      ? Effect.fail<NotGiven>({ cause: undefined })
+      : fromBrowser(() => mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })),
+    (stream) =>
+      Effect.sync(() => {
+        for (const track of stream.getTracks()) track.stop()
+        video.srcObject = null
+      }),
+  )
+  video.srcObject = yield* camera
+  yield* fromBrowser(() => video.play())
+  // A frame that is not ready yet is an error, and the next one may be fine.
+  const look = codeIn(detector, code, video).pipe(Effect.catch(() => Effect.succeed(undefined)))
+  return yield* Effect.repeat(look, { until: (text) => text !== undefined, schedule: Schedule.spaced(150) })
+})
 
 /** Reads a code with the camera or from a picture. Nothing leaves the browser but the text that was read. */
 export function Scanner({
@@ -100,26 +91,37 @@ export function Scanner({
     [isBlind, setBlind] = useState(false),
     // Made once, so that a change by somebody else does not start the camera again.
     [camera] = useState(
-      (): RefCallback<HTMLVideoElement> => (video) =>
-        video === null
-          ? undefined
-          : watch(video, field.code, found, (says) => {
-              setBlind(true)
-              setProblem(says)
-            }),
+      (): RefCallback<HTMLVideoElement> => (video) => {
+        if (video === null) return undefined
+        const over = new AbortController(),
+          failed = (says: string) => {
+            setBlind(true)
+            setProblem(says)
+          }
+        Effect.runFork(
+          Effect.match(Effect.scoped(watch(video, field.code)), {
+            onSuccess: (text) => text !== undefined && found(text),
+            onFailure: (why) => failed(typeof why === 'string' ? why : cameraProblem(why)),
+          }),
+          { signal: over.signal },
+        )
+        return () => over.abort()
+      },
     )
-  const readPicture = async (file: File | undefined) => {
-    if (file === undefined) return
-    try {
-      const detector = await detectorFor(field.code)
-      if (detector === undefined) return setProblem(noReader())
-      const text = await codeIn(detector, field.code, await createImageBitmap(file))
-      if (text === undefined) setProblem(say('No such code was found in this picture. Try a sharper or closer one.'))
-      else found(text)
-    } catch {
-      setProblem(say('This file could not be read as a picture.'))
-    }
-  }
+  const readPicture = (file: File) =>
+    Effect.gen(function* () {
+      const detector = yield* detectorFor(field.code)
+      if (detector === undefined) return yield* Effect.fail(noReader())
+      const text = yield* codeIn(detector, field.code, yield* fromBrowser(() => createImageBitmap(file)))
+      if (text !== undefined) return text
+      return yield* Effect.fail(say('No such code was found in this picture. Try a sharper or closer one.'))
+    }).pipe(
+      Effect.match({
+        onSuccess: found,
+        onFailure: (why) =>
+          setProblem(typeof why === 'string' ? why : say('This file could not be read as a picture.')),
+      }),
+    )
   return (
     <Popup says={say('Scan {name}', { name: field.name })} close={close} wide>
       <div className="at-scanner">
@@ -135,7 +137,10 @@ export function Scanner({
                 className="ao-input"
                 type="file"
                 accept="image/*"
-                onChange={(event) => void readPicture(event.currentTarget.files?.[0])}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0]
+                  if (file !== undefined) Effect.runFork(readPicture(file))
+                }}
               />
             </label>
           </>
