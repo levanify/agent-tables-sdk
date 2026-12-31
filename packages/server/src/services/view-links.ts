@@ -18,6 +18,7 @@ import { Limits } from './limits.ts'
 import { mayPassOn, stillShows, viewToPassOn } from './passing-on.ts'
 import { hashPassword, passwordMatches } from './passwords.ts'
 import { Time } from './time.ts'
+import { turnFor } from './turn-for.ts'
 
 const mostLinks = 100,
   /** How long a password counts before it is asked for again. */
@@ -146,6 +147,7 @@ export class ViewLinks extends Context.Service<
           crowd = yield* Crowd,
           files = yield* Files,
           time = yield* Time,
+          turn = turnFor(changes, crowd),
           quarter = 15 * 60_000,
           // Kept apart, so that many visitors cannot push out what is counted for a link.
           tried = { visitor: new Limits(quarter), link: new Limits(quarter) },
@@ -264,7 +266,7 @@ export class ViewLinks extends Context.Service<
             const password = asked.password == null ? null : yield* hashPassword(asked.password),
               id = newId('l_')
             // Here and in `change`, every refusal comes before the one thing that is written.
-            yield* changes.alone(base, () =>
+            yield* turn(actor, base, () =>
               Effect.gen(function* () {
                 const { table, view } = yield* viewToPassOn(bases, actor, { base, ...asked }, 'editor')
                 yield* bases.mayPublish(actor, base)
@@ -287,7 +289,7 @@ export class ViewLinks extends Context.Service<
           }),
           change: Effect.fn('ViewLinks.change')(function* (actor, base, id, asked) {
             const password = asked.password == null ? null : yield* hashPassword(asked.password)
-            yield* changes.alone(base, () =>
+            yield* turn(actor, base, () =>
               Effect.gen(function* () {
                 const may = yield* mayPassOn(bases, actor, base, 'editor')
                 yield* bases.mayPublish(actor, base)

@@ -24,11 +24,13 @@ import { printOf } from '../rules/tokens.ts'
 import { Automation } from './automation.ts'
 import { Bases, mayNotPublish, notAll } from './bases.ts'
 import { Changes } from './changes.ts'
+import { Crowd } from './crowd.ts'
 import { Files } from './files.ts'
 import { Going } from './going.ts'
 import { Limits } from './limits.ts'
 import { hashPassword, passwordMatches } from './passwords.ts'
 import { Time } from './time.ts'
+import { turnFor } from './turn-for.ts'
 
 const minute = 60_000,
   hour = 60 * minute
@@ -132,7 +134,8 @@ export class Forms extends Context.Service<
         changes = yield* Changes,
         files = yield* Files,
         going = yield* Going,
-        time = yield* Time
+        time = yield* Time,
+        turn = turnFor(changes, yield* Crowd)
       // Kept apart, so that many visitors cannot push out what is counted for a form.
       const both = (lasts: number) => ({ visitor: new Limits(lasts), form: new Limits(lasts) }),
         tried = both(15 * minute),
@@ -260,7 +263,7 @@ export class Forms extends Context.Service<
         setPassword: Effect.fn('Forms.setPassword')(function* (actor, base, key, password) {
           const hash = password === null ? null : yield* hashPassword(password)
           // Every refusal comes before the one thing that is written.
-          return yield* changes.alone(base, () =>
+          return yield* turn(actor, base, () =>
             Effect.gen(function* () {
               const open = yield* bases.open(actor, base, 'editor')
               if (open.limited) return yield* notAll('you cannot set up its forms. Ask an owner')

@@ -14,11 +14,13 @@ import { newId } from '../rules/tokens.ts'
 import { type Alarm, makeAlarm } from './alarm.ts'
 import { Bases } from './bases.ts'
 import { Changes } from './changes.ts'
+import { Crowd } from './crowd.ts'
 import { Going } from './going.ts'
 import { Limits } from './limits.ts'
 import { mayPassOn } from './passing-on.ts'
 import { type Read, Sources } from './sources.ts'
 import { Time } from './time.ts'
+import { turnFor } from './turn-for.ts'
 
 /** Changes that come within this time are one update. */
 const settles = 2_000,
@@ -120,6 +122,7 @@ export class Syncs extends Context.Service<
         going = yield* Going,
         sources = yield* Sources,
         time = yield* Time,
+        turn = turnFor(changes, yield* Crowd),
         asks = new Limits(60_000),
         running = new Set<string>(),
         /** The syncs that led to the next run of one, if no person did. */
@@ -425,7 +428,7 @@ export class Syncs extends Context.Service<
             by: Author = { by: actor.person.id, byName: actor.shownAs, via: actor.via, session: 'sync' },
             source: Source = { kind: from.kind, name: read.name, ...(keeps === true ? { keeps } : {}) }
           const change = yield* orNo(
-            changes.alone(base, ({ write }) =>
+            turn(actor, base, ({ write }) =>
               Effect.gen(function* () {
                 // Reading takes a while, and a lot can happen meanwhile.
                 yield* mayAdd(actor, base)
@@ -456,7 +459,7 @@ export class Syncs extends Context.Service<
         change: Effect.fn('Syncs.change')(function* (actor, base, table, { view, csv, keeps }) {
           const viewNow = view === undefined ? undefined : yield* orNo(sources.viewAsked(actor, base, view))
           // Every refusal comes before the one thing that is written.
-          const one = yield* changes.alone(base, () =>
+          const one = yield* turn(actor, base, () =>
             Effect.gen(function* () {
               const one = yield* known(actor, base, table),
                 old = originIn(one)
