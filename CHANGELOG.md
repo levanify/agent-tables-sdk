@@ -12,8 +12,8 @@ nothing to do for an upgrade. To go back, start 0.10.0 with the same database.
   start now.
 - A form that could not be sent says why.
 - **In your own server**, `app` of `createTables` is no longer an app of Hono, and has no `get`, `use` or `route`. It
-  has `fetch`, `request` and `routes`. Put your pages in an app of your own, and give it the rest: `mine.all('*', (c) =>
-  app.fetch(c.req.raw, c.env))`. `c.env` tells visitors apart.
+  has `fetch`, `request` and `routes`. Put your pages in an app of your own, and give it the rest:
+  `mine.all('*', (c) => app.fetch(c.req.raw, c.env))`. `c.env` tells visitors apart.
 - **In your own server**, `@agent-tables/server/effect` is new, for programs with Effect. Everything else in
   `@agent-tables/server` keeps its name and its promises.
 - **In your own pages**, what `LiveBase` or `MemoryBase` could not do fails with a `NotDone`. It is an `Error` with the
