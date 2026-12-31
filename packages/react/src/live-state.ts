@@ -43,7 +43,7 @@ export interface Model {
   readonly notices: BaseView['notices']
   readonly connected: boolean
   readonly closed: BaseView['closed']
-  /** The page shows something else now. */
+  /** The page shows something else now. What was written before is still sent. */
   readonly hasLeft: boolean
 }
 export type Message =
@@ -113,17 +113,20 @@ export const modelOf = ({ title, role, limited, revision }: Omit<Loaded, 'base'>
 
 export const update = (model: Model, message: Message): Next => goOn(react(model, message))
 
-/** Whether nothing more may be sent or written. */
+/** Whether nothing more may be written. */
 export const isOver = ({ closed, hasLeft }: Model): boolean => closed !== undefined || hasLeft
 
-/** Sends what is next, if nothing else is on its way. */
+/** Sends what is next, if nothing else is on its way. That goes on after the page has left the base. */
 function goOn([model, commands]: Next): Next {
-  const { sending } = model
-  if (sending?.isAnswered === true)
-    return isOver(model) || !model.waiting.some(({ changeId }) => changeId === sending.changeId)
-      ? goOn([{ ...model, sending: undefined }, commands])
-      : [model, commands]
-  if (isOver(model)) {
+  const { sending, closed, hasLeft } = model
+  if (sending?.isAnswered === true) {
+    const { changeId } = sending,
+      next = { ...model, sending: undefined }
+    if (closed !== undefined || !model.waiting.some((one) => one.changeId === changeId)) return goOn([next, commands])
+    // Nobody hears the changes of others any more, so there is nothing to wait for.
+    return hasLeft ? goOn([drop(next, changeId), [...commands, { do: 'drop', changeId }]]) : [model, commands]
+  }
+  if (closed !== undefined) {
     // What has no answer yet gets one, or is given up. What waits stays to be read.
     const steps = model.undoes === undefined && sending === undefined ? [] : model.steps
     return [{ ...model, steps }, commands]

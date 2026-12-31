@@ -28,6 +28,8 @@ type Shown =
   | { readonly at: 'nowhere'; readonly why: string; readonly isAlone?: boolean }
 
 let open: LiveBase | undefined, visited: VisitedView | undefined
+/** Bases that this page left. Some of what was written there may still be on its way. */
+const left = new Set<LiveBase>()
 /** Other sites can show the page at /embed/. So nothing is there that needs an account. */
 const isEmbedded = /^\/embed(\/|$)/.test(location.pathname)
 /** Whether there are others to share with. */
@@ -80,7 +82,11 @@ async function look(): Promise<Shown> {
   }
 }
 function leave(): void {
-  open?.close()
+  for (const base of left) if (base.view().waiting === 0) left.delete(base)
+  if (open !== undefined) {
+    open.close()
+    left.add(open)
+  }
   open = undefined
   visited?.close()
   visited = undefined
@@ -104,7 +110,8 @@ function follow(): void {
 }
 addEventListener('hashchange', follow)
 addEventListener('beforeunload', (event) => {
-  if (open !== undefined && open.view().waiting > 0) event.preventDefault()
+  const isWaiting = (base: LiveBase) => base.view().closed === undefined && base.view().waiting > 0
+  if ((open !== undefined && open.view().waiting > 0) || [...left].some(isWaiting)) event.preventDefault()
 })
 
 export function App(): ReactNode {

@@ -422,3 +422,18 @@ test('an answer that breaks off is no refusal: the edit is sent again, and done 
   expect([await kept(), shown(ann)]).toEqual([{ r_1: 'Roof' }, { r_1: 'Roof' }])
   expect((await history()).filter((says) => says === 'Add a door')).toHaveLength(1)
 })
+test('whoever leaves the base while several edits wait finds all of them again', async () => {
+  const { ann, page, ways, kept } = await setUp(),
+    { opened, open } = gate()
+  ways.ann.push(async (send) => {
+    await opened
+    return send()
+  })
+  ann.edit([add('r_2', 'Door')], 'Add a door')
+  ann.edit([write('r_2', 'Red door')], 'Paint it')
+  ann.edit([add('r_3', 'Wall')], 'Add a wall')
+  ann.close()
+  open()
+  await vi.waitFor(async () => expect(await kept()).toEqual({ r_1: 'Roof', r_2: 'Red door', r_3: 'Wall' }), 4_000)
+  expect(shown(await page('ann'))).toEqual({ r_1: 'Roof', r_2: 'Red door', r_3: 'Wall' })
+})

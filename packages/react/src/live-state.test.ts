@@ -160,6 +160,19 @@ test('whoever has no access any more sends nothing, and what they wrote stays to
   // The answer to what was on its way still counts.
   expect(waits(after(now, savedAt('a', 4)).now)).toEqual(['b'])
 })
+test('whoever leaves writes nothing more, and what waits is still sent, one after another', () => {
+  const { now, did } = after(
+    ...([start, edited('a'), edited('b'), { is: 'step', way: 'undo', changeId: 's' }, { is: 'left' }] as const),
+  )
+  expect(did).toEqual(['send a', 'hang up'])
+  // The change of somebody else that was first never comes.
+  const one = after(now, savedAt('a', 5))
+  expect([one.did, waits(one.now)]).toEqual([['drop a', 'send b'], ['b']])
+  const two = after(one.now, { is: 'not reached' }, savedAt('b', 6))
+  expect([two.did, waits(two.now)]).toEqual([['drop b', 'step h_b'], []])
+  expect(after(two.now, { is: 'step', way: 'undo', changeId: 't' }).now.steps).toHaveLength(1)
+  expect(after(one.now, { is: 'signed out' }, { is: 'given up', what: 'send' })).toMatchObject({ did: ['hang up'] })
+})
 test('other news', () => {
   const event = (one: Extract<Message, { is: 'heard' }>['event']): Message => ({ is: 'heard', event: one })
   const ben = { id: 'u_ben', name: 'Ben' }

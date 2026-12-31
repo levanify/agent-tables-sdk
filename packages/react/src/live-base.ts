@@ -165,6 +165,7 @@ export class LiveBase implements BaseHost {
     const people = await peopleOf(this.#address).catch(() => undefined)
     if (people !== undefined) this.#happened({ is: 'people known', people })
   }
+  /** Ends what is shown. Edits that wait are still sent, for as long as the page is open. */
   readonly close = (): void => this.#happened({ is: 'left' })
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -420,15 +421,17 @@ export class LiveBase implements BaseHost {
     return this.#until(({ steps }) => !steps.some((step) => step.changeId === changeId))
   }
   /**
-   * Asks until there is an answer, or until the base is closed. The server does a change once, however often it is
+   * Asks until there is an answer, or until this person may not any more. The server does a change once, however often it is
    * sent. A request that has begun is never cut off, because what somebody typed is in it.
    */
   readonly #ask = (what: 'changes' | 'undo', body: unknown, told: (answer: Answer | undefined) => Message) =>
     Effect.suspend(() =>
-      isOver(this.#model) ? Effect.succeed(undefined) : tryToSend(`${this.#address}/${what}`, posting(body)),
+      this.#model.closed !== undefined
+        ? Effect.succeed(undefined)
+        : tryToSend(`${this.#address}/${what}`, posting(body)),
     ).pipe(
       Effect.flatMap((came) => {
-        if (isOver(this.#model) && came === undefined) return Effect.succeed(undefined)
+        if (this.#model.closed !== undefined && came === undefined) return Effect.succeed(undefined)
         const answer = answerIn(came)
         if (answer !== undefined) return Effect.succeed(answer)
         if (came?.status === 401) this.#happened({ is: 'signed out' })
