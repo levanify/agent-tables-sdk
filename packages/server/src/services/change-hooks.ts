@@ -103,10 +103,10 @@ export class ChangeHooks extends Context.Service<
 
       const send = (row: Readonly<Record<string, unknown>>, settled: Effect.Effect<void>) => {
         const [id, hook, body, tries] = [String(row.id), String(row.hook), String(row.body), Number(row.tries)]
-        return Effect.gen(function* () {
+        const reach = Effect.gen(function* () {
           const may = yield* mayHear(String(row.base), String(row.person)),
             at = String(Math.floor((yield* time.now) / 1_000))
-          const answer: Answer | undefined = !may
+          return !may
             ? { problem: 'Whoever added this may no longer have the changes of this base', status: 410 }
             : yield* post.send({
                 method: 'POST',
@@ -119,7 +119,10 @@ export class ChangeHooks extends Context.Service<
                 },
                 body,
               })
-          if (answer === undefined || (yield* post.isStopping)) return
+        })
+        const note = Effect.fnUntraced(function* (answer: Answer | undefined) {
+          // What arrived is noted also while the server stops, or it would be sent again. All else waits as it was.
+          if (answer === undefined || (answer.problem !== undefined && (yield* post.isStopping))) return
           const { problem, status } = answer,
             wait = waits[tries]
           if (problem === undefined) yield* db.run('DELETE FROM reports WHERE id = $1', [id])
@@ -135,7 +138,11 @@ export class ChangeHooks extends Context.Service<
             ])
           sending.delete(hook)
           yield* settled
-        }).pipe(Effect.ignoreCause({ log: 'Error', message: `Report ${id} could not be noted:` }))
+        })
+        // Nothing comes between the answer and its note.
+        return Effect.uninterruptibleMask((restore) => Effect.flatMap(restore(reach), note)).pipe(
+          Effect.ignoreCause({ log: 'Error', message: `Report ${id} could not be noted:` }),
+        )
       }
 
       return ChangeHooks.of({
