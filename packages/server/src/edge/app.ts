@@ -45,9 +45,7 @@ function secured(response: Response, path: string, all: Readonly<Record<string, 
   return new Response(body, { status, statusText, headers })
 }
 
-const plainText = (text: string, status = 200) =>
-  Effect.succeed(new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=UTF-8' } }))
-const healthz = route('GET', '/healthz', () => plainText('ok'))
+const healthz = route('GET', '/healthz', () => Effect.succeed(new Response('ok')))
 /** An address without a # for the pages of a base, to hand around. */
 const appPage = route('GET', '/app/:base/:page?', (ask) => {
   const place = [part(ask, 'base'), part(ask, 'page')].filter((one) => one !== '').map(encodeURIComponent)
@@ -91,7 +89,9 @@ const missing = (ask: Question) => {
     ? refuse('not_there', 'There is nothing here. See /v1/openapi.json')
     : isAt('/api')
       ? refuse('not_there', 'There is nothing at this address')
-      : plainText('404 Not Found', 404)
+      : Effect.succeed(
+          new Response('404 Not Found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=UTF-8' } }),
+        )
   return answered(ask, Effect.andThen(doors.doorOf(ask), said))
 }
 /** Nobody keeps what /v1 answers. */
