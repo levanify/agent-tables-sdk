@@ -1,6 +1,6 @@
 /** What several actions give back. */
 import { heldFile } from '@agent-tables/engine'
-import { int, keeping } from '@agent-tables/engine/schema'
+import { int, keeping, list, text } from '@agent-tables/engine/schema'
 import { Schema } from 'effect'
 
 /** An object of which only these fields are promised, because what else is in it depends on the base. */
@@ -12,6 +12,8 @@ export const optional = Schema.optional
 /** The name that a base calls a file by can be any text, as `heldFile` gives it. */
 export const file = Schema.Struct({ ...heldFile.fields, name: Schema.String })
 export const newBase = Schema.Struct({ base: Schema.String, revision: int, address: Schema.String })
+/** The places in the trash that somebody wants back. */
+export const trashItems = list(text(200), 1_000, 1)
 /** One change that was saved. */
 export const changed = { revision: int, change: Schema.String }
 /** What `save` gives. */

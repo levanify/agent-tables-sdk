@@ -2,7 +2,7 @@ import { type HeldFile, packFile, type RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test, vi } from 'vitest'
 import { type Clock, realClock } from './clock.ts'
 import { crew } from './crew.ts'
-import type { FileLimits } from './files.ts'
+import type { FileLimits } from './rules/files.ts'
 import { quiet, serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'

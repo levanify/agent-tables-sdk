@@ -11,7 +11,7 @@ import {
   type ToolResult,
 } from '@agent-kit/product/effect'
 import { loosely } from '@agent-tables/engine/schema'
-import { Effect, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import manifest from '../../package.json' with { type: 'json' }
 import { broken, Elsewhere } from '../actions/action.ts'
 import { actions } from '../actions/index.ts'
@@ -89,13 +89,8 @@ export const makeTables = <const Actions extends readonly Action<unknown>[]>(all
 export const tables = makeTables(actions)
 
 /** Text stays text. Anything else in a query is JSON, such as filter={"rules":[{"field":"Stage","test":"is","value":"Lead"}]}. */
-function valueIn(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return text
-  }
-}
+const inJson = Schema.decodeUnknownResult(Schema.UnknownFromJsonString)
+const valueIn = (text: string): unknown => Result.getOrElse(inJson(text), () => text)
 const textFields = new Set([
   ...['base', 'table', 'view', 'search', 'by', 'change', 'workflow', 'record', 'field', 'find', 'replace'],
   ...['link', 'operationKey'],

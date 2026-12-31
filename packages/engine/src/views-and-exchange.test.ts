@@ -1,5 +1,5 @@
-import { Effect } from 'effect'
 import { expect, test } from 'vitest'
+import { attempt, baseIn, crm, fieldNamed, made, tableNamed, viewIn, worked } from './base.testing.ts'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { cell, textOf } from './cells.ts'
 import { idsFrom, type RawEdit, request } from './change.ts'
@@ -8,16 +8,11 @@ import { describeBase } from './describe.ts'
 import { readExcel, tablesFromSheets, writeBaseExcel, writeExcel } from './excel.ts'
 import { packFile } from './files.ts'
 import { columnMade, columnsFor, importInto } from './import.ts'
-import { type Base, base as baseShape, emptyBase, fieldsOf, recordsOf, view } from './model.ts'
+import { type Base, emptyBase, fieldsOf, recordsOf } from './model.ts'
 import { type Outlined, outlineOf } from './outline.ts'
 import { planOf, wouldLoop } from './plan.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
-import { stored } from './schema.ts'
-import { attempt, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
-import { unzip, zipped } from './zip.ts'
-
-const writeZip = (files: Parameters<typeof zipped>[0]) => Effect.runPromise(zipped(files))
-const readZip = (...given: Parameters<typeof unzip>) => Effect.runPromise(unzip(...given))
+import { readZip, writeZip } from './zip.testing.ts'
 
 function good<Value>(value: Value | Refusal): Value {
   if (isRefusal(value)) throw new Error(value.message)
@@ -260,7 +255,7 @@ test('a field that is deleted or changes its kind does not break the views that 
 })
 test('a view saved before these settings were there still opens', () => {
   const old = { id: 'v_1', name: 'Old', order: 1, kind: 'timeline', sorts: [], hidden: [], widths: {}, start: 'f_1' }
-  expect(stored(view)(old)).toEqual(old)
+  expect(viewIn(old)).toEqual(old)
 })
 
 const stock = made(emptyBase, {
@@ -510,7 +505,7 @@ test('a base goes out as JSON without people or secrets, and comes back whole', 
   for (const secret of ['Ann', 'u_ann', 'Between us', 'hush', 'token', 'abc']) expect(text).not.toContain(secret)
   const { title, base } = good(baseFromFile(JSON.parse(text), 'Ben'))
   expect(title).toBe('Sales')
-  expect(stored(baseShape)(base)).toEqual(base)
+  expect(baseIn(base)).toEqual(base)
   const without = (rows: readonly Record<string, string>[]) => rows.map(({ 'Made by': _, ...rest }) => rest)
   expect(without(shown(base, 'People'))).toEqual(without(shown(full, 'People')))
   expect(shown(base, 'People')[0]?.['Made by']).toBe('Ben')

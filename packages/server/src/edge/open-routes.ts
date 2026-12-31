@@ -4,11 +4,13 @@ import { loosely, text } from '@agent-tables/engine/schema'
 import { Effect, Schema } from 'effect'
 import { broken } from '../actions/action.ts'
 import { Site } from '../actions/site.ts'
-import type { Door } from '../forms.ts'
-import { Automation, Forms, ViewLinks } from '../moving.ts'
 import { headersFor } from '../rules/files.ts'
+import { Automation } from '../services/automation.ts'
 import { Crowd } from '../services/crowd.ts'
 import { Files } from '../services/files.ts'
+import type { Door } from '../services/forms.ts'
+import { Forms } from '../services/forms.ts'
+import { ViewLinks } from '../services/view-links.ts'
 import {
   checked,
   csvFile,
@@ -91,7 +93,7 @@ export const formRoutes = [
       yield* forms.open(at)
       const sent = yield* held(ask, 2 * kilobyte * kilobyte),
         { answers } = yield* bodyIn(sent.text, Schema.Struct({ answers: Schema.Record(Schema.String, Schema.Json) }))
-      return json(yield* forms.submit(at, answers))
+      return yield* done(forms.submit(at, answers))
     }),
   ),
 ]

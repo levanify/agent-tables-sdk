@@ -1,5 +1,6 @@
 import { Schema } from 'effect'
 import { describe, expect, test } from 'vitest'
+import { attempt, crm, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { chartOf, dotsOf, figureOf, rowsOf } from './charts.ts'
 import { describeBase } from './describe.ts'
 import { mended } from './edits/forms.ts'
@@ -16,7 +17,6 @@ import {
 } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { stored } from './schema.ts'
-import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 
 const id = (name: string, base = crm) => fieldNamed(base, 'People', name).id
 const option = (field: string, name: string, base = crm): string => {

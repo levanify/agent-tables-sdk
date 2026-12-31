@@ -1,7 +1,7 @@
 /** What an agent or a program can do. The MCP tools, the HTTP API and its description are all made from these. */
 import { action, type Reply, refusal } from '@agent-kit/product/effect'
 import { type Fields, inputOf } from '@agent-tables/engine/schema'
-import { Cause, Context, Effect, Option, Schema } from 'effect'
+import { Cause, Context, Effect, Exit, Option, Schema } from 'effect'
 import { type Fails, type Outage, refusals, refuse } from '../data/refusals.ts'
 import { type Agent as AgentShape, mayOnlyRead } from '../rules/people.ts'
 import { printOf } from '../rules/tokens.ts'
@@ -46,7 +46,9 @@ const isOutage = (error: { readonly _tag: string }): error is Outage => Object.h
 export const outward = <A, E extends { readonly _tag: string }, R>(
   work: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, Exclude<E, Outage> | Elsewhere | Broken, R> =>
-  Effect.catchCause(work, (cause): Effect.Effect<never, Exclude<E, Outage> | Elsewhere | Broken> => {
+  Effect.flatMap(Effect.exit(work), (exit): Effect.Effect<A, Exclude<E, Outage> | Elsewhere | Broken> => {
+    if (Exit.isSuccess(exit)) return exit
+    const { cause } = exit
     // Who asked went away, or the server stops.
     if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt
     const error = Option.getOrUndefined(Cause.findErrorOption(cause))

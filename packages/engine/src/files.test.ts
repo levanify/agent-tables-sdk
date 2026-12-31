@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { ann, attempt, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { cell, textOf } from './cells.ts'
 import { idsFrom } from './change.ts'
 import { writeCsv } from './csv.ts'
@@ -9,7 +10,6 @@ import { type Base, base as baseShape, emptyBase } from './model.ts'
 import { query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { stored } from './schema.ts'
-import { ann, attempt, fieldNamed, made, tableNamed } from './testing.ts'
 import type { Json } from './tree.ts'
 import { carryOut } from './workflows.ts'
 

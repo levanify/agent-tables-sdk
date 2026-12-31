@@ -565,9 +565,7 @@ test('no action gives somebody anything that is hidden from them, whatever they 
   const key1 = await key(ben),
     call = await agent(app, key1)
   // What reads goes first, before anything is changed.
-  const reads = ({ scope }: { readonly scope: string }) => Number(scope === 'read')
-  for (const action of actions.toSorted((a, b) => reads(b) - reads(a))) {
-    const { name, input, scope, method, path = '' } = action
+  for (const { name, input, scope, method, path = '/' } of actions.toSorted((a, b) => a.scope.localeCompare(b.scope))) {
     if (name === 'import_base' || name === 'create_base') continue
     const { properties = {}, required = [] } = inputJsonSchema(input) as { properties?: object; required?: string[] }
     const known = Object.keys(properties).filter((part) => part !== 'changeId' && parts[part] !== undefined)

@@ -7,6 +7,7 @@ import {
   type Done,
   inverse,
   isRefusal,
+  mentionsIn,
   type Put,
   type RawEdit,
   type Refusal,
@@ -15,7 +16,20 @@ import {
   request,
   sameRules,
   type Table,
+  takenBack,
+  type trashName,
 } from '@agent-tables/engine'
+
+/** What was deleted, newest first. */
+export interface Trash {
+  readonly items: readonly (ReturnType<typeof trashName> & {
+    readonly item: string
+    readonly byName: string
+    readonly at: string
+  })[]
+  readonly count: number
+  readonly next?: number
+}
 
 /** Who a change is by. Forms and workflows have no account. */
 export interface Author {
@@ -73,4 +87,24 @@ export const isGone = (base: Base, place: string): boolean => {
   const [, table = '', part, id = ''] = place.split('/'),
     now = base.tables[table]
   return (part === undefined ? now : now?.[part as 'records' | 'fields' | 'views'][id]) === undefined
+}
+/** The people that a change names in comments, and that were not named there before. */
+export function newlyMentioned(before: Base, after: Base, puts: readonly Put[]): readonly string[] {
+  const comments = new Set(puts.flatMap(({ at }) => (at.startsWith('comments/') ? [at.split('/')[1] ?? ''] : [])))
+  return [...comments].flatMap((id) => {
+    const old = mentionsIn(before.comments[id]?.text ?? '')
+    return mentionsIn(after.comments[id]?.text ?? '').filter((person) => !old.includes(person))
+  })
+}
+/** The base before these changes, which are given from old to new. */
+export function allTakenBack(now: Base, changes: readonly Change[]): Done | Refusal {
+  const puts: Put[] = []
+  let base = now
+  for (const change of changes.toReversed()) {
+    const done = takenBack(base, change)
+    if (isRefusal(done)) return done
+    puts.push(...done.puts)
+    base = done.base
+  }
+  return { base, puts }
 }

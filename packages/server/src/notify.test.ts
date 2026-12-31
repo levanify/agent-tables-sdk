@@ -3,7 +3,7 @@ import type { HeldFile, InboxItem, RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test, vi } from 'vitest'
 import { crew } from './crew.ts'
 import type { createTables } from './index.ts'
-import type { Mail } from './mail.ts'
+import type { Mail } from './services/mail.ts'
 import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',

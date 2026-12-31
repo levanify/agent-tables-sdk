@@ -71,8 +71,8 @@ export const checked = <T>(
   Result.isSuccess(read)
     ? Effect.succeed(read.success)
     : refuse('invalid', explain(read.failure)[0]?.message ?? 'Check what you sent')
-export const parsed = (text: string): Effect.Effect<unknown, Invalid> =>
-  Effect.try({ try: (): unknown => JSON.parse(text), catch: () => notJson })
+const inJson = Schema.decodeUnknownEffect(Schema.UnknownFromJsonString)
+export const parsed = (text: string): Effect.Effect<unknown, Invalid> => Effect.mapError(inJson(text), () => notJson)
 export const sentJson = Effect.flatMap(Sent, ({ text }) => parsed(text))
 /** Fields that are not known are left out. */
 export const body = <T>(shape: Schema.ConstraintDecoder<T>) =>

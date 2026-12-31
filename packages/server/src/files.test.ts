@@ -7,8 +7,8 @@ import { type HeldFile, packFile, type RawEdit } from '@agent-tables/engine'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { afterEach, expect, test, vi } from 'vitest'
 import { crew } from './crew.ts'
-import type { FileLimits } from './files.ts'
 import { type Bucket, bucketFrom, type createTables } from './index.ts'
+import type { FileLimits } from './rules/files.ts'
 import { closing, serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
@@ -251,6 +251,20 @@ test('a file that never got into a record goes after a day, and one that did sta
   expect((await ann.get(base, unused.id)).status).toBe(404)
   expect((await ann.get(base, alone.id)).status).toBe(404)
   expect(await (await ann.get(base, used.id)).text()).toBe('same')
+})
+test('files that waited too long take no room, also when one of two uploads at once is refused', async () => {
+  const { ann, base } = await shared({ fileLimits: { file: 200, base: 150 } })
+  const old = (await ann.upload(base, 'old.txt', 'x'.repeat(150))).file
+  expect((await ann.upload(base, 'new.txt', 'y'.repeat(100))).status).toBe(413)
+  vi.useFakeTimers({ now: Date.now() + 25 * 60 * 60 * 1000, toFake: ['Date'] })
+  // Refused, so nothing is tidied, and still the old one is not in the way of the next.
+  expect((await ann.upload(base, 'large.txt', 'z'.repeat(160))).status).toBe(413)
+  const both = await Promise.all(['a', 'b'].map((one) => ann.upload(base, `${one}.txt`, one.repeat(100))))
+  expect(both.map(({ status }) => status).toSorted()).toEqual([200, 413])
+  expect((await ann.get(base, old.id)).status).toBe(404)
+  const kept = both.find(({ status }) => status === 200)?.file
+  expect((await (await ann.get(base, kept?.id ?? '')).text()).length).toBe(100)
+  expect((await ann.upload(base, 'small.txt', 'x'.repeat(50))).status).toBe(200)
 })
 test('files go to a bucket if one is set, and edits do not', async () => {
   const objects = new Map<string, Buffer>()

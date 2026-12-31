@@ -7,6 +7,7 @@ import { claude, openStore, peopleOf, smtpMail } from '@agent-tables/server'
 import { tablesApp, tablesLayer } from '@agent-tables/server/effect'
 import { Console, Context, Effect, Layer } from 'effect'
 import { linkSecretBeside, ownerKeyBeside } from './kept.ts'
+import { cutOff, lastAnswers } from './last-answers.ts'
 import { pageFiles } from './page-files.ts'
 import { readSettings, WrongSetting } from './settings.ts'
 
@@ -84,10 +85,12 @@ const listening = Effect.gen(function* () {
   const start = yield* Start,
     { port, host, origin, ownerKey, maps } = start,
     at = new URL(origin).origin
-  if (isDev) yield* beside((yield* serve(tablesApp(at), { port: 0, host: '127.0.0.1' })).port, start)
-  else yield* serve(tablesApp(at, pageFiles(resolve(root, 'dist'), maps)), { port, host })
+  if (isDev)
+    yield* beside((yield* serve(cutOff(tablesApp(at)), { port: 0, host: '127.0.0.1', lastAnswers })).port, start)
+  else yield* serve(cutOff(tablesApp(at, pageFiles(resolve(root, 'dist'), maps))), { port, host, lastAnswers })
   // In one piece, so that who waits for the address has the key with it.
   const key = ownerKey === undefined ? [] : [`Sign in with this key: ${ownerKey}`]
   yield* Console.log([`Agent Tables is at ${origin}`, ...key].join('\n'))
 })
-runProduct(listening, services, { longestStop: '10 seconds', logs: 'whole' })
+// The last answers get five seconds, and then what still goes on, such as an email, gets ten.
+runProduct(listening, services, { longestStop: '16 seconds', logs: 'whole' })

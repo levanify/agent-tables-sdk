@@ -99,6 +99,26 @@ test('the strongest of what lets somebody in counts, and only owners share', asy
   const { shares } = (await as(ben, 'GET', `${path}/sharing`)).body
   expect(JSON.stringify(shares)).toContain('Everyone in Studio'.slice(-6))
 })
+test('somebody who may not do what they ask is still known in the base after it', async () => {
+  const { people, home, ann, share, as, path } = await setUp()
+  expect(await share(`organization:${home}`, 'viewer')).toBe(200)
+  const known = async (id: string) =>
+    (await as(ann, 'GET', `${path}/people`)).body.people.find((one: { id: string }) => one.id === id)
+  expect(await known(ann.id)).toBeDefined()
+  for (const [name, method, at, body] of [
+    ['cy', 'DELETE', '', undefined],
+    ['dee', 'PATCH', '', { title: 'Mine' }],
+    ['eli', 'POST', '/form-passwords', { form: 'm_ask', password: 'open sesame' }],
+    ['fay', 'POST', '/links', { table: 'People', view: 'All records' }],
+    ['gus', 'POST', '/ai', { table: 'People', field: 'Name', records: ['r_ada'] }],
+    ['hal', 'PATCH', '/syncs/People', { keeps: true }],
+  ] as const) {
+    const one = people.person(name, home)
+    expect(await known(one.id)).toBeUndefined()
+    expect((await as(one, method, `${path}${at}`, body)).status).toBe(403)
+    expect(await known(one.id)).toEqual({ id: one.id, name })
+  }
+})
 test('a base always keeps an owner, and is never open to everybody', async () => {
   const { home, ann, share, reads } = await setUp()
   expect(await share(ann.in(home), null)).not.toBe(200)

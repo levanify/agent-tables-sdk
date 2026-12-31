@@ -2,6 +2,7 @@
  * Every address of the server, and what each request passes before it gets to one: the headers, /access, where a page is,
  * who asks, how much they send, and then the route. No other spelling of an address is one.
  */
+import { STATUS_CODES } from 'node:http'
 import { People } from '@agent-access/client/effect'
 import { httpApp, type Route, respond, route, within } from '@agent-kit/product/effect'
 import { Effect } from 'effect'
@@ -34,7 +35,9 @@ const securityHeaders = (origin: string) => ({
 })
 /** Goes on every answer, also on those of Agent Access, whose headers cannot be changed. */
 function secured(response: Response, path: string, all: Readonly<Record<string, string>>): Response {
-  const { status, statusText, body } = response,
+  const { status, body } = response,
+    // Node would send the status without its words.
+    statusText = response.statusText || (STATUS_CODES[status] ?? ''),
     headers = new Headers(response.headers)
   for (const [name, value] of Object.entries(all)) headers.set(name, value)
   headers.delete('X-Powered-By')
@@ -42,7 +45,9 @@ function secured(response: Response, path: string, all: Readonly<Record<string, 
   return new Response(body, { status, statusText, headers })
 }
 
-const healthz = route('GET', '/healthz', () => Effect.succeed(new Response('ok')))
+const plainText = (text: string, status = 200) =>
+  Effect.succeed(new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=UTF-8' } }))
+const healthz = route('GET', '/healthz', () => plainText('ok'))
 /** An address without a # for the pages of a base, to hand around. */
 const appPage = route('GET', '/app/:base/:page?', (ask) => {
   const place = [part(ask, 'base'), part(ask, 'page')].filter((one) => one !== '').map(encodeURIComponent)
@@ -86,9 +91,7 @@ const missing = (ask: Question) => {
     ? refuse('not_there', 'There is nothing here. See /v1/openapi.json')
     : isAt('/api')
       ? refuse('not_there', 'There is nothing at this address')
-      : Effect.succeed(
-          new Response('404 Not Found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=UTF-8' } }),
-        )
+      : plainText('404 Not Found', 404)
   return answered(ask, Effect.andThen(doors.doorOf(ask), said))
 }
 /** Nobody keeps what /v1 answers. */

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { attempt, crm, fieldNamed, made, tableNamed, worked } from './base.testing.ts'
 import { cell, describeBase, formulaFunctions, isRefusal, recordsOf, textOf } from './index.ts'
-import { attempt, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 
 const withField = (formula: string, base = crm, name = 'X') =>
   made(base, { edit: 'addField', table: 'People', field: { name, kind: 'formula', formula } })

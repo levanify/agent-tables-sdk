@@ -2,7 +2,7 @@
 import { mcpRoute, type Route } from '@agent-kit/product/effect'
 import { explain, loosely } from '@agent-tables/engine/schema'
 import { Effect, Result, Schema } from 'effect'
-import { Sent } from './answers.ts'
+import { notJson, Sent } from './answers.ts'
 import { Entrance } from './doors.ts'
 import { panel } from './panel.ts'
 import { tables } from './programs.ts'
@@ -26,22 +26,24 @@ const listed = Schema.decodeUnknownResult(
   Schema.fromJsonString(Schema.Struct({ method: Schema.Literals(['initialize', 'tools/list', 'resources/list']) })),
 )
 const about = Schema.decodeUnknownResult(
-  Schema.Struct({
-    result: Schema.Struct({
-      protocolVersion: Schema.optionalKey(Schema.Json),
-      capabilities: Schema.optionalKey(
-        Schema.Struct({ resources: Schema.optionalKey(Schema.Json), tools: Schema.optionalKey(Schema.Json) }),
-      ),
-      serverInfo: Schema.optionalKey(Schema.Json),
-      instructions: Schema.optionalKey(Schema.Json),
-      tools: Schema.optionalKey(Schema.Json),
-      resources: Schema.optionalKey(
-        Schema.Array(Schema.Struct({ uri: Schema.String, name: Schema.String, mimeType: Schema.String })),
-      ),
+  Schema.fromJsonString(
+    Schema.Struct({
+      result: Schema.Struct({
+        protocolVersion: Schema.optionalKey(Schema.Json),
+        capabilities: Schema.optionalKey(
+          Schema.Struct({ resources: Schema.optionalKey(Schema.Json), tools: Schema.optionalKey(Schema.Json) }),
+        ),
+        serverInfo: Schema.optionalKey(Schema.Json),
+        instructions: Schema.optionalKey(Schema.Json),
+        tools: Schema.optionalKey(Schema.Json),
+        resources: Schema.optionalKey(
+          Schema.Array(Schema.Struct({ uri: Schema.String, name: Schema.String, mimeType: Schema.String })),
+        ),
+      }),
+      jsonrpc: Schema.Json,
+      id: Schema.Json,
     }),
-    jsonrpc: Schema.Json,
-    id: Schema.Json,
-  }),
+  ),
   { onExcessProperty: 'error' },
 )
 /** The version whose requests say by themselves what a client can. It has texts of its own. */
@@ -71,8 +73,9 @@ function wrongIn({ method, params }: typeof message.Type): Wrong | undefined {
 
 /** The parts of an answer in the order in which they were released. */
 const inOrder = Effect.fnUntraced(function* (answer: Response) {
-  const said = answer.status === 200 ? about(yield* Effect.promise(() => answer.clone().json())) : undefined
-  return said !== undefined && Result.isSuccess(said)
+  const text = yield* Effect.tryPromise({ try: () => answer.clone().text(), catch: () => notJson }),
+    said = about(text)
+  return answer.status === 200 && Result.isSuccess(said)
     ? Response.json(said.success, { headers: answer.headers })
     : answer
 })

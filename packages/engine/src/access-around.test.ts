@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest'
+import { made, tableNamed } from './base.testing.ts'
 import { idsFrom, type RawEdit } from './change.ts'
 import { describeBase } from './describe.ts'
 import { limitedRequest, pushesOthers } from './limited.ts'
 import { type Base, emptyBase } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { seenBy } from './sight.ts'
-import { made, tableNamed } from './testing.ts'
 
 const people = { u_ann: { id: 'u_ann', name: 'Ann' }, u_ben: { id: 'u_ben', name: 'Ben' } }
 const text = (name: string, id = `f_${name.toLowerCase()}`) => ({ id, name, kind: 'text' })

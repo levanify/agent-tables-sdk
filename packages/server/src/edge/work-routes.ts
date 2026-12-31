@@ -2,11 +2,12 @@
 import { list, text } from '@agent-tables/engine/schema'
 import { Effect, Schema } from 'effect'
 import { Site } from '../actions/site.ts'
-import { connectionInput } from '../connections.ts'
-import { formPassword } from '../forms.ts'
-import { Automation, Forms, Syncs, ViewLinks } from '../moving.ts'
-import { syncAsked, syncChanged } from '../sync-input.ts'
-import { linkSettings } from '../view-links.ts'
+import { connectionInput } from '../data/work.ts'
+import { syncAsked, syncChanged } from '../rules/sync-input.ts'
+import { Automation } from '../services/automation.ts'
+import { Forms, formPassword } from '../services/forms.ts'
+import { Syncs } from '../services/syncs.ts'
+import { linkSettings, ViewLinks } from '../services/view-links.ts'
 import { body, done, exactBody, json, on, part } from './answers.ts'
 import { Person } from './doors.ts'
 import { base } from './page-routes.ts'
@@ -143,7 +144,7 @@ export const shareRoutes = [
     'DELETE',
     '/api/bases/:id/links/:link',
     Effect.fnUntraced(function* (ask) {
-      return json(yield* (yield* ViewLinks).remove(yield* Person, base(ask), part(ask, 'link')))
+      return yield* done((yield* ViewLinks).remove(yield* Person, base(ask), part(ask, 'link')))
     }),
   ),
   on(

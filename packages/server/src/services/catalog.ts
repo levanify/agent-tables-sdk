@@ -10,12 +10,13 @@ import {
   withoutSources,
 } from '@agent-tables/engine'
 import { Context, Effect, Layer, type Result } from 'effect'
-import { type Fails, orRefuse, refuse } from '../data/refusals.ts'
+import { type Fails, isRefused, orRefuse, refuse } from '../data/refusals.ts'
 import { moment } from '../rules/moments.ts'
 import { type Actor, mayOnlyRead } from '../rules/people.ts'
 import { newId } from '../rules/tokens.ts'
 import { Bases, noBase } from './bases.ts'
 import { Changes } from './changes.ts'
+import { Crowd } from './crowd.ts'
 import { Files } from './files.ts'
 import { OpenBases } from './open-bases.ts'
 import { Turns } from './turns.ts'
@@ -64,6 +65,7 @@ export class Catalog extends Context.Service<
       const db = yield* Database,
         bases = yield* Bases,
         changes = yield* Changes,
+        crowd = yield* Crowd,
         files = yield* Files,
         kept = yield* OpenBases,
         turns = yield* Turns
@@ -135,6 +137,11 @@ export class Catalog extends Context.Service<
             yield* changes.tell(base, { kind })
           }),
         )
+      /** A refusal takes back all of a transaction, and that this person was here has to stay known. */
+      const askedBy = (actor: Actor, base: string, work: Effect.Effect<void, Fails>) =>
+        Effect.tapError(work, (error) =>
+          isRefused(error) ? Effect.asVoid(crowd.enter(base, actor.identity)) : Effect.void,
+        )
       const keepingAnOwner = (base: string, check: Check, work: Effect.Effect<unknown, Fails>) =>
         change(
           base,
@@ -182,23 +189,31 @@ export class Catalog extends Context.Service<
           })
         }),
         rename: (actor, base, title) =>
-          change(
+          askedBy(
+            actor,
             base,
-            'renamed',
-            Effect.andThen(
-              bases.openAll(actor, base, 'editor', 'you cannot rename it. Ask an owner'),
-              db.run('UPDATE bases SET title = $1 WHERE id = $2', [title, base]),
+            change(
+              base,
+              'renamed',
+              Effect.andThen(
+                bases.openAll(actor, base, 'editor', 'you cannot rename it. Ask an owner'),
+                db.run('UPDATE bases SET title = $1 WHERE id = $2', [title, base]),
+              ),
             ),
           ),
         remove: (actor, base) =>
-          change(
+          askedBy(
+            actor,
             base,
-            'deleted',
-            Effect.gen(function* () {
-              yield* bases.access(actor, base, 'owner')
-              const now = yield* moment
-              yield* db.run('UPDATE bases SET deleted = $1 WHERE id = $2', [now, base])
-            }),
+            change(
+              base,
+              'deleted',
+              Effect.gen(function* () {
+                yield* bases.access(actor, base, 'owner')
+                const now = yield* moment
+                yield* db.run('UPDATE bases SET deleted = $1 WHERE id = $2', [now, base])
+              }),
+            ),
           ),
         bringBack: (actor, base) =>
           change(

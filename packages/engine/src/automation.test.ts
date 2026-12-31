@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { appRequest, apps, describeApps, keptIn } from './apps.ts'
+import { ann, attempt, crm, made } from './base.testing.ts'
 import { fileOfBase } from './base-file.ts'
 import { idsFrom } from './change.ts'
 import { describeBase } from './describe.ts'
@@ -7,7 +8,6 @@ import { appNames, type Base, base as baseShape, type Workflow } from './model.t
 import { isRefusal } from './refusal.ts'
 import { reportKinds, reportOf } from './report.ts'
 import { stored } from './schema.ts'
-import { ann, attempt, crm, made } from './testing.ts'
 import type { Json } from './tree.ts'
 import { carryOut, type Script, tryOut, type Way } from './workflows.ts'
 

@@ -3,7 +3,6 @@ import { inspect } from 'node:util'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { examples } from '../action-examples.ts'
 import { actions } from '../actions/index.ts'
-import { company } from '../crash/support.ts'
 import { origin, stockroom } from '../stock.ts'
 
 let room: Awaited<ReturnType<typeof stockroom>>
@@ -56,20 +55,20 @@ test('a page on another site changes nothing with a cookie, however it spells th
   await here.close()
 })
 test('the secret in the address of a webhook or a shared view is not in the log', async () => {
-  const { fetch, database, stop } = await company(),
+  const { app, close } = await room.copy(),
     said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-  await database.close()
+  // Nothing can be read any more.
+  await close()
   for (const [method, path] of [
     ['POST', '/v1/hooks/a_1/w_1/very-secret-words'],
     ['GET', '/api/views/very-secret-words'],
     ['GET', '/api/views/very-secret-words/csv'],
   ] as const)
-    expect((await fetch(path, { method })).status, path).toBe(500)
+    expect((await app.request(path, { method })).status, path).toBe(500)
   const lines = said.mock.calls.map((all) => all.map((one) => inspect(one, { depth: 9 })).join(' '))
   expect(lines.filter((line) => line.includes('/v1/hooks/a_1/w_1/... failed:'))).toHaveLength(1)
   expect(lines.filter((line) => line.includes('/api/views/... failed:'))).toHaveLength(2)
   expect(lines.join('\n')).not.toContain('very-secret-words')
-  await stop().catch(() => undefined)
 })
 test.each(actions.filter(({ name }) => name !== 'edit_outcome'))(
   'what $name gives is what it promises',

@@ -1,9 +1,11 @@
 import { Result } from 'effect'
 import { describe, expect, test } from 'vitest'
+import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed, worked } from './base.testing.ts'
 import { cell, nameOf, textOf } from './cells.ts'
 import { idsFrom, request, undoOf } from './change.ts'
 import { readCsv, tableFromCsv, writeCsv } from './csv.ts'
 import { describeBase, describeRecords, summary } from './describe.ts'
+import { due } from './due.ts'
 import { edits } from './edits/all.ts'
 import { asked, openForm, submission } from './forms.ts'
 import { LocalCopy } from './local-copy.ts'
@@ -11,9 +13,8 @@ import { type Base, base as baseShape, emptyBase, fieldsOf, recordsOf } from './
 import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { stored, strictly } from './schema.ts'
-import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { meet } from './tree.ts'
-import { carryOut, due } from './workflows.ts'
+import { carryOut } from './workflows.ts'
 
 const shown = (base: Base, table: string, record: string, field: string): string => {
   const of = tableNamed(base, table),

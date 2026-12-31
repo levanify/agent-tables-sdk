@@ -4,30 +4,21 @@ import { layerFrom } from '@agent-access/client/effect'
 import type { Bucket, Database } from '@agent-kit/database'
 import { Database as DatabaseLayer } from '@agent-kit/database/effect'
 import { Stopping, webHandler } from '@agent-kit/product/effect'
-import { Deferred, Effect, Layer, ManagedRuntime, References } from 'effect'
+import { Deferred, Effect, Layer, ManagedRuntime } from 'effect'
 import { Site } from './actions/site.ts'
-import { AiFields } from './ai.ts'
-import type { Ai } from './asks.ts'
-import { Automation } from './automation.ts'
-import { type Clock, realClock, timeBy } from './clock.ts'
+import { type Clock, timeBy } from './clock.ts'
 import { tablesApp } from './edge/app.ts'
-import type { FileLimits } from './files.ts'
-import { Forms } from './forms.ts'
-import { Going } from './going.ts'
-import { oldRooms } from './live.ts'
-import type { Mail } from './mail.ts'
-import { aiFieldsFrom, automationFrom, formsFrom, syncsFrom, viewLinksFrom } from './moving.ts'
-import { oldCore } from './old-core.ts'
+import type { Ai } from './rules/asks.ts'
+import type { FileLimits } from './rules/files.ts'
 import type { MapTiles } from './rules/maps.ts'
 import { newToken } from './rules/tokens.ts'
-import { coreLayer } from './services/core.ts'
-import { Going as GoingOn } from './services/going.ts'
-import { Inbox } from './services/inbox.ts'
-import { Rooms } from './services/live.ts'
+import { allOfTables } from './services/all.ts'
+import { Going } from './services/going.ts'
 import { plainLog } from './services/log.ts'
+import type { Mail } from './services/mail.ts'
 import { Time } from './services/time.ts'
-import { Syncs } from './syncs.ts'
-import { ViewLinks } from './view-links.ts'
+
+export { tablesApp }
 
 export interface Settings {
   /** What `openStore` gives. It is closed with everything else. */
@@ -67,10 +58,6 @@ export interface Settings {
   /** For tests, so that nobody has to wait for a schedule. */
   readonly clock?: Clock
 }
-/** How long what is going on may take when the server stops, in milliseconds. */
-const longestEnd = 10_000
-/** The same for a program of its own, which is cut off after ten seconds, with the last answers before it. */
-const longestEndOfProgram = 8_500
 /** What can be put behind any server that gives a `Request` and takes a `Response`. */
 export interface TablesApp {
   /** `incoming` is what Node has about the connection. Without it, visitors without an account are one. */
@@ -83,21 +70,55 @@ export interface TablesApp {
 interface Connection {
   readonly incoming?: { readonly socket?: { readonly remoteAddress?: string | undefined } }
 }
-/** The same with a database of effects beside that of promises. Both are the same one. */
+/** The services that the app of `tablesApp` works with. They end with the scope, and the database after them. */
+export function tablesLayer(
+  settings: Settings,
+  database: Layer.Layer<DatabaseLayer> = DatabaseLayer.layerFrom(settings.database),
+) {
+  const { bucket, people, checkEvery, sendTo = [], fileLimits, mail, proxies = 0, maps, clock } = settings,
+    { ai, aiPerDay, aiCredits, secret = newToken() } = settings,
+    origin = new URL(settings.origin).origin
+  const last = Effect.andThen(
+    Effect.promise(() => settings.database.close()),
+    // Until Agent Access has heard of it all.
+    Effect.promise(() => people.recorded()),
+  )
+  return allOfTables({
+    ...{ origin, secret, checkEvery, sendTo, mail, bucket, fileLimits, maps },
+    ai: { ai, aDay: aiPerDay, credits: aiCredits },
+  }).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ...([database, layerFrom(people)] as const),
+        ...([
+          clock === undefined ? Time.layer : timeBy(clock),
+          Layer.succeed(Site, { origin, proxies, maps }),
+        ] as const),
+      ),
+    ),
+    Layer.provideMerge(Layer.merge(plainLog, Layer.effectDiscard(Effect.addFinalizer(() => last)))),
+  )
+}
+/** The server with promises, on a database of effects beside that of promises. Both are the same one. */
 export function tablesOn(
   database: Layer.Layer<DatabaseLayer>,
   settings: Settings,
 ): { readonly app: TablesApp; readonly close: () => Promise<void> } {
-  const { layer, watch, close } = partsOn(database, settings, longestEnd),
-    origin = new URL(settings.origin).origin,
-    app = tablesApp(origin),
+  const app = tablesApp(new URL(settings.origin).origin),
     stopping = Deferred.makeUnsafe<void>(),
-    runtime = ManagedRuntime.make(Layer.merge(layer, Layer.succeed(Stopping, stopping)))
-  let handler: Promise<(request: Request, peer?: string) => Promise<Response>> | undefined
-  const fetch = (request: Request, connection?: Connection) => {
-    handler ??= runtime.runPromise(webHandler(app))
-    return watch(handler.then((handle) => handle(request, connection?.incoming?.socket?.remoteAddress)))
-  }
+    runtime = ManagedRuntime.make(Layer.merge(tablesLayer(settings, database), Layer.succeed(Stopping, stopping)))
+  // Workflows go on where they stopped, also before the first request.
+  const handler = runtime.runPromise(
+    Effect.gen(function* () {
+      const { watch } = yield* Going,
+        handle = yield* webHandler(app),
+        // Not on the runtime itself, which cuts off what runs on it when it is closed.
+        run = Effect.runPromiseWith(yield* Effect.context<never>())
+      return (request: Request, peer?: string) => run(watch(Effect.promise(() => handle(request, peer))))
+    }),
+  )
+  const fetch = (request: Request, connection?: Connection) =>
+    handler.then((handle) => handle(request, connection?.incoming?.socket?.remoteAddress))
   return {
     app: {
       fetch,
@@ -107,95 +128,7 @@ export function tablesOn(
         path === '/mcp' ? { method: 'ALL', path } : methods.map((method) => ({ method, path })),
       ),
     },
-    close: () =>
-      Deferred.succeed(stopping, undefined).pipe(
-        Effect.andThen(close),
-        Effect.andThen(runtime.disposeEffect),
-        Effect.runPromise,
-      ),
-  }
-}
-/** The services that the app of `tablesApp` works with. They end with the scope. */
-export const tablesLayer = (settings: Settings, database = DatabaseLayer.layerFrom(settings.database)) =>
-  Layer.unwrap(
-    Effect.map(
-      Effect.acquireRelease(
-        Effect.sync(() => partsOn(database, settings, longestEndOfProgram)),
-        ({ close }) => close,
-      ),
-      ({ layer }) => layer,
-    ),
-  )
-/** The services of the server, and what ends them. */
-function partsOn(database: Layer.Layer<DatabaseLayer>, settings: Settings, longest: number) {
-  const {
-    database: db,
-    bucket,
-    origin,
-    people,
-    checkEvery,
-    sendTo = [],
-    fileLimits,
-    mail,
-    proxies = 0,
-    ai,
-    aiPerDay,
-    aiCredits,
-    maps,
-    secret = newToken(),
-    clock = realClock,
-  } = settings
-  const home = new URL(origin).origin
-  // Listeners hear in the order in which the parts are made here. What sets a workflow off is told before what it does.
-  const first = ManagedRuntime.make(
-      Inbox.layer({ origin: home, mail }).pipe(
-        Layer.provideMerge(coreLayer({ bucket, limits: fileLimits })),
-        Layer.provideMerge(
-          Layer.mergeAll(
-            ...([database, layerFrom(people)] as const),
-            settings.clock === undefined ? Time.layer : timeBy(settings.clock),
-          ),
-        ),
-        Layer.provideMerge(GoingOn.layer),
-        Layer.provideMerge(Layer.merge(plainLog, Layer.succeed(References.LogToStderr, true))),
-      ),
-    ),
-    old = oldCore(first, fileLimits),
-    going = new Going(),
-    automation = new Automation({ db, ...old, people, clock, going }, sendTo, mail)
-  const runtime = ManagedRuntime.make(
-    Rooms.layer({ checkEvery }).pipe(Layer.provideMerge(Layer.effectContext(first.contextEffect))),
-  )
-  // All of it is there before the first request.
-  const { crowd, files, bases } = oldCore(runtime, fileLimits),
-    rooms = oldRooms(runtime)
-  void runtime.runPromise(Effect.void)
-  const forms = new Forms(db, bases, files, automation, clock, going),
-    links = new ViewLinks({ db, bases, crowd, files, clock }, { key: secret, origin: home, maps }),
-    syncs = new Syncs({ db, bases, people, files, clock, going }, (base, url) => automation.readFrom(base, url)),
-    aiFields = new AiFields(
-      { db, bases, crowd, people, clock, going, tell: (base) => rooms.tell(base, { kind: 'ai' }) },
-      ai,
-      aiPerDay,
-      aiCredits,
-    )
-  const here = Layer.succeed(Site, { origin: new URL(origin).origin, proxies, maps })
-  return {
-    layer: Layer.mergeAll(
-      ...[automationFrom(automation), formsFrom(forms), viewLinksFrom(links)],
-      ...[syncsFrom(syncs), aiFieldsFrom(aiFields), here],
-    ).pipe(Layer.provideMerge(Layer.effectContext(runtime.contextEffect))),
-    watch: <T>(work: Promise<T>) => going.watch(work),
     /** Lets what is going on come to an end, closes the database, and waits until Agent Access has heard of it all. */
-    close: Effect.gen(function* () {
-      for (const part of [forms, syncs, automation, aiFields]) part.close()
-      yield* Effect.promise(() => going.over(longest))
-      yield* runtime.disposeEffect
-      yield* first.disposeEffect
-      yield* Effect.promise(() => db.close())
-      yield* Effect.promise(() => people.recorded())
-    }),
+    close: () => Effect.runPromise(Effect.andThen(Deferred.succeed(stopping, undefined), runtime.disposeEffect)),
   }
 }
-
-export { tablesApp }

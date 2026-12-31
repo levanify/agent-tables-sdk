@@ -1,7 +1,7 @@
 import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
 import { expect, test } from 'vitest'
-import { worked } from '../../engine/src/testing.ts'
+import { worked } from '../../engine/src/base.testing.ts'
 import { crew } from './crew.ts'
 import type { createTables } from './index.ts'
 import type { Database } from './store.ts'

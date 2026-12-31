@@ -2,39 +2,42 @@ import { Database } from '@agent-kit/database/effect'
 import {
   atLeast,
   type Base,
-  type Both,
   broughtBack,
   type Change,
   type Done,
   filesNamed,
   idsFrom,
-  isLimited,
   isRefusal,
   type LinkedView,
-  type LiveEvent,
   limitedRequest,
   limitedUndo,
   meet,
-  mentionsIn,
-  type Put,
   type RawEdit,
-  type Role,
   Sight,
-  seenChange,
   showsMore,
   type Table,
-  takenBack,
   trashName,
   undoOf,
   wasAt,
 } from '@agent-tables/engine'
 import { Context, Effect, Layer } from 'effect'
 import { type Fails, orRefuse, refuse } from '../data/refusals.ts'
-import { type Author, before, isGone, isTheirs, requestIn, withSameRules } from '../rules/changes.ts'
+import {
+  type Author,
+  allTakenBack,
+  before,
+  isGone,
+  isTheirs,
+  newlyMentioned,
+  requestIn,
+  type Trash,
+  withSameRules,
+} from '../rules/changes.ts'
 import { notAdded } from '../rules/files.ts'
 import { moment } from '../rules/moments.ts'
 import { type Actor, connectionOf } from '../rules/people.ts'
 import { newId } from '../rules/tokens.ts'
+import { type News, newsOf, type Saved, seenBy } from '../rules/told.ts'
 import { Bases, mayNotPublish, notAll, type OpenBase } from './bases.ts'
 import { Crowd } from './crowd.ts'
 import { Files } from './files.ts'
@@ -53,13 +56,6 @@ export interface Said {
   readonly says: string
   readonly undoes?: string | undefined
 }
-interface Saved {
-  readonly change: Change
-  readonly before: Base
-  readonly after: Base
-}
-/** What a change looks like depends on who looks. */
-type News = (person: string, role: Role) => LiveEvent
 /** What happened to a base. Who has it open is told what that means for them. */
 export type Happened =
   { readonly kind: 'changed'; readonly news: News } | { readonly kind: 'renamed' | 'shared' | 'deleted' }
@@ -84,16 +80,6 @@ export interface Turn {
   /** Saves one change. The same changeId from the same author happens once. A change that is refused leaves nothing. */
   readonly write: (author: Author, said: Said, make: Make) => Effect.Effect<Change, Fails>
 }
-export interface Trash {
-  readonly items: readonly (ReturnType<typeof trashName> & {
-    readonly item: string
-    readonly byName: string
-    readonly at: string
-  })[]
-  readonly count: number
-  readonly next?: number
-}
-
 const mostRecords = 100_000
 
 /** Everything that changes a base, one after another, and who hears of it. */
@@ -172,29 +158,6 @@ export class Changes extends Context.Service<
             Effect.ignoreCause({ log: 'Error', message: `Not everybody heard what happened to base ${base}:` }),
           )
       })
-      const seenBy = (sight: Sight, { change, before, after }: Saved): Change => {
-        const both = (whole: Base): Both => ({ whole, seen: sight.of(whole) })
-        return seenChange(change, both(before), both(after), sight)
-      }
-      /** What a page of this person is told about a change. */
-      const news = (base: string, person: string, role: Role, saved: Saved): LiveEvent => {
-        const { change, before, after } = saved,
-          [was, is] = [isLimited(before, role), isLimited(after, role)]
-        // With other rules it is another base for them.
-        if (was !== is || ((was || is) && change.puts.some(({ at }) => at.endsWith('/access'))))
-          return { kind: 'anew', revision: change.revision }
-        return { kind: 'changed', change: seenBy(bases.sight(base, person, role), saved) }
-      }
-      const newsOf = (base: string, saved: Saved): News => {
-        const told = new Map<string, LiveEvent>()
-        return (person, role) => {
-          const key = `${person} ${role}`,
-            event = told.get(key) ?? news(base, person, role, saved)
-          told.set(key, event)
-          return event
-        }
-      }
-
       /** The change that was made before with this key or this ID, if there is one. */
       const madeBefore = Effect.fnUntraced(function* (
         base: string,
@@ -276,7 +239,10 @@ export class Changes extends Context.Service<
             )
             for (const one of saved) {
               kept.keep(base, { base: one.after, revision: one.change.revision })
-              yield* tell(base, { kind: 'changed', news: newsOf(base, one) })
+              yield* tell(base, {
+                kind: 'changed',
+                news: newsOf((person, role) => bases.sight(base, person, role), one),
+              })
             }
             return done
           }),
@@ -350,11 +316,7 @@ export class Changes extends Context.Service<
         before: Base,
         { base: after, puts }: Done,
       ): Effect.fn.Return<void, Fails> {
-        const comments = new Set(puts.flatMap(({ at }) => (at.startsWith('comments/') ? [at.split('/')[1] ?? ''] : [])))
-        const named = [...comments].flatMap((id) => {
-          const old = mentionsIn(before.comments[id]?.text ?? '')
-          return mentionsIn(after.comments[id]?.text ?? '').filter((person) => !old.includes(person))
-        })
+        const named = newlyMentioned(before, after, puts)
         if (named.length === 0) return
         const roles = yield* crowd.rolesOf(base, named),
           nobody = named.find((person) => !roles.has(person))
@@ -524,16 +486,10 @@ export class Changes extends Context.Service<
                 return yield* refuse('not_allowed', 'Only editors can restore an earlier version')
               if (limited || revision < (yield* bases.hiddenUntil(base, open)))
                 return yield* notAll('you cannot restore this version. Ask an owner')
-              const puts: Put[] = []
-              let back = now
-              for (const change of (yield* kept.changesAfter(base, revision, open.revision)).toReversed()) {
-                const done = yield* orRefuse(takenBack(back, change))
-                puts.push(...done.puts)
-                back = done.base
-              }
-              return puts.length === 0
+              const back = yield* orRefuse(allTakenBack(now, yield* kept.changesAfter(base, revision, open.revision)))
+              return back.puts.length === 0
                 ? yield* refuse('invalid', 'The base is at this version already')
-                : yield* orRefuse(withSameRules(may, now, { base: back, puts }))
+                : yield* orRefuse(withSameRules(may, now, back))
             }),
           ),
       })

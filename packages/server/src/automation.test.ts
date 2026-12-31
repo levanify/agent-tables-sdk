@@ -3,12 +3,12 @@ import { type AddressInfo, createServer as createSocket } from 'node:net'
 import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
 import { keeping, stored } from '@agent-tables/engine/schema'
-import { Schema } from 'effect'
+import { Effect, ManagedRuntime, Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { signatureOf } from './change-hooks.ts'
 import { crew } from './crew.ts'
-import { type Mail, smtpMail } from './mail.ts'
-import { Answers, Scripts } from './scripts.ts'
+import { signatureOf } from './rules/sending.ts'
+import { type Mail, smtpMail } from './services/mail.ts'
+import { answersFrom, Scripts } from './services/scripts.ts'
 import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
@@ -419,9 +419,10 @@ test('runs with scripts go one after another, and one that the server did not fi
   expect(await server.log()).toHaveLength(2)
 })
 test('a script has no way out and cannot hold up the server, however it goes about it', async () => {
-  const scripts = new Scripts()
-  closing.push(() => scripts.close())
-  const run = (code: string, input = {}) => scripts.run({ code, input })
+  const runtime = ManagedRuntime.make(Scripts.layer)
+  closing.push(() => runtime.dispose())
+  const run = (code: string, input = {}) =>
+    runtime.runPromise(Effect.flatMap(Scripts, (scripts) => scripts.run({ code, input })))
   expect(
     await run(
       'output = ["fetch","process","require","std","os","setTimeout","XMLHttpRequest","WebAssembly"].filter((n) => n in globalThis)',
@@ -462,11 +463,11 @@ test('a script has no way out and cannot hold up the server, however it goes abo
   expect(await run('output = input.a', { a: '</script>\u2028`' })).toEqual({ output: '</script>\u2028`' })
 }, 30_000)
 test('all scripts of one run together have a limit', async () => {
-  const scripts = new Scripts(),
-    answers = new Answers(scripts)
-  closing.push(() => scripts.close())
+  const runtime = ManagedRuntime.make(Scripts.layer)
+  closing.push(() => runtime.dispose())
+  const answers = answersFrom(await runtime.runPromise(Scripts))
   const wants = Array.from({ length: 9 }, (_, at) => ({ code: `/* ${at} */ while (true) {}`, input: null }))
-  await answers.find(wants)
+  await runtime.runPromise(answers.find(wants))
   expect(answers.answer(wants[8] ?? { code: '', input: null })).toEqual({
     problem: 'The scripts of one run take at most 5 seconds together',
   })

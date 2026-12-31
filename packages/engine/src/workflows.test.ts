@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'vitest'
+import { ann, attempt, crm, fieldNamed, made } from './base.testing.ts'
 import { idsFrom, type RawEdit } from './change.ts'
 import { describeBase, describeRecords } from './describe.ts'
+import { type Due, due } from './due.ts'
 import { type Base, base as baseShape, type Schedule } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { nextAfter } from './schedule.ts'
 import { stored } from './schema.ts'
-import { ann, attempt, crm, fieldNamed, made } from './testing.ts'
 import type { Json } from './tree.ts'
-import { carryOut, type Due, due, type Message, type Way } from './workflows.ts'
+import { carryOut, type Message, type Way } from './workflows.ts'
 
 const shop: Base = made(
   crm,
