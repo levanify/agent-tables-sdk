@@ -2,7 +2,7 @@ import type { People } from '@agent-access/client'
 import { layerFrom } from '@agent-access/client/effect'
 import type { Bucket, Database } from '@agent-kit/database'
 import { Database as DatabaseLayer } from '@agent-kit/database/effect'
-import { Layer, ManagedRuntime } from 'effect'
+import { Effect, Layer, ManagedRuntime, References } from 'effect'
 import { AiFields } from './ai.ts'
 import type { Ai } from './asks.ts'
 import { Automation } from './automation.ts'
@@ -11,14 +11,15 @@ import type { FileLimits } from './files.ts'
 import { Forms } from './forms.ts'
 import { Going } from './going.ts'
 import { createApp } from './http.ts'
-import { Inbox } from './inbox.ts'
-import { Rooms } from './live.ts'
+import { oldRooms, promised } from './live.ts'
 import type { Mail } from './mail.ts'
 import type { MapTiles } from './maps.ts'
 import { oldCore } from './old-core.ts'
 import { newToken } from './rules/tokens.ts'
 import { coreLayer } from './services/core.ts'
 import { Going as GoingOn } from './services/going.ts'
+import { Inbox } from './services/inbox.ts'
+import { Rooms } from './services/live.ts'
 import { Time } from './services/time.ts'
 import { Syncs } from './syncs.ts'
 import { ViewLinks } from './view-links.ts'
@@ -97,23 +98,35 @@ export function tablesOn(database: Layer.Layer<DatabaseLayer>, settings: Setting
     secret = newToken(),
     clock = realClock,
   } = settings
-  const runtime = ManagedRuntime.make(
-    coreLayer({ bucket, limits: fileLimits }).pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(database, layerFrom(people), settings.clock === undefined ? Time.layer : timeBy(settings.clock)),
+  const home = new URL(origin).origin
+  // Listeners hear in the order in which the parts are made here. What sets a workflow off is told before what it does.
+  const first = ManagedRuntime.make(
+      Inbox.layer({ origin: home, mail }).pipe(
+        Layer.provideMerge(coreLayer({ bucket, limits: fileLimits })),
+        Layer.provideMerge(
+          Layer.mergeAll(
+            ...([database, layerFrom(people)] as const),
+            settings.clock === undefined ? Time.layer : timeBy(settings.clock),
+          ),
+        ),
+        Layer.provideMerge(GoingOn.layer),
+        Layer.provideMerge(Layer.succeed(References.LogToStderr, true)),
       ),
-      Layer.provideMerge(GoingOn.layer),
     ),
+    old = oldCore(first, fileLimits),
+    going = new Going(),
+    automation = new Automation({ db, ...old, people, clock, going }, sendTo, mail)
+  const runtime = ManagedRuntime.make(
+    Rooms.layer({ checkEvery }).pipe(Layer.provideMerge(Layer.effectContext(first.contextEffect))),
   )
-  const { turns, crowd, files, bases } = oldCore(runtime, fileLimits)
-  const going = new Going(),
-    // Before the workflows, so that what sets one off is told before what it does.
-    inbox = new Inbox({ db, bases, crowd, people, clock, going }, new URL(origin).origin, mail),
-    automation = new Automation({ db, turns, bases, crowd, people, clock, going }, sendTo, mail),
-    forms = new Forms(db, bases, files, automation, clock, going),
-    links = new ViewLinks({ db, bases, crowd, files, clock }, { key: secret, origin: new URL(origin).origin, maps }),
+  // All of it is there before the first request.
+  const { crowd, files, bases } = oldCore(runtime, fileLimits),
+    inbox = promised(runtime, Inbox, { sendsMail: mail !== undefined }),
+    rooms = oldRooms(runtime)
+  void runtime.runPromise(Effect.void)
+  const forms = new Forms(db, bases, files, automation, clock, going),
+    links = new ViewLinks({ db, bases, crowd, files, clock }, { key: secret, origin: home, maps }),
     syncs = new Syncs({ db, bases, people, files, clock, going }, (base, url) => automation.readFrom(base, url)),
-    rooms = new Rooms(bases, inbox, crowd, going, checkEvery),
     aiFields = new AiFields(
       { db, bases, crowd, people, clock, going, tell: (base) => rooms.tell(base, { kind: 'ai' }) },
       ai,
@@ -136,18 +149,17 @@ export function tablesOn(database: Layer.Layer<DatabaseLayer>, settings: Setting
       mostInFile: files.limits.file,
       proxies,
       maps,
-      origin: new URL(origin).origin,
+      origin: home,
     }),
     /** Lets what is going on come to an end, closes the database, and waits until Agent Access has heard of it all. */
     close: async (): Promise<void> => {
-      rooms.close()
-      inbox.close()
       forms.close()
       syncs.close()
       automation.close()
       aiFields.close()
       await going.over(longestEnd)
       await runtime.dispose()
+      await first.dispose()
       await db.close()
       await people.recorded()
     },

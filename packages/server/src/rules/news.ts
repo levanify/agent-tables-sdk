@@ -8,7 +8,9 @@ import {
   type Wrote,
   wroteIn,
 } from '@agent-tables/engine'
-import { placeOf } from './watches.ts'
+
+/** A record as t_.../r_..., because an ID is only the record's own within its table. */
+export const placeOf = (table: string, record: string): string => `${table}/${record}`
 
 /** One thing to tell one person. */
 export interface News {
