@@ -1127,6 +1127,7 @@ exports[`16 list_edits 1`] = `
                 ],
               },
             },
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
             "additionalProperties": false,
             "properties": {
               "newOptions": {

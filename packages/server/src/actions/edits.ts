@@ -6,6 +6,7 @@ import { action, fingerprint } from '../action.ts'
 import { base, changeId, revision } from './inputs.ts'
 import { save } from './saving.ts'
 
+const draft = 'https://json-schema.org/draft/2020-12/schema'
 const operationKey = text(128, 1).annotate({
   description: 'One intent for this connection and base. Reuse only with identical inputs, including revision.',
 })
@@ -70,7 +71,9 @@ export const editActions = [
             edit: edit.name,
             says: edit.says,
             example: { edit: edit.name, ...edit.example },
-            ...(names === undefined ? {} : { input: inputJsonSchema(edit.input, { reused: 'ref' }) }),
+            ...(names === undefined
+              ? {}
+              : { input: { $schema: draft, ...inputJsonSchema(edit.input, { reused: 'ref' }) } }),
           })),
         ...(unknown.length === 0 ? {} : { unknown }),
       }
