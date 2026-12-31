@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { readPeople } from '@agent-access/client'
 import { runProduct, serve } from '@agent-kit/product/effect/node'
-import { claude, openStore, peopleOf, smtpMail } from '@agent-tables/server'
+import { claude, type MapTiles, openStore, peopleOf, readMaps, smtpMail } from '@agent-tables/server'
 import { tablesApp, tablesLayer } from '@agent-tables/server/effect'
 import { Console, Context, Effect, Layer } from 'effect'
 import { linkSecretBeside, ownerKeyBeside } from './kept.ts'
@@ -17,7 +17,8 @@ const isDev = process.argv.includes('--dev'),
 /** What the part that listens has to know. */
 class Start extends Context.Service<
   Start,
-  Pick<Effect.Success<typeof readSettings>, 'port' | 'host' | 'origin' | 'maps'> & {
+  Pick<Effect.Success<typeof readSettings>, 'port' | 'host' | 'origin'> & {
+    readonly maps: MapTiles | undefined
     /** Only if it was made here. */
     readonly ownerKey: string | undefined
   }
@@ -29,14 +30,16 @@ const sayWhy = (error: unknown) => new WrongSetting({ message: error instanceof 
 /** They close after the server has given its last answer. */
 const services = Layer.unwrap(
   Effect.gen(function* () {
-    const { people, makesOwnerKey, folder, database, linkSecret, mail, ai, ...settings } = yield* readSettings,
-      { port, host, origin, maps } = settings,
+    const { people, makesOwnerKey, folder, database, linkSecret, mail, ai, map, ...settings } = yield* readSettings,
+      { port, host, origin } = settings,
       place = resolve(folder ?? resolve(root, '../.local/tables.db'))
-    const { ownerKey, known, secret } = yield* Effect.try({
+    const { maps, ownerKey, known, secret } = yield* Effect.try({
       try: () => {
+        const maps = readMaps(map.tiles, map.credit)
         mkdirSync(dirname(place), { recursive: true })
         const made = makesOwnerKey ? ownerKeyBeside(place) : undefined
         return {
+          maps,
           ownerKey: made,
           known: readPeople(made === undefined ? people : { ...people, OWNER_KEY: made }, peopleOf(origin)),
           secret: linkSecret ?? linkSecretBeside(place),
@@ -51,6 +54,7 @@ const services = Layer.unwrap(
     return Layer.merge(
       tablesLayer({
         ...settings,
+        maps,
         people: known,
         database: saved,
         mail: mail && smtpMail(mail.url, mail.from),

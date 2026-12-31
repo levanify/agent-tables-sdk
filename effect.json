@@ -81,7 +81,13 @@
         "allowedUnstableApis": [],
         "overrides": [
           {
-            "include": ["packages/server/src/store.ts", "app/src/main.ts", "app/src/running.ts"],
+            "include": [
+              "packages/server/src/store.ts",
+              "app/src/main.ts",
+              "app/src/kept.ts",
+              "app/src/last-answers.ts",
+              "app/src/page-files.ts"
+            ],
             "options": {
               "diagnosticSeverity": {
                 "strictEffectProvide": "off",
@@ -104,7 +110,7 @@
             }
           },
           {
-            "include": ["packages/server/src/index.ts"],
+            "include": ["packages/server/src/server.ts"],
             "options": {
               "diagnosticSeverity": {
                 "strictEffectProvide": "off",
@@ -116,6 +122,15 @@
                 "@effect/platform-bun/BunRuntime",
                 "@effect/platform-bun/BunServices"
               ]
+            }
+          },
+          {
+            "include": ["app/src/settings.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "processEnv": "off",
+                "processEnvInEffect": "off"
+              }
             }
           },
           {
@@ -167,6 +182,7 @@
               "packages/server/src/test-server.ts",
               "packages/server/src/action-examples.ts",
               "packages/react/scripts/**/*",
+              "app/src/running.ts",
               "app/vite.config.ts",
               "evals/**/*",
               "scripts/**/*",
@@ -182,62 +198,9 @@
               "**/*.config.*",
               "**/generated/**/*",
               "**/vendor/**/*",
-              "app/src/main.ts",
-              "app/src/running.ts",
               "packages/engine/src/clock.ts",
               "packages/engine/src/excel.ts",
-              "packages/engine/src/zip.ts",
-              "packages/server/src/action.ts",
-              "packages/server/src/actions.ts",
-              "packages/server/src/actions/ai.ts",
-              "packages/server/src/actions/bases.ts",
-              "packages/server/src/actions/edits.ts",
-              "packages/server/src/actions/exchange.ts",
-              "packages/server/src/actions/files.ts",
-              "packages/server/src/actions/inputs.ts",
-              "packages/server/src/actions/people.ts",
-              "packages/server/src/actions/records.ts",
-              "packages/server/src/actions/saving.ts",
-              "packages/server/src/actions/share.ts",
-              "packages/server/src/actions/workflows.ts",
-              "packages/server/src/ai.ts",
-              "packages/server/src/alarm.ts",
-              "packages/server/src/answers.ts",
-              "packages/server/src/api.ts",
-              "packages/server/src/bases.ts",
-              "packages/server/src/claude.ts",
-              "packages/server/src/clock.ts",
-              "packages/server/src/crowd.ts",
-              "packages/server/src/csv.ts",
-              "packages/server/src/exchange.ts",
-              "packages/server/src/files.ts",
-              "packages/server/src/form-routes.ts",
-              "packages/server/src/forms.ts",
-              "packages/server/src/framing.ts",
-              "packages/server/src/going.ts",
-              "packages/server/src/http.ts",
-              "packages/server/src/inbox.ts",
-              "packages/server/src/index.ts",
-              "packages/server/src/kit.ts",
-              "packages/server/src/live.ts",
-              "packages/server/src/maps.ts",
-              "packages/server/src/mcp.ts",
-              "packages/server/src/old-core.ts",
-              "packages/server/src/open-bases.ts",
-              "packages/server/src/panel.ts",
-              "packages/server/src/people.ts",
-              "packages/server/src/refusals.ts",
-              "packages/server/src/share-routes.ts",
-              "packages/server/src/share-setup.ts",
-              "packages/server/src/store.ts",
-              "packages/server/src/strangers.ts",
-              "packages/server/src/sync-input.ts",
-              "packages/server/src/syncs.ts",
-              "packages/server/src/trail.ts",
-              "packages/server/src/turns.ts",
-              "packages/server/src/view-links.ts",
-              "packages/server/src/visitors.ts",
-              "packages/server/src/watches.ts"
+              "packages/engine/src/zip.ts"
             ],
             "options": {
               "diagnosticSeverity": {

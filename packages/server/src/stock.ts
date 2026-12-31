@@ -4,9 +4,9 @@
  */
 import type { Pretender } from '@agent-access/client/testing'
 import type { Role } from '@agent-tables/engine'
-import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
 import { tables } from './data/tables.ts'
+import type { Clock } from './server.ts'
 import type { Database } from './store.ts'
 import { emptyStore, quiet, tablesFor } from './test-server.ts'
 
