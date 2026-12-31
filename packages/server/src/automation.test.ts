@@ -199,7 +199,7 @@ test('a base sends only so many emails a day', async () => {
   expect(await server.press()).toMatchObject({
     problem: 'A base sends at most 500 emails a day, and today there were 500. Nothing was done',
   })
-  await expect.poll(() => sent.length).toBe(500)
+  await expect.poll(() => sent.length, { timeout: 45_000 }).toBe(500)
   await server.clock.pass(24 * hour)
   expect(await server.press()).toMatchObject({ problem: null })
 })

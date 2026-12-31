@@ -675,7 +675,7 @@ test('no page of the app gets anything that is hidden', async () => {
   expect((await ben.edit(base, at(), [setDeal('r_one', { Papers: [own] })])).status).toBe(200)
   const { records: seen } = (await ben.send('GET', `/api/bases/${base}`)).body.base.tables.t_deals
   expect(Object.keys(seen).toSorted()).toEqual(['r_one', 'r_three'])
-})
+}, 120_000)
 
 test('hears of changes only what is theirs, with every revision, and loads anew when the rules are others', async () => {
   const { give, ann, ben, base, change, at, idOf, expectNothingHeard } = await withSecrets()

@@ -315,8 +315,8 @@ that does not allow opening things to the internet has no open forms and no publ
 | `MAP_TILES` | Pictures for maps, such as `https://tile.example.com/{z}/{x}/{y}.png`. Browsers then ask that host for them, so it sees which places people look at. Without it, maps show land and borders that come with the app |
 | `MAP_CREDIT` | Who made those pictures. Shown in a corner of each map, as most of their makers ask |
 
-A base is held in memory while it is open. With 40,000 records in one, an edit takes about 7 ms and a
-search with sorting about 45 ms on a laptop.
+A base is held in memory while it is open. With 40,000 records in one, an edit takes about 15 ms and a search with sorting
+about 45 ms on a laptop. Each fiftieth edit takes about 200 ms, because the whole base is saved with it.
 
 Pages may use the camera, to scan barcodes, and the position of the device, to fill in a place, only over
 HTTPS or on localhost. Scanning also needs a browser that can read barcodes, such as Chrome on Android.
