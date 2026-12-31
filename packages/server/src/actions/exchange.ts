@@ -21,11 +21,11 @@ export const exchangeActions = [
       path: '/bases/:base/import',
     },
     { base, name: title.describe('The name of the new table'), csv: z.string().min(1).max(10_000_000), changeId },
-    ({ bases }, actor, { base, name, csv, changeId }) => {
-      const now = bases.open(actor, base, 'editor')
+    async ({ bases }, actor, { base, name, csv, changeId }) => {
+      const now = await bases.open(actor, base, 'editor')
       if (isRefusal(now)) return now
       const edits = tableFromCsv(name, newId('t_'), csv)
-      return isRefusal(edits) ? edits : save(bases, actor, base, now.revision, edits, `Import ${name}`, changeId)
+      return isRefusal(edits) ? edits : await save(bases, actor, base, now.revision, edits, `Import ${name}`, changeId)
     },
   ),
   action(
@@ -38,8 +38,8 @@ export const exchangeActions = [
       path: '/bases/:base/csv',
     },
     { base, table: ask.table, view: ask.view },
-    ({ bases }, actor, { base, table, view }) => {
-      const now = bases.open(actor, base)
+    async ({ bases }, actor, { base, table, view }) => {
+      const now = await bases.open(actor, base)
       if (isRefusal(now)) return now
       const csv = csvOf(now.base, table, view)
       return isRefusal(csv) ? csv : { csv }
@@ -55,10 +55,12 @@ export const exchangeActions = [
     },
     { base, excel, sheet: z.string().optional().describe('Only the sheet with this name'), changeId },
     async ({ bases }, actor, { base, excel, sheet, changeId }) => {
-      const now = bases.open(actor, base, 'editor')
+      const now = await bases.open(actor, base, 'editor')
       if (isRefusal(now)) return now
       const edits = await tablesFromExcel(now.base, excel, sheet)
-      return isRefusal(edits) ? edits : save(bases, actor, base, now.revision, edits, 'Import from Excel', changeId)
+      return isRefusal(edits)
+        ? edits
+        : await save(bases, actor, base, now.revision, edits, 'Import from Excel', changeId)
     },
   ),
   action(
@@ -91,14 +93,22 @@ export const exchangeActions = [
       changeId,
     },
     async ({ bases }, actor, { base, preview, changeId, ...asked }) => {
-      const now = bases.open(actor, base, preview ? 'viewer' : 'editor')
+      const now = await bases.open(actor, base, preview ? 'viewer' : 'editor')
       if (isRefusal(now)) return now
       const planned = await planImport(now.base, asked)
       if (isRefusal(planned)) return planned
       const { edits, problems, ...counts } = planned.plan,
         said = { ...counts, leftOut: planned.leftOut, problems: problems.slice(0, 50), problemCount: problems.length }
       if (preview || edits.length === 0) return said
-      const saved = save(bases, actor, base, now.revision, edits, `Import into ${asked.table}`.slice(0, 300), changeId)
+      const saved = await save(
+        bases,
+        actor,
+        base,
+        now.revision,
+        edits,
+        `Import into ${asked.table}`.slice(0, 300),
+        changeId,
+      )
       return isRefusal(saved) ? saved : { ...said, ...saved }
     },
   ),
@@ -112,7 +122,7 @@ export const exchangeActions = [
     },
     { base, table: ask.table.optional(), view: ask.view },
     async ({ bases }, actor, { base, table, view }) => {
-      const now = bases.open(actor, base)
+      const now = await bases.open(actor, base)
       if (isRefusal(now)) return now
       if (now.limited && table === undefined)
         return refuse('not_allowed', 'Not all of this base is open to you, so take one table at a time')

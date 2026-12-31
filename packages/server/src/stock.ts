@@ -1,16 +1,14 @@
 /**
- * For tests: a small tea shop with one of everything, kept as a file. Each test gets a copy of its own to work on, so
- * that what one does shows nowhere else, and everything has the same ID each time.
+ * For tests: a small tea shop with one of everything. Each test gets a copy of its own to work on, so that what one
+ * does shows nowhere else, and everything has the same ID each time.
  */
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import type { Role } from '@agent-tables/engine'
 import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
 import { createTables } from './index.ts'
-import { openStore } from './store.ts'
+import { type Database, tables } from './store.ts'
+import { emptyStore, quiet } from './test-server.ts'
 
 export const origin = 'http://localhost:4500'
 const secret = 'only for tests, and long enough for them'
@@ -43,16 +41,13 @@ export interface Stock {
 }
 
 export async function stockroom() {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-stock-')),
-    first = join(folder, 'first.db')
   const team = crew(origin),
     ann = team.join('Ann'),
     ben = team.join('Ben'),
     cy = team.join('Cy'),
     zoe = team.people.person('Zoe', team.people.organization('Elsewhere'))
-  let copies = 0
 
-  function open(database: string) {
+  function open(database: Database) {
     const { app, close } = createTables({
       ...{ people: team.people, database, origin, secret, clock: standing },
       sendTo: ['hooks.example.com', 'hooks.slack.com'],
@@ -98,7 +93,7 @@ export async function stockroom() {
     return { app, close, rpc, tool, call, page }
   }
 
-  async function fill(): Promise<Stock> {
+  async function fill(first: Database): Promise<Stock> {
     const { app, call, close } = open(first),
       agent = team.agent(ann)
     const { base } = await call(agent, 'create_base', { title: 'Tea shop' })
@@ -192,12 +187,29 @@ export async function stockroom() {
       notification: notifications[0].id,
     }
   }
-  const stock = await fill()
+  const first = await emptyStore(),
+    stock = await fill(first.database),
+    /** All rows, as JSON for each table. */
+    full = await Promise.all(tables.map((table) => first.database.one(`SELECT json_agg(t) AS rows FROM ${table} t`)))
+  await first.end()
 
   /** A copy, where Ben is an owner until `as` gives him another role. */
   async function copy() {
-    const database = join(folder, `${++copies}.db`)
-    copyFileSync(first, database)
+    const { database, end } = await emptyStore()
+    await database.transaction(async (sql) => {
+      for (const [at, table] of tables.entries())
+        await sql.run(
+          `INSERT INTO ${table} OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_recordset(NULL::${table}, $1::json)`,
+          [JSON.stringify(full[at]?.rows ?? [])],
+        )
+      // New rows come after those.
+      for (const { of } of await sql.all(
+        "SELECT table_name AS of FROM information_schema.columns WHERE is_identity = 'YES'",
+      ))
+        await sql.all(
+          `SELECT setval(pg_get_serial_sequence('${of}', 'nr'), 1 + (SELECT coalesce(max(nr), 0) FROM ${of}))`,
+        )
+    })
     const here = open(database)
     /** Somebody with this role, and what their agents send. */
     const as = async (role: Somebody) => {
@@ -210,30 +222,26 @@ export async function stockroom() {
       ...here,
       ...(await as('owner')),
       ...{ as, colleague: cy, stranger: zoe },
+      close: async () => {
+        await here.close()
+        await end()
+      },
       /** Everything that is stored, but for what is only worked out from the rest. */
       contents: () => contentsOf(database),
     }
   }
-  return { stock, copy, team, ann, end: () => rmSync(folder, { recursive: true }) }
+  return { stock, copy, team, ann }
 }
 /** `crowd` says who was last seen. The others are made from the changes when somebody asks. */
 const workedOut = new Set(['crowd', 'touches', 'gone', 'trails'])
 /** Everything but the times. */
-function contentsOf(path: string): Readonly<Record<string, unknown>> {
-  const store = openStore(path)
-  try {
-    return Object.fromEntries(
-      store
-        .all("SELECT name FROM sqlite_schema WHERE type = 'table'")
-        .map(({ name }) => String(name))
-        .filter((name) => !workedOut.has(name))
-        .map((name) => {
-          // A file that nothing uses is on its way out.
-          const rows = store.all(`SELECT * FROM ${name}${name === 'files' ? ' WHERE used = 1' : ''} ORDER BY 1, 2`)
-          return [name, JSON.stringify(rows).replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'then')]
-        }),
-    )
-  } finally {
-    store.close()
+async function contentsOf(database: Database): Promise<Readonly<Record<string, unknown>>> {
+  await quiet()
+  const found: Record<string, unknown> = {}
+  for (const name of tables.filter((name) => !workedOut.has(name))) {
+    // A file that nothing uses is on its way out.
+    const rows = await database.all(`SELECT * FROM ${name}${name === 'base_files' ? ' WHERE used' : ''} ORDER BY 1, 2`)
+    found[name] = JSON.stringify(rows).replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'then')
   }
+  return found
 }

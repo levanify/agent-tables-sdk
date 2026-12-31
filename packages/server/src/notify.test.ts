@@ -1,46 +1,17 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import type { HeldFile, InboxItem, RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import type { createTables } from './index.ts'
 import type { Mail } from './mail.ts'
+import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
   minute = 60_000
-const closing: (() => void)[] = []
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
-  for (const close of closing.splice(0).reverse()) close()
 })
-/** Time that stands still until a test moves it. */
-class TestClock implements Clock {
-  #now = Date.parse('2026-01-05T10:00:00Z')
-  readonly #waiting = new Set<{ readonly at: number; readonly wake: () => void }>()
-  readonly now = () => this.#now
-  readonly after = (milliseconds: number, wake: () => void) => {
-    const one = { at: this.#now + milliseconds, wake }
-    this.#waiting.add(one)
-    return () => void this.#waiting.delete(one)
-  }
-  async pass(milliseconds: number): Promise<void> {
-    const end = this.#now + milliseconds
-    for (;;) {
-      const [next] = [...this.#waiting].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)
-      if (next === undefined) break
-      this.#waiting.delete(next)
-      this.#now = Math.max(this.#now, next.at)
-      next.wake()
-      // Mail is sent beside everything else.
-      await new Promise((done) => setTimeout(done))
-    }
-    this.#now = end
-  }
-}
 type App = ReturnType<typeof createTables>['app']
 /** What came back. The tests say what it should be. */
 type Reply = { readonly status: number; readonly body: ReturnType<typeof JSON.parse> }
@@ -143,20 +114,18 @@ const set = (id: string, values: object): RawEdit => ({ edit: 'setValues', table
 
 /** Ann owns a base in which she made Ada and Bob. Ben and Cy are in it too. */
 async function shared({ role = 'editor', mail }: { role?: string; mail?: Mail } = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
-  closing.push(() => rmSync(folder, { recursive: true }))
+  const database = await newStore()
   const team = crew(origin),
     clock = new TestClock(),
     open = () =>
-      createTables({
+      serve({
         people: team.people,
-        database: join(folder, 'test.db'),
+        database,
         origin,
         clock,
         ...(mail === undefined ? {} : { mail }),
       })
-  let tables = open()
-  closing.push(() => tables.close())
+  let tables = await open()
   const person = (name: string) => {
     const who = team.join(name)
     return new Person(tables.app, who, team.agent(who))
@@ -197,9 +166,9 @@ async function shared({ role = 'editor', mail }: { role?: string; mail?: Mail } 
       })),
     },
   )
-  const restart = () => {
-    void tables.close()
-    tables = open()
+  const restart = async () => {
+    await tables.close()
+    tables = await open()
     for (const person of [ann, ben, cy]) person.app = tables.app
   }
   const commentsOn = async (record = 'r_ada', who = ann) =>
@@ -505,7 +474,7 @@ test('mail comes once, after some quiet, with everything that is unread', async 
   await clock.pass(4 * minute)
   expect(sent).toEqual([])
   // A server that was stopped goes on where it was.
-  restart()
+  await restart()
   await clock.pass(2 * minute)
   expect(sent).toEqual([
     {

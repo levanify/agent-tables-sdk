@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
+import { closing, testDatabase } from '../../packages/server/src/test-server.ts'
 import { keyIn, run, signIn } from './running.ts'
 
 // A busy computer takes a while to start a program.
@@ -49,7 +50,9 @@ test('pnpm start needs no settings, tells its key once made, and has everything 
 })
 
 test.each([
-  ['MAX_FILE_MB', '501', 'MAX_FILE_MB has to be a number from 1 to 500'],
+  ['MAX_FILE_MB', '201', 'MAX_FILE_MB has to be a number from 1 to 200'],
+  ['DATABASE_POOL', '0', 'DATABASE_POOL has to be a whole number'],
+  ['LINK_SECRET', 'short', 'LINK_SECRET needs at least 32 letters'],
   ['AI_PER_DAY', '0', 'AI_PER_DAY has to be a whole number'],
   ['AI_CREDITS', '-1', 'AI_CREDITS has to be a whole number'],
   ['PROXIES', 'two', 'PROXIES has to be a whole number'],
@@ -60,6 +63,26 @@ test.each([
   const failed = await run('start', { DATABASE: join(folder, 'no.db'), [setting]: value })
   expect(failed.code, failed.output()).toBe(1)
   expect(failed.output()).toContain(says)
+})
+
+test('on a server everything is in its database, and nothing in the folder', async () => {
+  const { url, remove } = await testDatabase()
+  closing.push(remove)
+  const settings = {
+    DATABASE: join(folder, 'beside', 'tables.db'),
+    ...{ DATABASE_URL: url, DATABASE_POOL: '2', OWNER_KEY: 'a key of 24 letters here' },
+    LINK_SECRET: 'a secret of more than 32 letters',
+  }
+  if (url !== 'memory:') {
+    // What is not a database cannot be taken over, and nothing starts without it.
+    const wrong = await run('start', { ...settings, SQLITE_FILE: join(folder, 'new', 'owner-key') })
+    expect([wrong.code, wrong.output()]).toEqual([1, expect.stringContaining('owner-key')])
+  }
+  const app = await run('start', settings)
+  expect(app.code, app.output()).toBeUndefined()
+  await signIn(app.origin, settings.OWNER_KEY)
+  expect(await app.stop()).toBe(0)
+  expect(readdirSync(join(folder, 'beside'))).toEqual([])
 })
 
 test('pnpm dev serves the page from its sources, beside the same server', async () => {

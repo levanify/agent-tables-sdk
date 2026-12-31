@@ -19,7 +19,7 @@ import { Limits } from './limits.ts'
 import type { MapTiles } from './maps.ts'
 import { mayPassOn, stillShows, viewToPassOn } from './passing-on.ts'
 import type { Actor } from './people.ts'
-import type { Store } from './store.ts'
+import type { Database } from './store.ts'
 import { hashPassword, newId, passwordMatches, printOf } from './tokens.ts'
 
 const mostLinks = 100,
@@ -49,7 +49,7 @@ const row = z.object({
   created: z.string(),
   ends: z.number().nullable(),
   password: z.string().nullable(),
-  csv: z.number(),
+  csv: z.boolean(),
 })
 type Row = z.output<typeof row>
 /** The one view as visitors get it, ready to send. */
@@ -76,7 +76,7 @@ const noCsv = () => refuse('invalid', 'A chart cannot be downloaded as CSV. Shar
  * nobody in. Should that key be lost, links go on working, and only copying one again needs a new address.
  */
 export class ViewLinks {
-  readonly #store: Store
+  readonly #db: Database
   readonly #bases: Bases
   readonly #crowd: Crowd
   readonly #files: Files
@@ -87,10 +87,10 @@ export class ViewLinks {
   readonly #tries: { readonly visitor: Limits; readonly link: Limits }
   readonly #shown = new Map<string, Shown>()
   constructor(
-    { store, bases, crowd, files, clock }: { store: Store; bases: Bases; crowd: Crowd; files: Files; clock: Clock },
+    { db, bases, crowd, files, clock }: { db: Database; bases: Bases; crowd: Crowd; files: Files; clock: Clock },
     { key, origin, maps }: { key: string; origin: string; maps?: MapTiles | undefined },
   ) {
-    this.#store = store
+    this.#db = db
     this.#bases = bases
     this.#crowd = crowd
     this.#files = files
@@ -103,14 +103,21 @@ export class ViewLinks {
     this.#tries = { visitor: new Limits(clock, quarter), link: new Limits(clock, quarter) }
   }
 
-  list(actor: Actor, base: string) {
-    const may = mayPassOn(this.#bases, actor, base, 'editor')
+  async list(actor: Actor, base: string) {
+    const may = await mayPassOn(this.#bases, actor, base, 'editor')
     if (isRefusal(may)) return may
     const { tables } = may.base,
-      names = new Map(this.#bases.people(base).map(({ id, name }) => [id, name]))
-    const links = this.#store.all('SELECT * FROM view_links WHERE base = ? ORDER BY created, id', base).map((one) => {
-      const link = row.parse(one),
-        table = tables[link.in_table],
+      names = new Map((await this.#bases.people(base)).map(({ id, name }) => [id, name])),
+      isPublic = await this.#bases.mayBePublic(base),
+      rows = await this.#db.all('SELECT * FROM view_links WHERE base = $1 ORDER BY created, id', [base]),
+      all = rows.map((one) => row.parse(one)),
+      shows = await stillShows(
+        this.#bases,
+        base,
+        all.map(({ person }) => person),
+      )
+    const links = all.map((link) => {
+      const table = tables[link.in_table],
         view = table?.views[link.view],
         token = this.#tokenOf(link.id, link.turn),
         isKnown = printOf(token) === link.print,
@@ -119,9 +126,9 @@ export class ViewLinks {
             ? 'The view is deleted. The link works again when the view is brought back'
             : link.ends !== null && link.ends <= this.#clock.now()
               ? 'This link has ended'
-              : !this.#bases.mayBePublic(base)
+              : !isPublic
                 ? 'This link has stopped, because your organization does not allow opening things to the internet'
-                : !stillShows(this.#bases, base, link.person)
+                : !shows(link.person)
                   ? `This link has stopped, because ${names.get(link.person) ?? 'whoever made it'} does not see all of this base. Change anything about it, and it works again in your name`
                   : isKnown
                     ? undefined
@@ -134,7 +141,7 @@ export class ViewLinks {
         ...(isKnown ? { address: this.#address(token), embed: this.#address(token, '/embed/') } : {}),
         hasPassword: link.password !== null,
         ...(link.ends === null ? {} : { ends: new Date(link.ends).toISOString() }),
-        csv: link.csv === 1,
+        csv: link.csv,
         madeBy: names.get(link.person) ?? 'Somebody who has left',
         created: link.created,
         ...(problem === undefined ? {} : { problem }),
@@ -142,39 +149,33 @@ export class ViewLinks {
     })
     return { links }
   }
-  #one(actor: Actor, base: string, id: string) {
-    const all = this.list(actor, base)
+  async #one(actor: Actor, base: string, id: string) {
+    const all = await this.list(actor, base)
     return isRefusal(all)
       ? all
       : (all.links.find((link) => link.id === id) ?? refuse('not_there', 'There is no such link'))
   }
   async add(actor: Actor, base: string, asked: Settings & { readonly table: string; readonly view: string }) {
     const password = asked.password == null ? null : await hashPassword(asked.password),
-      found = viewToPassOn(this.#bases, actor, { base, ...asked }, 'editor')
-    if (isRefusal(found)) return found
-    const no = this.#bases.mayPublish(actor, base)
-    if (no !== undefined) return no
-    const { table, view } = found
-    if (asked.csv === true && view.kind === 'chart') return noCsv()
-    const count = Number(this.#store.one('SELECT count(*) AS count FROM view_links WHERE base = ?', base)?.count)
-    if (count >= mostLinks) return refuse('too_many', `A base has at most ${mostLinks} links. Remove one first`)
-    const ends = this.#endsAt(asked.ends)
-    if (isRefusal(ends)) return ends
-    const id = newId('l_')
-    this.#store.run(
-      'INSERT INTO view_links VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)',
-      id,
-      base,
-      table.id,
-      view.id,
-      printOf(this.#tokenOf(id, 0)),
-      actor.person.id,
-      new Date(this.#clock.now()).toISOString(),
-      ends,
-      password,
-      asked.csv === true ? 1 : 0,
-    )
-    return this.#one(actor, base, id)
+      id = newId('l_')
+    const no = await this.#bases.alone(base, async ({ sql }) => {
+      const found = await viewToPassOn(this.#bases, actor, { base, ...asked }, 'editor', sql)
+      if (isRefusal(found)) return found
+      const no = await this.#bases.mayPublish(actor, base, sql)
+      if (no !== undefined) return no
+      const { table, view } = found
+      if (asked.csv === true && view.kind === 'chart') return noCsv()
+      const count = Number((await sql.one('SELECT count(*) AS count FROM view_links WHERE base = $1', [base]))?.count)
+      if (count >= mostLinks) return refuse('too_many', `A base has at most ${mostLinks} links. Remove one first`)
+      const ends = this.#endsAt(asked.ends)
+      if (isRefusal(ends)) return ends
+      await sql.run('INSERT INTO view_links VALUES ($1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10)', [
+        ...[id, base, table.id, view.id, printOf(this.#tokenOf(id, 0)), actor.person.id],
+        ...[new Date(this.#clock.now()).toISOString(), ends, password, asked.csv === true],
+      ])
+      return undefined
+    })
+    return no ?? this.#one(actor, base, id)
   }
   /** Changes what is given. A new address makes the old one stop at once. */
   async change(
@@ -183,40 +184,39 @@ export class ViewLinks {
     id: string,
     asked: Settings & { readonly newAddress?: boolean | undefined },
   ) {
-    const password = asked.password == null ? null : await hashPassword(asked.password),
-      may = mayPassOn(this.#bases, actor, base, 'editor')
-    if (isRefusal(may)) return may
-    const no = this.#bases.mayPublish(actor, base)
-    if (no !== undefined) return no
-    const found = this.#store.one('SELECT * FROM view_links WHERE base = ? AND id = ?', base, id)
-    if (found === undefined) return refuse('not_there', 'There is no such link')
-    const old = row.parse(found)
-    if (asked.csv === true && this.#isChart(old)) return noCsv()
-    const ends = asked.ends === undefined ? old.ends : this.#endsAt(asked.ends),
-      turn = asked.newAddress === true ? old.turn + 1 : old.turn
-    if (isRefusal(ends)) return ends
-    this.#store.run(
-      'UPDATE view_links SET print = ?, turn = ?, ends = ?, password = ?, csv = ?, person = ? WHERE id = ?',
-      asked.newAddress === true ? printOf(this.#tokenOf(id, turn)) : old.print,
-      turn,
-      ends,
-      asked.password === undefined ? old.password : password,
-      asked.csv === undefined ? old.csv : asked.csv ? 1 : 0,
+    const password = asked.password == null ? null : await hashPassword(asked.password)
+    const no = await this.#bases.alone(base, async ({ sql }) => {
+      const may = await mayPassOn(this.#bases, actor, base, 'editor', sql)
+      if (isRefusal(may)) return may
+      const no = await this.#bases.mayPublish(actor, base, sql)
+      if (no !== undefined) return no
+      const found = await sql.one('SELECT * FROM view_links WHERE base = $1 AND id = $2', [base, id])
+      if (found === undefined) return refuse('not_there', 'There is no such link')
+      const old = row.parse(found)
+      if (asked.csv === true && may.base.tables[old.in_table]?.views[old.view]?.kind === 'chart') return noCsv()
+      const ends = asked.ends === undefined ? old.ends : this.#endsAt(asked.ends),
+        turn = asked.newAddress === true ? old.turn + 1 : old.turn
+      if (isRefusal(ends)) return ends
       // Whoever changes a link that has stopped answers for it from then on.
-      stillShows(this.#bases, base, old.person) ? old.person : actor.person.id,
-      id,
-    )
-    return this.#one(actor, base, id)
+      const shows = await stillShows(this.#bases, base, [old.person], sql)
+      await sql.run(
+        'UPDATE view_links SET print = $1, turn = $2, ends = $3, password = $4, csv = $5, person = $6 WHERE id = $7',
+        [
+          ...[asked.newAddress === true ? printOf(this.#tokenOf(id, turn)) : old.print, turn, ends],
+          ...[asked.password === undefined ? old.password : password, asked.csv ?? old.csv],
+          ...[shows(old.person) ? old.person : actor.person.id, id],
+        ],
+      )
+      return undefined
+    })
+    return no ?? this.#one(actor, base, id)
   }
-  remove(actor: Actor, base: string, id: string): Refusal | undefined {
-    const may = mayPassOn(this.#bases, actor, base, 'editor')
+  async remove(actor: Actor, base: string, id: string): Promise<Refusal | undefined> {
+    const may = await mayPassOn(this.#bases, actor, base, 'editor')
     if (isRefusal(may)) return may
-    return this.#store.run('DELETE FROM view_links WHERE base = ? AND id = ?', base, id) === 0
+    return (await this.#db.run('DELETE FROM view_links WHERE base = $1 AND id = $2', [base, id])) === 0
       ? refuse('not_there', 'There is no such link')
       : undefined
-  }
-  #isChart({ base, in_table, view }: Row): boolean {
-    return this.#bases.wholeOpen(base)?.base.tables[in_table]?.views[view]?.kind === 'chart'
   }
   #endsAt(ends: string | null | undefined): number | null | Refusal {
     if (ends == null) return null
@@ -234,16 +234,16 @@ export class ViewLinks {
 
   /** What follows is for visitors. They have the token and nothing else. */
   async #find(token: string): Promise<{ readonly link: Row; readonly shown: Shown } | Refusal> {
-    const found = this.#store.one('SELECT * FROM view_links WHERE print = ?', printOf(token)),
+    const found = await this.#db.one('SELECT * FROM view_links WHERE print = $1', [printOf(token)]),
       link = found === undefined ? undefined : row.parse(found)
     if (link === undefined || (link.ends !== null && link.ends <= this.#clock.now())) return notThere()
     await this.#crowd.load(link.base)
-    if (!stillShows(this.#bases, link.base, link.person)) return notThere()
-    const shown = this.#shownBy(link)
+    if (!(await stillShows(this.#bases, link.base, [link.person]))(link.person)) return notThere()
+    const shown = await this.#shownBy(link)
     return shown === undefined ? notThere() : { link, shown }
   }
-  #shownBy(link: Row): Shown | undefined {
-    const from = this.#bases.wholeOpen(link.base)?.base,
+  async #shownBy(link: Row): Promise<Shown | undefined> {
+    const from = (await this.#bases.wholeOpen(link.base))?.base,
       table = from?.tables[link.in_table],
       view = table?.views[link.view]
     if (from === undefined || table === undefined || view === undefined) return undefined
@@ -287,7 +287,7 @@ export class ViewLinks {
     const { link, shown } = found
     if (!this.#isOpen(link, pass)) return { print: 'locked', text: '{"locked":true}' }
     const maps = this.#maps === undefined ? '' : `"maps":${JSON.stringify(this.#maps)},`,
-      about = `"csv":${link.csv === 1},${maps}`
+      about = `"csv":${link.csv},${maps}`
     return { print: printOf(`${about} ${shown.print}`), text: `{${about}"base":${shown.text}}` }
   }
   /** Takes the password and gives a pass for a while. */
@@ -315,7 +315,7 @@ export class ViewLinks {
   async csv(token: string, pass: string): Promise<string | Refusal> {
     const found = await this.#opened(token, pass)
     if (isRefusal(found)) return found
-    if (found.link.csv !== 1) return refuse('not_allowed', 'This view cannot be downloaded')
+    if (!found.link.csv) return refuse('not_allowed', 'This view cannot be downloaded')
     return csvOf(found.shown.base, found.link.in_table, found.link.view)
   }
   /** Only a file that the view shows, and not any file of the base. */
@@ -323,7 +323,7 @@ export class ViewLinks {
     const found = await this.#opened(token, pass)
     if (isRefusal(found)) return found
     const file = found.shown.files.get(id),
-      kept = file === undefined ? undefined : this.#files.find(found.link.base, id)
+      kept = file === undefined ? undefined : await this.#files.find(found.link.base, id)
     if (file === undefined || kept === undefined) return refuse('not_there', 'There is no such file in this view')
     return { ...kept, file, content: () => this.#files.content(kept) }
   }

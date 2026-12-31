@@ -1,7 +1,7 @@
 import { pretendPeople } from '@agent-access/client/testing'
 import { filesIn, type InboxItem, isRefusal, type RawEdit } from '@agent-tables/engine'
 import { type BaseHost, LiveBase, MemoryBase, Resource } from '@agent-tables/react'
-import { createTables, peopleOf } from '@agent-tables/server'
+import { peopleOf } from '@agent-tables/server'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -9,14 +9,13 @@ import { FilesFrom } from '../../../packages/react/src/cells/files.tsx'
 import { keepFiles } from '../../../packages/react/src/cells/files-input.tsx'
 import { actOn } from '../../../packages/react/src/cells/input.tsx'
 import { RecordPanel } from '../../../packages/react/src/editor/record-panel.tsx'
+import { closing, serve } from '../../../packages/server/src/test-server.ts'
 import { Bell, hearInbox, Told } from './inbox.tsx'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  for (const close of closing.splice(0)) close()
 })
 const png = Uint8Array.from('\x89PNG\r\n\x1A\n\0\0\0\rIHDR\0\0\0\x02\0\0\0\x03', (one) => one.charCodeAt(0))
 const photo = (name = 'photo.png') => new File([png], name, { type: 'image/png' })
@@ -55,8 +54,7 @@ test('a comment shows its files, and its box takes some', async () => {
 test('a page on a server watches a record, and hears when there is something new', async () => {
   const people = pretendPeople(peopleOf(origin)),
     { cookie } = people.person('Ann', people.organization('Studio'))
-  const { app, close } = createTables({ people, database: ':memory:', origin })
-  closing.push(close)
+  const { app } = await serve({ people, origin })
   let hear: ((event: { data: string }) => void) | undefined
   const send = async (path: string, init: RequestInit = {}) => {
     const headers = { ...(init.headers as Record<string, string>), Cookie: cookie, Origin: origin }

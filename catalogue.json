@@ -1234,6 +1234,9 @@
     "@agent-tables/react useResource": [
       "app/src/page/notify.test.ts: the bell and its list say who, what, where and when"
     ],
+    "@agent-tables/server bucketFrom": [
+      "packages/server/src/files.test.ts: files go to a bucket if one is set, and edits do not"
+    ],
     "@agent-tables/server claude": [
       "packages/server/src/ai.test.ts: asks once, for JSON of the given shape and without tools"
     ],
@@ -1242,6 +1245,9 @@
     ],
     "@agent-tables/server mayBeFramed": [
       "packages/server/src/public-forms.test.ts: other sites can frame the page of a form and no other"
+    ],
+    "@agent-tables/server openStore": [
+      "packages/server/src/store.test.ts: a large base moves in parts, and is there again after a restart"
     ],
     "@agent-tables/server pagePolicy": [
       "packages/server/src/places.test.ts: without a setting, pictures of a page come only from here"

@@ -1,4 +1,5 @@
 import type { People } from '@agent-access/client'
+import type { Bucket, Database } from '@agent-kit/database'
 import { AiFields } from './ai.ts'
 import type { Ai } from './asks.ts'
 import { Automation } from './automation.ts'
@@ -7,25 +8,30 @@ import { type Clock, realClock } from './clock.ts'
 import { Crowd } from './crowd.ts'
 import { type FileLimits, Files } from './files.ts'
 import { Forms } from './forms.ts'
+import { Going } from './going.ts'
 import { createApp } from './http.ts'
 import { Inbox } from './inbox.ts'
 import { Rooms } from './live.ts'
 import type { Mail } from './mail.ts'
 import type { MapTiles } from './maps.ts'
-import { openStore } from './store.ts'
 import { Syncs } from './syncs.ts'
 import { newToken } from './tokens.ts'
+import { Turns } from './turns.ts'
 import { ViewLinks } from './view-links.ts'
 
+export { type Bucket, bucketFrom } from '@agent-kit/database'
 export type { Ai, Answer, Ask } from './asks.ts'
 export { type ClaudeSettings, claude, usualModel } from './claude.ts'
 export { mayBeFramed } from './framing.ts'
 export { type Mail, smtpMail } from './mail.ts'
 export { type MapTiles, pagePolicy, readMaps } from './maps.ts'
+export { openStore, type StoreSettings } from './store.ts'
 
 export interface Settings {
-  /** The SQLite file, or ":memory:". */
-  readonly database: string
+  /** What `openStore` gives. It is closed with everything else. */
+  readonly database: Database
+  /** Where the contents of files go, from `bucketFrom` of `@agent-kit/database`. Into the database if left out. */
+  readonly bucket?: Bucket | undefined
   /** The address people open. Changes from pages at any other address are refused. */
   readonly origin: string
   /** Who comes in, and what they belong to: `readPeople` of `@agent-access/client`, with `peopleOf` of the origin. */
@@ -65,9 +71,12 @@ export const peopleOf = (origin: string) =>
     ...{ project: 'tables', origin: new URL(origin).origin, resource: new URL('/mcp', origin).href },
     scopes: ['read', 'write', 'publish'],
   }) as const
+/** How long what is going on may take when the server stops, in milliseconds. */
+const longestEnd = 10_000
 export function createTables(settings: Settings) {
   const {
-    database,
+    database: db,
+    bucket,
     origin,
     people,
     checkEvery,
@@ -82,19 +91,20 @@ export function createTables(settings: Settings) {
     secret = newToken(),
     clock = realClock,
   } = settings
-  const store = openStore(database),
-    crowd = new Crowd(store, people),
-    files = new Files(store, fileLimits),
-    bases = new Bases(store, files, crowd),
+  const going = new Going(),
+    turns = new Turns(db),
+    crowd = new Crowd(db, people),
+    files = new Files(db, turns, bucket, fileLimits),
+    bases = new Bases(db, turns, files, crowd),
     // Before the workflows, so that what sets one off is told before what it does.
-    inbox = new Inbox({ store, bases, crowd, people, clock }, new URL(origin).origin, mail),
-    automation = new Automation({ store, bases, crowd, people, clock }, sendTo, mail),
-    forms = new Forms(store, bases, files, automation, clock),
-    links = new ViewLinks({ store, bases, crowd, files, clock }, { key: secret, origin: new URL(origin).origin, maps }),
-    syncs = new Syncs({ store, bases, people, files, clock }, (base, url) => automation.readFrom(base, url)),
-    rooms = new Rooms(bases, inbox, crowd, checkEvery),
+    inbox = new Inbox({ db, bases, crowd, people, clock, going }, new URL(origin).origin, mail),
+    automation = new Automation({ db, turns, bases, crowd, people, clock, going }, sendTo, mail),
+    forms = new Forms(db, bases, files, automation, clock, going),
+    links = new ViewLinks({ db, bases, crowd, files, clock }, { key: secret, origin: new URL(origin).origin, maps }),
+    syncs = new Syncs({ db, bases, people, files, clock, going }, (base, url) => automation.readFrom(base, url)),
+    rooms = new Rooms(bases, inbox, crowd, going, checkEvery),
     aiFields = new AiFields(
-      { store, bases, crowd, people, clock, tell: (base) => rooms.tell(base, { kind: 'ai' }) },
+      { db, bases, crowd, people, clock, going, tell: (base) => rooms.tell(base, { kind: 'ai' }) },
       ai,
       aiPerDay,
       aiCredits,
@@ -104,6 +114,7 @@ export function createTables(settings: Settings) {
       people,
       crowd,
       bases,
+      going,
       rooms,
       automation,
       inbox,
@@ -116,16 +127,17 @@ export function createTables(settings: Settings) {
       maps,
       origin: new URL(origin).origin,
     }),
-    /** Resolves when Agent Access has heard of the last actions. The database is closed at once. */
-    close: (): Promise<void> => {
+    /** Lets what is going on come to an end, closes the database, and waits until Agent Access has heard of it all. */
+    close: async (): Promise<void> => {
       rooms.close()
       inbox.close()
       forms.close()
       syncs.close()
       automation.close()
       aiFields.close()
-      store.close()
-      return people.recorded()
+      await going.over(longestEnd)
+      await db.close()
+      await people.recorded()
     },
   }
 }

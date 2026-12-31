@@ -1,16 +1,19 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { buffer } from 'node:stream/consumers'
 import type { Pretender } from '@agent-access/client/testing'
 import { type HeldFile, packFile, type RawEdit } from '@agent-tables/engine'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { afterEach, expect, test, vi } from 'vitest'
 import { crew } from './crew.ts'
 import type { FileLimits } from './files.ts'
-import { createTables } from './index.ts'
+import { type Bucket, bucketFrom, type createTables } from './index.ts'
+import { closing, serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
 afterEach(() => {
   vi.useRealTimers()
-  for (const close of closing.splice(0)) close()
 })
 /** What came back. The tests say what it should be. */
 type Reply = ReturnType<typeof JSON.parse>
@@ -74,15 +77,16 @@ const set = (files: readonly unknown[]): RawEdit => ({
 const remove: RawEdit = { edit: 'deleteRecords', table: 'People', records: ['r_ada'] }
 
 /** Ann has a base with one record. Ben has the role in it that is asked for, or none. */
-async function shared({ role, fileLimits }: { role?: string; fileLimits?: FileLimits } = {}) {
+async function shared({
+  role,
+  ...settings
+}: {
+  role?: string
+  fileLimits?: FileLimits
+  bucket?: Bucket | undefined
+} = {}) {
   const team = crew(origin)
-  const { app, close } = createTables({
-    people: team.people,
-    database: ':memory:',
-    origin,
-    ...(fileLimits === undefined ? {} : { fileLimits }),
-  })
-  closing.push(close)
+  const { app } = await serve({ people: team.people, origin, ...settings })
   const ann = new Browser(app, team.join('ann')),
     ben = new Browser(app, team.join('ben'))
   const give = async (one: Browser, base: string, role: string | null) => {
@@ -247,6 +251,33 @@ test('a file that never got into a record goes after a day, and one that did sta
   expect((await ann.get(base, unused.id)).status).toBe(404)
   expect((await ann.get(base, alone.id)).status).toBe(404)
   expect(await (await ann.get(base, used.id)).text()).toBe('same')
+})
+test('files go to a bucket if one is set, and edits do not', async () => {
+  const objects = new Map<string, Buffer>()
+  const server = createServer(async (request, response) => {
+    const sent = await buffer(request),
+      key = String(request.url)
+    if (request.method === 'PUT') objects.set(key, sent)
+    if (request.method === 'DELETE') objects.delete(key)
+    response.end(request.method === 'GET' ? objects.get(key) : undefined)
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  closing.push(() => void server.close())
+  const { port } = server.address() as AddressInfo
+  const bucket = bucketFrom({
+    ...{ S3_BUCKET: 'files', S3_ENDPOINT: `http://127.0.0.1:${port}` },
+    ...{ AWS_ACCESS_KEY_ID: 'id', AWS_SECRET_ACCESS_KEY: 'key' },
+  })
+  const { ann, base, other } = await shared({ bucket })
+  const { file } = await ann.upload(base, 'a.txt', 'leaves')
+  await ann.edit(base, set([file]))
+  // The same content is kept once, whoever adds it.
+  await ann.upload(other, 'b.txt', 'leaves')
+  expect([...objects.values()].map(String)).toEqual(['leaves'])
+  expect(await (await ann.get(base, file.id)).text()).toBe('leaves')
+  // Editing the base sends nothing there.
+  for (let count = 0; count < 60; count++) await ann.edit(base, set(count % 2 === 0 ? [] : [file]))
+  expect(objects.size).toBe(1)
 })
 test('undo and restore bring a file back after its record, field or table is gone', async () => {
   const { ann, base, papers } = await shared()

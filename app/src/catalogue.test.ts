@@ -14,7 +14,7 @@ const functionsOf = (name: string, parts: object) =>
   Object.entries(parts).flatMap(([part, value]) => (typeof value === 'function' ? [`${name} ${part}`] : []))
 
 test('every tool, address, panel, function and command is in the catalogue', async () => {
-  const { copy, end } = await stockroom(),
+  const { copy } = await stockroom(),
     { app, agent, rpc, close } = await copy()
   const { tools } = z
     .object({ tools: z.array(z.object({ name: z.string(), _meta: z.looseObject({}).optional() })) })
@@ -42,7 +42,6 @@ test('every tool, address, panel, function and command is in the catalogue', asy
     ].toSorted(),
   )
   await close()
-  await end()
 })
 
 test('every package has the version that the changelog begins with', () => {

@@ -1,6 +1,7 @@
+import type { Sql } from '@agent-kit/database'
 import { type AppName, appNames, isRefusal, type Kept, keptIn, type Refusal, refuse } from '@agent-tables/engine'
 import { z } from 'zod'
-import type { Store } from './store.ts'
+import type { Database } from './store.ts'
 
 const mostConnections = 50
 /** What somebody gives for a connection. Which parts it needs depends on the service. */
@@ -18,47 +19,49 @@ const kept = z.object({ address: z.string(), account: z.string().optional(), tok
  * but nobody gets them back: not in a base, its history or a file.
  */
 export class Connections {
-  readonly #store: Store
-  constructor(store: Store) {
-    this.#store = store
+  readonly #db: Database
+  constructor(db: Database) {
+    this.#db = db
   }
-  /** Replaces the one of the same name, however it is written. All of it: a key never goes to a new address by itself. */
-  set(base: string, { name, app, ...given }: z.output<typeof connectionInput>, now: number): Refusal | undefined {
+  /**
+   * Replaces the one of the same name, however it is written. All of it: a key never goes to a new address by itself.
+   * In a turn with the base.
+   */
+  async set(
+    sql: Sql,
+    base: string,
+    { name, app, ...given }: z.output<typeof connectionInput>,
+    now: number,
+  ): Promise<Refusal | undefined> {
     const read = keptIn(app, given)
     if (isRefusal(read)) return read
-    return this.#store.together(() => {
-      this.remove(base, name)
-      if (this.list(base).length >= mostConnections)
-        return refuse('too_large', `A base keeps at most ${mostConnections} connections`)
-      this.#store.run(
-        'INSERT INTO connections VALUES (?, ?, ?, ?, ?)',
-        base,
-        name,
-        app,
-        JSON.stringify(read),
-        new Date(now).toISOString(),
-      )
-      return undefined
-    })
+    await this.remove(sql, base, name)
+    if ((await this.list(base, sql)).length >= mostConnections)
+      return refuse('too_large', `A base keeps at most ${mostConnections} connections`)
+    await sql.run('INSERT INTO connections VALUES ($1, $2, $3, $4, $5)', [
+      ...[base, name, app, JSON.stringify(read), new Date(now).toISOString()],
+    ])
+    return undefined
   }
-  remove(base: string, name: string): boolean {
-    return this.#store.run('DELETE FROM connections WHERE base = ? AND name = ?', base, name) > 0
+  async remove(sql: Sql, base: string, name: string): Promise<boolean> {
+    return (await sql.run(`DELETE FROM connections WHERE ${named}`, [base, name])) > 0
   }
   /** For sending only. */
-  find(base: string, name: string): { readonly app: AppName; readonly kept: Kept } | undefined {
-    const row = this.#store.one('SELECT app, kept FROM connections WHERE base = ? AND name = ?', base, name)
+  async find(base: string, name: string): Promise<{ readonly app: AppName; readonly kept: Kept } | undefined> {
+    const row = await this.#db.one(`SELECT app, kept FROM connections WHERE ${named}`, [base, name])
     return row === undefined
       ? undefined
       : { app: z.enum(appNames).parse(row.app), kept: kept.parse(JSON.parse(String(row.kept))) }
   }
   /** Without what is secret. The path of an address can be, so only the host is said. */
-  list(base: string) {
-    return this.#store
-      .all('SELECT name, app, kept FROM connections WHERE base = ? ORDER BY name', base)
-      .map(({ name, app, kept: about }) => ({
-        name: String(name),
-        app: z.enum(appNames).parse(app),
-        host: new URL(kept.parse(JSON.parse(String(about))).address).host,
-      }))
+  async list(base: string, sql: Sql = this.#db) {
+    const rows = await sql.all('SELECT name, app, kept FROM connections WHERE base = $1 ORDER BY lower(name)', [base])
+    return rows.map(({ name, app, kept: about }) => ({
+      name: String(name),
+      app: z.enum(appNames).parse(app),
+      host: new URL(kept.parse(JSON.parse(String(about))).address).host,
+    }))
   }
 }
+/** Small and capital letters are the same. */
+const named = 'base = $1 AND lower(name) = lower($2::text COLLATE "C")'

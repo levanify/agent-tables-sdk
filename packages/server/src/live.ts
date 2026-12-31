@@ -1,6 +1,7 @@
 import { isRefusal, type LiveEvent, type PersonHere, type Role } from '@agent-tables/engine'
 import type { Bases } from './bases.ts'
 import type { Crowd } from './crowd.ts'
+import type { Going } from './going.ts'
 import type { Inbox } from './inbox.ts'
 import type { Actor } from './people.ts'
 import { newId } from './tokens.ts'
@@ -33,60 +34,73 @@ export class Rooms {
   readonly #crowd: Crowd
   readonly #checking: ReturnType<typeof setInterval>
   readonly #guests = new Map<string, Guest>()
-  constructor(bases: Bases, inbox: Inbox, crowd: Crowd, checkEvery = usualCheck) {
+  constructor(bases: Bases, inbox: Inbox, crowd: Crowd, going: Going, checkEvery = usualCheck) {
     this.#bases = bases
     this.#inbox = inbox
     this.#crowd = crowd
-    this.#checking = setInterval(() => void this.check(), checkEvery)
+    this.#checking = setInterval(() => going.start('Asking who is still here', this.check()), checkEvery)
     this.#checking.unref()
-    inbox.listen((person, event, base) => {
-      for (const guest of [...this.#guests.values()])
-        if (guest.here.id === person && (base === undefined || guest.base === base)) this.#deliver(guest, event)
+    inbox.listen(async (person, event, base) => {
+      const theirs = [...this.#guests.values()].filter(
+        (guest) => guest.here.id === person && (base === undefined || guest.base === base),
+      )
+      for (const place of new Set(theirs.map((guest) => guest.base)))
+        for (const guest of await this.#admitted(
+          place,
+          theirs.filter((guest) => guest.base === place),
+        ))
+          guest.send(event)
     })
-    bases.listen((base, happened) => {
-      for (const guest of this.#on(base))
-        switch (happened.kind) {
-          case 'deleted':
-            this.#end(guest, 'deleted')
-            break
-          case 'renamed':
-            if (this.#may(guest)) this.#sendBase(guest)
-            break
-          case 'shared':
-            this.#may(guest)
-            break
-          case 'changed': {
-            if (!this.#may(guest)) break
-            const heard = happened.news(guest.here.id, guest.role)
-            guest.send(heard)
-            // With other rules, other records that they watch are theirs to see.
-            if (heard.kind === 'anew') guest.send(this.#watching(guest))
-          }
-        }
+    bases.listen(async (base, happened) => {
+      if (this.#on(base).length === 0) return
+      if (happened.kind === 'deleted') {
+        for (const guest of this.#on(base)) this.#end(guest, 'deleted')
+        return
+      }
+      const guests = await this.#admitted(base, this.#on(base), happened.kind === 'renamed')
+      if (happened.kind !== 'changed') return
+      const anew: Guest[] = []
+      for (const guest of guests) {
+        const heard = happened.news(guest.here.id, guest.role)
+        guest.send(heard)
+        if (heard.kind === 'anew') anew.push(guest)
+      }
+      // With other rules, other records that they watch are theirs to see.
+      for (const guest of anew) await this.#sendWatching(guest)
     })
   }
   readonly close = (): void => {
     clearInterval(this.#checking)
     this.#guests.clear()
   }
-  /** Sends what was missed since that revision, then everything that follows. */
-  join(who: Who, actor: Actor, base: string, after: number, send: Guest['send']): () => void {
-    const role = this.#bases.access(actor, base)
-    if (isRefusal(role)) {
-      send({ kind: 'closed', why: 'no_access' })
-      return () => undefined
-    }
-    const connection = newId('c_'),
-      { id, name } = actor.person,
-      guest: Guest = { base, who, actor, role, here: { id, name }, send }
-    this.#guests.set(connection, guest)
-    this.#sendBase(guest)
-    send(this.#watching(guest))
-    for (const event of this.#bases.missed(actor, base, after)) send(event)
-    this.#tellWho(base)
-    return () => {
-      if (this.#guests.delete(connection)) this.#tellWho(base)
-    }
+  /**
+   * Sends what was missed since that revision, then everything that follows. Nothing changes in the base while this
+   * goes on, so nothing is missed and nothing comes twice. Gives a function that ends the line.
+   */
+  join(who: Who, actor: Actor, base: string, after: number, send: Guest['send']): Promise<() => void> {
+    return this.#bases.between(base, async () => {
+      const role = await this.#bases.access(actor, base)
+      if (isRefusal(role)) {
+        send({ kind: 'closed', why: 'no_access' })
+        return () => undefined
+      }
+      const connection = newId('c_'),
+        { id, name } = actor.person,
+        guest: Guest = { base, who, actor, role, here: { id, name }, send }
+      this.#guests.set(connection, guest)
+      try {
+        send((await this.#bases.about(base))(role))
+        await this.#sendWatching(guest)
+        for (const event of await this.#bases.missed(actor, base, after)) send(event)
+      } catch (error) {
+        this.#guests.delete(connection)
+        throw error
+      }
+      this.#tellWho(base)
+      return () => {
+        if (this.#guests.delete(connection)) this.#tellWho(base)
+      }
+    })
   }
   /** Asks again who everybody is, and ends the line of whoever has signed out or lost the base. */
   async check(): Promise<void> {
@@ -94,53 +108,65 @@ export class Rooms {
       [...this.#guests.values()].map(async (guest) => {
         // Whoever cannot be asked for in time is treated as gone. Their page tries again by itself.
         const actor = await guest.who.now().catch(() => undefined)
-        if (actor === undefined || actor.person.id !== guest.here.id) return this.#end(guest, 'signed_out')
-        guest.actor = actor
-        this.#may(guest)
+        if (actor === undefined || actor.person.id !== guest.here.id) this.#end(guest, 'signed_out')
+        else guest.actor = actor
       }),
     )
     for (const base of new Set([...this.#guests.values()].map((guest) => guest.base)))
-      await this.#crowd.load(base).catch((error) => console.error('Asking who can open a base failed:', error))
+      try {
+        await this.#bases.between(base, () => this.#admitted(base, this.#on(base)))
+        await this.#crowd.load(base)
+      } catch (error) {
+        console.error('Asking who can open a base failed:', error)
+      }
   }
   /** Ends all lines of a browser that signs out. */
   signedOut(session: string): void {
     for (const guest of [...this.#guests.values()]) if (guest.who.session === session) this.#end(guest, 'signed_out')
   }
   /** Tells everybody who has this base open. */
-  tell(base: string, event: LiveEvent): void {
-    for (const guest of this.#on(base)) this.#deliver(guest, event)
+  async tell(base: string, event: LiveEvent): Promise<void> {
+    for (const guest of await this.#admitted(base, this.#on(base))) guest.send(event)
   }
 
   #on(base: string): readonly Guest[] {
     return [...this.#guests.values()].filter((guest) => guest.base === base)
   }
-  /** Asked before anything is sent, so a line that should have ended carries nothing more. */
-  #may(guest: Guest): boolean {
-    const role = this.#bases.access(guest.actor, guest.base)
-    if (isRefusal(role)) {
-      this.#end(guest, 'no_access')
-      return false
-    }
-    if (role !== guest.role) {
+  /**
+   * Those who may still have the base. Asked before anything is sent, so a line that should have ended carries nothing
+   * more. Tells whoever may do something else now, or all of them.
+   */
+  async #admitted(base: string, guests: readonly Guest[], all = false): Promise<readonly Guest[]> {
+    if (guests.length === 0) return []
+    const roles = await this.#crowd.enterAll(
+      base,
+      guests.map(({ actor }) => actor.identity),
+    )
+    const isNew = guests.filter((guest, at) => roles[at] !== undefined && roles[at] !== guest.role),
+      about = all || isNew.length > 0 ? await this.#bases.about(base) : undefined,
+      isHere = new Set(this.#guests.values())
+    const admitted = guests.filter((guest, at) => {
+      const role = roles[at]
+      // Their line may have ended while we asked.
+      if (!isHere.has(guest)) return false
+      if (role === undefined) {
+        this.#end(guest, 'no_access')
+        return false
+      }
       guest.role = role
-      this.#sendBase(guest)
-      guest.send(this.#watching(guest))
-    }
-    return true
-  }
-  #sendBase({ base, role, send }: Guest): void {
-    send(this.#bases.about(base, role))
-  }
-  #deliver(guest: Guest, event: LiveEvent): void {
-    if (this.#may(guest)) guest.send(event)
+      if (about !== undefined && (all || isNew.includes(guest))) guest.send(about(role))
+      return true
+    })
+    for (const guest of admitted) if (isNew.includes(guest)) await this.#sendWatching(guest)
+    return admitted
   }
   #end(guest: Guest, why: Why): void {
     for (const [connection, one] of this.#guests) if (one === guest) this.#guests.delete(connection)
     guest.send({ kind: 'closed', why })
     this.#tellWho(guest.base)
   }
-  #watching({ actor, base }: Guest): LiveEvent {
-    return { kind: 'watching', records: [...this.#inbox.watched(actor, base)] }
+  async #sendWatching({ actor, base, send }: Guest): Promise<void> {
+    send({ kind: 'watching', records: [...(await this.#inbox.watched(actor, base))] })
   }
   #tellWho(base: string): void {
     const people = [...new Map(this.#on(base).map(({ here }) => [here.id, here])).values()]

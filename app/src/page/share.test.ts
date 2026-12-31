@@ -1,7 +1,7 @@
 import { pretendPeople } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
 import { SharedView, VisitedView } from '@agent-tables/react'
-import { createTables, peopleOf } from '@agent-tables/server'
+import { peopleOf } from '@agent-tables/server'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -10,13 +10,12 @@ import { LinksDialog } from '../../../packages/react/src/editor/dialogs/links-di
 import { SyncBar, SyncDialog } from '../../../packages/react/src/editor/dialogs/sync.tsx'
 import { RecordPanel } from '../../../packages/react/src/editor/record-panel.tsx'
 import { MemoryBase } from '../../../packages/react/src/memory-base.ts'
+import { closing, serve } from '../../../packages/server/src/test-server.ts'
 import { ViewPage } from './view-page.tsx'
 
 const origin = 'http://localhost:4500',
   show = (element: ReactNode) => renderToStaticMarkup(element)
-const closing: (() => void)[] = []
 afterEach(() => {
-  for (const close of closing.splice(0).reverse()) close()
   vi.unstubAllGlobals()
 })
 const views: readonly (readonly [kind: string, settings: object])[] = [
@@ -34,8 +33,7 @@ const views: readonly (readonly [kind: string, settings: object])[] = [
 async function setUp() {
   const people = pretendPeople(peopleOf(origin)),
     { cookie } = people.person('Ann', people.organization('Studio'))
-  const { app, close } = createTables({ people, database: ':memory:', origin, secret: 'a secret for tests' })
-  closing.push(close)
+  const { app } = await serve({ people, origin, secret: 'a secret for tests' })
   vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) =>
     app.request(path, { ...init, headers: { Origin: origin, ...(init.headers as Record<string, string>) } }),
   )

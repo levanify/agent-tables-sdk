@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { answer, body } from './answers.ts'
 import { headersFor } from './files.ts'
 import type { Env, Parts } from './http.ts'
-import { syncAsked, syncChanged } from './syncs.ts'
+import { syncAsked, syncChanged } from './sync-input.ts'
 import { linkSettings } from './view-links.ts'
 import { visitorOf } from './visitors.ts'
 
@@ -45,7 +45,7 @@ export function visitorRoutes({ links, proxies }: Parts): Hono {
     }
     return c.req.header('If-None-Match')?.includes(headers.ETag) === true
       ? c.body(null, 304, headers)
-      : c.body(kept.content(), 200, headers)
+      : c.body(await kept.content(), 200, headers)
   })
   return app
 }
@@ -54,7 +54,7 @@ export function visitorRoutes({ links, proxies }: Parts): Hono {
 export function linkRoutes({ links, syncs }: Parts): Hono<Env> {
   const app = new Hono<Env>()
   const id = (c: Context) => c.req.param('id') ?? ''
-  app.get('/links', (c) => answer(c, links.list(c.get('actor'), id(c))))
+  app.get('/links', async (c) => answer(c, await links.list(c.get('actor'), id(c))))
   app.post('/links', async (c) => {
     const asked = await body(c, z.strictObject({ table: z.string(), view: z.string(), ...linkSettings }))
     return answer(c, await links.add(c.get('actor'), id(c), asked))
@@ -63,10 +63,10 @@ export function linkRoutes({ links, syncs }: Parts): Hono<Env> {
     const asked = await body(c, z.strictObject({ ...linkSettings, newAddress: z.boolean().optional() }))
     return answer(c, await links.change(c.get('actor'), id(c), c.req.param('link'), asked))
   })
-  app.delete('/links/:link', (c) => answer(c, links.remove(c.get('actor'), id(c), c.req.param('link'))))
+  app.delete('/links/:link', async (c) => answer(c, await links.remove(c.get('actor'), id(c), c.req.param('link'))))
 
-  app.get('/syncs', (c) => answer(c, syncs.list(c.get('actor'), id(c))))
-  app.get('/syncs/from', (c) => answer(c, syncs.choices(c.get('actor'), id(c), c.req.query('base'))))
+  app.get('/syncs', async (c) => answer(c, await syncs.list(c.get('actor'), id(c))))
+  app.get('/syncs/from', async (c) => answer(c, await syncs.choices(c.get('actor'), id(c), c.req.query('base'))))
   app.post('/syncs', async (c) =>
     answer(c, await syncs.add(c.get('actor'), id(c), await body(c, z.strictObject(syncAsked)))),
   )

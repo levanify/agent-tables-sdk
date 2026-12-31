@@ -3,13 +3,11 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { type Clock, realClock } from './clock.ts'
 import { crew } from './crew.ts'
 import type { FileLimits } from './files.ts'
-import { createTables } from './index.ts'
+import { serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
 afterEach(() => {
   vi.useRealTimers()
-  for (const close of closing.splice(0)) close()
 })
 type Reply = ReturnType<typeof JSON.parse>
 type Bytes = Uint8Array<ArrayBuffer>
@@ -42,15 +40,13 @@ async function asking(
 ) {
   const team = crew(origin),
     me = team.join('Ann')
-  const { app, close } = createTables({
+  const { app } = await serve({
     people: team.people,
-    database: ':memory:',
     origin,
     proxies,
     clock,
     ...(fileLimits === undefined ? {} : { fileLimits }),
   })
-  closing.push(close)
   let turn = 0
   const call = async (method: string, path: string, body?: BodyInit, headers = {}, from = '1.1.1.1') => {
     const response = await app.request(

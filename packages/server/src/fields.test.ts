@@ -1,22 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import type { createTables } from './index.ts'
+import { newStore, serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
-const folder = (): string => {
-  const made = mkdtempSync(join(tmpdir(), 'tables-'))
-  closing.push(() => rmSync(made, { recursive: true }))
-  return made
-}
 interface Kept {
   readonly by: string
   readonly values: Readonly<Record<string, unknown>>
@@ -64,10 +53,10 @@ const jobs: RawEdit = {
 const job = (id: string, values: object): RawEdit => ({ edit: 'addRecords', table: 'Jobs', records: [{ id, values }] })
 
 test('people of a base come from the server, keep their name when they leave, and are never saved in it', async () => {
-  const database = join(folder(), 'tables.db')
+  const database = await newStore()
   const team = crew(origin),
     [first, second] = [team.join('ann'), team.join('ben')],
-    tables = createTables({ people: team.people, database, origin, sendTo: [] })
+    tables = await serve({ people: team.people, database, origin, sendTo: [] })
   const ann = visitor(tables, first),
     ben = visitor(tables, second)
   const base = (await ann.send('POST', '/api/bases', { title: 'Work' })).body.id
@@ -94,8 +83,7 @@ test('people of a base come from the server, keep their name when they leave, an
   await tables.close()
 
   // Opened again, the names are still there.
-  const again = createTables({ people: team.people, database, origin, sendTo: [] })
-  closing.push(again.close)
+  const again = await serve({ people: team.people, database, origin, sendTo: [] })
   const back = visitor(again, first)
   expect((await back.send('GET', `/api/bases/${base}/people`)).body.people).toHaveLength(2)
   const copy = (await back.send('POST', `/api/bases/${base}/duplicate`, { title: 'Copy' })).body.id

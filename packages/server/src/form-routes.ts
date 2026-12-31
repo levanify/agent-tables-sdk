@@ -17,8 +17,8 @@ export function formRoutes({ forms, proxies }: Parts): Hono {
     form: c.req.param('form') ?? '',
     pass: c.req.header('X-Form-Pass') ?? '',
   })
-  app.get('/:base/:form', (c) => {
-    const open = forms.open(door(c))
+  app.get('/:base/:form', async (c) => {
+    const open = await forms.open(door(c))
     return answer(c, isRefusal(open) ? open : { ...open, mostInFile: forms.mostInFile })
   })
   app.post('/:base/:form/pass', little, async (c) => {
@@ -28,13 +28,13 @@ export function formRoutes({ forms, proxies }: Parts): Hono {
   })
   app.post('/:base/:form/records', little, async (c) => {
     const { field, search } = await body(c, z.object({ field: z.string(), search: z.string().max(200) }))
-    return answer(c, forms.search(door(c), field, search, visitor(c)))
+    return answer(c, await forms.search(door(c), field, search, visitor(c)))
   })
   app.post(
     '/:base/:form/files/:field',
     async (c, next) => {
       const said = c.req.header('Content-Length'),
-        done = forms.startUpload(
+        done = await forms.startUpload(
           door(c),
           c.req.param('field'),
           said === undefined ? undefined : Number(said),
@@ -54,20 +54,20 @@ export function formRoutes({ forms, proxies }: Parts): Hono {
     }),
     async (c) => {
       const content = new Uint8Array(await c.req.arrayBuffer()),
-        file = forms.addFile(door(c), c.req.param('field'), nameSent(c), content)
+        file = await forms.addFile(door(c), c.req.param('field'), nameSent(c), content)
       return answer(c, isRefusal(file) ? file : { file })
     },
   )
   app.post(
     '/:base/:form',
     async (c, next) => {
-      const open = forms.open(door(c))
-      return isRefusal(open) ? answer(c, open) : next()
+      const open = await forms.open(door(c))
+      return isRefusal(open) ? answer(c, open) : await next()
     },
     atMost(2),
     async (c) => {
       const { answers } = await body(c, z.object({ answers: z.record(z.string(), z.json()) }))
-      return answer(c, forms.submit(door(c), answers))
+      return answer(c, await forms.submit(door(c), answers))
     },
   )
   return app

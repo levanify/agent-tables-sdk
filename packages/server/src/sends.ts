@@ -1,3 +1,4 @@
+import type { Sql } from '@agent-kit/database'
 import {
   appNames,
   appRequest,
@@ -13,10 +14,11 @@ import {
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
 import type { Connections } from './connections.ts'
+import type { Going } from './going.ts'
 import { type Mail, refusedFor } from './mail.ts'
 import { type Answer, post } from './post.ts'
 import type { Runs } from './runs.ts'
-import type { Store } from './store.ts'
+import type { Database } from './store.ts'
 import { newId } from './tokens.ts'
 
 /** How long to wait before each new try. */
@@ -44,9 +46,10 @@ const waiting = z.union([request, letter, posting])
 const isLetter = (one: Sending): one is Letter => 'subject' in one
 /** What the sends are made of and go out with. */
 export interface Means {
-  readonly store: Store
+  readonly db: Database
   readonly runs: Runs
   readonly clock: Clock
+  readonly going: Going
   readonly connections: Connections
   /** Undefined if this server has no mail set up. */
   readonly mail: Mail | undefined
@@ -61,26 +64,28 @@ export interface Means {
  * nothing. One that was on its way when the server stopped is sent again, with the same Idempotency-Key.
  */
 export class Sends {
-  readonly #store: Store
+  readonly #db: Database
   readonly #runs: Runs
   readonly #clock: Clock
   readonly #connections: Connections
   readonly #mail: Mail | undefined
   readonly #addressOf: Means['addressOf']
   readonly #sendTo: readonly string[]
-  readonly #isOn: (base: string, workflow: string) => boolean
+  readonly #isOn: (base: string, workflow: string) => Promise<boolean>
   readonly #settled: () => void
+  readonly #going: Going
   /** The sends that are on their way, with their base. */
-  readonly #going = new Map<string, string>()
+  readonly #sending = new Map<string, string>()
   readonly #stop = new AbortController()
   constructor(
-    { store, runs, clock, connections, mail, sendTo, addressOf }: Means,
-    isOn: (base: string, workflow: string) => boolean,
+    { db, runs, clock, going, connections, mail, sendTo, addressOf }: Means,
+    isOn: (base: string, workflow: string) => Promise<boolean>,
     settled: () => void,
   ) {
-    this.#store = store
+    this.#db = db
     this.#runs = runs
     this.#clock = clock
+    this.#going = going
     this.#connections = connections
     this.#mail = mail
     this.#addressOf = addressOf
@@ -92,14 +97,14 @@ export class Sends {
     this.#stop.abort()
   }
 
-  /** Why these cannot be taken on, if they cannot. */
-  tooMany(base: string, messages: readonly Sending[]): string | undefined {
+  /** Why these cannot be taken on, if they cannot. In a turn with the base, like what follows. */
+  async tooMany(sql: Sql, base: string, messages: readonly Sending[]): Promise<string | undefined> {
     if (messages.length === 0) return undefined
-    const waiting = Number(this.#store.one('SELECT count(*) AS count FROM sends WHERE base = ?', base)?.count)
+    const waiting = Number((await sql.one('SELECT count(*) AS count FROM sends WHERE base = $1', [base]))?.count)
     if (waiting + messages.length > mostWaiting)
       return `A base has at most ${mostWaiting} messages waiting to be sent, and there are ${waiting}. Nothing was done`
     const letters = messages.filter(isLetter).length,
-      today = this.#mailToday(base)
+      today = await this.#mailToday(sql, base)
     return letters > 0 && today + letters > mostMail
       ? `A base sends at most ${mostMail} emails a day, and today there were ${today}. Nothing was done`
       : undefined
@@ -107,94 +112,93 @@ export class Sends {
   get #day(): string {
     return new Date(this.#clock.now()).toISOString().slice(0, 10)
   }
-  #mailToday(base: string): number {
-    const row = this.#store.one('SELECT count FROM mail_days WHERE base = ? AND day = ?', base, this.#day)
+  async #mailToday(sql: Sql, base: string): Promise<number> {
+    const row = await sql.one('SELECT count FROM mail_days WHERE base = $1 AND day = $2', [base, this.#day])
     return Number(row?.count ?? 0)
   }
-  add(base: string, workflow: string, run: string, messages: readonly Sending[]): void {
+  async add(sql: Sql, base: string, workflow: string, run: string, messages: readonly Sending[]): Promise<void> {
     const letters = messages.filter(isLetter).length
     if (letters > 0) {
-      const count = this.#mailToday(base) + letters
-      this.#store.run('DELETE FROM mail_days WHERE base = ?', base)
-      this.#store.run('INSERT INTO mail_days VALUES (?, ?, ?)', base, this.#day, count)
+      await sql.run(
+        `INSERT INTO mail_days VALUES ($1, $2, $3)
+         ON CONFLICT (base, day) DO UPDATE SET count = mail_days.count + excluded.count`,
+        [base, this.#day, letters],
+      )
+      await sql.run('DELETE FROM mail_days WHERE base = $1 AND day <> $2', [base, this.#day])
     }
     for (const { step, ...message } of messages)
-      this.#store.run(
-        'INSERT INTO sends VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
-        newId('p_'),
-        base,
-        workflow,
-        run,
-        step,
-        JSON.stringify(message),
-        this.#clock.now(),
-      )
+      await sql.run('INSERT INTO sends VALUES ($1, $2, $3, $4, $5, $6, 0, $7)', [
+        ...[newId('p_'), base, workflow, run, step, JSON.stringify(message), this.#clock.now()],
+      ])
   }
-  drop(run: string): void {
-    this.#store.run('DELETE FROM sends WHERE run = ?', run)
+  async drop(sql: Sql, run: string): Promise<void> {
+    await sql.run('DELETE FROM sends WHERE run = $1', [run])
   }
   /** When the next one is due that is not due yet. */
-  next(): number | undefined {
-    const next = this.#store.one('SELECT min(next) AS next FROM sends WHERE next > ?', this.#clock.now())?.next
-    return typeof next === 'number' ? next : undefined
+  async next(): Promise<number | undefined> {
+    const row = await this.#db.one('SELECT min(next) AS next FROM sends WHERE next > $1', [this.#clock.now()])
+    return typeof row?.next === 'number' ? row.next : undefined
   }
   /** Starts what is due, a few at a time, so that one base or one slow host does not hold up the rest. */
-  start(): void {
+  async start(): Promise<void> {
     const now = this.#clock.now()
-    const bases = this.#store.all(
-      'SELECT s.base FROM sends s JOIN bases b ON b.id = s.base WHERE s.next <= ? AND b.deleted IS NULL GROUP BY s.base ORDER BY random()',
-      now,
+    const bases = await this.#db.all(
+      `SELECT s.base FROM sends s JOIN bases b ON b.id = s.base WHERE s.next <= $1 AND b.deleted IS NULL
+       GROUP BY s.base ORDER BY random()`,
+      [now],
     )
     for (const { base } of bases) {
-      const going = [...this.#going.values()].filter((one) => one === base).length
-      const rows = this.#store.all(
-        'SELECT * FROM sends WHERE base = ? AND next <= ? ORDER BY next, rowid LIMIT ?',
-        String(base),
-        now,
-        atOnceForABase,
-      )
-      const free = rows.filter(({ id }) => !this.#going.has(String(id))).slice(0, atOnceForABase - going)
-      for (const row of free) if (this.#going.size < atOnce) void this.#send(row)
+      // One that arrives while we read is still among what we read.
+      const before = new Map(this.#sending)
+      const rows = await this.#db.all('SELECT * FROM sends WHERE base = $1 AND next <= $2 ORDER BY next, nr LIMIT $3', [
+        ...[String(base), now, atOnceForABase],
+      ])
+      const sending = [...before.values()].filter((one) => one === base).length,
+        free = rows.filter(({ id }) => !before.has(String(id))).slice(0, atOnceForABase - sending)
+      for (const row of free) {
+        if (this.#sending.size >= atOnce) return
+        this.#sending.set(String(row.id), String(base))
+        this.#going.start('A send', this.#send(row))
+      }
     }
   }
   async #send(row: Readonly<Record<string, unknown>>): Promise<void> {
     const id = String(row.id),
       base = String(row.base),
       tries = Number(row.tries)
-    this.#going.set(id, base)
     try {
-      const { problem, tryAgain = false } = this.#isOn(base, String(row.workflow))
+      const { problem, tryAgain = false } = (await this.#isOn(base, String(row.workflow)))
         ? await this.#deliver(base, id, waiting.parse(JSON.parse(String(row.request))))
         : { problem: 'The workflow was turned off before this was sent' }
       if (this.#stop.signal.aborted) return
       const wait = tryAgain ? waits[tries] : undefined,
         again = wait === undefined ? undefined : this.#clock.now() + wait
-      this.#store.together(() => {
-        if (again === undefined) this.#store.run('DELETE FROM sends WHERE id = ?', id)
-        else this.#store.run('UPDATE sends SET tries = ?, next = ? WHERE id = ?', tries + 1, again, id)
-        this.#runs.sent(String(row.run), Number(row.step), problem, again)
+      await this.#db.transaction(async (sql) => {
+        if (again === undefined) await sql.run('DELETE FROM sends WHERE id = $1', [id])
+        else await sql.run('UPDATE sends SET tries = $1, next = $2 WHERE id = $3', [tries + 1, again, id])
+        await this.#runs.sent(sql, String(row.run), Number(row.step), problem, again)
       })
     } catch (error) {
       // It is still in the database, and is tried again after a restart.
       console.error(`Send ${id} could not be noted:`, error)
       return
     }
-    this.#going.delete(id)
+    this.#sending.delete(id)
     this.#settled()
   }
-  #deliver(base: string, id: string, what: z.output<typeof waiting>): Promise<Answer> | Answer {
+  async #deliver(base: string, id: string, what: z.output<typeof waiting>): Promise<Answer> {
     if ('url' in what)
       return post(
         {
           ...what,
-          headers: this.#headersFor(base, new URL(what.url).host, { ...what.headers, 'Idempotency-Key': id }),
+          headers: await this.#headersFor(base, new URL(what.url).host, { ...what.headers, 'Idempotency-Key': id }),
         },
         this.#sendTo,
         this.#stop.signal,
       )
     if ('subject' in what) return this.#mailTo(base, what)
     const { app, connection, fields } = what,
-      found = this.#connections.find(base, connection),
+      found = await this.#connections.find(base, connection),
       { title, wrong } = apps[app]
     if (found === undefined) return { problem: `There is no connection called ${connection} in this base` }
     if (found.app !== app)
@@ -233,7 +237,7 @@ export class Sends {
       return refuse('not_allowed', `This server does not read from ${host}. Its owner can allow that with SEND_TO`)
     try {
       const response = await fetch(url, {
-        headers: this.#headersFor(base, host, { Accept: 'text/csv, text/plain;q=0.9, */*;q=0.1' }),
+        headers: await this.#headersFor(base, host, { Accept: 'text/csv, text/plain;q=0.9, */*;q=0.1' }),
         redirect: 'manual',
         signal: AbortSignal.any([this.#stop.signal, AbortSignal.timeout(20_000)]),
       })
@@ -260,30 +264,26 @@ export class Sends {
       return refuse('not_there', `${host} did not answer`)
     }
   }
-  #headersFor(base: string, host: string, given: Readonly<Record<string, string>>): Headers {
+  async #headersFor(base: string, host: string, given: Readonly<Record<string, string>>): Promise<Headers> {
     const headers = new Headers(given)
-    for (const { name, value } of this.#store.all(
-      'SELECT name, value FROM secret_headers WHERE base = ? AND host = ?',
-      base,
-      host,
+    for (const { name, value } of await this.#db.all(
+      'SELECT name, value FROM secret_headers WHERE base = $1 AND host = $2',
+      [base, host],
     ))
       headers.set(String(name), String(value))
     return headers
   }
   /** Headers with a key or password go only to the host they were given for, and nobody can read them again. */
-  setSecret(base: string, host: string, name: string, value: string | null): void {
+  async setSecret(sql: Sql, base: string, host: string, name: string, value: string | null): Promise<void> {
     // One name, however it is written.
-    this.#store.run(
-      'DELETE FROM secret_headers WHERE base = ? AND host = ? AND lower(name) = lower(?)',
-      base,
-      host,
-      name,
+    await sql.run(
+      'DELETE FROM secret_headers WHERE base = $1 AND host = $2 AND lower(name) = lower($3::text COLLATE "C")',
+      [base, host, name],
     )
-    if (value !== null) this.#store.run('INSERT INTO secret_headers VALUES (?, ?, ?, ?)', base, host, name, value)
+    if (value !== null) await sql.run('INSERT INTO secret_headers VALUES ($1, $2, $3, $4)', [base, host, name, value])
   }
-  secrets(base: string) {
-    return this.#store
-      .all('SELECT host, name FROM secret_headers WHERE base = ? ORDER BY host, name', base)
-      .map(({ host, name }) => ({ host: String(host), name: String(name) }))
+  async secrets(base: string, sql: Sql = this.#db) {
+    const rows = await sql.all('SELECT host, name FROM secret_headers WHERE base = $1 ORDER BY host, name', [base])
+    return rows.map(({ host, name }) => ({ host: String(host), name: String(name) }))
   }
 }

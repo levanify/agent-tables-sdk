@@ -3,7 +3,8 @@ import type { AddressInfo } from 'node:net'
 import { inOrder, type RawEdit, recordsOf } from '@agent-tables/engine'
 import { describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
-import { closing, hour, minute, type Said, type Server, said, second, setUp } from './share-setup.ts'
+import { hour, minute, type Said, type Server, said, second, setUp } from './share-setup.ts'
+import { closing } from './test-server.ts'
 
 describe('a synced table', () => {
   /** Ann's base for reports, with a table that is filled from the big deals. */
@@ -31,10 +32,10 @@ describe('a synced table', () => {
     expect(JSON.stringify((await server.read(base)).base)).not.toMatch(/hush|quiet|Bob|Secret/)
     await server.edit(server.sales, deal('r_bob', 9))
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|'])
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|', 'Bob|9|'])
     await server.edit(server.sales, { edit: 'deleteRecords', table: 'People', records: ['r_ada'] })
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Bob|9|'])
     expect(await status(server, base)).toMatchObject({
       from: 'Sales: People, Big deals',
@@ -65,7 +66,7 @@ describe('a synced table', () => {
     const { base } = await report(server),
       { revision } = await server.read(base)
     for (let amount = 10; amount < 20; amount++) await server.edit(server.sales, deal('r_ada', amount))
-    server.clock.pass(minute)
+    await server.clock.pass(minute)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|19|'])
     expect((await server.read(base)).revision).toBe(revision + 1)
     await server.edit(server.sales, {
@@ -73,7 +74,7 @@ describe('a synced table', () => {
       table: 'People',
       records: [{ id: 'r_ada', values: { Secret: 'new' } }],
     })
-    server.clock.pass(5 * hour)
+    await server.clock.pass(5 * hour)
     expect((await server.read(base)).revision).toBe(revision + 1)
   })
   test('refuses edits to what the source fills, and keeps what is written beside it', async () => {
@@ -97,14 +98,14 @@ describe('a synced table', () => {
     await server.edit(base, { edit: 'addField', table: 'Deals', field: { name: 'Note', kind: 'text' } })
     await server.edit(base, set({ Note: 'Call her' }))
     await server.edit(server.sales, deal('r_ada', 7), deal('r_bob', 8))
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|7||Call her', 'Bob|8||'])
   })
   test('can keep records that are gone from the source', async () => {
     const server = await setUp()
     const { base, table } = await report(server, { keeps: true })
     await server.edit(server.sales, deal('r_ada', 1))
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|'])
     await server.ok('PATCH', `/api/bases/${base}/syncs/${table}`, { keeps: false })
     expect(await server.rows(base, 'Deals')).toEqual([])
@@ -119,7 +120,7 @@ describe('a synced table', () => {
     await server.ok('POST', `/api/bases/${base}/syncs`, asked, 'ben')
     await server.invite('ben', null)
     await server.edit(server.sales, deal('r_ada', 7))
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|'])
     expect((await status(server, base)).problem).toBe('ben can no longer open the base this is filled from')
     // Nobody can fill a table from a base they cannot open, and it does not say that there is one.
@@ -146,7 +147,7 @@ describe('a synced table', () => {
       { edit: 'setAccess', table: 'People', fields: { Secret: { see: 'owner' } } },
       deal('r_ada', 8),
     )
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await rowsOf()).toEqual(['Ada|5'])
     const { syncs } = await server.ok('GET', `/api/bases/${base}/syncs`, undefined, 'ben')
     expect(z.array(said).parse(syncs)[0]?.problem).toBe('ben no longer sees all of the base this is filled from')
@@ -208,7 +209,7 @@ describe('a synced table', () => {
     const hide = (hidden: readonly string[]) =>
       server.edit(server.sales, { edit: 'changeView', table: 'People', view: 'Big deals', hidden })
     const eves = async () => {
-      server.clock.pass(10 * second)
+      await server.clock.pass(10 * second)
       const { base: seen } = await server.read(base, 'eve')
       return Object.values(seen.tables).flatMap(({ fields, records }) => [
         ...Object.values(fields).map(({ name }) => name),
@@ -226,7 +227,7 @@ describe('a synced table', () => {
     const server = await setUp()
     const { base } = await report(server)
     const gone = await server.edit(server.sales, { edit: 'deleteView', table: 'People', view: 'Big deals' })
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect((await status(server, base)).problem).toMatch(/view this is filled from is deleted/)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|'])
     await server.ok('POST', `/api/bases/${server.sales}/undo`, {
@@ -234,13 +235,13 @@ describe('a synced table', () => {
       session: 'session-1',
       undoes: gone,
     })
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect((await status(server, base)).problem).toBeNull()
     await server.ok('DELETE', `/api/bases/${server.sales}`)
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect((await status(server, base)).problem).toMatch(/can no longer open/)
     await server.ok('POST', `/api/bases/${server.sales}/bring-back`, {})
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect((await status(server, base)).problem).toBeNull()
   })
   test('a slow update leaves the source as easy to change as before', async () => {
@@ -250,11 +251,11 @@ describe('a synced table', () => {
     let now = 0
     const slow = vi.spyOn(performance, 'now').mockImplementation(() => (now += 333.333))
     await server.edit(server.sales, deal('r_ada', 6))
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|6|'])
     slow.mockRestore()
     await server.edit(server.sales, deal('r_ada', 7))
-    server.clock.pass(minute)
+    await server.clock.pass(minute)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|7|'])
   })
   test('does not run round in a circle forever', async () => {
@@ -287,14 +288,14 @@ describe('a synced table', () => {
       field: { name: 'Total', kind: 'formula', formula: '{Round} + 1' },
     })
     // The view gives what came back, plus one.
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     await server.edit(base, { edit: 'changeField', table: 'Deals', field: 'More', formula: '{Total} + 1' })
     for (let round = 0; round < 20; round++) {
-      server.clock.pass(10 * minute)
+      await server.clock.pass(10 * minute)
       await server.read(base)
     }
     const { revision } = await server.read(base)
-    server.clock.pass(10 * minute)
+    await server.clock.pass(10 * minute)
     expect((await server.read(base)).revision).toBe(revision)
     expect(revision).toBeLessThan(30)
     const problems = [await status(server, base), await status(server, server.sales)].map(({ problem }) => problem)
@@ -318,7 +319,7 @@ describe('a synced table', () => {
     })
     const { revision } = await server.read(base)
     await server.edit(server.sales, deal('r_ada', 7))
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     await server.ok('POST', `/api/bases/${base}/undo`, {
       changeId: 'undo-change-1',
       session: 'session-1',
@@ -328,17 +329,17 @@ describe('a synced table', () => {
     // An earlier version is brought up to date again by itself.
     await server.ok('POST', `/api/bases/${base}/restore`, { changeId: 'back-change-1', session: 'session-1', revision })
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5||'])
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|7||'])
     const gone = await server.edit(base, { edit: 'deleteTable', table: 'Deals' })
     await server.edit(server.sales, deal('r_ada', 8))
-    server.clock.pass(hour)
+    await server.clock.pass(hour)
     await server.ok('POST', `/api/bases/${base}/undo`, {
       changeId: 'undo-change-2',
       session: 'session-1',
       undoes: gone,
     })
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|8||'])
     // Cut off, it stays as it is and can be edited.
     const stopped = await server.edit(base, { edit: 'stopSync', table: 'Deals' })
@@ -350,14 +351,14 @@ describe('a synced table', () => {
     expect(await status(server, base)).toMatchObject({ tableName: 'Deals' })
     await server.edit(base, { edit: 'stopSync', table: 'Deals' })
     await server.edit(server.sales, deal('r_ada', 9))
-    server.clock.pass(2 * hour)
+    await server.clock.pass(2 * hour)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|8||'])
     expect(await status(server, base)).toEqual({})
   })
   /** Lets answers of AI arrive while time goes by. */
   const passSlowly = async (server: Server, seconds: number) => {
     for (let count = 0; count < seconds; count++) {
-      server.clock.pass(second)
+      await server.clock.pass(second)
       await new Promise<void>((done) => setImmediate(() => setImmediate(done)))
     }
   }
@@ -454,7 +455,7 @@ describe('a synced table', () => {
       table: 'People',
       records: many.map((id) => ({ id, values: { Deal: 11 } })),
     })
-    server.clock.pass(10 * second)
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toContain('r_more0|11|')
     expect(await inbox()).toMatchObject({ unread: 1, items: [{ who: ['Sync'], fields: ['Deal'], more: 39 }] })
   })
@@ -462,8 +463,8 @@ describe('a synced table', () => {
     const server = await setUp()
     const { base } = await report(server)
     await server.edit(server.sales, deal('r_bob', 9))
-    server.restart()
-    server.clock.pass(10 * second)
+    await server.restart()
+    await server.clock.pass(10 * second)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|5|', 'Bob|9|'])
   })
   test('is for editors to add, and others can see how it goes', async () => {
@@ -543,9 +544,9 @@ describe('a synced table', () => {
       bean = recordsOf(Object.values(held.tables)[0] as never)[1]?.id
     await server.edit(base, { edit: 'setValues', table: 'Stock', records: [{ id: bean, values: { Note: 'Mine' } }] })
     site.says((response) => void response.end('Code,Item,Count\nB2,Broad bean,5\nC3,Corn,1\n'))
-    server.clock.pass(10 * minute)
+    await server.clock.pass(10 * minute)
     expect(site.asked()).toBe(1)
-    server.clock.pass(6 * minute)
+    await server.clock.pass(6 * minute)
     await vi.waitFor(async () =>
       expect(await server.rows(base, 'Stock')).toEqual(['B2|Broad bean|5|Mine', 'C3|Corn|1|']),
     )

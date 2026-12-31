@@ -18,9 +18,8 @@ export const baseActions = [
       path: '/bases',
     },
     { text: z.string().trim().min(1).max(200).optional() },
-    ({ bases, origin }, actor, { text = '' }) => ({
-      bases: bases
-        .list(actor)
+    async ({ bases, origin }, actor, { text = '' }) => ({
+      bases: (await bases.list(actor))
         .filter(({ title }) => title.toLowerCase().includes(text.toLowerCase()))
         .map((one) => ({ ...one, address: `${origin}/#${one.id}` })),
     }),
@@ -35,8 +34,8 @@ export const baseActions = [
       path: '/bases',
     },
     { title },
-    ({ bases, origin }, actor, { title }) => {
-      const made = bases.create(actor, title)
+    async ({ bases, origin }, actor, { title }) => {
+      const made = await bases.create(actor, title)
       return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
     },
   ),
@@ -49,7 +48,7 @@ export const baseActions = [
       path: '/bases/:base/rename',
     },
     { base, title },
-    ({ bases }, actor, { base, title }) => bases.rename(actor, base, title) ?? { base, title },
+    async ({ bases }, actor, { base, title }) => (await bases.rename(actor, base, title)) ?? { base, title },
   ),
   action(
     {
@@ -60,8 +59,8 @@ export const baseActions = [
       path: '/bases/:base/duplicate',
     },
     { base, title: title.describe('The name of the copy') },
-    ({ bases, origin }, actor, { base, title }) => {
-      const made = bases.duplicate(actor, base, title)
+    async ({ bases, origin }, actor, { base, title }) => {
+      const made = await bases.duplicate(actor, base, title)
       return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
     },
   ),
@@ -76,15 +75,15 @@ export const baseActions = [
       path: '/bases/:base',
     },
     { base },
-    ({ bases, forms, origin }, actor, { base }) => {
-      const now = bases.open(actor, base),
-        kept = forms.passwords(actor, base)
+    async ({ bases, forms, origin }, actor, { base }) => {
+      const now = await bases.open(actor, base),
+        kept = await forms.passwords(actor, base)
       if (isRefusal(now)) return now
       if (isRefusal(kept)) return kept
       const described = describeBase(now.base),
         locked = new Set(kept.map(({ form }) => form))
       return {
-        title: bases.title(base),
+        title: await bases.title(base),
         yourRole: now.role,
         mayEdit: actor.mayEdit && (now.role === 'editor' || now.role === 'owner'),
         ...(now.limited
@@ -111,12 +110,12 @@ export const baseActions = [
       path: '/bases/:base/file',
     },
     { base },
-    ({ bases }, actor, { base }) => {
-      const now = bases.open(actor, base)
+    async ({ bases }, actor, { base }) => {
+      const now = await bases.open(actor, base)
       if (isRefusal(now)) return now
       return now.limited
         ? refuse('not_allowed', 'Not all of this base is open to you, so you cannot export it. Ask an owner')
-        : { file: fileOfBase(bases.title(base), now.base) }
+        : { file: fileOfBase(await bases.title(base), now.base) }
     },
   ),
   action(
@@ -128,8 +127,8 @@ export const baseActions = [
       path: '/bases/import',
     },
     { file: z.record(z.string(), z.unknown()).describe('"file" of export_base'), title: title.optional() },
-    ({ bases, origin }, actor, { file, title }) => {
-      const made = bases.createFrom(actor, file, { title })
+    async ({ bases, origin }, actor, { file, title }) => {
+      const made = await bases.createFrom(actor, file, { title })
       return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
     },
   ),
@@ -143,8 +142,8 @@ export const baseActions = [
       path: '/bases/:base/undo',
     },
     { base, change: z.string().describe('The ID of a change, h_...'), changeId },
-    ({ bases }, actor, { base, change, changeId }) => {
-      const undone = bases.undo(actor, base, {
+    async ({ bases }, actor, { base, change, changeId }) => {
+      const undone = await bases.undo(actor, base, {
         undoes: change,
         session: sessionOf(actor),
         changeId: changeId ?? newId(''),
@@ -161,8 +160,8 @@ export const baseActions = [
       path: '/bases/:base/restore',
     },
     { base, revision: revision.describe('From base_history. What this change did stays'), changeId },
-    ({ bases }, actor, { base, revision, changeId }) => {
-      const change = bases.restore(actor, base, revision, changeId ?? newId(''))
+    async ({ bases }, actor, { base, revision, changeId }) => {
+      const change = await bases.restore(actor, base, revision, changeId ?? newId(''))
       return isRefusal(change) ? change : { revision: change.revision, change: change.id }
     },
   ),
@@ -176,8 +175,8 @@ export const baseActions = [
       path: '/bases/:base/history',
     },
     { base, before: revision.optional().describe('Only changes before this revision') },
-    ({ bases }, actor, { base, before }) => {
-      const changes = bases.history(actor, base, before)
+    async ({ bases }, actor, { base, before }) => {
+      const changes = await bases.history(actor, base, before)
       return isRefusal(changes) ? changes : { changes }
     },
   ),
@@ -201,8 +200,8 @@ export const baseActions = [
       path: '/bases/:base/trash',
     },
     { base, items: trashItems.describe('From read_trash'), changeId },
-    ({ bases }, actor, { base, items, changeId }) => {
-      const back = bases.bringBackFromTrash(actor, base, {
+    async ({ bases }, actor, { base, items, changeId }) => {
+      const back = await bases.bringBackFromTrash(actor, base, {
         items,
         changeId: changeId ?? newId(''),
         session: sessionOf(actor),

@@ -9,8 +9,8 @@ import type { Actor } from '../people.ts'
 import { base } from './inputs.ts'
 
 const workflow = z.string().describe('The ID or name of a workflow')
-function connectionsOf(automation: Parts['automation'], actor: Actor, base: string): Result {
-  const kept = automation.secrets(actor, base)
+async function connectionsOf(automation: Parts['automation'], actor: Actor, base: string): Promise<Result> {
+  const kept = await automation.secrets(actor, base)
   return isRefusal(kept) ? kept : { connections: kept.connections }
 }
 
@@ -51,9 +51,9 @@ export const workflowActions = [
       path: '/bases/:base/workflows/runs',
     },
     { base, workflow: workflow.optional() },
-    ({ bases, automation }, actor, { base, workflow }) => {
-      const now = bases.open(actor, base),
-        runs = automation.runs(actor, base)
+    async ({ bases, automation }, actor, { base, workflow }) => {
+      const now = await bases.open(actor, base),
+        runs = await automation.runs(actor, base)
       if (isRefusal(now)) return now
       if (isRefusal(runs)) return runs
       const one = workflow === undefined ? undefined : find('workflow', now.base.workflows, workflow)
@@ -86,9 +86,9 @@ export const workflowActions = [
       name: z.string().max(100).describe('The name of the header'),
       value: z.string().max(4_000).nullable().describe('Null takes it away'),
     },
-    ({ automation }, actor, { base, host, name, value }) => {
-      const no = automation.setSecret(actor, base, host, name, value)
-      return no ?? automation.secrets(actor, base)
+    async ({ automation }, actor, { base, host, name, value }) => {
+      const no = await automation.setSecret(actor, base, host, name, value)
+      return no ?? (await automation.secrets(actor, base))
     },
   ),
   action(
@@ -111,8 +111,8 @@ export const workflowActions = [
       path: '/bases/:base/workflows/connections',
     },
     { base, ...connectionInput.shape },
-    ({ automation }, actor, { base, ...given }) =>
-      automation.setConnection(actor, base, given) ?? connectionsOf(automation, actor, base),
+    async ({ automation }, actor, { base, ...given }) =>
+      (await automation.setConnection(actor, base, given)) ?? (await connectionsOf(automation, actor, base)),
   ),
   action(
     {
@@ -123,8 +123,8 @@ export const workflowActions = [
       path: '/bases/:base/workflows/connections/remove',
     },
     { base, name: z.string().describe('From list_connections') },
-    ({ automation }, actor, { base, name }) =>
-      automation.removeConnection(actor, base, name) ?? connectionsOf(automation, actor, base),
+    async ({ automation }, actor, { base, name }) =>
+      (await automation.removeConnection(actor, base, name)) ?? (await connectionsOf(automation, actor, base)),
   ),
   action(
     {
@@ -157,6 +157,6 @@ export const workflowActions = [
       path: '/bases/:base/change-webhooks/remove',
     },
     { base, hook: z.string().describe('From list_change_webhooks, l_...') },
-    ({ automation }, actor, { base, hook }) => automation.removeChangeHook(actor, base, hook) ?? {},
+    async ({ automation }, actor, { base, hook }) => (await automation.removeChangeHook(actor, base, hook)) ?? {},
   ),
 ] as const

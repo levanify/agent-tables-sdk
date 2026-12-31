@@ -1,18 +1,13 @@
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import { serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
 
 test('a program asks with groups of rules, and an open form holds outsiders to them', async () => {
   const team = crew(origin),
     ann = team.join('Ann'),
-    { app, close } = createTables({ people: team.people, database: ':memory:', origin, sendTo: [] })
-  closing.push(close)
+    { app } = await serve({ people: team.people, origin, sendTo: [] })
   const send = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const response = await app.request(path, {
       method,

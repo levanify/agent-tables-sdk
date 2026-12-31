@@ -1,18 +1,14 @@
 import { type RawEdit, recordsOf } from '@agent-tables/engine'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables, type MapTiles, pagePolicy, readMaps } from './index.ts'
+import { type MapTiles, pagePolicy, readMaps } from './index.ts'
+import { serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
-function opened(maps?: MapTiles) {
+async function opened(maps?: MapTiles) {
   const team = crew(origin),
     ann = team.join('Ann'),
-    tables = createTables({ people: team.people, database: ':memory:', origin, maps })
-  closing.push(tables.close)
+    tables = await serve({ people: team.people, origin, maps })
   const send = async (method: string, path: string, body?: unknown) => {
     const response = await tables.app.request(path, {
       method,
@@ -49,19 +45,19 @@ test.each([
   expect(() => readMaps(address)).toThrow('has to look like https://tile.example.com/{z}/{x}/{y}.png')
 })
 test('the page learns where the tiles are, and who made them', async () => {
-  const plain = await opened().send('GET', '/api/me'),
-    set = await opened(readMaps(tiles, ' Example Maps ')).send('GET', '/api/me')
+  const plain = await (await opened()).send('GET', '/api/me'),
+    set = await (await opened(readMaps(tiles, ' Example Maps '))).send('GET', '/api/me')
   expect(plain.body).not.toHaveProperty('maps')
   expect(set.body.maps).toEqual({ tiles, credit: 'Example Maps' })
 })
 test('only our own page may use the camera and the position', async () => {
-  const { headers } = await opened().send('GET', '/api/me')
+  const { headers } = await (await opened()).send('GET', '/api/me')
   const allowed = headers.get('Permissions-Policy') ?? ''
   expect(allowed).toMatch(/camera=\(?self\)?/)
   expect(allowed).toMatch(/geolocation=\(?self\)?/)
 })
 test('the server checks a signature and a place, whoever sends them', async () => {
-  const { send } = opened()
+  const { send } = await opened()
   const { id } = (await send('POST', '/api/bases', { title: 'Deliveries' })).body
   let turn = 0
   const edit = async (...edits: readonly RawEdit[]) => {
