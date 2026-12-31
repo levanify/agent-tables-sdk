@@ -50,7 +50,7 @@ test('nothing of a turn stays when whoever asked leaves before it was saved, and
     const work = Effect.gen(function* () {
       yield* note('half')
       yield* Deferred.succeed(isIn, undefined)
-      yield* Effect.never
+      return yield* Effect.never
     })
     const log = (says: string) => Effect.sync(() => void done.push(says))
     const asked = yield* Effect.forkChild(follow('a_1', work, log('told'), log('followed')))

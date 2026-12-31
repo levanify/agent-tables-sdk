@@ -241,7 +241,7 @@ export class Changes extends Context.Service<
           base,
           work({ write: (author, said, make) => save(base, author, said, make, saved, thens) }),
           tellAll,
-          Effect.suspend(() => Effect.forEach(thens, (then) => then, { discard: true })),
+          Effect.suspend(() => Effect.forEach(thens, (then) => then, { concurrency: 1, discard: true })),
         )
       })
       const alone = <A, E, R>(base: string, work: (turn: Turn) => Effect.Effect<A, E, R>) => turn(base, work, [])
