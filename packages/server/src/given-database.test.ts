@@ -25,12 +25,15 @@ async function setUp(database: Given) {
     await tables.close()
   }
   closing.push(close)
-  const ask = async (method: string, path: string, body?: object) => {
-    const response = await tables.app.request(`/api/bases${path}`, {
+  const send = async (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
+    await tables.app.request(path, {
       method,
-      headers: { Cookie: ann.cookie, Origin: origin, 'Content-Type': 'application/json' },
-      ...(body !== undefined && { body: JSON.stringify(body) }),
+      headers: { Cookie: ann.cookie, Origin: origin, ...headers },
+      ...(body !== undefined && { body }),
     })
+  const ask = async (method: string, path: string, body?: object) => {
+    const type = { 'Content-Type': 'application/json' },
+      response = await send(method, `/api/bases${path}`, type, body && JSON.stringify(body))
     return { status: response.status, said: await response.json() }
   }
   let edits = 0
@@ -48,7 +51,7 @@ async function setUp(database: Given) {
     const { base } = (await ask('GET', `/${said.id}`)).said
     return Object.values<{ name: string }>(base.tables).map(({ name }) => name)
   }
-  return { ask, change, work, close }
+  return { ask, send, change, work, close }
 }
 /** As a program for 0.10 may have it: no `query`, and each call goes through it. */
 function around(db: Opened) {
@@ -80,8 +83,12 @@ function around(db: Opened) {
 
 test("an object of the program's own around the database is used, and closed at the end", async () => {
   const { given, calls } = around(await store()),
-    { work, close } = await setUp(given)
+    { ask, send, work, close } = await setUp(given)
   expect(await work('Studio')).toEqual(['Jobs'])
+  const { id } = (await ask('GET', '')).said.bases[0]
+  const sent = await send('POST', `/api/bases/${id}/files`, { 'X-File-Name': 'a.txt' }, 'leaf')
+  const { file } = await sent.json()
+  expect(await (await send('GET', `/api/bases/${id}/files/${file.id}`)).text()).toBe('leaf')
   expect(new Set(calls)).toEqual(new Set(['all', 'one', 'run', 'transaction']))
   await close()
   expect(calls.filter((call) => call === 'close')).toHaveLength(1)

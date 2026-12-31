@@ -10,6 +10,7 @@ import {
   type DatabaseService,
   DatabaseUnavailable,
   LockTimeout,
+  QueryFailed,
   SerializationFailure,
   type TransactionOptions,
   UniqueViolation,
@@ -89,6 +90,7 @@ interface Turn {
   readonly failed: (error: unknown) => void
 }
 let parts = 0
+const notAsked = 'Agent Tables does not ask this of a database that a program made.'
 const reasonIn = (cause: Cause.Cause<unknown>): unknown => {
   const error: unknown = Cause.squash(cause)
   return typeof error === 'object' && error !== null ? (thrown.get(error) ?? error) : error
@@ -157,13 +159,26 @@ function through(given: GivenDatabase): DatabaseService {
       return part(options.lock === undefined ? work : Effect.andThen(lock(options.lock), work))
     })
   const all = <T extends object>(text: string, values?: readonly Value[]) => ask((sql) => sql.all<T>(text, values))
-  const unused = Effect.die(new Error('Agent Tables does not ask this of a database that a program made.'))
+  const one = <T extends object>(text: string, values?: readonly Value[]) => ask((sql) => sql.one<T>(text, values))
+  const unused = Effect.die(new Error(notAsked))
   return {
-    ...{ all, lock },
-    one: <T extends object>(text: string, values?: readonly Value[]) => ask((sql) => sql.one<T>(text, values)),
+    ...{ all, one, lock },
     run: (text, values) => ask((sql) => sql.run(text, values)),
     query: <T extends object>(text: string, values?: readonly Value[]) =>
       Effect.map(all<T>(text, values), (rows) => ({ rows, count: rows.length })),
+    rows: (schema) => {
+      // Without the reason, which has in it what somebody wrote.
+      const read = (row: unknown) =>
+        Effect.catch(Schema.decodeUnknownEffect(schema)(row), () =>
+          Effect.die(new QueryFailed({ code: '', message: 'A row does not have the shape that this expects.' })),
+        )
+      return {
+        all: (text, values) =>
+          Effect.flatMap(all(text, values), (rows) => Effect.forEach(rows, read, { concurrency: 1 })),
+        one: (text, values) =>
+          Effect.flatMap(one(text, values), (row) => (row === undefined ? Effect.undefined : read(row))),
+      }
+    },
     // Nothing here fails as the client of Effect does, which is all that the type leaves out.
     transaction: transaction as DatabaseService['transaction'],
     isInside: Effect.map(Within, (within) => within !== undefined),
@@ -174,10 +189,17 @@ function through(given: GivenDatabase): DatabaseService {
           within === undefined ? later : Effect.sync(() => void within.later.push(later)),
         )
       }),
-    ...{ rows: () => ({ all: () => unused, one: () => unused }), withPromises: () => unused, join: () => unused },
+    ...{ withPromises: () => unused, join: () => unused },
     copy: unused,
-    get promises(): never {
-      throw new Error('Agent Tables does not ask this of a database that a program made.')
+    promises: {
+      all: (text, values) => given.all(text, values),
+      one: (text, values) => given.one(text, values),
+      run: (text, values) => given.run(text, values),
+      query: <T extends object>(text: string, values?: readonly Value[]) =>
+        given.all<T>(text, values).then((rows) => ({ rows, count: rows.length })),
+      transaction: (work, options) => given.transaction(work, options),
+      copy: () => Promise.reject(new Error(notAsked)),
+      close: () => given.close(),
     },
   }
 }
@@ -194,6 +216,10 @@ function either(given: GivenDatabase, direct: DatabaseService): DatabaseService 
     one: <T extends object>(text: string, values?: readonly Value[]) => now((db) => db.one<T>(text, values)),
     run: (text, values) => now((db) => db.run(text, values)),
     query: <T extends object>(text: string, values?: readonly Value[]) => now((db) => db.query<T>(text, values)),
+    rows: (schema) => ({
+      all: (text, values) => now((db) => db.rows(schema).all(text, values)),
+      one: (text, values) => now((db) => db.rows(schema).one(text, values)),
+    }),
     transaction: (work, options) => now((db) => db.transaction(work, options)),
     lock: (name) => now((db) => db.lock(name)),
     isInside: now((db) => db.isInside),
