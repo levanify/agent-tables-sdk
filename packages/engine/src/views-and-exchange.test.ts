@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { expect, test } from 'vitest'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { cell, textOf } from './cells.ts'
@@ -13,7 +14,10 @@ import { planOf, wouldLoop } from './plan.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
 import { stored } from './schema.ts'
 import { attempt, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
-import { readZip, writeZip } from './zip.ts'
+import { unzip, zipped } from './zip.ts'
+
+const writeZip = (files: Parameters<typeof zipped>[0]) => Effect.runPromise(zipped(files))
+const readZip = (...given: Parameters<typeof unzip>) => Effect.runPromise(unzip(...given))
 
 function good<Value>(value: Value | Refusal): Value {
   if (isRefusal(value)) throw new Error(value.message)

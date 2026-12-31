@@ -25,7 +25,7 @@ export const fromCsv = Schema.Struct({
 const partOfCsv = Schema.Struct({
   ...fromCsv.fields,
   url: Schema.optional(fromCsv.fields.url),
-}).annotate({ description: 'Fill the table from a CSV address' })
+})
 export const syncAsked = {
   name: trimmedText(200, 1).annotate({ description: 'The name of the new table' }),
   view: Schema.optional(fromView),

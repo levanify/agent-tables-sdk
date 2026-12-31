@@ -3,6 +3,7 @@ import { Result, Schema } from 'effect'
 import { appProblem, apps } from '../apps.ts'
 import { dayOf } from '../days.ts'
 import { rulesIn } from '../filters.ts'
+import { jsonIn } from '../json.ts'
 import { afterStep, allSteps, hasRecord, isMixed, mixedIn, type Scope, scopeOf, sourceIn } from '../mixed.ts'
 import {
   appNames,
@@ -283,7 +284,7 @@ function sendIn(scope: Scope, step: PlainInput & { readonly kind: 'send' }): Pla
   if (isRefusal(body)) return body
   if (body !== undefined) {
     if (step.method === 'GET') return refuse('invalid', 'GET sends no body')
-    if (isJson(headers) && !parses(body))
+    if (isJson(headers) && jsonIn(body) === undefined)
       return refuse('invalid', 'The body is not JSON. Put values in quotes, such as {"name": "{Name}"}')
   }
   const { headers: _headers, body: _body, ...rest } = step
@@ -298,14 +299,6 @@ function sendIn(scope: Scope, step: PlainInput & { readonly kind: 'send' }): Pla
 export function isJson(headers: Readonly<Record<string, string>> = {}): boolean {
   const type = Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1]
   return type === undefined || /[/+]json\b/i.test(type)
-}
-function parses(text: string): boolean {
-  try {
-    JSON.parse(text)
-    return true
-  } catch {
-    return false
-  }
 }
 /**
  * Options and records that are gone by now may stay in the rules. A rule about a gone field has to be taken out

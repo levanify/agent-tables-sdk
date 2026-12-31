@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { type Cell, cell, lookOf, textOf } from './cells.ts'
 import type { RawEdit } from './change.ts'
 import { type Input, mostColumns, tableFromRows } from './csv.ts'
@@ -6,7 +7,7 @@ import { mostRecords } from './edits/records.ts'
 import { type Base, type Field, fieldsOf, inOrder, type Row, recordsOf, showsEach, type Table } from './model.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import { walkXml, xmlText } from './xml.ts'
-import { readZip, writeZip } from './zip.ts'
+import { unzip, zipped } from './zip.ts'
 
 export interface Sheet {
   readonly name: string
@@ -62,14 +63,18 @@ const unescaped = (text: string): string =>
     : text
 
 /** Reads the sheets of an .xlsx file. Of a formula it takes the last result, and never the formula. */
-export async function readExcel(bytes: Uint8Array<ArrayBuffer>): Promise<readonly Sheet[] | Refusal> {
+export const excelIn = Effect.fnUntraced(function* (
+  bytes: Uint8Array<ArrayBuffer>,
+): Effect.fn.Return<readonly Sheet[] | Refusal> {
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf)
     return refuse(
       'invalid',
       'This is an old .xls file, or one with a password. Save it as .xlsx without a password first',
     )
-  const files = await readZip(bytes, (name) => /^\/?xl\/.*\.(?:xml|rels)$/i.test(name), mostBytes)
-  if (isRefusal(files)) return files
+  const files = yield* unzip(bytes, (name) => /^\/?xl\/.*\.(?:xml|rels)$/i.test(name), mostBytes)
+  return isRefusal(files) ? files : sheetsOrWhy(files)
+})
+function sheetsOrWhy(files: ReadonlyMap<string, Uint8Array>): readonly Sheet[] | Refusal {
   try {
     return sheetsIn(files)
   } catch (error) {
@@ -326,7 +331,7 @@ export interface Written {
   readonly name?: string
 }
 /** An .xlsx file with one sheet for each of these. Text is always written as text, never as a formula. */
-export async function writeExcel(base: Base, written: readonly Written[]): Promise<Uint8Array<ArrayBuffer>> {
+export function excelOf(base: Base, written: readonly Written[]): Effect.Effect<Uint8Array<ArrayBuffer>> {
   const styles = new Styles(),
     names = sheetNames(written.length === 0 ? ['Empty'] : written.map(({ table, name }) => name ?? table.name))
   const sheets = names.map((_, sheet) => {
@@ -342,7 +347,7 @@ export async function writeExcel(base: Base, written: readonly Written[]): Promi
     return `${head}<worksheet xmlns="${main}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${fields.length === 0 ? '' : `<cols><col min="1" max="${fields.length}" width="18" customWidth="1"/></cols>`}<sheetData>${lines.join('')}</sheetData></worksheet>`
   })
   const each = (make: (number: number, name: string) => string) => names.map((name, at) => make(at + 1, name)).join('')
-  return writeZip([
+  return zipped([
     {
       name: '[Content_Types].xml',
       text: `${head}<Types xmlns="${packed}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${type}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${type}.styles+xml"/>${each((at) => `<Override PartName="/xl/worksheets/sheet${at}.xml" ContentType="${type}.worksheet+xml"/>`)}</Types>`,
@@ -364,8 +369,8 @@ export async function writeExcel(base: Base, written: readonly Written[]): Promi
   ])
 }
 /** Every table of a base, whole. */
-export const writeBaseExcel = (base: Base): Promise<Uint8Array<ArrayBuffer>> =>
-  writeExcel(
+export const excelOfBase = (base: Base): Effect.Effect<Uint8Array<ArrayBuffer>> =>
+  excelOf(
     base,
     inOrder(base.tables).map((table) => ({ table, rows: recordsOf(table), fields: fieldsOf(table) })),
   )
@@ -394,3 +399,12 @@ export function tablesFromSheets(
   }
   return tables.length === 0 ? refuse('invalid', 'There is nothing in this file') : { edits, tables }
 }
+
+/** `excelIn` for code with promises. */
+export const readExcel = (bytes: Uint8Array<ArrayBuffer>): Promise<readonly Sheet[] | Refusal> =>
+  Effect.runPromise(excelIn(bytes))
+/** `excelOf` for code with promises. */
+export const writeExcel = (base: Base, written: readonly Written[]): Promise<Uint8Array<ArrayBuffer>> =>
+  Effect.runPromise(excelOf(base, written))
+/** `excelOfBase` for code with promises. */
+export const writeBaseExcel = (base: Base): Promise<Uint8Array<ArrayBuffer>> => Effect.runPromise(excelOfBase(base))

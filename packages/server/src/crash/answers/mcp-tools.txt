@@ -226,10 +226,10 @@
        "description": "The ID of a change, h_..."
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -270,10 +270,10 @@
        "description": "From base_history. What this change did stays"
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -300,10 +300,10 @@
        "description": "The ID of a base, a_..."
       },
       "before": {
-       "description": "Only changes before this revision",
        "type": "integer",
        "minimum": 0,
-       "maximum": 9007199254740991
+       "maximum": 9007199254740991,
+       "description": "Only changes before this revision"
       }
      },
      "required": [
@@ -336,16 +336,16 @@
        "description": "The ID of a base, a_..."
       },
       "after": {
-       "default": 0,
        "type": "integer",
        "minimum": 0,
-       "maximum": 9007199254740991
+       "maximum": 9007199254740991,
+       "default": 0
       },
       "limit": {
-       "default": 100,
        "type": "integer",
        "minimum": 1,
-       "maximum": 1000
+       "maximum": 1000,
+       "default": 100
       }
      },
      "required": [
@@ -370,20 +370,20 @@
        "description": "The ID of a base, a_..."
       },
       "items": {
-       "minItems": 1,
-       "maxItems": 1000,
        "type": "array",
        "items": {
         "type": "string",
         "maxLength": 200
        },
+       "minItems": 1,
+       "maxItems": 1000,
        "description": "From read_trash"
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -459,23 +459,21 @@
        "description": "The ID or name of a table"
       },
       "view": {
-       "description": "Only what this view shows, in its order",
-       "type": "string"
+       "type": "string",
+       "description": "Only what this view shows, in its order"
       },
       "filter": {
        "type": "object",
        "properties": {
         "match": {
-         "default": "all",
          "type": "string",
          "enum": [
           "all",
           "any"
-         ]
+         ],
+         "default": "all"
         },
         "rules": {
-         "default": [],
-         "maxItems": 50,
          "type": "array",
          "items": {
           "type": "object",
@@ -512,7 +510,6 @@
             "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
            },
            "value": {
-            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
             "anyOf": [
              {
               "type": "string"
@@ -524,16 +521,16 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
            },
            "to": {
-            "description": "between: the other end. near: how many kilometres",
             "anyOf": [
              {
               "type": "string"
@@ -545,13 +542,14 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "between: the other end. near: how many kilometres"
            }
           },
           "required": [
@@ -559,26 +557,24 @@
            "test"
           ],
           "additionalProperties": false
-         }
+         },
+         "maxItems": 50,
+         "default": []
         },
         "groups": {
-         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-         "maxItems": 20,
          "type": "array",
          "items": {
           "type": "object",
           "properties": {
            "match": {
-            "default": "all",
             "type": "string",
             "enum": [
              "all",
              "any"
-            ]
+            ],
+            "default": "all"
            },
            "rules": {
-            "default": [],
-            "maxItems": 50,
             "type": "array",
             "items": {
              "type": "object",
@@ -615,7 +611,6 @@
                "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
               },
               "value": {
-               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                "anyOf": [
                 {
                  "type": "string"
@@ -627,16 +622,16 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
               },
               "to": {
-               "description": "between: the other end. near: how many kilometres",
                "anyOf": [
                 {
                  "type": "string"
@@ -648,13 +643,14 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "between: the other end. near: how many kilometres"
               }
              },
              "required": [
@@ -662,26 +658,24 @@
               "test"
              ],
              "additionalProperties": false
-            }
+            },
+            "maxItems": 50,
+            "default": []
            },
            "groups": {
-            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-            "maxItems": 20,
             "type": "array",
             "items": {
              "type": "object",
              "properties": {
               "match": {
-               "default": "all",
                "type": "string",
                "enum": [
                 "all",
                 "any"
-               ]
+               ],
+               "default": "all"
               },
               "rules": {
-               "default": [],
-               "maxItems": 50,
                "type": "array",
                "items": {
                 "type": "object",
@@ -718,7 +712,6 @@
                   "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
                  },
                  "value": {
-                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                   "anyOf": [
                    {
                     "type": "string"
@@ -730,16 +723,16 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
                  },
                  "to": {
-                  "description": "between: the other end. near: how many kilometres",
                   "anyOf": [
                    {
                     "type": "string"
@@ -751,13 +744,14 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "between: the other end. near: how many kilometres"
                  }
                 },
                 "required": [
@@ -765,26 +759,31 @@
                  "test"
                 ],
                 "additionalProperties": false
-               }
+               },
+               "maxItems": 50,
+               "default": []
               }
              },
              "additionalProperties": false
-            }
+            },
+            "maxItems": 20,
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
            }
           },
           "additionalProperties": false
-         }
+         },
+         "maxItems": 20,
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
         }
        },
        "additionalProperties": false
       },
       "search": {
-       "description": "Text to look for in any field",
        "type": "string",
-       "maxLength": 200
+       "maxLength": 200,
+       "description": "Text to look for in any field"
       },
       "sorts": {
-       "maxItems": 10,
        "type": "array",
        "items": {
         "type": "object",
@@ -796,43 +795,44 @@
           "description": "The ID or name of a field"
          },
          "down": {
-          "default": false,
-          "type": "boolean"
+          "type": "boolean",
+          "default": false
          }
         },
         "required": [
          "field"
         ],
         "additionalProperties": false
-       }
+       },
+       "maxItems": 10
       },
       "ids": {
-       "maxItems": 1000,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "maxItems": 1000
       },
       "fields": {
-       "description": "Only these fields",
-       "maxItems": 200,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "maxItems": 200,
+       "description": "Only these fields"
       },
       "after": {
-       "default": 0,
-       "description": "How many records to skip: \"next\" of the reply before",
        "type": "integer",
        "minimum": 0,
-       "maximum": 9007199254740991
+       "maximum": 9007199254740991,
+       "description": "How many records to skip: \"next\" of the reply before",
+       "default": 0
       },
       "limit": {
-       "default": 100,
        "type": "integer",
        "minimum": 1,
-       "maximum": 1000
+       "maximum": 1000,
+       "default": 100
       }
      },
      "required": [
@@ -870,23 +870,21 @@
        "description": "The ID or name of a table"
       },
       "view": {
-       "description": "Only what this view shows, in its order",
-       "type": "string"
+       "type": "string",
+       "description": "Only what this view shows, in its order"
       },
       "filter": {
        "type": "object",
        "properties": {
         "match": {
-         "default": "all",
          "type": "string",
          "enum": [
           "all",
           "any"
-         ]
+         ],
+         "default": "all"
         },
         "rules": {
-         "default": [],
-         "maxItems": 50,
          "type": "array",
          "items": {
           "type": "object",
@@ -923,7 +921,6 @@
             "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
            },
            "value": {
-            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
             "anyOf": [
              {
               "type": "string"
@@ -935,16 +932,16 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
            },
            "to": {
-            "description": "between: the other end. near: how many kilometres",
             "anyOf": [
              {
               "type": "string"
@@ -956,13 +953,14 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "between: the other end. near: how many kilometres"
            }
           },
           "required": [
@@ -970,26 +968,24 @@
            "test"
           ],
           "additionalProperties": false
-         }
+         },
+         "maxItems": 50,
+         "default": []
         },
         "groups": {
-         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-         "maxItems": 20,
          "type": "array",
          "items": {
           "type": "object",
           "properties": {
            "match": {
-            "default": "all",
             "type": "string",
             "enum": [
              "all",
              "any"
-            ]
+            ],
+            "default": "all"
            },
            "rules": {
-            "default": [],
-            "maxItems": 50,
             "type": "array",
             "items": {
              "type": "object",
@@ -1026,7 +1022,6 @@
                "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
               },
               "value": {
-               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                "anyOf": [
                 {
                  "type": "string"
@@ -1038,16 +1033,16 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
               },
               "to": {
-               "description": "between: the other end. near: how many kilometres",
                "anyOf": [
                 {
                  "type": "string"
@@ -1059,13 +1054,14 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "between: the other end. near: how many kilometres"
               }
              },
              "required": [
@@ -1073,26 +1069,24 @@
               "test"
              ],
              "additionalProperties": false
-            }
+            },
+            "maxItems": 50,
+            "default": []
            },
            "groups": {
-            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-            "maxItems": 20,
             "type": "array",
             "items": {
              "type": "object",
              "properties": {
               "match": {
-               "default": "all",
                "type": "string",
                "enum": [
                 "all",
                 "any"
-               ]
+               ],
+               "default": "all"
               },
               "rules": {
-               "default": [],
-               "maxItems": 50,
                "type": "array",
                "items": {
                 "type": "object",
@@ -1129,7 +1123,6 @@
                   "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
                  },
                  "value": {
-                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                   "anyOf": [
                    {
                     "type": "string"
@@ -1141,16 +1134,16 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
                  },
                  "to": {
-                  "description": "between: the other end. near: how many kilometres",
                   "anyOf": [
                    {
                     "type": "string"
@@ -1162,13 +1155,14 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "between: the other end. near: how many kilometres"
                  }
                 },
                 "required": [
@@ -1176,30 +1170,35 @@
                  "test"
                 ],
                 "additionalProperties": false
-               }
+               },
+               "maxItems": 50,
+               "default": []
               }
              },
              "additionalProperties": false
-            }
+            },
+            "maxItems": 20,
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
            }
           },
           "additionalProperties": false
-         }
+         },
+         "maxItems": 20,
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
         }
        },
        "additionalProperties": false
       },
       "search": {
-       "description": "Text to look for in any field",
        "type": "string",
-       "maxLength": 200
+       "maxLength": 200,
+       "description": "Text to look for in any field"
       },
       "by": {
-       "description": "The field to split by",
-       "type": "string"
+       "type": "string",
+       "description": "The field to split by"
       },
       "measure": {
-       "description": "Counts if left out",
        "type": "object",
        "properties": {
         "how": {
@@ -1219,7 +1218,8 @@
        "required": [
         "how"
        ],
-       "additionalProperties": false
+       "additionalProperties": false,
+       "description": "Counts if left out"
       }
      },
      "required": [
@@ -1261,16 +1261,16 @@
        "description": "The ID of a record, r_..."
       },
       "before": {
-       "description": "Only changes before this revision: \"next\" of the reply before",
        "type": "integer",
        "minimum": 0,
-       "maximum": 9007199254740991
+       "maximum": 9007199254740991,
+       "description": "Only changes before this revision: \"next\" of the reply before"
       },
       "limit": {
-       "default": 50,
        "type": "integer",
        "minimum": 1,
-       "maximum": 200
+       "maximum": 200,
+       "default": 50
       }
      },
      "required": [
@@ -1309,23 +1309,21 @@
        "description": "The ID or name of a table"
       },
       "view": {
-       "description": "Only what this view shows, in its order",
-       "type": "string"
+       "type": "string",
+       "description": "Only what this view shows, in its order"
       },
       "filter": {
        "type": "object",
        "properties": {
         "match": {
-         "default": "all",
          "type": "string",
          "enum": [
           "all",
           "any"
-         ]
+         ],
+         "default": "all"
         },
         "rules": {
-         "default": [],
-         "maxItems": 50,
          "type": "array",
          "items": {
           "type": "object",
@@ -1362,7 +1360,6 @@
             "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
            },
            "value": {
-            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
             "anyOf": [
              {
               "type": "string"
@@ -1374,16 +1371,16 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
            },
            "to": {
-            "description": "between: the other end. near: how many kilometres",
             "anyOf": [
              {
               "type": "string"
@@ -1395,13 +1392,14 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "between: the other end. near: how many kilometres"
            }
           },
           "required": [
@@ -1409,26 +1407,24 @@
            "test"
           ],
           "additionalProperties": false
-         }
+         },
+         "maxItems": 50,
+         "default": []
         },
         "groups": {
-         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-         "maxItems": 20,
          "type": "array",
          "items": {
           "type": "object",
           "properties": {
            "match": {
-            "default": "all",
             "type": "string",
             "enum": [
              "all",
              "any"
-            ]
+            ],
+            "default": "all"
            },
            "rules": {
-            "default": [],
-            "maxItems": 50,
             "type": "array",
             "items": {
              "type": "object",
@@ -1465,7 +1461,6 @@
                "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
               },
               "value": {
-               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                "anyOf": [
                 {
                  "type": "string"
@@ -1477,16 +1472,16 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
               },
               "to": {
-               "description": "between: the other end. near: how many kilometres",
                "anyOf": [
                 {
                  "type": "string"
@@ -1498,13 +1493,14 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "between: the other end. near: how many kilometres"
               }
              },
              "required": [
@@ -1512,26 +1508,24 @@
               "test"
              ],
              "additionalProperties": false
-            }
+            },
+            "maxItems": 50,
+            "default": []
            },
            "groups": {
-            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-            "maxItems": 20,
             "type": "array",
             "items": {
              "type": "object",
              "properties": {
               "match": {
-               "default": "all",
                "type": "string",
                "enum": [
                 "all",
                 "any"
-               ]
+               ],
+               "default": "all"
               },
               "rules": {
-               "default": [],
-               "maxItems": 50,
                "type": "array",
                "items": {
                 "type": "object",
@@ -1568,7 +1562,6 @@
                   "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
                  },
                  "value": {
-                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                   "anyOf": [
                    {
                     "type": "string"
@@ -1580,16 +1573,16 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
                  },
                  "to": {
-                  "description": "between: the other end. near: how many kilometres",
                   "anyOf": [
                    {
                     "type": "string"
@@ -1601,13 +1594,14 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "between: the other end. near: how many kilometres"
                  }
                 },
                 "required": [
@@ -1615,49 +1609,55 @@
                  "test"
                 ],
                 "additionalProperties": false
-               }
+               },
+               "maxItems": 50,
+               "default": []
               }
              },
              "additionalProperties": false
-            }
+            },
+            "maxItems": 20,
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
            }
           },
           "additionalProperties": false
-         }
+         },
+         "maxItems": 20,
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
         }
        },
        "additionalProperties": false
       },
       "search": {
-       "description": "Text to look for in any field",
        "type": "string",
-       "maxLength": 200
+       "maxLength": 200,
+       "description": "Text to look for in any field"
       },
       "fields": {
-       "minItems": 1,
-       "maxItems": 10,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "minItems": 1,
+       "maxItems": 10
       },
       "loose": {
-       "default": false,
+       "type": "boolean",
        "description": "Leave out case and spaces",
-       "type": "boolean"
+       "default": false
       },
       "after": {
-       "default": 0,
-       "description": "How many groups to skip: \"next\" of the reply before",
        "type": "integer",
        "minimum": 0,
-       "maximum": 9007199254740991
+       "maximum": 9007199254740991,
+       "description": "How many groups to skip: \"next\" of the reply before",
+       "default": 0
       },
       "limit": {
-       "default": 50,
        "type": "integer",
        "minimum": 1,
-       "maximum": 500
+       "maximum": 500,
+       "default": 50
       }
      },
      "required": [
@@ -1696,23 +1696,21 @@
        "description": "The ID or name of a table"
       },
       "view": {
-       "description": "Only what this view shows, in its order",
-       "type": "string"
+       "type": "string",
+       "description": "Only what this view shows, in its order"
       },
       "filter": {
        "type": "object",
        "properties": {
         "match": {
-         "default": "all",
          "type": "string",
          "enum": [
           "all",
           "any"
-         ]
+         ],
+         "default": "all"
         },
         "rules": {
-         "default": [],
-         "maxItems": 50,
          "type": "array",
          "items": {
           "type": "object",
@@ -1749,7 +1747,6 @@
             "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
            },
            "value": {
-            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
             "anyOf": [
              {
               "type": "string"
@@ -1761,16 +1758,16 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
            },
            "to": {
-            "description": "between: the other end. near: how many kilometres",
             "anyOf": [
              {
               "type": "string"
@@ -1782,13 +1779,14 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "between: the other end. near: how many kilometres"
            }
           },
           "required": [
@@ -1796,26 +1794,24 @@
            "test"
           ],
           "additionalProperties": false
-         }
+         },
+         "maxItems": 50,
+         "default": []
         },
         "groups": {
-         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-         "maxItems": 20,
          "type": "array",
          "items": {
           "type": "object",
           "properties": {
            "match": {
-            "default": "all",
             "type": "string",
             "enum": [
              "all",
              "any"
-            ]
+            ],
+            "default": "all"
            },
            "rules": {
-            "default": [],
-            "maxItems": 50,
             "type": "array",
             "items": {
              "type": "object",
@@ -1852,7 +1848,6 @@
                "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
               },
               "value": {
-               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                "anyOf": [
                 {
                  "type": "string"
@@ -1864,16 +1859,16 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
               },
               "to": {
-               "description": "between: the other end. near: how many kilometres",
                "anyOf": [
                 {
                  "type": "string"
@@ -1885,13 +1880,14 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "between: the other end. near: how many kilometres"
               }
              },
              "required": [
@@ -1899,26 +1895,24 @@
               "test"
              ],
              "additionalProperties": false
-            }
+            },
+            "maxItems": 50,
+            "default": []
            },
            "groups": {
-            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-            "maxItems": 20,
             "type": "array",
             "items": {
              "type": "object",
              "properties": {
               "match": {
-               "default": "all",
                "type": "string",
                "enum": [
                 "all",
                 "any"
-               ]
+               ],
+               "default": "all"
               },
               "rules": {
-               "default": [],
-               "maxItems": 50,
                "type": "array",
                "items": {
                 "type": "object",
@@ -1955,7 +1949,6 @@
                   "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
                  },
                  "value": {
-                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                   "anyOf": [
                    {
                     "type": "string"
@@ -1967,16 +1960,16 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
                  },
                  "to": {
-                  "description": "between: the other end. near: how many kilometres",
                   "anyOf": [
                    {
                     "type": "string"
@@ -1988,13 +1981,14 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "between: the other end. near: how many kilometres"
                  }
                 },
                 "required": [
@@ -2002,32 +1996,38 @@
                  "test"
                 ],
                 "additionalProperties": false
-               }
+               },
+               "maxItems": 50,
+               "default": []
               }
              },
              "additionalProperties": false
-            }
+            },
+            "maxItems": 20,
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
            }
           },
           "additionalProperties": false
-         }
+         },
+         "maxItems": 20,
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
         }
        },
        "additionalProperties": false
       },
       "search": {
-       "description": "Text to look for in any field",
        "type": "string",
-       "maxLength": 200
+       "maxLength": 200,
+       "description": "Text to look for in any field"
       },
       "fields": {
-       "description": "Only these. All text, numbers, dates and choices if left out",
-       "minItems": 1,
-       "maxItems": 200,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "minItems": 1,
+       "maxItems": 200,
+       "description": "Only these. All text, numbers, dates and choices if left out"
       },
       "find": {
        "type": "string",
@@ -2039,25 +2039,25 @@
        "maxLength": 10000
       },
       "matchCase": {
-       "default": false,
-       "type": "boolean"
+       "type": "boolean",
+       "default": false
       },
       "whole": {
-       "default": false,
+       "type": "boolean",
        "description": "Only cells that hold nothing else",
-       "type": "boolean"
+       "default": false
       },
       "after": {
-       "default": 0,
        "type": "integer",
        "minimum": 0,
-       "maximum": 9007199254740991
+       "maximum": 9007199254740991,
+       "default": 0
       },
       "limit": {
-       "default": 100,
        "type": "integer",
        "minimum": 1,
-       "maximum": 1000
+       "maximum": 1000,
+       "default": 100
       }
      },
      "required": [
@@ -2089,23 +2089,21 @@
        "description": "The ID or name of a table"
       },
       "view": {
-       "description": "Only what this view shows, in its order",
-       "type": "string"
+       "type": "string",
+       "description": "Only what this view shows, in its order"
       },
       "filter": {
        "type": "object",
        "properties": {
         "match": {
-         "default": "all",
          "type": "string",
          "enum": [
           "all",
           "any"
-         ]
+         ],
+         "default": "all"
         },
         "rules": {
-         "default": [],
-         "maxItems": 50,
          "type": "array",
          "items": {
           "type": "object",
@@ -2142,7 +2140,6 @@
             "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
            },
            "value": {
-            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
             "anyOf": [
              {
               "type": "string"
@@ -2154,16 +2151,16 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
            },
            "to": {
-            "description": "between: the other end. near: how many kilometres",
             "anyOf": [
              {
               "type": "string"
@@ -2175,13 +2172,14 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "between: the other end. near: how many kilometres"
            }
           },
           "required": [
@@ -2189,26 +2187,24 @@
            "test"
           ],
           "additionalProperties": false
-         }
+         },
+         "maxItems": 50,
+         "default": []
         },
         "groups": {
-         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-         "maxItems": 20,
          "type": "array",
          "items": {
           "type": "object",
           "properties": {
            "match": {
-            "default": "all",
             "type": "string",
             "enum": [
              "all",
              "any"
-            ]
+            ],
+            "default": "all"
            },
            "rules": {
-            "default": [],
-            "maxItems": 50,
             "type": "array",
             "items": {
              "type": "object",
@@ -2245,7 +2241,6 @@
                "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
               },
               "value": {
-               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                "anyOf": [
                 {
                  "type": "string"
@@ -2257,16 +2252,16 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
               },
               "to": {
-               "description": "between: the other end. near: how many kilometres",
                "anyOf": [
                 {
                  "type": "string"
@@ -2278,13 +2273,14 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "between: the other end. near: how many kilometres"
               }
              },
              "required": [
@@ -2292,26 +2288,24 @@
               "test"
              ],
              "additionalProperties": false
-            }
+            },
+            "maxItems": 50,
+            "default": []
            },
            "groups": {
-            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-            "maxItems": 20,
             "type": "array",
             "items": {
              "type": "object",
              "properties": {
               "match": {
-               "default": "all",
                "type": "string",
                "enum": [
                 "all",
                 "any"
-               ]
+               ],
+               "default": "all"
               },
               "rules": {
-               "default": [],
-               "maxItems": 50,
                "type": "array",
                "items": {
                 "type": "object",
@@ -2348,7 +2342,6 @@
                   "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
                  },
                  "value": {
-                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                   "anyOf": [
                    {
                     "type": "string"
@@ -2360,16 +2353,16 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
                  },
                  "to": {
-                  "description": "between: the other end. near: how many kilometres",
                   "anyOf": [
                    {
                     "type": "string"
@@ -2381,13 +2374,14 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "between: the other end. near: how many kilometres"
                  }
                 },
                 "required": [
@@ -2395,32 +2389,38 @@
                  "test"
                 ],
                 "additionalProperties": false
-               }
+               },
+               "maxItems": 50,
+               "default": []
               }
              },
              "additionalProperties": false
-            }
+            },
+            "maxItems": 20,
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
            }
           },
           "additionalProperties": false
-         }
+         },
+         "maxItems": 20,
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
         }
        },
        "additionalProperties": false
       },
       "search": {
-       "description": "Text to look for in any field",
        "type": "string",
-       "maxLength": 200
+       "maxLength": 200,
+       "description": "Text to look for in any field"
       },
       "fields": {
-       "description": "Only these. All text, numbers, dates and choices if left out",
-       "minItems": 1,
-       "maxItems": 200,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "minItems": 1,
+       "maxItems": 200,
+       "description": "Only these. All text, numbers, dates and choices if left out"
       },
       "find": {
        "type": "string",
@@ -2432,13 +2432,13 @@
        "maxLength": 10000
       },
       "matchCase": {
-       "default": false,
-       "type": "boolean"
+       "type": "boolean",
+       "default": false
       },
       "whole": {
-       "default": false,
+       "type": "boolean",
        "description": "Only cells that hold nothing else",
-       "type": "boolean"
+       "default": false
       },
       "revision": {
        "type": "integer",
@@ -2447,10 +2447,10 @@
        "description": "From preview_replace"
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -2486,8 +2486,6 @@
        "description": "From read_base, read_records, create_base or your last edit_base"
       },
       "edits": {
-       "minItems": 1,
-       "maxItems": 1000,
        "type": "array",
        "items": {
         "type": "object",
@@ -2501,7 +2499,9 @@
          "edit"
         ],
         "additionalProperties": {}
-       }
+       },
+       "minItems": 1,
+       "maxItems": 1000
       },
       "says": {
        "type": "string",
@@ -2510,10 +2510,10 @@
        "description": "What you did, in a few words. People see it in the history"
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       },
       "operationKey": {
        "type": "string",
@@ -2589,11 +2589,11 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "properties": {
       "names": {
-       "maxItems": 40,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "maxItems": 40
       }
      },
      "additionalProperties": false
@@ -2656,10 +2656,10 @@
        "maxLength": 10000000
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -2699,8 +2699,8 @@
        "description": "The ID or name of a table"
       },
       "view": {
-       "description": "Only what this view shows, in its order",
-       "type": "string"
+       "type": "string",
+       "description": "Only what this view shows, in its order"
       }
      },
      "required": [
@@ -2740,14 +2740,14 @@
        "description": "An .xlsx file, its bytes in base64"
       },
       "sheet": {
-       "description": "Only the sheet with this name",
-       "type": "string"
+       "type": "string",
+       "description": "Only the sheet with this name"
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -2778,10 +2778,10 @@
        "description": "The ID or name of a table"
       },
       "csv": {
-       "description": "Text with headings in the first line",
        "type": "string",
        "minLength": 1,
-       "maxLength": 10000000
+       "maxLength": 10000000,
+       "description": "Text with headings in the first line"
       },
       "excel": {
        "type": "string",
@@ -2790,11 +2790,10 @@
        "description": "An .xlsx file, its bytes in base64"
       },
       "sheet": {
-       "description": "The sheet to take, if the Excel file has several",
-       "type": "string"
+       "type": "string",
+       "description": "The sheet to take, if the Excel file has several"
       },
       "columns": {
-       "description": "Headings and the field each goes to. Null leaves one out. The others go to the field of the same name",
        "type": "object",
        "propertyNames": {
         "type": "string"
@@ -2804,22 +2803,23 @@
          "string",
          "null"
         ]
-       }
+       },
+       "description": "Headings and the field each goes to. Null leaves one out. The others go to the field of the same name"
       },
       "match": {
-       "description": "A field. A row whose value in it is in the table already changes that record, and blanks leave it as it is",
-       "type": "string"
+       "type": "string",
+       "description": "A field. A row whose value in it is in the table already changes that record, and blanks leave it as it is"
       },
       "preview": {
-       "default": false,
+       "type": "boolean",
        "description": "Say what would happen, and change nothing",
-       "type": "boolean"
+       "default": false
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -2850,8 +2850,8 @@
        "description": "The ID or name of a table"
       },
       "view": {
-       "description": "Only what this view shows, in its order",
-       "type": "string"
+       "type": "string",
+       "description": "Only what this view shows, in its order"
       }
      },
      "required": [
@@ -2899,10 +2899,10 @@
        "description": "The content as base64, at most 8 MB of it"
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -3016,18 +3016,18 @@
        "description": "The ID of a record, r_..."
       },
       "comment": {
-       "description": "The comment to add it to, c_.... Makes a new one if left out",
-       "type": "string"
+       "type": "string",
+       "description": "The comment to add it to, c_.... Makes a new one if left out"
       },
       "text": {
-       "default": "",
-       "description": "What a new comment says. It can be blank",
        "type": "string",
-       "maxLength": 10000
+       "maxLength": 10000,
+       "description": "What a new comment says. It can be blank",
+       "default": ""
       },
       "replyTo": {
-       "description": "The comment that a new one answers",
-       "type": "string"
+       "type": "string",
+       "description": "The comment that a new one answers"
       },
       "name": {
        "type": "string",
@@ -3041,10 +3041,10 @@
        "description": "The content as base64, at most 8 MB of it"
       },
       "changeId": {
-       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
        "type": "string",
        "minLength": 1,
-       "maxLength": 100
+       "maxLength": 100,
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once"
       }
      },
      "required": [
@@ -3078,12 +3078,12 @@
        "description": "The ID or name of a workflow"
       },
       "record": {
-       "description": "The ID of a record, r_..., unless it runs on a schedule or webhook",
-       "type": "string"
+       "type": "string",
+       "description": "The ID of a record, r_..., unless it runs on a schedule or webhook"
       },
       "data": {
-       "description": "What a webhook would bring",
-       "$ref": "#/$defs/__schema0"
+       "$ref": "#/$defs/__schema0",
+       "description": "What a webhook would bring"
       }
      },
      "required": [
@@ -3146,13 +3146,13 @@
        "description": "The ID or name of a workflow"
       },
       "records": {
-       "default": [],
-       "description": "IDs of records, r_...",
-       "maxItems": 1000,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "maxItems": 1000,
+       "description": "IDs of records, r_...",
+       "default": []
       }
      },
      "required": [
@@ -3322,19 +3322,19 @@
        ]
       },
       "address": {
-       "description": "The webhook URL, or the address of the site",
        "type": "string",
-       "maxLength": 2000
+       "maxLength": 2000,
+       "description": "The webhook URL, or the address of the site"
       },
       "account": {
-       "description": "jira: the email address of the account",
        "type": "string",
-       "maxLength": 300
+       "maxLength": 300,
+       "description": "jira: the email address of the account"
       },
       "token": {
-       "description": "jira, github, linear, notion: the token or key",
        "type": "string",
-       "maxLength": 4000
+       "maxLength": 4000,
+       "description": "jira, github, linear, notion: the token or key"
       }
      },
      "required": [
@@ -3391,17 +3391,15 @@
       },
       "address": {
        "type": "string",
-       "maxLength": 2000,
        "format": "uri",
+       "maxLength": 2000,
        "description": "Where reports are sent, with POST"
       },
       "table": {
-       "description": "The ID or name of a table. All tables without it",
-       "type": "string"
+       "type": "string",
+       "description": "The ID or name of a table. All tables without it"
       },
       "kinds": {
-       "description": "All of them without it",
-       "minItems": 1,
        "type": "array",
        "items": {
         "type": "string",
@@ -3411,7 +3409,9 @@
          "deleted",
          "commented"
         ]
-       }
+       },
+       "minItems": 1,
+       "description": "All of them without it"
       }
      },
      "required": [
@@ -3492,23 +3492,21 @@
        "description": "The ID or name of a table"
       },
       "view": {
-       "description": "Only what this view shows, in its order",
-       "type": "string"
+       "type": "string",
+       "description": "Only what this view shows, in its order"
       },
       "filter": {
        "type": "object",
        "properties": {
         "match": {
-         "default": "all",
          "type": "string",
          "enum": [
           "all",
           "any"
-         ]
+         ],
+         "default": "all"
         },
         "rules": {
-         "default": [],
-         "maxItems": 50,
          "type": "array",
          "items": {
           "type": "object",
@@ -3545,7 +3543,6 @@
             "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
            },
            "value": {
-            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
             "anyOf": [
              {
               "type": "string"
@@ -3557,16 +3554,16 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
            },
            "to": {
-            "description": "between: the other end. near: how many kilometres",
             "anyOf": [
              {
               "type": "string"
@@ -3578,13 +3575,14 @@
               "type": "boolean"
              },
              {
-              "readOnly": true,
               "type": "array",
               "items": {
                "type": "string"
-              }
+              },
+              "readOnly": true
              }
-            ]
+            ],
+            "description": "between: the other end. near: how many kilometres"
            }
           },
           "required": [
@@ -3592,26 +3590,24 @@
            "test"
           ],
           "additionalProperties": false
-         }
+         },
+         "maxItems": 50,
+         "default": []
         },
         "groups": {
-         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-         "maxItems": 20,
          "type": "array",
          "items": {
           "type": "object",
           "properties": {
            "match": {
-            "default": "all",
             "type": "string",
             "enum": [
              "all",
              "any"
-            ]
+            ],
+            "default": "all"
            },
            "rules": {
-            "default": [],
-            "maxItems": 50,
             "type": "array",
             "items": {
              "type": "object",
@@ -3648,7 +3644,6 @@
                "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
               },
               "value": {
-               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                "anyOf": [
                 {
                  "type": "string"
@@ -3660,16 +3655,16 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
               },
               "to": {
-               "description": "between: the other end. near: how many kilometres",
                "anyOf": [
                 {
                  "type": "string"
@@ -3681,13 +3676,14 @@
                  "type": "boolean"
                 },
                 {
-                 "readOnly": true,
                  "type": "array",
                  "items": {
                   "type": "string"
-                 }
+                 },
+                 "readOnly": true
                 }
-               ]
+               ],
+               "description": "between: the other end. near: how many kilometres"
               }
              },
              "required": [
@@ -3695,26 +3691,24 @@
               "test"
              ],
              "additionalProperties": false
-            }
+            },
+            "maxItems": 50,
+            "default": []
            },
            "groups": {
-            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
-            "maxItems": 20,
             "type": "array",
             "items": {
              "type": "object",
              "properties": {
               "match": {
-               "default": "all",
                "type": "string",
                "enum": [
                 "all",
                 "any"
-               ]
+               ],
+               "default": "all"
               },
               "rules": {
-               "default": [],
-               "maxItems": 50,
                "type": "array",
                "items": {
                 "type": "object",
@@ -3751,7 +3745,6 @@
                   "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
                  },
                  "value": {
-                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
                   "anyOf": [
                    {
                     "type": "string"
@@ -3763,16 +3756,16 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today"
                  },
                  "to": {
-                  "description": "between: the other end. near: how many kilometres",
                   "anyOf": [
                    {
                     "type": "string"
@@ -3784,13 +3777,14 @@
                     "type": "boolean"
                    },
                    {
-                    "readOnly": true,
                     "type": "array",
                     "items": {
                      "type": "string"
-                    }
+                    },
+                    "readOnly": true
                    }
-                  ]
+                  ],
+                  "description": "between: the other end. near: how many kilometres"
                  }
                 },
                 "required": [
@@ -3798,41 +3792,47 @@
                  "test"
                 ],
                 "additionalProperties": false
-               }
+               },
+               "maxItems": 50,
+               "default": []
               }
              },
              "additionalProperties": false
-            }
+            },
+            "maxItems": 20,
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
            }
           },
           "additionalProperties": false
-         }
+         },
+         "maxItems": 20,
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all"
         }
        },
        "additionalProperties": false
       },
       "search": {
-       "description": "Text to look for in any field",
        "type": "string",
-       "maxLength": 200
+       "maxLength": 200,
+       "description": "Text to look for in any field"
       },
       "field": {
        "type": "string",
        "description": "The ID or name of a field that has \"ai\""
       },
       "records": {
-       "description": "Only these, by ID",
-       "minItems": 1,
-       "maxItems": 20000,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "minItems": 1,
+       "maxItems": 20000,
+       "description": "Only these, by ID"
       },
       "all": {
-       "default": false,
+       "type": "boolean",
        "description": "Also those that have a value, also where a person wrote it",
-       "type": "boolean"
+       "default": false
       }
      },
      "required": [
@@ -3890,13 +3890,13 @@
        "description": "The ID or name of a field that has \"ai\""
       },
       "records": {
-       "description": "Only these, by ID",
-       "minItems": 1,
-       "maxItems": 20000,
        "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "minItems": 1,
+       "maxItems": 20000,
+       "description": "Only these, by ID"
       }
      },
      "required": [
@@ -3920,22 +3920,22 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "properties": {
       "unread": {
-       "default": true,
+       "type": "boolean",
        "description": "Only what the person has not read yet",
-       "type": "boolean"
+       "default": true
       },
       "after": {
-       "default": 0,
-       "description": "How many to skip: \"next\" of the reply before",
        "type": "integer",
        "minimum": 0,
-       "maximum": 9007199254740991
+       "maximum": 9007199254740991,
+       "description": "How many to skip: \"next\" of the reply before",
+       "default": 0
       },
       "limit": {
-       "default": 50,
        "type": "integer",
        "minimum": 1,
-       "maximum": 200
+       "maximum": 200,
+       "default": 50
       }
      },
      "additionalProperties": false
@@ -3953,19 +3953,19 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "properties": {
       "ids": {
-       "description": "From read_notifications",
-       "minItems": 1,
-       "maxItems": 1000,
        "type": "array",
        "items": {
         "type": "string",
         "maxLength": 100
-       }
+       },
+       "minItems": 1,
+       "maxItems": 1000,
+       "description": "From read_notifications"
       },
       "all": {
-       "description": "Everything, instead of ids",
        "type": "boolean",
-       "const": true
+       "const": true,
+       "description": "Everything, instead of ids"
       }
      },
      "additionalProperties": false
@@ -3998,9 +3998,6 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "properties": {
       "off": {
-       "description": "All the kinds they do not want",
-       "readOnly": true,
-       "maxItems": 5,
        "type": "array",
        "items": {
         "type": "string",
@@ -4011,11 +4008,13 @@
          "assigned",
          "change"
         ]
-       }
+       },
+       "maxItems": 5,
+       "description": "All the kinds they do not want"
       },
       "email": {
-       "description": "Whether they get emails",
-       "type": "boolean"
+       "type": "boolean",
+       "description": "Whether they get emails"
       }
      },
      "additionalProperties": false
@@ -4046,8 +4045,8 @@
        "description": "The ID of a record, r_..."
       },
       "on": {
-       "default": true,
-       "type": "boolean"
+       "type": "boolean",
+       "default": true
       }
      },
      "required": [
@@ -4105,7 +4104,6 @@
        "description": "The ID or name of a view"
       },
       "password": {
-       "description": "Visitors need it. Null takes it away",
        "anyOf": [
         {
          "type": "string",
@@ -4115,10 +4113,10 @@
         {
          "type": "null"
         }
-       ]
+       ],
+       "description": "Visitors need it. Null takes it away"
       },
       "ends": {
-       "description": "When it stops working, such as 2027-01-31T17:00:00Z",
        "anyOf": [
         {
          "type": "string",
@@ -4128,11 +4126,12 @@
         {
          "type": "null"
         }
-       ]
+       ],
+       "description": "When it stops working, such as 2027-01-31T17:00:00Z"
       },
       "csv": {
-       "description": "Whether visitors may download what they see as CSV. They may not if left out. A chart has none",
-       "type": "boolean"
+       "type": "boolean",
+       "description": "Whether visitors may download what they see as CSV. They may not if left out. A chart has none"
       }
      },
      "required": [
@@ -4164,7 +4163,6 @@
        "description": "The ID of a link, l_..."
       },
       "password": {
-       "description": "Visitors need it. Null takes it away",
        "anyOf": [
         {
          "type": "string",
@@ -4174,10 +4172,10 @@
         {
          "type": "null"
         }
-       ]
+       ],
+       "description": "Visitors need it. Null takes it away"
       },
       "ends": {
-       "description": "When it stops working, such as 2027-01-31T17:00:00Z",
        "anyOf": [
         {
          "type": "string",
@@ -4187,11 +4185,12 @@
         {
          "type": "null"
         }
-       ]
+       ],
+       "description": "When it stops working, such as 2027-01-31T17:00:00Z"
       },
       "csv": {
-       "description": "Whether visitors may download what they see as CSV. They may not if left out. A chart has none",
-       "type": "boolean"
+       "type": "boolean",
+       "description": "Whether visitors may download what they see as CSV. They may not if left out. A chart has none"
       },
       "newAddress": {
        "type": "boolean"
@@ -4305,21 +4304,21 @@
        "properties": {
         "url": {
          "type": "string",
-         "maxLength": 2000,
          "format": "uri",
+         "maxLength": 2000,
          "description": "An address that gives CSV with headings in the first line. SEND_TO has to allow its host"
         },
         "match": {
-         "description": "The column that tells the records apart. The first one if left out",
          "type": "string",
          "minLength": 1,
-         "maxLength": 200
+         "maxLength": 200,
+         "description": "The column that tells the records apart. The first one if left out"
         },
         "minutes": {
-         "description": "How often it is read, from 15 minutes to 1440, which is a day. 60 if left out",
          "type": "integer",
          "minimum": 15,
-         "maximum": 1440
+         "maximum": 1440,
+         "description": "How often it is read, from 15 minutes to 1440, which is a day. 60 if left out"
         }
        },
        "required": [
@@ -4329,8 +4328,8 @@
        "description": "Fill the table from a CSV address"
       },
       "keeps": {
-       "description": "Keep records here that are gone there. They are deleted if left out",
-       "type": "boolean"
+       "type": "boolean",
+       "description": "Keep records here that are gone there. They are deleted if left out"
       }
      },
      "required": [
@@ -4389,28 +4388,28 @@
        "properties": {
         "url": {
          "type": "string",
-         "maxLength": 2000,
          "format": "uri",
+         "maxLength": 2000,
          "description": "An address that gives CSV with headings in the first line. SEND_TO has to allow its host"
         },
         "match": {
-         "description": "The column that tells the records apart. The first one if left out",
          "type": "string",
          "minLength": 1,
-         "maxLength": 200
+         "maxLength": 200,
+         "description": "The column that tells the records apart. The first one if left out"
         },
         "minutes": {
-         "description": "How often it is read, from 15 minutes to 1440, which is a day. 60 if left out",
          "type": "integer",
          "minimum": 15,
-         "maximum": 1440
+         "maximum": 1440,
+         "description": "How often it is read, from 15 minutes to 1440, which is a day. 60 if left out"
         }
        },
        "additionalProperties": false
       },
       "keeps": {
-       "description": "Keep records here that are gone there. They are deleted if left out",
-       "type": "boolean"
+       "type": "boolean",
+       "description": "Keep records here that are gone there. They are deleted if left out"
       }
      },
      "required": [

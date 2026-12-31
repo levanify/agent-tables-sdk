@@ -49,7 +49,8 @@ export const runner =
       const { code, message } = error as { readonly code: Refusal['refused']; readonly message: string }
       return refuse(code, message)
     }
-    throw error
+    // A runtime that has ended says so with a text.
+    throw error instanceof Error ? error : new Error(String(error))
   }
 /** What code with promises does, with what it throws kept as it is. */
 const from = <A>(work: () => Promise<A> | A): Effect.Effect<A> =>
