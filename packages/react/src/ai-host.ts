@@ -1,5 +1,5 @@
 import { type AiSetting, aiOf, type Field, inputsOf, isByAi, type Row, type Table } from '@agent-tables/engine'
-import { z } from 'zod'
+import type { AiAnswer } from './answers.ts'
 import type { Resource } from './resource.ts'
 import { say, sayCount, sayList } from './words/say.ts'
 
@@ -27,34 +27,15 @@ export interface AiHome {
 }
 const nothing: AiQueue = { waiting: new Set(), trouble: undefined, problems: new Map() }
 /** What the server says about it, in a form that is quick to look things up in. */
-export const aiNow = z
-  .object({
-    isOn: z.boolean(),
-    usedToday: z.number(),
-    mostADay: z.number(),
-    fields: z.array(
-      z.object({
-        table: z.string(),
-        field: z.string(),
-        waiting: z.array(z.string()),
-        trouble: z.string().optional(),
-        problems: z.array(z.object({ record: z.string(), says: z.string() })),
-      }),
-    ),
-  })
-  .transform(({ fields, ...rest }): AiNow => {
-    const queues = new Map(
-      fields.map(({ table, field, waiting, trouble, problems }) => [
-        `${table}/${field}`,
-        {
-          waiting: new Set(waiting),
-          trouble,
-          problems: new Map(problems.map(({ record, says }) => [record, says] as const)),
-        },
-      ]),
-    )
-    return { ...rest, queueOf: (table, field) => queues.get(`${table}/${field}`) ?? nothing }
-  })
+export function aiNowOf({ fields, ...rest }: AiAnswer): AiNow {
+  const queues = new Map(
+    fields.map(({ table, field, waiting, trouble, problems }): [string, AiQueue] => [
+      `${table}/${field}`,
+      { waiting: new Set(waiting), trouble, problems: new Map(problems.map(({ record, says }) => [record, says])) },
+    ]),
+  )
+  return { ...rest, queueOf: (table, field) => queues.get(`${table}/${field}`) ?? nothing }
+}
 
 export const isAtLimit = ({ usedToday, mostADay }: AiNow): boolean => usedToday >= mostADay
 export const limitSays = (now: AiNow): string =>

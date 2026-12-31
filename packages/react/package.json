@@ -10,6 +10,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./send": "./src/send.ts",
     "./editor.css": "./src/editor.css"
   },
   "dependencies": {

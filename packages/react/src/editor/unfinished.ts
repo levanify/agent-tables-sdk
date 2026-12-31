@@ -1,7 +1,13 @@
 import { type Answers, isSection, type OpenForm } from '@agent-tables/engine'
-import { z } from 'zod'
+import { loosely } from '@agent-tables/engine/schema'
+import { Result, Schema } from 'effect'
 
-const shape = z.object({ answers: z.record(z.string(), z.json()), names: z.record(z.string(), z.string()) })
+const readKept = loosely(
+  Schema.Struct({
+    answers: Schema.Record(Schema.String, Schema.Json),
+    names: Schema.Record(Schema.String, Schema.String),
+  }),
+)
 /** Answers that somebody has not sent yet, and the names of the records they chose. */
 export interface Unfinished {
   readonly answers: Answers
@@ -21,8 +27,9 @@ function worthKeeping({ form, table }: OpenForm, answers: Answers): Answers {
 // A browser can refuse to keep anything, for one inside a frame on another site. Then the answers are just not kept.
 export function readUnfinished(place: string, open: OpenForm): Unfinished | undefined {
   try {
-    const kept = shape.safeParse(JSON.parse(localStorage.getItem(place) ?? 'null')).data
-    return kept === undefined ? undefined : { ...kept, answers: worthKeeping(open, kept.answers) }
+    const kept = readKept(JSON.parse(localStorage.getItem(place) ?? 'null'))
+    if (Result.isFailure(kept)) return undefined
+    return { ...kept.success, answers: worthKeeping(open, kept.success.answers) }
   } catch {
     return undefined
   }

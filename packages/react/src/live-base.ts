@@ -1,11 +1,8 @@
 import {
-  appNames,
   type Base,
-  base as baseShape,
   type Change,
   cleanName,
   hasStranger,
-  heldFile,
   isRefusal,
   type KnownPerson,
   type LiveEvent,
@@ -17,13 +14,38 @@ import {
   type Refusal,
   readChange,
   refuse,
-  roles,
   type Script,
   type ScriptAnswer,
   sizeText,
 } from '@agent-tables/engine'
-import { z } from 'zod'
-import { type AiHome, aiNow } from './ai-host.ts'
+import { stored } from '@agent-tables/engine/schema'
+import { Effect, type Schema } from 'effect'
+import { type AiHome, aiNowOf } from './ai-host.ts'
+import {
+  aiAnswer,
+  cameBack,
+  changeHooks,
+  keptFile,
+  known,
+  madeTable,
+  madeWebhook,
+  nothingMore,
+  opened,
+  passwords,
+  pressed,
+  ran,
+  recordHistory,
+  saved,
+  scriptAnswers,
+  secrets,
+  signedIn,
+  syncBases,
+  syncStates,
+  syncTables,
+  trash,
+  viewLink,
+  viewLinks,
+} from './answers.ts'
 import {
   type BaseHost,
   type BaseView,
@@ -39,142 +61,29 @@ import {
   type ViewLinks,
 } from './host.ts'
 import { Resource } from './resource.ts'
+import { messageIn, NotDone, posting, readAs, send, tryToSend } from './send.ts'
 import { say, sayHeard } from './words/say.ts'
 
-const opened = z.object({
-  title: z.string(),
-  role: z.enum(roles),
-  limited: z.boolean().default(false),
-  revision: z.number(),
-  base: baseShape,
-})
-export const mapTiles = z.object({ tiles: z.string(), credit: z.string().optional() })
-const signedIn = z.object({
-  person: z.object({ id: z.string(), name: z.string() }).nullable(),
-  sendTo: z.array(z.string()).default([]),
-  canMail: z.boolean().default(false),
-  mostInFile: z.number().default(Number.POSITIVE_INFINITY),
-  maps: mapTiles.optional(),
-})
-const keptFile = z.object({ file: heldFile })
-const known = z.object({
-  people: z.array(z.object({ id: z.string(), name: z.string(), gone: z.literal(true).optional() })),
-})
-const saved = z.object({ change: z.unknown() })
-const refused = z.object({ message: z.string() })
-const ran = z.object({
-  runs: z.array(
-    z.object({
-      at: z.string(),
-      workflow: z.string(),
-      records: z.number(),
-      problem: z.string().nullable(),
-      took: z.number().nullable().default(null),
-      waiting: z.number().default(0),
-      steps: z
-        .array(
-          z.object({
-            says: z.string(),
-            waiting: z.number().optional(),
-            problem: z.string().optional(),
-            again: z.string().optional(),
-          }),
-        )
-        .default([]),
-    }),
-  ),
-})
-const secrets = z.object({
-  webhooks: z.array(z.object({ workflow: z.string(), created: z.string() })),
-  headers: z.array(z.object({ host: z.string(), name: z.string() })),
-  connections: z.array(z.object({ name: z.string(), app: z.enum(appNames), host: z.string() })).default([]),
-})
-const scriptAnswers = z.object({
-  answers: z.array(z.union([z.object({ output: z.json() }), z.object({ problem: z.string() })])),
-})
-const changeHooks = z.object({
-  hooks: z.array(
-    z.object({
-      hook: z.string(),
-      host: z.string(),
-      table: z.string().optional(),
-      addedBy: z.string(),
-      waiting: z.number(),
-      problem: z.string().optional(),
-      stopped: z.string().optional(),
-    }),
-  ),
-})
-const passwords = z.object({ forms: z.array(z.object({ form: z.string() })) })
-const recordHistory = z.object({
-  changes: z.array(
-    z.object({
-      id: z.string(),
-      revision: z.number(),
-      at: z.string(),
-      by: z.string(),
-      byName: z.string(),
-      via: z.enum(['web', 'agent', 'form', 'workflow', 'ai', 'sync']),
-      says: z.string(),
-      what: z.enum(['added', 'changed', 'deleted']),
-      fields: z.array(z.object({ field: z.string(), before: z.string(), after: z.string() })),
-    }),
-  ),
-  next: z.number().optional(),
-})
-const trashItem = z.object({
-  item: z.string(),
-  kind: z.enum(['table', 'record', 'field', 'view']),
-  name: z.string(),
-  table: z.string().default(''),
-  byName: z.string(),
-  at: z.string(),
-})
-const trash = z.object({ items: z.array(trashItem), count: z.number(), next: z.number().optional() })
-const cameBack = z.object({ change: z.unknown(), missing: z.array(z.string()) })
-const viewLink = z.object({
-  id: z.string(),
-  table: z.string(),
-  view: z.string(),
-  name: z.string(),
-  address: z.string().optional(),
-  embed: z.string().optional(),
-  hasPassword: z.boolean(),
-  ends: z.string().optional(),
-  csv: z.boolean(),
-  madeBy: z.string(),
-  problem: z.string().optional(),
-})
-const syncState = z.object({
-  table: z.string(),
-  kind: z.enum(['view', 'csv']),
-  keeps: z.boolean(),
-  updated: z.string().nullable(),
-  problem: z.string().nullable(),
-  setUpBy: z.string().optional(),
-  minutes: z.number().optional(),
-})
-const named = z.object({ id: z.string(), name: z.string() })
 type Answer = { readonly change: Change } | { readonly refused: string }
 
-const posting = (body: unknown): RequestInit => ({
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-})
+const readEvent = stored(liveEvent)
 const pause = (milliseconds: number) => new Promise<void>((done) => setTimeout(done, milliseconds))
-/** Reads from the server, or sends something when there is a body. */
-async function get<T extends z.ZodType>(
+/** Reads from the server, or sends something when there is a body. It rejects with a reason for people. */
+const get = <T>(
   address: string,
-  shape: T,
+  shape: Schema.ConstraintDecoder<T>,
   body?: object,
   method = body === undefined ? 'GET' : 'POST',
-): Promise<z.output<T>> {
-  const response = await fetch(address, body === undefined ? { method } : { ...posting(body), method })
-  const answer: unknown = await response.json()
-  if (!response.ok) throw new Error(refused.safeParse(answer).data?.message ?? say('The base could not be opened'))
-  return shape.parse(answer)
-}
+): Promise<T> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const came = yield* send(address, body === undefined ? { method } : { ...posting(body), method }),
+        { ok, status, answer, problem } = came
+      if (problem !== undefined) return yield* new NotDone({ status, message: problem })
+      if (ok) return yield* readAs(shape, came)
+      return yield* new NotDone({ status, message: messageIn(answer) ?? say('The base could not be opened') })
+    }),
+  )
 
 /**
  * A base that lives on a server. Edits show at once and are sent one after another in the background.
@@ -214,8 +123,8 @@ export class LiveBase implements BaseHost {
     server: string,
     id: string,
     me: Me,
-    { sendTo, canMail, mostInFile, maps }: Omit<z.output<typeof signedIn>, 'person'>,
-    { title, role, limited, revision, base }: Omit<z.output<typeof opened>, 'base'> & { readonly base: Base },
+    { sendTo, canMail, mostInFile, maps }: Omit<typeof signedIn.Type, 'person'>,
+    { title, role, limited, revision, base }: Omit<typeof opened.Type, 'base'> & { readonly base: Base },
     told: () => void,
   ) {
     this.#told = told
@@ -304,11 +213,11 @@ export class LiveBase implements BaseHost {
   readonly formPasswords = async (): Promise<readonly string[]> =>
     (await get(`${this.#address}/form-passwords`, passwords)).forms.map(({ form }) => form)
   readonly setFormPassword = async (form: string, password: string | null): Promise<void> => {
-    await get(`${this.#address}/form-passwords`, z.object({}), { form, password })
+    await get(`${this.#address}/form-passwords`, nothingMore, { form, password })
   }
   readonly recordAddress = (table: string, record: string): string => `${this.#origin}/#${this.#id}/${table}/${record}`
   readonly watch = async (table: string, record: string, on: boolean): Promise<void> => {
-    await get(`${this.#address}/watch`, z.object({}), { table, record, on })
+    await get(`${this.#address}/watch`, nothingMore, { table, record, on })
   }
   readonly recordHistory = (table: string, record: string, before?: number) =>
     get(
@@ -330,20 +239,20 @@ export class LiveBase implements BaseHost {
   }
   readonly runs = async (): Promise<readonly Run[]> => (await get(`${this.#address}/runs`, ran)).runs
   readonly press = async (workflow: string, records: readonly string[]): Promise<void> => {
-    const { problem } = await get(`${this.#address}/press`, z.object({ problem: z.string().nullable() }), {
+    const { problem } = await get(`${this.#address}/press`, pressed, {
       workflow,
       records,
     })
     if (problem !== null) throw new Error(problem)
   }
   readonly ai: AiHome = {
-    now: new Resource(() => get(`${this.#address}/ai`, aiNow)),
+    now: new Resource(() => get(`${this.#address}/ai`, aiAnswer).then(aiNowOf)),
     run: async (table, field, records) => {
-      await get(`${this.#address}/ai`, z.object({}), { table, field, records })
+      await get(`${this.#address}/ai`, nothingMore, { table, field, records })
       await this.ai.now.refresh()
     },
     stop: async (table, field, records) => {
-      await get(`${this.#address}/ai/cancel`, z.object({}), { table, field, records })
+      await get(`${this.#address}/ai/cancel`, nothingMore, { table, field, records })
       await this.ai.now.refresh()
     },
   }
@@ -353,50 +262,40 @@ export class LiveBase implements BaseHost {
   }
   readonly secrets = (): Promise<Secrets> => get(`${this.#address}/secrets`, secrets)
   readonly makeWebhook = async (workflow: string): Promise<string> =>
-    (await get(`${this.#address}/webhooks`, z.object({ address: z.string() }), { workflow })).address
+    (await get(`${this.#address}/webhooks`, madeWebhook, { workflow })).address
   readonly setSecret = async (host: string, name: string, value: string | null): Promise<void> => {
-    await get(`${this.#address}/secrets`, z.object({}), { host, name, value })
+    await get(`${this.#address}/secrets`, nothingMore, { host, name, value })
   }
   readonly setConnection = async (connection: NewConnection): Promise<void> => {
-    await get(`${this.#address}/connections`, z.object({}), connection)
+    await get(`${this.#address}/connections`, nothingMore, connection)
   }
   readonly removeConnection = async (name: string): Promise<void> => {
-    await get(`${this.#address}/connections/remove`, z.object({}), { name })
+    await get(`${this.#address}/connections/remove`, nothingMore, { name })
   }
   readonly runScripts = async (scripts: readonly Script[]): Promise<readonly ScriptAnswer[]> =>
     (await get(`${this.#address}/scripts`, scriptAnswers, { scripts })).answers
   readonly changeHooks = async (): Promise<readonly ChangeHook[]> =>
     (await get(`${this.#address}/change-hooks`, changeHooks)).hooks
   readonly removeChangeHook = async (hook: string): Promise<void> => {
-    await get(`${this.#address}/change-hooks/remove`, z.object({}), { hook })
+    await get(`${this.#address}/change-hooks/remove`, nothingMore, { hook })
   }
 
   readonly links: ViewLinks = {
-    list: async () => (await get(`${this.#address}/links`, z.object({ links: z.array(viewLink) }))).links,
+    list: async () => (await get(`${this.#address}/links`, viewLinks)).links,
     add: (table, view, settings) => get(`${this.#address}/links`, viewLink, { table, view, ...settings }),
     change: (link, settings) => get(`${this.#address}/links/${link}`, viewLink, settings, 'PATCH'),
     remove: async (link) => {
-      await get(`${this.#address}/links/${link}`, z.object({}), undefined, 'DELETE')
+      await get(`${this.#address}/links/${link}`, nothingMore, undefined, 'DELETE')
     },
   }
   readonly syncs: Syncs = {
-    list: async () => (await get(`${this.#address}/syncs`, z.object({ syncs: z.array(syncState) }))).syncs,
+    list: async () => (await get(`${this.#address}/syncs`, syncStates)).syncs,
     bases: async () =>
-      (
-        await get(
-          `${this.#address}/syncs/from`,
-          z.object({ bases: z.array(z.object({ id: z.string(), title: z.string() })) }),
-        )
-      ).bases.map(({ id, title }) => ({ id, name: title })),
+      (await get(`${this.#address}/syncs/from`, syncBases)).bases.map(({ id, title }) => ({ id, name: title })),
     tables: async (base) =>
-      (
-        await get(
-          `${this.#address}/syncs/from?base=${encodeURIComponent(base)}`,
-          z.object({ tables: z.array(named.extend({ views: z.array(named) })) }),
-        )
-      ).tables,
+      (await get(`${this.#address}/syncs/from?base=${encodeURIComponent(base)}`, syncTables)).tables,
     add: async (name, source) => {
-      const { table } = await get(`${this.#address}/syncs`, z.object({ table: z.string() }), { name, ...source })
+      const { table } = await get(`${this.#address}/syncs`, madeTable, { name, ...source })
       return table
     },
     change: async (table, { keeps, minutes }) => {
@@ -404,10 +303,10 @@ export class LiveBase implements BaseHost {
         ...(keeps === undefined ? {} : { keeps }),
         ...(minutes === undefined ? {} : { csv: { minutes } }),
       }
-      await get(`${this.#address}/syncs/${table}`, z.object({}), parts, 'PATCH')
+      await get(`${this.#address}/syncs/${table}`, nothingMore, parts, 'PATCH')
     },
     update: async (table) => {
-      await get(`${this.#address}/syncs/${table}/update`, z.object({}), {})
+      await get(`${this.#address}/syncs/${table}/update`, nothingMore, {})
     },
   }
 
@@ -417,17 +316,15 @@ export class LiveBase implements BaseHost {
       // A browser that sends too much gets cut off, and could not say why.
       if (file.size > this.#mostInFile)
         return refuse('too_large', say('{name} is larger than {size}', { name, size: sizeText(this.#mostInFile) }))
-      const response = await fetch(`${this.#address}/files`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) },
-        body: file,
-      }).catch(() => undefined)
-      const answer: unknown = await response?.json().catch(() => undefined)
-      if (response?.ok === true) return keptFile.parse(answer).file
-      return refuse(
-        'invalid',
-        refused.safeParse(answer).data?.message ?? say('{name} could not be sent. Try again', { name }),
+      const came = await Effect.runPromise(
+        tryToSend(`${this.#address}/files`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) },
+          body: file,
+        }),
       )
+      if (came?.ok === true) return (await Effect.runPromise(readAs(keptFile, came))).file
+      return refuse('invalid', messageIn(came?.answer) ?? say('{name} could not be sent. Try again', { name }))
     },
     address: ({ id, name }, isDownload) =>
       `${this.#address}/files/${id}${isDownload === true ? `?download&name=${encodeURIComponent(name)}` : ''}`,
@@ -470,12 +367,13 @@ export class LiveBase implements BaseHost {
   /** Asks until there is an answer. The server does a change once, however often it is sent. */
   async #ask(what: 'changes' | 'undo', body: unknown): Promise<Answer | undefined> {
     for (let wait = 500; this.#closed === undefined; wait = Math.min(wait * 2, 15_000)) {
-      const response = await fetch(`${this.#address}/${what}`, posting(body)).catch(() => undefined)
-      const answer: unknown = await response?.json().catch(() => undefined)
-      if (response?.ok === true && answer !== undefined) return { change: readChange(saved.parse(answer).change) }
+      const response = await Effect.runPromise(tryToSend(`${this.#address}/${what}`, posting(body))),
+        answer = response?.answer
+      if (response?.ok === true && answer !== undefined)
+        return { change: readChange((await Effect.runPromise(readAs(saved, response))).change) }
       if (response?.status === 401) this.#end('signed_out')
       else if (response !== undefined && response.status < 500 && response.status !== 429)
-        return { refused: refused.safeParse(answer).data?.message ?? say('The server refused this change') }
+        return { refused: messageIn(answer) ?? say('The server refused this change') }
       this.#connected = false
       this.#tell()
       await pause(wait)
@@ -541,7 +439,7 @@ export class LiveBase implements BaseHost {
     }
     line.onmessage = ({ data }) => {
       const event: unknown = JSON.parse(String(data))
-      this.#hear(liveEvent.parse(event) as LiveEvent)
+      this.#hear(readEvent(event) as LiveEvent)
       this.#tell()
     }
     line.onerror = () => {
@@ -553,7 +451,7 @@ export class LiveBase implements BaseHost {
     }
   }
   async #listenAgain(): Promise<void> {
-    const response = await fetch(this.#address).catch(() => undefined)
+    const response = await Effect.runPromise(tryToSend(this.#address))
     if (this.#closed !== undefined) return
     if (response?.status === 401) this.#end('signed_out')
     else if (response?.status === 404) this.#end('no_access')

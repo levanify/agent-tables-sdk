@@ -1,6 +1,6 @@
 import { aiOf, emptyBase, isRefusal, type RawEdit, type Row, type Table } from '@agent-tables/engine'
 import { expect, test } from 'vitest'
-import { aiCellNow, aiNow, limitSays } from '../ai-host.ts'
+import { aiCellNow, aiNowOf, limitSays } from '../ai-host.ts'
 import { MemoryBase } from '../memory-base.ts'
 import { aiStarts } from './dialogs/ai-parts.tsx'
 import { draftOf, partsOf } from './dialogs/field-parts.tsx'
@@ -30,7 +30,7 @@ function start(when: 'hand' | 'changed' = 'changed') {
 const never = (): never => {
   throw new Error('Not there')
 }
-const state = (parts: object = {}) => aiNow.parse({ isOn: true, usedToday: 3, mostADay: 1_000, fields: [], ...parts })
+const state = (parts: object = {}) => aiNowOf({ isOn: true, usedToday: 3, mostADay: 1_000, fields: [], ...parts })
 const queue = (parts: object) => [{ table: 't_main', field: 'f_sum', waiting: [], problems: [], ...parts }]
 
 test('the dialog shows the prompt with names, and saves it unchanged after a field was renamed', () => {

@@ -8,11 +8,12 @@ import {
   sizeText,
 } from '@agent-tables/engine'
 import { FormPage, say } from '@agent-tables/react'
+import { NotDone } from '@agent-tables/react/send'
+import { Schema } from 'effect'
 import { type ReactNode, useState } from 'react'
-import { z } from 'zod'
 import { Form, useAction, Wrong } from './parts.tsx'
 import { messageOf } from './resource.ts'
-import { ask, nothing, openForm, ServerError } from './server.ts'
+import { ask, nothing, openForm } from './server.ts'
 
 export interface FormAt {
   /** Where the server has the form. */
@@ -41,7 +42,7 @@ export function formAt({ pathname, search, hash }: Pick<Location, 'pathname' | '
     ? undefined
     : { address: `/api/forms/${base}/${form}`, given: `${search.slice(1)}&${given}` }
 }
-const needsPassword = (error: unknown): boolean => error instanceof ServerError && error.status === 401
+const needsPassword = (error: unknown): boolean => error instanceof NotDone && error.status === 401
 const passing = (pass: string): Record<string, string> => (pass === '' ? {} : { 'X-Form-Pass': pass })
 async function read(address: string, pass: string): Promise<Opened> {
   const { mostInFile, ...open } = await ask('GET', address, openForm, undefined, passing(pass))
@@ -56,8 +57,11 @@ export async function lookAt(at: FormAt): Promise<OpenAt> {
   }
 }
 
-const keptFile = z.object({ file: heldFile })
-const found = z.object({ records: z.array(z.object({ id: z.string(), name: z.string() })), more: z.boolean() })
+const keptFile = Schema.Struct({ file: heldFile })
+const found = Schema.Struct({
+  records: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  more: Schema.Boolean,
+})
 const isFramed = globalThis.self !== globalThis.top
 
 /** Tells the page around a frame how high it has to be. The height says nothing about what is in the form. */
@@ -82,7 +86,7 @@ export function FormPlace({ address, given, opened: start }: OpenAt): ReactNode 
     return say('Type the password again, and then go on')
   }
   const unlock = async (password: string) => {
-    const got = await ask('POST', `${address}/pass`, z.object({ pass: z.string() }), { password })
+    const got = await ask('POST', `${address}/pass`, Schema.Struct({ pass: Schema.String }), { password })
     const next = await read(address, got.pass)
     setPass(got.pass)
     setOpened((now) => now ?? next)

@@ -1,20 +1,22 @@
 import { type Base, base as baseShape, emptyBase, inOrder, type Refusal, refuse } from '@agent-tables/engine'
+import { loosely } from '@agent-tables/engine/schema'
+import { Effect, Result, Schema } from 'effect'
 import { type ReactNode, useState } from 'react'
-import { z } from 'zod'
+import { mapTiles, onePass } from './answers.ts'
 import { BaseNow, MayNow } from './cells/base-now.ts'
 import { FilesFrom } from './cells/files.tsx'
 import { actOn } from './cells/input.tsx'
 import { type Opened, RecordPanel } from './editor/record-panel.tsx'
 import { TableView } from './editor/views/table-view.tsx'
 import { type BaseHost, type BaseView, type FileHome, type MapTiles, useBase } from './host.ts'
-import { mapTiles } from './live-base.ts'
+import { messageIn, posting, readAs, tryToSend } from './send.ts'
 import { say, sayHeard } from './words/say.ts'
 
-const answered = z.union([
-    z.object({ locked: z.literal(true) }),
-    z.object({ csv: z.boolean(), maps: mapTiles.optional(), base: baseShape }),
+const answered = Schema.Union([
+    Schema.Struct({ locked: Schema.Literal(true) }),
+    Schema.Struct({ csv: Schema.Boolean, maps: Schema.optional(mapTiles), base: baseShape }),
   ]),
-  refused = z.object({ message: z.string() }),
+  readAnswer = loosely(answered),
   looksAgain = 20_000
 const noOne = () => ({ id: '', name: say('Visitor') }),
   doNothing = async (): Promise<void> => undefined
@@ -63,15 +65,9 @@ export class VisitedView implements BaseHost {
   }
   /** Throws with the reason if the password is not taken. */
   readonly unlock = async (password: string): Promise<void> => {
-    const response = await fetch(`${this.#address}/open`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-    }).catch(() => undefined)
-    const answer: unknown = await response?.json().catch(() => undefined)
-    if (response?.ok !== true)
-      throw new Error(refused.safeParse(answer).data?.message ?? say('There is no connection to the server'))
-    this.#pass = z.object({ pass: z.string() }).parse(answer).pass
+    const came = await Effect.runPromise(tryToSend(`${this.#address}/open`, posting({ password })))
+    if (came?.ok !== true) throw new Error(messageIn(came?.answer) ?? say('There is no connection to the server'))
+    this.#pass = (await Effect.runPromise(readAs(onePass, came))).pass
     await this.#read()
   }
   #wait(): void {
@@ -82,18 +78,16 @@ export class VisitedView implements BaseHost {
     }, looksAgain)
   }
   async #read(): Promise<void> {
-    const response = await fetch(this.#address, {
-        headers: {
-          ...(this.#pass === '' ? {} : { 'X-View-Pass': this.#pass }),
-          ...(this.#print === '' ? {} : { 'If-None-Match': this.#print }),
-        },
-      }).catch(() => undefined),
-      answer: unknown = response?.status === 304 ? undefined : await response?.json().catch(() => undefined)
+    const headers = {
+        ...(this.#pass === '' ? {} : { 'X-View-Pass': this.#pass }),
+        ...(this.#print === '' ? {} : { 'If-None-Match': this.#print }),
+      },
+      response = await Effect.runPromise(tryToSend(this.#address, { headers })),
+      answer = response?.answer
     if (this.#isClosed) return
-    const read = response?.ok === true ? answered.safeParse(answer).data : undefined
+    const read = response?.ok === true ? Result.getOrUndefined(readAnswer(answer)) : undefined
     this.#connected = response?.status === 304 || read !== undefined
-    if (response?.status === 404)
-      this.#problem = sayHeard(refused.safeParse(answer).data?.message ?? say('This link does not work'))
+    if (response?.status === 404) this.#problem = sayHeard(messageIn(answer) ?? say('This link does not work'))
     else if (read !== undefined) {
       this.#print = response?.headers.get('ETag') ?? ''
       this.#base = 'base' in read ? (read.base as Base) : undefined
