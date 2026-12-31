@@ -35,6 +35,7 @@ import { Crowd } from './crowd.ts'
 import { Going } from './going.ts'
 import { Rooms } from './live.ts'
 import { Time } from './time.ts'
+import { turnFor } from './turn-for.ts'
 
 /** How long to wait before each new try. */
 const waits = [10_000, 60_000, 10 * 60_000, 60 * 60_000]
@@ -121,6 +122,7 @@ export class AiFields extends Context.Service<
           people = yield* People,
           rooms = yield* Rooms,
           time = yield* Time,
+          turn = turnFor(changes, crowd),
           /** The questions that are on their way, with their base. */
           asking = new Map<string, string>(),
           telling = new Set<string>(),
@@ -381,7 +383,7 @@ export class AiFields extends Context.Service<
         return AiFields.of({
           run: Effect.fn('AiFields.run')(function* (actor, base, asked) {
             // Every refusal comes before the one thing that is written.
-            yield* changes.alone(base, () =>
+            yield* turn(actor, base, () =>
               Effect.gen(function* () {
                 const { table, field, limited } = yield* mayRun(actor, base, asked)
                 if (ai === undefined) return yield* noAi()
@@ -404,7 +406,7 @@ export class AiFields extends Context.Service<
             return { asked: new Set(asked.records).size, usedToday: yield* usedToday(base), mostADay }
           }),
           cancel: Effect.fn('AiFields.cancel')(function* (actor, base, asked) {
-            const canceled = yield* changes.alone(base, () =>
+            const canceled = yield* turn(actor, base, () =>
               Effect.gen(function* () {
                 const { table, field } = yield* mayRun(actor, base, asked),
                   records = (asked.records ?? Object.keys(table.records)).filter((id) =>
