@@ -174,8 +174,8 @@ const owners: Readonly<Record<string, readonly string[]>> = {
   touches: ['services/trail.ts'],
   trails: ['services/trail.ts'],
   base_files: ['services/files.ts'],
-  form_files: ['forms.ts'],
-  form_passwords: ['forms.ts'],
+  form_files: ['services/forms.ts'],
+  form_passwords: ['services/forms.ts'],
   runs: ['runs.ts'],
   script_runs: ['runner.ts'],
   schedules: ['schedules.ts'],
@@ -189,10 +189,10 @@ const owners: Readonly<Record<string, readonly string[]>> = {
   notifications: ['services/inbox.ts'],
   notification_settings: ['services/inbox.ts'],
   watches: ['services/watches.ts'],
-  ai_asks: ['ai.ts'],
-  ai_days: ['ai.ts'],
-  view_links: ['view-links.ts'],
-  syncs: ['syncs.ts'],
+  ai_asks: ['services/ai-asks.ts'],
+  ai_days: ['services/ai-asks.ts'],
+  view_links: ['services/view-links.ts'],
+  syncs: ['services/syncs.ts'],
 }
 test('each table is written in one place', () => {
   const found: Record<string, string[]> = {}

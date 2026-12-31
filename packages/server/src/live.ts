@@ -3,7 +3,7 @@
  * is a value there. Nothing new is written against this.
  */
 import type { LiveEvent, Refusal } from '@agent-tables/engine'
-import { type Context, Deferred, Effect, Exit, Fiber, type ManagedRuntime, Stream } from 'effect'
+import { Cause, type Context, Deferred, Effect, Exit, Fiber, type ManagedRuntime, Stream } from 'effect'
 import type { Fails, Refused } from './data/refusals.ts'
 import { runner } from './old-core.ts'
 import type { Actor } from './rules/people.ts'
@@ -11,7 +11,13 @@ import { Rooms as Service } from './services/live.ts'
 
 export type Promised<S> = {
   readonly [P in keyof S]: S[P] extends (...given: infer Args) => Effect.Effect<infer A, infer E, infer _R>
-    ? (...given: Args) => Promise<Extract<E, Refused> extends never ? A : A | Refusal>
+    ? (
+        ...given: Args
+      ) => Promise<
+        | Exclude<A, void>
+        | ([undefined] extends [A] ? undefined : never)
+        | (Extract<E, Refused> extends never ? never : Refusal)
+      >
     : S[P]
 }
 /** A service with promises. What is no function of it has to be given, as it is not there before the server runs. */
@@ -51,6 +57,8 @@ export interface Rooms {
   readonly signedOut: (session: string) => void
   readonly tell: (base: string, event: LiveEvent) => Promise<void>
 }
+const isEnded = (exit: Exit.Exit<unknown, unknown>): boolean =>
+  Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
 export function oldRooms<I extends Service>(runtime: ManagedRuntime.ManagedRuntime<I, never>): Rooms {
   const own = runtime as unknown as ManagedRuntime.ManagedRuntime<Service, never>
   return {
@@ -66,10 +74,11 @@ export function oldRooms<I extends Service>(runtime: ManagedRuntime.ManagedRunti
               Deferred.succeed(begun, undefined),
             ),
           ),
-          Effect.onExit((exit) => Deferred.done(begun, Exit.asVoid(exit))),
+          // Who has left meanwhile needs no answer, and neither does anybody when the server stops.
+          Effect.onExit((exit) => Deferred.done(begun, isEnded(exit) ? Exit.void : Exit.asVoid(exit))),
         ),
       )
-      await own.runPromise(Deferred.await(begun))
+      await Effect.runPromise(Deferred.await(begun))
       return () => void Effect.runFork(Fiber.interrupt(line))
     },
     signedOut: (session) => void own.runFork(Effect.flatMap(Service, (rooms) => rooms.signedOut(session))),

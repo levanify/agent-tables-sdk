@@ -1,18 +1,16 @@
-import type { Clock } from './clock.ts'
-
 const mostKept = 20_000
-/** Counts what somebody does within a while. Only in memory: a restart forgets it. */
+/**
+ * Counts what somebody does within a while, in milliseconds. Only in memory: a restart forgets it. The time is given,
+ * so that nothing waits between two counts and those who come at the same time all count.
+ */
 export class Limits {
-  readonly #clock: Clock
   readonly #lasts: number
   readonly #counts = new Map<string, { count: number; readonly until: number }>()
-  constructor(clock: Clock, lasts: number) {
-    this.#clock = clock
+  constructor(lasts: number) {
     this.#lasts = lasts
   }
   /** Counts and says whether it is still within `most`. */
-  take(what: string, most: number, amount = 1): boolean {
-    const now = this.#clock.now()
+  take(now: number, what: string, most: number, amount = 1): boolean {
     let one = this.#counts.get(what)
     if (one === undefined || one.until <= now) {
       this.#counts.delete(what)
