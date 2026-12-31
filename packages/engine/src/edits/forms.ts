@@ -1,4 +1,6 @@
 /** Forms, and what they ask. */
+
+import { explain } from '@agent-kit/product/effect/schema'
 import { Result, Schema } from 'effect'
 import { asFilter, keepRules, rulesIn } from '../filters.ts'
 import { hasOptions, isAsked, isSection } from '../forms.ts'
@@ -19,7 +21,6 @@ import {
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isoDateTimeOffset, list, strictly, telling, text, urlOf, whole, withDefault } from '../schema.ts'
-import { explain } from '../shape/explain.ts'
 import { find } from '../values.ts'
 import { deleting } from './deleting.ts'
 import { each, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey } from './edit.ts'

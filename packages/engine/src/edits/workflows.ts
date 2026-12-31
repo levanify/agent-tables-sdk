@@ -1,3 +1,4 @@
+import { explain } from '@agent-kit/product/effect/schema'
 import { Result, Schema } from 'effect'
 import { appProblem, apps } from '../apps.ts'
 import { dayOf } from '../days.ts'
@@ -28,7 +29,6 @@ import {
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isZone, nextAfter } from '../schedule.ts'
 import { byTag, email, list, recordOf, strictly, telling, text, trimmed, urlOf, whole, withDefault } from '../schema.ts'
-import { explain } from '../shape/explain.ts'
 import { find, valueIn } from '../values.ts'
 import { deleting } from './deleting.ts'
 import { type Context, each, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey } from './edit.ts'

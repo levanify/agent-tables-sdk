@@ -87,6 +87,9 @@ importers:
 
   packages/engine:
     dependencies:
+      '@agent-kit/product':
+        specifier: file:../../vendor/agent-kit-product-0.2.0.tgz
+        version: file:vendor/agent-kit-product-0.2.0.tgz(effect@4.2.3)
       effect:
         specifier: 4.2.3
         version: 4.2.3
@@ -159,13 +162,13 @@ importers:
 packages:
 
   '@agent-access/client@file:vendor/agent-access-client-0.5.0.tgz':
-    resolution: {integrity: sha512-W+PSPI2WyjagHgT6mA8oPTQn07EEUB3dQVRs+5LVaFMQvCrSvaFDglY0uA7PD6+wPRnDBEVVaA83qcwrEXqBqA==, tarball: file:vendor/agent-access-client-0.5.0.tgz}
+    resolution: {integrity: sha512-oPhqZTOruylhqN6aEkqp4uhW2U/cIToSK35hhFeL8B3Vs7KrGjVKICxwBfSACpJSWguA8npyho3GH/E0GyF0cw==, tarball: file:vendor/agent-access-client-0.5.0.tgz}
     version: 0.5.0
     peerDependencies:
       effect: 4.2.3
 
   '@agent-kit/database@file:vendor/agent-kit-database-0.2.0.tgz':
-    resolution: {integrity: sha512-nQJtFKMYmTe42fWh0qaT38zjPwbQjJfLvd16L7yIjAc5pADlK7S3rojUGG13es+D+4G/mhFyPSM7dqlSzgqicQ==, tarball: file:vendor/agent-kit-database-0.2.0.tgz}
+    resolution: {integrity: sha512-09e04oUlKjNXaID/oAgD4IrXZqzwfhw0pxtoKE2D7dGGuXNnRfnjCZjFkqirnicLhHhrToQQoATPQHwDlKStEQ==, tarball: file:vendor/agent-kit-database-0.2.0.tgz}
     version: 0.2.0
     engines: {node: '>=26'}
     peerDependencies:
@@ -175,7 +178,7 @@ packages:
         optional: true
 
   '@agent-kit/product@file:vendor/agent-kit-product-0.2.0.tgz':
-    resolution: {integrity: sha512-Q2Zd6lfKK3rwlzfIPxzICG+xy68YbmlJu4jpfEulR65xAxGhOqYtjPb5Q5fOcvjRWJUSM79KkhiV7YiXZQGing==, tarball: file:vendor/agent-kit-product-0.2.0.tgz}
+    resolution: {integrity: sha512-aMgtjotx7/YwcO+vfwxnHRs1SZbNBOJxF7AuzI7NsU0DWcu3B4RJ8RZFJ/PQ+Z4Dc2ixYtmb1Fkl4neRg32sMg==, tarball: file:vendor/agent-kit-product-0.2.0.tgz}
     version: 0.2.0
     peerDependencies:
       '@effect/platform-node': 4.2.3

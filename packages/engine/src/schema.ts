@@ -1,26 +1,27 @@
 /** The kinds of input that this product takes. What Effect has itself is used as it is. */
+
+import { explain, int, nothing, problemText, reading, trimmed } from '@agent-kit/product/effect/schema'
 import { Schema, type SchemaIssue } from 'effect'
-import { explain, problemText } from './shape/explain.ts'
-import { int, nothing, reading, trimmed } from './shape/fields.ts'
 
 export {
   dropping,
   email,
+  explain,
+  inputJsonSchema,
   int,
   isoDate,
   isoDateTime,
   isoDateTimeOffset,
   keeping,
   oneOf as byTag,
+  type Problem,
+  problemText,
   record as recordOf,
   telling,
   trimmed,
   urlOf,
   withDefault,
-} from './shape/fields.ts'
-
-export { type Problem, problemText } from './shape/explain.ts'
-export { inputJsonSchema } from './shape/json-schema.ts'
+} from '@agent-kit/product/effect/schema'
 
 export type Fields = Schema.Struct.Fields
 /** Text with at most so many characters. An emoji is one character. */

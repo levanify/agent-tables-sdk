@@ -1,3 +1,4 @@
+import { explain } from '@agent-kit/product/effect/schema'
 import { Result, Schema } from 'effect'
 import { mostRecords } from './edits/records.ts'
 import { allSteps } from './mixed.ts'
@@ -23,7 +24,6 @@ import {
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import { isZone } from './schedule.ts'
 import { loosely } from './schema.ts'
-import { explain } from './shape/explain.ts'
 import { withoutMark, withoutSource } from './synced.ts'
 import { valueIn } from './values.ts'
 
