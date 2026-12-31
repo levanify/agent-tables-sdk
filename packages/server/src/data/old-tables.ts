@@ -1,9 +1,7 @@
-/** What versions before 0.10 kept in a SQLite file, and how it moves. */
-import type { DatabaseSync } from 'node:sqlite'
-import { mostInPart } from './tables.ts'
+/** What versions before 0.10 kept in a SQLite file. `store.ts` moves it. */
 
 /** Databases from before 0.9 had accounts of their own, and nobody in them is anybody here. */
-const first = 12
+export const firstOldStep = 12
 /** What versions before 0.10 did to their SQLite file. These never change, and there are no new ones. */
 export const oldSteps = [
   // People are known elsewhere. A base without an organization belongs to one person alone, and `publicly` is what its
@@ -79,31 +77,3 @@ export const oldSteps = [
   // Agent Access keeps what agents did. Nothing here reads this any more.
   'DROP TABLE edit_outcomes;',
 ]
-
-/** Brings a copy of a file from before 0.10 to the last version that used SQLite, and its names to those of today. */
-export function upgrade(db: DatabaseSync): void {
-  const at = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0)
-  if (at > 0 && at < first)
-    throw new Error('This database is from an earlier version, which had accounts of its own. Use a new file')
-  const done = at === 0 ? 0 : at - first + 1
-  if (done > oldSteps.length) throw new Error('This database was written by a newer version of Agent Tables')
-  db.exec('BEGIN')
-  for (const step of oldSteps.slice(done)) db.exec(step)
-  db.exec(`ALTER TABLE files RENAME TO base_files;
-    ALTER TABLE contents RENAME TO files;
-    ALTER TABLE files RENAME COLUMN hash TO key;
-    ALTER TABLE files RENAME COLUMN content TO bytes;
-    ALTER TABLE files ADD COLUMN size INTEGER;
-    UPDATE files SET size = length(bytes);
-    CREATE TABLE snapshots (base TEXT NOT NULL, part INTEGER NOT NULL, revision INTEGER NOT NULL, bytes BLOB NOT NULL);
-    WITH RECURSIVE parts (base, part) AS (
-      SELECT id, 0 FROM bases
-      UNION ALL SELECT base, part + 1 FROM parts JOIN bases ON id = base
-      WHERE (part + 1) * ${mostInPart} < length(snapshot)
-    )
-    INSERT INTO snapshots SELECT base, part, snapshot_at, substr(snapshot, part * ${mostInPart} + 1, ${mostInPart})
-    FROM parts JOIN bases ON id = base;
-    ALTER TABLE bases DROP COLUMN snapshot;
-    ALTER TABLE bases DROP COLUMN snapshot_at;
-    COMMIT`)
-}
