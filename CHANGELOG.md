@@ -7,6 +7,7 @@ nothing to do for an upgrade. To go back, start 0.10.0 with the same database.
   refused one. Edits that waited were dropped when somebody left a base at that moment. Both are sent again now.
 - **Fixed:** an edit that was saved while an undo ran could not be undone. After one lost request the page went on saying that
   it was not connected.
+- **Fixed:** an email that the mail server took while Agent Tables was stopping was sent once more after the restart.
 - A form that could not be sent says why.
 - **In your own server**, `app` of `createTables` is no longer an app of Hono. It has `fetch`, `request` and `routes`. If you
   added pages with `app.get` or `app.use`, answer those addresses yourself and give all others to `app.fetch(request)`.
