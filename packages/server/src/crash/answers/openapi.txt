@@ -1,0 +1,3199 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Agent Tables",
+  "version": "{version}",
+  "description": "Read and change bases. The MCP server at /mcp does the same."
+ },
+ "servers": [
+  {
+   "url": "http://localhost:4500/v1"
+  }
+ ],
+ "security": [
+  {
+   "key": []
+  }
+ ],
+ "paths": {
+  "/bases": {
+   "get": {
+    "operationId": "list_bases",
+    "summary": "The bases this person can open, newest change first. With a text, only those that have it in their title.",
+    "parameters": [
+     {
+      "name": "text",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "create_base",
+    "summary": "Make an empty base. Only this person can open it until they share it.",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": "as in the tool"
+        },
+        "required": [
+         "title"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/rename": {
+   "post": {
+    "operationId": "rename_base",
+    "summary": "Give a base another name. Everybody in it sees the new one.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": "as in the tool"
+        },
+        "required": [
+         "title"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/duplicate": {
+   "post": {
+    "operationId": "duplicate_base",
+    "summary": "Make a copy of a base with its records and files. Only this person can open the copy. It has no comments, its forms are closed, its workflows are off and nothing fills its tables from elsewhere.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": "as in the tool"
+        },
+        "required": [
+         "title"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}": {
+   "get": {
+    "operationId": "read_base",
+    "summary": "The tables with their fields and views, and the forms, pages (as \"dashboards\") and workflows. Not the records. Pass revision on to edit_base.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/file": {
+   "get": {
+    "operationId": "export_base",
+    "summary": "The whole base as a file for import_base. Without comments, names of people and the addresses workflows send to.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/import": {
+   "post": {
+    "operationId": "import_base",
+    "summary": "Make a new base from a file of export_base. Its forms are closed and its workflows are off.",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "file": "as in the tool",
+         "title": "as in the tool"
+        },
+        "required": [
+         "file"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/undo": {
+   "post": {
+    "operationId": "undo_change",
+    "summary": "Take back one change of this person or their agents. It is refused if others have built on it.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "change": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "change"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/restore": {
+   "post": {
+    "operationId": "restore_version",
+    "summary": "Put the whole base back as it was at a revision, also what other people changed since. Ask the person first. To take back one change, use undo_change. This is one new change, so undo_change can take it back.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "revision": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "revision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/history": {
+   "get": {
+    "operationId": "base_history",
+    "summary": "Who changed what, newest first.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/trash": {
+   "get": {
+    "operationId": "read_trash",
+    "summary": "Tables, records, fields and views that were deleted in the last 30 days, with who and when. Pass item on to bring_back.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "bring_back",
+    "summary": "Put things from the trash back where they were, with their values and links. The reply says what is missing because it is gone itself.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "items"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/records/{table}/{record}": {
+   "get": {
+    "operationId": "read_record",
+    "summary": "Open a single visible record by stable table and record IDs. Use read_records to find them.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "record",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/records": {
+   "get": {
+    "operationId": "read_records",
+    "summary": "Records of a table, found by view, filter, search or ID. Blank fields are left out.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "filter",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "sorts",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "ids",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "fields",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/summary": {
+   "get": {
+    "operationId": "summarize_records",
+    "summary": "Count records or take the sum, average, min or max of a field, whole or split by another field.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "filter",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "by",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "measure",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/record-history": {
+   "get": {
+    "operationId": "record_history",
+    "summary": "Who changed which field of one record, from what to what, newest first. For a link it gives what was taken out and what was put in.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "record",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/duplicates": {
+   "get": {
+    "operationId": "find_duplicates",
+    "summary": "Groups of records with the same values in all of the fields you name. Make one of each group with the edit mergeRecords.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "filter",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "fields",
+      "in": "query",
+      "required": true,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "loose",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/replace": {
+   "get": {
+    "operationId": "preview_replace",
+    "summary": "What replace_text would change, without changing it. Cells with a problem would stay as they are.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "filter",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "fields",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     },
+     {
+      "name": "find",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "replace",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "matchCase",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "whole",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "replace_text",
+    "summary": "Find text in the records of a table, a view or a filter, and replace it. Look at preview_replace first.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "table": "as in the tool",
+         "view": "as in the tool",
+         "filter": "as in the tool",
+         "search": "as in the tool",
+         "fields": "as in the tool",
+         "find": "as in the tool",
+         "replace": "as in the tool",
+         "matchCase": "as in the tool",
+         "whole": "as in the tool",
+         "revision": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "table",
+         "find",
+         "replace",
+         "revision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/edits": {
+   "post": {
+    "operationId": "edit_base",
+    "summary": "Make a batch of edits, completely or not at all. Each edit is an object with its name in edit and its input beside it, as list_edits shows: {\"edit\": \"addRecords\", \"table\": \"Orders\", \"records\": [{\"values\": {\"Name\": \"Tea\", \"Amount\": 12}}]}. Fields have a name and a kind. The reply has the new revision and the IDs that were made.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "revision": "as in the tool",
+         "edits": "as in the tool",
+         "says": "as in the tool",
+         "changeId": "as in the tool",
+         "operationKey": "as in the tool"
+        },
+        "required": [
+         "revision",
+         "edits",
+         "says"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/outcome": {
+   "get": {
+    "operationId": "edit_outcome",
+    "summary": "Check the outcome of your operationKey before retrying a lost edit_base reply.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "operationKey",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/edits": {
+   "get": {
+    "operationId": "list_edits",
+    "summary": "What edit_base can do, each with an example. Name some to get their exact input as JSON Schema.",
+    "parameters": [
+     {
+      "name": "names",
+      "in": "query",
+      "required": false,
+      "content": {
+       "application/json": {
+        "schema": "as in the tool"
+       }
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/functions": {
+   "get": {
+    "operationId": "list_functions",
+    "summary": "The functions a formula field can use, each with an example and what it gives. Fields go in braces: {Price}.",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/import": {
+   "post": {
+    "operationId": "import_csv",
+    "summary": "Make a table from CSV text with headings in the first line. The kinds of the fields are guessed. To add rows to a table that is there, use addRecords in edit_base.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": "as in the tool",
+         "csv": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "name",
+         "csv"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/csv": {
+   "get": {
+    "operationId": "export_csv",
+    "summary": "A table as CSV text, whole or as one view shows it.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/import-excel": {
+   "post": {
+    "operationId": "import_excel",
+    "summary": "Make a table from each sheet of an .xlsx file, with headings in the first row. Formulas come in as their last result.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "excel": "as in the tool",
+         "sheet": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "excel"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/import-records": {
+   "post": {
+    "operationId": "import_records",
+    "summary": "Bring rows of CSV or Excel into a table that is there already: add them, or change the records that match. Look first with preview.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "table": "as in the tool",
+         "csv": "as in the tool",
+         "excel": "as in the tool",
+         "sheet": "as in the tool",
+         "columns": "as in the tool",
+         "match": "as in the tool",
+         "preview": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "table"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/excel": {
+   "get": {
+    "operationId": "export_excel",
+    "summary": "An .xlsx file, its bytes in base64: one table as a view shows it, a whole table, or every table with a sheet for each.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/files": {
+   "post": {
+    "operationId": "add_file",
+    "summary": "Add a file to a files field of a record, after the files it has. To rename, reorder, copy or remove files, write the list of a field with edit_base, each file as read_records gave it.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "table": "as in the tool",
+         "record": "as in the tool",
+         "field": "as in the tool",
+         "name": "as in the tool",
+         "content": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "table",
+         "record",
+         "field",
+         "name",
+         "content"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/files/{file}": {
+   "get": {
+    "operationId": "read_file",
+    "summary": "The content of a file that read_records shows: as text if it is text, else as base64.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "file",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/comments": {
+   "get": {
+    "operationId": "record_comments",
+    "summary": "The comments on a record in threads, and the people of this base. In a comment, <@person> is a person who is mentioned. Write with the edits addComment, changeComment, reactToComment, setCommentDone and deleteComment, and with add_comment_file.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "record",
+      "in": "query",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/comments/files": {
+   "post": {
+    "operationId": "add_comment_file",
+    "summary": "Comment on a record with a file, or add the file to a comment of this person. To rename or remove files, write their list with the edit changeComment. read_file reads one.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "table": "as in the tool",
+         "record": "as in the tool",
+         "comment": "as in the tool",
+         "text": "as in the tool",
+         "replyTo": "as in the tool",
+         "name": "as in the tool",
+         "content": "as in the tool",
+         "changeId": "as in the tool"
+        },
+        "required": [
+         "table",
+         "record",
+         "name",
+         "content"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/workflows/try": {
+   "post": {
+    "operationId": "try_workflow",
+    "summary": "What a workflow would do, step by step, for one record or with some JSON. Nothing is saved or sent, but its scripts do run and show what they give. It can be off.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "workflow": "as in the tool",
+         "record": "as in the tool",
+         "data": "as in the tool"
+        },
+        "required": [
+         "workflow"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/workflows/run": {
+   "post": {
+    "operationId": "run_workflow",
+    "summary": "Run a workflow with \"when\": \"pressed\" on some records, as a person does with a button. One that has nothing to do with a record runs once without any. The reply says what each step did.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "workflow": "as in the tool",
+         "records": "as in the tool"
+        },
+        "required": [
+         "workflow"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/workflows/runs": {
+   "get": {
+    "operationId": "workflow_runs",
+    "summary": "What workflows did lately, newest first: each step, how long it took in milliseconds, what went wrong and what still waits to be sent.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "workflow",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/workflows/webhook": {
+   "post": {
+    "operationId": "make_webhook",
+    "summary": "A new address that sets off a workflow with \"when\": \"webhook\". Other programs POST JSON to it. It holds a secret and is shown this once; the one before stops working.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "workflow": "as in the tool"
+        },
+        "required": [
+         "workflow"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/workflows/secrets": {
+   "post": {
+    "operationId": "set_secret_header",
+    "summary": "Keep a header with a key or password, such as Authorization, for everything the workflows of this base send to one host. Nobody can read it again.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "host": "as in the tool",
+         "name": "as in the tool",
+         "value": "as in the tool"
+        },
+        "required": [
+         "host",
+         "name",
+         "value"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/workflows/connections": {
+   "get": {
+    "operationId": "list_connections",
+    "summary": "What the steps \"app\", \"email\" and \"send\" of workflows can reach here: the services with their fields and what a connection to each needs, the connections of this base, the hosts this server sends to, and whether it can send email.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "set_connection",
+    "summary": "Keep a connection to Slack, Teams, Discord, Google Chat, Jira, GitHub, Linear or Notion under a name, for the workflow step \"app\". It replaces one of the same name. Nobody can read its address or token again. list_connections says what each needs.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": "as in the tool",
+         "app": "as in the tool",
+         "address": "as in the tool",
+         "account": "as in the tool",
+         "token": "as in the tool"
+        },
+        "required": [
+         "name",
+         "app"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/workflows/connections/remove": {
+   "post": {
+    "operationId": "remove_connection",
+    "summary": "Take a connection away. Steps that use it send nothing until there is one of this name again.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": "as in the tool"
+        },
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/change-webhooks": {
+   "post": {
+    "operationId": "add_change_webhook",
+    "summary": "Have every change of a base sent to an address, as it happens and in order: which records were added, changed or deleted, which fields changed with their new values, and new comments. The host has to be allowed by this server. The reply has a secret, shown this once. Each report is signed with it as standardwebhooks.com says: webhook-signature is \"v1,\" and the base64 of the HMAC with SHA-256 of \"{webhook-id}.{webhook-timestamp}.{body}\", and the key is the base64 after \"whsec_\".",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "address": "as in the tool",
+         "table": "as in the tool",
+         "kinds": "as in the tool"
+        },
+        "required": [
+         "address"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "operationId": "list_change_webhooks",
+    "summary": "Who hears about changes of a base, how many reports still wait, what went wrong, and why one stopped. One that stopped has to be removed and added again.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/change-webhooks/remove": {
+   "post": {
+    "operationId": "remove_change_webhook",
+    "summary": "Stop sending changes to an address. Reports that still wait are dropped.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "hook": "as in the tool"
+        },
+        "required": [
+         "hook"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/ai/run": {
+   "post": {
+    "operationId": "run_ai_field",
+    "summary": "Have AI write an AI field, for the blank records unless you say otherwise. It runs in the background: ai_waiting shows how far it is.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "table": "as in the tool",
+         "view": "as in the tool",
+         "filter": "as in the tool",
+         "search": "as in the tool",
+         "field": "as in the tool",
+         "records": "as in the tool",
+         "all": "as in the tool"
+        },
+        "required": [
+         "table",
+         "field"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/ai": {
+   "get": {
+    "operationId": "ai_waiting",
+    "summary": "Which records wait for AI, what went wrong in others, and how much of the limit for today is used.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/ai/cancel": {
+   "post": {
+    "operationId": "cancel_ai",
+    "summary": "Take back what still waits for AI in one field, and clear its problems.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "table": "as in the tool",
+         "field": "as in the tool",
+         "records": "as in the tool"
+        },
+        "required": [
+         "table",
+         "field"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/notifications": {
+   "get": {
+    "operationId": "read_notifications",
+    "summary": "What this person was told, newest first: comments that mention them, answers to them, comments on records they watch or made, records they were put in and changes of records they watch. Reading them here does not mark them as read.",
+    "parameters": [
+     {
+      "name": "unread",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/notifications/read": {
+   "post": {
+    "operationId": "mark_notifications_read",
+    "summary": "Mark what this person was told as read. They no longer see it as new, so do it only when they ask.",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ids": "as in the tool",
+         "all": "as in the tool"
+        },
+        "required": [],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/notifications/settings": {
+   "get": {
+    "operationId": "notification_settings",
+    "summary": "What this person does not want to be told about, and whether they get emails about the rest.",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "set_notification_settings",
+    "summary": "Change what this person is told about, in all of their bases. What you leave out stays. Do it only when they ask.",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "off": "as in the tool",
+         "email": "as in the tool"
+        },
+        "required": [],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/watch": {
+   "post": {
+    "operationId": "watch_record",
+    "summary": "Watch a record for this person, or stop. They are told when others change it or comment on it. What you do yourself is not told, except where you mention them.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "table": "as in the tool",
+         "record": "as in the tool",
+         "on": "as in the tool"
+        },
+        "required": [
+         "table",
+         "record"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/links": {
+   "get": {
+    "operationId": "list_view_links",
+    "summary": "The links that show a view of this base to anybody who has them, without an account.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "share_view",
+    "summary": "Make a link that shows one view to anybody who has it, without an account. They see its records and visible fields and can change nothing. A link to a chart view shows only the chart, but the values it is drawn from can be read too, without the names of the records. Ask the person first, because this lets data out of the base. The reply has the address, and one for showing the view inside another site.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "table": "as in the tool",
+         "view": "as in the tool",
+         "password": "as in the tool",
+         "ends": "as in the tool",
+         "csv": "as in the tool"
+        },
+        "required": [
+         "table",
+         "view"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/links/{link}": {
+   "post": {
+    "operationId": "change_view_link",
+    "summary": "Change the password, the end or the CSV download of a link. A new address makes the old one stop at once.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "link",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": "as in the tool",
+         "ends": "as in the tool",
+         "csv": "as in the tool",
+         "newAddress": "as in the tool"
+        },
+        "required": [],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/links/{link}/remove": {
+   "post": {
+    "operationId": "remove_view_link",
+    "summary": "Remove a link to a view. It stops at once.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "link",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/syncs": {
+   "get": {
+    "operationId": "list_synced_tables",
+    "summary": "The tables of a base that are filled from elsewhere, with their last update and last problem.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "add_synced_table",
+    "summary": "Add a table that is filled from a view of another base, or from a CSV address, and that follows it. Its records and synced fields change only there. Fields added next to them can be edited. The edit stopSync turns it into a table like any other.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": "as in the tool",
+         "view": "as in the tool",
+         "csv": "as in the tool",
+         "keeps": "as in the tool"
+        },
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/syncs/{table}": {
+   "post": {
+    "operationId": "change_synced_table",
+    "summary": "Change where a synced table is filled from, or how, and update it. Send only what changes.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "view": "as in the tool",
+         "csv": "as in the tool",
+         "keeps": "as in the tool"
+        },
+        "required": [],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/syncs/{table}/update": {
+   "post": {
+    "operationId": "update_synced_table",
+    "summary": "Bring a synced table up to its source now, without waiting for its next time.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     },
+     {
+      "name": "table",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bases/{base}/forms/password": {
+   "post": {
+    "operationId": "set_form_password",
+    "summary": "Ask for a password before a form shows its questions, or take the password away. Nobody can read it again, so tell the person what you set. read_base says which forms have one.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "path",
+      "required": true,
+      "schema": "as in the tool"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "form": "as in the tool",
+         "password": "as in the tool"
+        },
+        "required": [
+         "form",
+         "password"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused, with the reason",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refusal"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  },
+  "schemas": {
+   "Refusal": {
+    "type": "object",
+    "properties": {
+     "refused": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "refused",
+     "message"
+    ]
+   }
+  }
+ }
+}

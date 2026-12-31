@@ -1,0 +1,318 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`HEAD of the bases 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "",
+  "status": 200,
+}
+`;
+
+exports[`HEAD of the health 1`] = `
+{
+  "headers": {
+    "content-type": "text/plain; charset=UTF-8",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "",
+  "status": 200,
+}
+`;
+
+exports[`MCP without a key 1`] = `
+{
+  "headers": {
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "www-authenticate": "Bearer",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"error":"unauthorized"}",
+  "status": 401,
+}
+`;
+
+exports[`OPTIONS 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"refused":"not_there","message":"There is nothing at this address"}",
+  "status": 404,
+}
+`;
+
+exports[`a body that is too large 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"refused":"too_large","message":"Send less at a time"}",
+  "status": 413,
+}
+`;
+
+exports[`a program 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"bases":[]}",
+  "status": 200,
+}
+`;
+
+exports[`a program without a key 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "www-authenticate": "Bearer",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"refused":"signed_out","message":"Say which agent this is: Authorization: Bearer ..."}",
+  "status": 401,
+}
+`;
+
+exports[`a write from another site 1`] = `
+{
+  "headers": {
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"refused":"not_allowed","message":"Open Agent Tables at {origin}"}",
+  "status": 403,
+}
+`;
+
+exports[`an address that is not there 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"refused":"signed_out","message":"Sign in first"}",
+  "status": 401,
+}
+`;
+
+exports[`requests that are not HTTP are refused, and the server goes on 1`] = `
+{
+  "an address that cannot be read": "HTTP/1.1 401 Unauthorized",
+  "an address with a host": "HTTP/1.1 200 OK",
+  "dots in an address": "HTTP/1.1 404 Not Found",
+  "headers that are too large": "HTTP/1.1 431 Request Header Fields Too Large",
+  "no HTTP": "HTTP/1.1 400 Bad Request",
+  "no host": "HTTP/1.1 400 Bad Request",
+}
+`;
+
+exports[`the address of a base that a tool gives 1`] = `
+{
+  "headers": {
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "location": "/#app/a_1",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "",
+  "status": 302,
+}
+`;
+
+exports[`the health 1`] = `
+{
+  "headers": {
+    "content-type": "text/plain; charset=UTF-8",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "ok",
+  "status": 200,
+}
+`;
+
+exports[`the page to sign in 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in</title><style>:root{color-scheme:light dark}body{max-width:24rem;margin:15vh auto;padding:0 1rem;font:1rem/1.5 system-ui}h1{font-size:1.5rem}input,button{box-sizing:border-box;width:100%;min-height:2.75rem;margin-top:.5rem;padding:.375rem .75rem;font:inherit}[role=alert]{font-weight:600}</style></head><body><main><h1>Sign in</h1><form method="post" action="/access/signin"><input type="hidden" name="return" value="/"><label>Owner key<input type="password" name="key" autocomplete="current-password" required autofocus></label><button type="submit">Sign in</button></form></main></body></html>",
+  "status": 200,
+}
+`;
+
+exports[`who asks 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"person":{"id":"me","name":"Me","email":""},"organizations":[{"id":"home","name":"Just me"}],"isAlone":true,"sendTo":[],"canMail":false,"mostInFile":25000000}",
+  "status": 200,
+}
+`;
+
+exports[`who asks, without a session 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "origin-agent-cluster": "?1",
+    "permissions-policy": "camera=(self), geolocation=(self), microphone=()",
+    "referrer-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "DENY",
+    "x-permitted-cross-domain-policies": "none",
+    "x-xss-protection": "0",
+  },
+  "said": "{"person":null,"organizations":[],"isAlone":true,"sendTo":[],"canMail":false,"mostInFile":25000000}",
+  "status": 200,
+}
+`;

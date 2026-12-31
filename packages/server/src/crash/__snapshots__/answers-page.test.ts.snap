@@ -1,0 +1,2692 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`1 GET /healthz 1`] = `
+{
+  "headers": {
+    "content-type": "text/plain;charset=UTF-8",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": "ok",
+  "status": 200,
+}
+`;
+
+exports[`2 GET /app/{base}/p_2 1`] = `
+{
+  "headers": {
+    "location": "/#app/{base}/p_2",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": "",
+  "status": 302,
+}
+`;
+
+exports[`3 GET /api/me 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "canMail": true,
+    "isAlone": false,
+    "mostInFile": 25000000,
+    "organizations": [
+      {
+        "id": "{home}",
+        "name": "Studio",
+      },
+    ],
+    "person": {
+      "email": "ann@example.com",
+      "id": "usr_0002",
+      "name": "ann",
+    },
+    "sendTo": [
+      "{host}",
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`4 GET /api/me 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": {
+    "canMail": false,
+    "isAlone": false,
+    "mostInFile": 25000000,
+    "organizations": [],
+    "person": null,
+    "sendTo": [],
+  },
+  "status": 200,
+}
+`;
+
+exports[`5 GET /api/connecting 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "address": "http://localhost:4500/mcp",
+    "key": null,
+    "page": "https://access.example.com/agents",
+  },
+  "status": 200,
+}
+`;
+
+exports[`6 GET /api/inbox 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "items": [
+      {
+        "at": "{time}",
+        "base": "{base}",
+        "fields": [],
+        "id": "i_new1",
+        "kind": "mention",
+        "more": 0,
+        "read": false,
+        "record": "r_assam",
+        "recordName": "Assam",
+        "table": "t_teas",
+        "tableName": "Teas",
+        "text": "Look, @ann",
+        "title": "Tea shop",
+        "who": [
+          "Claude for ben",
+        ],
+      },
+    ],
+    "unread": 1,
+  },
+  "status": 200,
+}
+`;
+
+exports[`7 GET /api/inbox?after=1 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "items": [],
+    "unread": 1,
+  },
+  "status": 200,
+}
+`;
+
+exports[`8 GET /api/inbox/settings 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "email": true,
+    "off": [],
+    "sendsMail": true,
+  },
+  "status": 200,
+}
+`;
+
+exports[`9 GET /api/bases 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "bases": [
+      {
+        "id": "{cups}",
+        "revision": 1,
+        "role": "owner",
+        "title": "Cupboard",
+        "updated": "{time}",
+      },
+      {
+        "id": "{base}",
+        "revision": 8,
+        "role": "owner",
+        "title": "Tea shop",
+        "updated": "{time}",
+      },
+      {
+        "id": "{shelf}",
+        "revision": 1,
+        "role": "owner",
+        "title": "Shelf",
+        "updated": "{time}",
+      },
+    ],
+    "deleted": [],
+  },
+  "status": 200,
+}
+`;
+
+exports[`10 GET /api/bases/{base} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "base": {
+      "comments": {
+        "c_new6": {
+          "at": "{time}",
+          "by": "usr_0006",
+          "byName": "Claude for ben",
+          "done": false,
+          "id": "c_new6",
+          "record": "r_assam",
+          "table": "t_teas",
+          "text": "Look, <@usr_0002>",
+        },
+        "{comment}": {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "done": false,
+          "id": "{comment}",
+          "record": "r_sencha",
+          "table": "t_teas",
+          "text": "Order more",
+        },
+      },
+      "dashboards": {},
+      "forms": {
+        "m_ask": {
+          "id": "m_ask",
+          "intro": "",
+          "name": "Ask",
+          "open": true,
+          "order": 1,
+          "questions": [
+            {
+              "field": "f_name",
+              "required": true,
+            },
+            {
+              "field": "f_photo",
+              "required": false,
+              "takes": "any",
+            },
+          ],
+          "table": "t_teas",
+          "thanks": "Thank you. Your answers are in.",
+        },
+      },
+      "tables": {
+        "t_teas": {
+          "fields": {
+            "f_kind": {
+              "id": "f_kind",
+              "kind": "choice",
+              "name": "Kind",
+              "options": [
+                {
+                  "color": "red",
+                  "id": "o_new1",
+                  "name": "Green",
+                },
+                {
+                  "color": "orange",
+                  "id": "o_new2",
+                  "name": "Black",
+                },
+              ],
+              "order": 3,
+            },
+            "f_left": {
+              "decimals": 0,
+              "format": "plain",
+              "id": "f_left",
+              "kind": "number",
+              "name": "Left",
+              "order": 2,
+              "symbol": "",
+            },
+            "f_name": {
+              "id": "f_name",
+              "kind": "text",
+              "name": "Name",
+              "order": 1,
+            },
+            "f_new3": {
+              "id": "f_new3",
+              "kind": "text",
+              "name": "Origin",
+              "order": 6,
+            },
+            "f_photo": {
+              "id": "f_photo",
+              "kind": "files",
+              "name": "Photo",
+              "order": 4,
+            },
+            "f_sum": {
+              "ai": {
+                "prompt": "Sum up {f_name}",
+                "when": "hand",
+              },
+              "id": "f_sum",
+              "kind": "text",
+              "name": "Summary",
+              "order": 5,
+            },
+          },
+          "id": "t_teas",
+          "name": "Teas",
+          "order": 1,
+          "records": {
+            "r_again": {
+              "at": "{time}",
+              "by": "Claude for ann",
+              "changed": {
+                "at": "{time}",
+                "by": "Sold out",
+              },
+              "id": "r_again",
+              "maker": "usr_0002",
+              "number": 3,
+              "order": 3,
+              "values": {
+                "f_kind": "o_new2",
+                "f_left": 0,
+                "f_name": "Assam",
+              },
+            },
+            "r_assam": {
+              "at": "{time}",
+              "by": "Claude for ann",
+              "id": "r_assam",
+              "maker": "usr_0002",
+              "number": 2,
+              "order": 2,
+              "values": {
+                "f_kind": "o_new2",
+                "f_left": 5,
+                "f_name": "Assam",
+              },
+            },
+            "r_sencha": {
+              "at": "{time}",
+              "by": "Claude for ann",
+              "changed": {
+                "at": "{time}",
+                "by": "Claude for ann",
+              },
+              "id": "r_sencha",
+              "maker": "usr_0002",
+              "number": 1,
+              "order": 1,
+              "values": {
+                "f_kind": "o_new1",
+                "f_left": 4,
+                "f_name": "Sencha",
+                "f_photo": [
+                  "{"id":"{note}","name":"note.txt","type":"text/plain","size":6}",
+                ],
+              },
+            },
+          },
+          "views": {
+            "{view}": {
+              "hidden": [],
+              "id": "{view}",
+              "kind": "grid",
+              "name": "All records",
+              "order": 1,
+              "sorts": [],
+              "widths": {},
+            },
+          },
+        },
+      },
+      "workflows": {
+        "w_hook": {
+          "id": "w_hook",
+          "name": "Delivery",
+          "on": true,
+          "order": 2,
+          "steps": [
+            {
+              "id": "s_new5",
+              "kind": "add",
+              "table": "t_teas",
+              "values": {
+                "f_name": {
+                  "text": "{hook.name}",
+                },
+              },
+            },
+          ],
+          "table": "t_teas",
+          "when": "webhook",
+        },
+        "w_sold": {
+          "id": "w_sold",
+          "name": "Sold out",
+          "on": true,
+          "order": 1,
+          "steps": [
+            {
+              "id": "s_new4",
+              "kind": "set",
+              "values": {
+                "f_left": {
+                  "value": 0,
+                },
+              },
+            },
+          ],
+          "table": "t_teas",
+          "when": "pressed",
+        },
+      },
+    },
+    "limited": false,
+    "revision": 8,
+    "role": "owner",
+    "title": "Tea shop",
+  },
+  "status": 200,
+}
+`;
+
+exports[`11 GET /api/bases/{base} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "cy",
+  },
+  "said": {
+    "base": {
+      "comments": {
+        "c_new6": {
+          "at": "{time}",
+          "by": "usr_0006",
+          "byName": "Claude for ben",
+          "done": false,
+          "id": "c_new6",
+          "record": "r_assam",
+          "table": "t_teas",
+          "text": "Look, <@usr_0002>",
+        },
+        "{comment}": {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "done": false,
+          "id": "{comment}",
+          "record": "r_sencha",
+          "table": "t_teas",
+          "text": "Order more",
+        },
+      },
+      "dashboards": {},
+      "forms": {
+        "m_ask": {
+          "id": "m_ask",
+          "intro": "",
+          "name": "Ask",
+          "open": true,
+          "order": 1,
+          "questions": [
+            {
+              "field": "f_name",
+              "required": true,
+            },
+            {
+              "field": "f_photo",
+              "required": false,
+              "takes": "any",
+            },
+          ],
+          "table": "t_teas",
+          "thanks": "Thank you. Your answers are in.",
+        },
+      },
+      "tables": {
+        "t_teas": {
+          "fields": {
+            "f_kind": {
+              "id": "f_kind",
+              "kind": "choice",
+              "name": "Kind",
+              "options": [
+                {
+                  "color": "red",
+                  "id": "o_new1",
+                  "name": "Green",
+                },
+                {
+                  "color": "orange",
+                  "id": "o_new2",
+                  "name": "Black",
+                },
+              ],
+              "order": 3,
+            },
+            "f_left": {
+              "decimals": 0,
+              "format": "plain",
+              "id": "f_left",
+              "kind": "number",
+              "name": "Left",
+              "order": 2,
+              "symbol": "",
+            },
+            "f_name": {
+              "id": "f_name",
+              "kind": "text",
+              "name": "Name",
+              "order": 1,
+            },
+            "f_new3": {
+              "id": "f_new3",
+              "kind": "text",
+              "name": "Origin",
+              "order": 6,
+            },
+            "f_photo": {
+              "id": "f_photo",
+              "kind": "files",
+              "name": "Photo",
+              "order": 4,
+            },
+            "f_sum": {
+              "ai": {
+                "prompt": "Sum up {f_name}",
+                "when": "hand",
+              },
+              "id": "f_sum",
+              "kind": "text",
+              "name": "Summary",
+              "order": 5,
+            },
+          },
+          "id": "t_teas",
+          "name": "Teas",
+          "order": 1,
+          "records": {
+            "r_again": {
+              "at": "{time}",
+              "by": "Claude for ann",
+              "changed": {
+                "at": "{time}",
+                "by": "Sold out",
+              },
+              "id": "r_again",
+              "maker": "usr_0002",
+              "number": 3,
+              "order": 3,
+              "values": {
+                "f_kind": "o_new2",
+                "f_left": 0,
+                "f_name": "Assam",
+              },
+            },
+            "r_assam": {
+              "at": "{time}",
+              "by": "Claude for ann",
+              "id": "r_assam",
+              "maker": "usr_0002",
+              "number": 2,
+              "order": 2,
+              "values": {
+                "f_kind": "o_new2",
+                "f_left": 5,
+                "f_name": "Assam",
+              },
+            },
+            "r_sencha": {
+              "at": "{time}",
+              "by": "Claude for ann",
+              "changed": {
+                "at": "{time}",
+                "by": "Claude for ann",
+              },
+              "id": "r_sencha",
+              "maker": "usr_0002",
+              "number": 1,
+              "order": 1,
+              "values": {
+                "f_kind": "o_new1",
+                "f_left": 4,
+                "f_name": "Sencha",
+                "f_photo": [
+                  "{"id":"{note}","name":"note.txt","type":"text/plain","size":6}",
+                ],
+              },
+            },
+          },
+          "views": {
+            "{view}": {
+              "hidden": [],
+              "id": "{view}",
+              "kind": "grid",
+              "name": "All records",
+              "order": 1,
+              "sorts": [],
+              "widths": {},
+            },
+          },
+        },
+      },
+      "workflows": {
+        "w_hook": {
+          "id": "w_hook",
+          "name": "Delivery",
+          "on": true,
+          "order": 2,
+          "steps": [
+            {
+              "id": "s_new5",
+              "kind": "add",
+              "table": "t_teas",
+              "values": {
+                "f_name": {
+                  "text": "{hook.name}",
+                },
+              },
+            },
+          ],
+          "table": "t_teas",
+          "when": "webhook",
+        },
+        "w_sold": {
+          "id": "w_sold",
+          "name": "Sold out",
+          "on": true,
+          "order": 1,
+          "steps": [
+            {
+              "id": "s_new4",
+              "kind": "set",
+              "values": {
+                "f_left": {
+                  "value": 0,
+                },
+              },
+            },
+          ],
+          "table": "t_teas",
+          "when": "pressed",
+        },
+      },
+    },
+    "limited": false,
+    "revision": 8,
+    "role": "viewer",
+    "title": "Tea shop",
+  },
+  "status": 200,
+}
+`;
+
+exports[`12 GET /api/bases/{base}/people 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "people": [
+      {
+        "id": "usr_0002",
+        "name": "ann",
+      },
+      {
+        "id": "usr_0006",
+        "name": "ben",
+      },
+      {
+        "id": "usr_0008",
+        "name": "cy",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`13 GET /api/bases/{base}/sharing 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "name": "Tea shop",
+    "organization": {
+      "id": "{home}",
+      "name": "Studio",
+    },
+    "roles": [
+      "viewer",
+      "commenter",
+      "editor",
+      "owner",
+    ],
+    "rules": {
+      "shareOutside": true,
+      "sharePublicly": false,
+    },
+    "shares": [
+      {
+        "detail": "ann@example.com",
+        "kind": "person",
+        "name": "ann",
+        "organization": "{home}",
+        "principal": "member:{home}:usr_0002",
+        "role": "owner",
+        "waiting": false,
+      },
+      {
+        "detail": "ben@example.com",
+        "kind": "person",
+        "name": "ben",
+        "organization": "{home}",
+        "principal": "member:{home}:usr_0006",
+        "role": "editor",
+        "waiting": false,
+      },
+      {
+        "detail": "cy@example.com",
+        "kind": "person",
+        "name": "cy",
+        "organization": "{home}",
+        "principal": "member:{home}:usr_0008",
+        "role": "viewer",
+        "waiting": false,
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`14 GET /api/bases/{base}/sharing 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "cy",
+  },
+  "said": {
+    "name": "Tea shop",
+    "organization": {
+      "id": "{home}",
+      "name": "Studio",
+    },
+    "roles": [],
+    "rules": {
+      "shareOutside": true,
+      "sharePublicly": false,
+    },
+    "shares": [
+      {
+        "detail": "ann@example.com",
+        "kind": "person",
+        "name": "ann",
+        "organization": "{home}",
+        "principal": "member:{home}:usr_0002",
+        "role": "owner",
+        "waiting": false,
+      },
+      {
+        "detail": "ben@example.com",
+        "kind": "person",
+        "name": "ben",
+        "organization": "{home}",
+        "principal": "member:{home}:usr_0006",
+        "role": "editor",
+        "waiting": false,
+      },
+      {
+        "detail": "cy@example.com",
+        "kind": "person",
+        "name": "cy",
+        "organization": "{home}",
+        "principal": "member:{home}:usr_0008",
+        "role": "viewer",
+        "waiting": false,
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`15 GET /api/bases/{base}/history?before=2 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "changes": [
+      {
+        "at": "{time}",
+        "by": "usr_0002",
+        "byName": "Claude for ann",
+        "id": "h_new1",
+        "revision": 1,
+        "says": "Set up",
+        "via": "agent",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`16 GET /api/bases/{base}/tables/t_teas/records… 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "changes": [
+      {
+        "at": "{time}",
+        "by": "usr_0002",
+        "byName": "Claude for ann",
+        "fields": [
+          {
+            "after": "4",
+            "before": "3",
+            "field": "Left",
+          },
+        ],
+        "id": "{change}",
+        "revision": 2,
+        "says": "Set up",
+        "via": "agent",
+        "what": "changed",
+      },
+      {
+        "at": "{time}",
+        "by": "usr_0002",
+        "byName": "Claude for ann",
+        "fields": [
+          {
+            "after": "Sencha",
+            "before": "",
+            "field": "Name",
+          },
+          {
+            "after": "3",
+            "before": "",
+            "field": "Left",
+          },
+          {
+            "after": "Green",
+            "before": "",
+            "field": "Kind",
+          },
+        ],
+        "id": "h_new1",
+        "revision": 1,
+        "says": "Set up",
+        "via": "agent",
+        "what": "added",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`17 GET /api/bases/{base}/trash 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "count": 1,
+    "items": [
+      {
+        "at": "{time}",
+        "byName": "Claude for ann",
+        "item": "{deleted}",
+        "kind": "record",
+        "name": "Dust",
+        "table": "Teas",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`18 GET /api/bases/{base}/runs 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "runs": [
+      {
+        "at": "{time}",
+        "id": "n_new1",
+        "problem": null,
+        "records": 1,
+        "steps": [
+          {
+            "says": "Change 1 record in Teas",
+            "step": "s_new2",
+          },
+        ],
+        "took": 0,
+        "waiting": 0,
+        "workflow": "w_sold",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`19 GET /api/bases/{base}/ai 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "fields": [],
+    "isOn": true,
+    "mostADay": 0,
+    "usedToday": 0,
+  },
+  "status": 200,
+}
+`;
+
+exports[`20 GET /api/bases/{base}/form-passwords 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "forms": [],
+  },
+  "status": 200,
+}
+`;
+
+exports[`21 GET /api/bases/{base}/secrets 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "connections": [
+      {
+        "allowed": true,
+        "app": "slack",
+        "host": "{host}",
+        "name": "Sales",
+      },
+    ],
+    "headers": [],
+    "webhooks": [
+      {
+        "created": "{time}",
+        "workflow": "w_hook",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`22 GET /api/bases/{base}/change-hooks 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "hooks": [
+      {
+        "addedBy": "ann",
+        "created": "{time}",
+        "hook": "{hook}",
+        "host": "{host}",
+        "kinds": [
+          "deleted",
+        ],
+        "waiting": 0,
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`23 GET /api/bases/{base}/tables/Teas/csv 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-disposition": "attachment; filename="table.csv"",
+    "content-type": "text/csv; charset=utf-8",
+  },
+  "question": undefined,
+  "said": "Name,Left,Kind,Photo,Summary,Origin
+Sencha,4,Green,note.txt,,
+Assam,5,Black,,,
+Assam,0,Black,,,
+",
+  "status": 200,
+}
+`;
+
+exports[`24 GET /api/bases/{base}/tables/Teas/csv?view=… 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-disposition": "attachment; filename="table.csv"",
+    "content-type": "text/csv; charset=utf-8",
+  },
+  "question": undefined,
+  "said": "Name,Left,Kind,Photo,Summary,Origin
+Sencha,4,Green,note.txt,,
+Assam,5,Black,,,
+Assam,0,Black,,,
+",
+  "status": 200,
+}
+`;
+
+exports[`25 GET /api/bases/{base}/files/{note} 1`] = `
+{
+  "headers": {
+    "cache-control": "private, no-cache",
+    "content-disposition": "attachment; filename="note.txt"; filename*=UTF-8''note.txt",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+    "content-type": "application/octet-stream",
+    "etag": ""{leaves}"",
+  },
+  "question": undefined,
+  "said": "Leaves",
+  "status": 200,
+}
+`;
+
+exports[`26 GET /api/bases/{base}/files/{note}?download… 1`] = `
+{
+  "headers": {
+    "cache-control": "private, no-cache",
+    "content-disposition": "attachment; filename="Bl_tter _neu_.txt"; filename*=UTF-8''Bl%C3%A4tter%20%22neu%22.txt",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+    "content-type": "application/octet-stream",
+    "etag": ""{leaves}"",
+  },
+  "question": undefined,
+  "said": "Leaves",
+  "status": 200,
+}
+`;
+
+exports[`27 GET /api/bases/{base}/links 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "links": [
+      {
+        "address": "http://localhost:4500/#view/{token}",
+        "created": "{time}",
+        "csv": true,
+        "embed": "http://localhost:4500/embed/#view/{token}",
+        "hasPassword": false,
+        "id": "{link}",
+        "madeBy": "ann",
+        "name": "Teas: All records",
+        "table": "t_teas",
+        "view": "{view}",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`28 GET /api/bases/{shelf}/syncs 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "syncs": [
+      {
+        "from": "Tea shop: Teas, All records",
+        "keeps": false,
+        "kind": "view",
+        "problem": null,
+        "setUpBy": "ann",
+        "table": "{filled}",
+        "tableName": "Teas",
+        "updated": "{time}",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`29 GET /api/bases/{shelf}/syncs/from 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "bases": [
+      {
+        "id": "{cups}",
+        "title": "Cupboard",
+      },
+      {
+        "id": "{base}",
+        "title": "Tea shop",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`30 GET /api/bases/{shelf}/syncs/from?base={bas… 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "tables": [
+      {
+        "id": "t_teas",
+        "name": "Teas",
+        "views": [
+          {
+            "id": "{view}",
+            "name": "All records",
+          },
+        ],
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`31 GET /api/views/{token} 1`] = `
+{
+  "headers": {
+    "cache-control": "private, no-cache",
+    "content-type": "application/json",
+    "etag": ""{print}"",
+    "vary": "X-View-Pass",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": {
+    "base": {
+      "comments": {},
+      "dashboards": {},
+      "forms": {},
+      "tables": {
+        "t_teas": {
+          "fields": {
+            "f_kind": {
+              "id": "f_kind",
+              "kind": "choice",
+              "name": "Kind",
+              "options": [
+                {
+                  "color": "red",
+                  "id": "o_new1",
+                  "name": "Green",
+                },
+                {
+                  "color": "orange",
+                  "id": "o_new2",
+                  "name": "Black",
+                },
+              ],
+              "order": 3,
+            },
+            "f_left": {
+              "decimals": 0,
+              "format": "plain",
+              "id": "f_left",
+              "kind": "number",
+              "name": "Left",
+              "order": 2,
+              "symbol": "",
+            },
+            "f_name": {
+              "id": "f_name",
+              "kind": "text",
+              "name": "Name",
+              "order": 1,
+            },
+            "f_new3": {
+              "id": "f_new3",
+              "kind": "text",
+              "name": "Origin",
+              "order": 6,
+            },
+            "f_photo": {
+              "id": "f_photo",
+              "kind": "files",
+              "name": "Photo",
+              "order": 4,
+            },
+            "f_sum": {
+              "id": "f_sum",
+              "kind": "text",
+              "name": "Summary",
+              "order": 5,
+            },
+          },
+          "id": "t_teas",
+          "name": "Teas",
+          "order": 1,
+          "records": {
+            "r_again": {
+              "at": "{time}",
+              "by": "",
+              "id": "r_again",
+              "number": 3,
+              "order": 3,
+              "values": {
+                "f_kind": "o_new2",
+                "f_left": 0,
+                "f_name": "Assam",
+              },
+            },
+            "r_assam": {
+              "at": "{time}",
+              "by": "",
+              "id": "r_assam",
+              "number": 2,
+              "order": 2,
+              "values": {
+                "f_kind": "o_new2",
+                "f_left": 5,
+                "f_name": "Assam",
+              },
+            },
+            "r_sencha": {
+              "at": "{time}",
+              "by": "",
+              "id": "r_sencha",
+              "number": 1,
+              "order": 1,
+              "values": {
+                "f_kind": "o_new1",
+                "f_left": 4,
+                "f_name": "Sencha",
+                "f_photo": [
+                  "{"id":"{note}","name":"note.txt","type":"text/plain","size":6}",
+                ],
+              },
+            },
+          },
+          "views": {
+            "{view}": {
+              "hidden": [],
+              "id": "{view}",
+              "kind": "grid",
+              "name": "All records",
+              "order": 1,
+              "sorts": [],
+              "widths": {},
+            },
+          },
+        },
+      },
+      "workflows": {},
+    },
+    "csv": true,
+  },
+  "status": 200,
+}
+`;
+
+exports[`32 GET /api/views/{token}/csv 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-disposition": "attachment; filename="view.csv"",
+    "content-type": "text/csv; charset=utf-8",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": "Name,Left,Kind,Photo,Summary,Origin
+Sencha,4,Green,note.txt,,
+Assam,5,Black,,,
+Assam,0,Black,,,
+",
+  "status": 200,
+}
+`;
+
+exports[`33 GET /api/views/{token}/files/{note} 1`] = `
+{
+  "headers": {
+    "cache-control": "private, no-cache",
+    "content-disposition": "attachment; filename="note.txt"; filename*=UTF-8''note.txt",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+    "content-type": "application/octet-stream",
+    "etag": ""{leaves}"",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": "Leaves",
+  "status": 200,
+}
+`;
+
+exports[`34 POST /api/views/{token}/open 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+    "sends": {
+      "password": "none is needed",
+    },
+  },
+  "said": {
+    "pass": "",
+  },
+  "status": 200,
+}
+`;
+
+exports[`35 GET /api/forms/{base}/m_ask 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": {
+    "form": {
+      "id": "m_ask",
+      "intro": "",
+      "name": "Ask",
+      "open": true,
+      "order": 1,
+      "questions": [
+        {
+          "field": "f_name",
+          "required": true,
+        },
+        {
+          "field": "f_photo",
+          "required": false,
+          "takes": "any",
+        },
+      ],
+      "table": "t_teas",
+      "thanks": "Thank you. Your answers are in.",
+    },
+    "mostInFile": 10000000,
+    "table": {
+      "fields": {
+        "f_name": {
+          "id": "f_name",
+          "kind": "text",
+          "name": "Name",
+          "order": 1,
+        },
+        "f_photo": {
+          "id": "f_photo",
+          "kind": "files",
+          "name": "Photo",
+          "order": 4,
+        },
+      },
+      "id": "t_teas",
+      "name": "Ask",
+      "order": 1,
+      "records": {},
+      "views": {},
+    },
+  },
+  "status": 200,
+}
+`;
+
+exports[`36 POST /api/forms/{base}/m_ask/pass 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+    "sends": {
+      "password": "none is needed",
+    },
+  },
+  "said": {
+    "pass": "",
+  },
+  "status": 200,
+}
+`;
+
+exports[`37 POST /api/bases/{base}/scripts 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "scripts": [
+        {
+          "code": "output = input.a + 1",
+          "input": {
+            "a": 1,
+          },
+        },
+        {
+          "code": "nope(",
+          "input": null,
+        },
+      ],
+    },
+  },
+  "said": {
+    "answers": [
+      {
+        "output": 2,
+      },
+      {
+        "problem": "Line 1: SyntaxError: unexpected token in expression: ''",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`38 POST /api/forms/{base}/m_ask 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+    "sends": {
+      "answers": {
+        "f_name": "Rooibos",
+      },
+    },
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`39 POST /api/forms/{base}/m_ask/files/f_photo 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+      "X-File-Name": "a%20leaf.txt",
+    },
+    "sends": "A leaf",
+  },
+  "said": {
+    "file": {
+      "id": "x_new1",
+      "name": "a leaf.txt",
+      "size": 6,
+      "type": "text/plain",
+    },
+  },
+  "status": 200,
+}
+`;
+
+exports[`40 POST /v1/hooks/{base}/w_hook/{secret} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "sends": {
+      "name": "Matcha",
+    },
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`41 POST /v1/hooks/{base}/w_hook 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Authorization": "Bearer {secret}",
+    },
+    "sends": "",
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`42 POST /api/bases 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "title": "  Cups  ",
+    },
+  },
+  "said": {
+    "id": "a_new1",
+  },
+  "status": 200,
+}
+`;
+
+exports[`43 POST /api/bases/import 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "base": {
+        "comments": {},
+        "dashboards": {},
+        "forms": {},
+        "tables": {},
+        "workflows": {},
+      },
+      "kind": "agent-tables-base",
+      "title": "Came in",
+      "version": 1,
+    },
+  },
+  "said": {
+    "id": "a_new1",
+  },
+  "status": 200,
+}
+`;
+
+exports[`44 PATCH /api/bases/{base} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "title": "Tea house",
+    },
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`45 POST /api/bases/{base}/duplicate 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "title": "Copy",
+    },
+  },
+  "said": {
+    "id": "a_new1",
+  },
+  "status": 200,
+}
+`;
+
+exports[`46 POST /api/bases/{base}/changes 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "baseRevision": "{revision}",
+      "changeId": "change-12345678",
+      "edits": [
+        {
+          "edit": "setValues",
+          "records": [
+            {
+              "id": "r_sencha",
+              "values": {
+                "Left": 3,
+              },
+            },
+          ],
+          "table": "Teas",
+        },
+      ],
+      "says": "Sell one",
+      "session": "a page in a test",
+    },
+  },
+  "said": {
+    "change": {
+      "at": "{time}",
+      "by": "usr_0002",
+      "byName": "ann",
+      "changeId": "change-12345678",
+      "id": "h_new1",
+      "puts": [
+        {
+          "after": 3,
+          "at": "tables/t_teas/records/r_sencha/values/f_left",
+          "before": 4,
+        },
+        {
+          "after": {
+            "at": "{time}",
+            "by": "usr_0002",
+          },
+          "at": "tables/t_teas/records/r_sencha/changed",
+          "before": {
+            "at": "{time}",
+            "by": "Claude for ann",
+          },
+        },
+      ],
+      "revision": 12,
+      "says": "Sell one",
+      "session": "a page in a test",
+      "via": "web",
+    },
+  },
+  "status": 200,
+}
+`;
+
+exports[`47 POST /api/bases/{base}/undo 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "changeId": "undo-12345678",
+      "session": "a page in a test",
+      "undoes": "{change}",
+    },
+  },
+  "said": {
+    "message": "Somebody changed this afterwards, so it can no longer be undone",
+    "refused": "changed_since",
+  },
+  "status": 409,
+}
+`;
+
+exports[`48 POST /api/bases/{base}/undo 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "ben",
+    "sends": {
+      "changeId": "undo-12345678",
+      "session": "a page in a test",
+      "undoes": "{bens}",
+    },
+  },
+  "said": {
+    "change": {
+      "at": "{time}",
+      "by": "usr_0006",
+      "byName": "ben",
+      "changeId": "undo-12345678",
+      "id": "h_new1",
+      "puts": [
+        {
+          "after": null,
+          "at": "tables/t_teas/fields/f_new2",
+          "before": {
+            "id": "f_new2",
+            "kind": "text",
+            "name": "Origin",
+            "order": 6,
+          },
+        },
+      ],
+      "revision": 13,
+      "says": "Undo",
+      "session": "a page in a test",
+      "undoes": "{bens}",
+      "via": "web",
+    },
+  },
+  "status": 200,
+}
+`;
+
+exports[`49 POST /api/bases/{base}/trash 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "changeId": "back-12345678",
+      "items": [
+        "{deleted}",
+      ],
+      "session": "a page in a test",
+    },
+  },
+  "said": {
+    "change": {
+      "at": "{time}",
+      "by": "usr_0002",
+      "byName": "ann",
+      "changeId": "back-12345678",
+      "id": "h_new1",
+      "puts": [
+        {
+          "after": {
+            "at": "{time}",
+            "by": "Claude for ann",
+            "id": "r_old",
+            "maker": "usr_0002",
+            "number": 7,
+            "order": 4,
+            "values": {
+              "f_left": 0,
+              "f_name": "Dust",
+            },
+          },
+          "at": "{deleted}",
+          "before": null,
+        },
+      ],
+      "revision": 14,
+      "says": "Bring back from the trash",
+      "session": "a page in a test",
+      "undoes": "trash",
+      "via": "web",
+    },
+    "missing": [],
+  },
+  "status": 200,
+}
+`;
+
+exports[`50 POST /api/bases/{base}/press 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "records": [
+        "r_sencha",
+      ],
+      "workflow": "w_sold",
+    },
+  },
+  "said": {
+    "at": "{time}",
+    "id": "n_new1",
+    "problem": null,
+    "records": 1,
+    "steps": [
+      {
+        "says": "Change 1 record in Teas",
+        "step": "s_new2",
+      },
+    ],
+    "took": 0,
+    "waiting": 0,
+    "workflow": "w_sold",
+  },
+  "status": 200,
+}
+`;
+
+exports[`51 POST /api/bases/{base}/watch 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "on": true,
+      "record": "r_sencha",
+      "table": "t_teas",
+    },
+  },
+  "said": {
+    "watching": true,
+  },
+  "status": 200,
+}
+`;
+
+exports[`52 POST /api/bases/{base}/ai 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "field": "f_sum",
+      "records": [
+        "r_sencha",
+      ],
+      "table": "Teas",
+    },
+  },
+  "said": {
+    "asked": 1,
+    "mostADay": 0,
+    "usedToday": 0,
+  },
+  "status": 200,
+}
+`;
+
+exports[`53 POST /api/bases/{base}/ai/cancel 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "field": "f_sum",
+      "table": "Teas",
+    },
+  },
+  "said": {
+    "canceled": 1,
+  },
+  "status": 200,
+}
+`;
+
+exports[`54 POST /api/bases/{base}/webhooks 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "workflow": "w_hook",
+    },
+  },
+  "said": {
+    "address": "http://localhost:4500/v1/hooks/{base}/w_hook/{new token}",
+  },
+  "status": 200,
+}
+`;
+
+exports[`55 POST /api/bases/{base}/form-passwords 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "form": "m_ask",
+      "password": "open sesame",
+    },
+  },
+  "said": {
+    "form": "m_ask",
+    "hasPassword": true,
+  },
+  "status": 200,
+}
+`;
+
+exports[`56 GET /api/forms/{base}/m_ask 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": {
+    "message": "This form needs a password",
+    "refused": "needs_password",
+  },
+  "status": 401,
+}
+`;
+
+exports[`57 POST /api/forms/{base}/m_ask/pass 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+    "sends": {
+      "password": "wrong",
+    },
+  },
+  "said": {
+    "message": "This password is wrong",
+    "refused": "not_allowed",
+  },
+  "status": 403,
+}
+`;
+
+exports[`58 POST /api/bases/{base}/secrets 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "host": "{host}",
+      "name": "Authorization",
+      "value": "Bearer hidden",
+    },
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`59 POST /api/bases/{base}/connections 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "address": "http://{host}/services/T0/B0/y",
+      "app": "slack",
+      "name": "Stock",
+    },
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`60 POST /api/bases/{base}/connections/remove 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "name": "Sales",
+    },
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`61 POST /api/bases/{base}/change-hooks/remove 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "hook": "{hook}",
+    },
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`62 POST /api/bases/{base}/files 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "headers": {
+      "X-File-Name": "a%20leaf.txt",
+    },
+    "sends": "A leaf",
+  },
+  "said": {
+    "file": {
+      "id": "x_new1",
+      "name": "a leaf.txt",
+      "size": 6,
+      "type": "text/plain",
+    },
+  },
+  "status": 200,
+}
+`;
+
+exports[`63 POST /api/bases/{base}/links 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "password": "open sesame",
+      "table": "Teas",
+      "view": "{view}",
+    },
+  },
+  "said": {
+    "address": "http://localhost:4500/#view/{new token}",
+    "created": "{time}",
+    "csv": false,
+    "embed": "http://localhost:4500/embed/#view/{new token}",
+    "hasPassword": true,
+    "id": "l_new1",
+    "madeBy": "ann",
+    "name": "Teas: All records",
+    "table": "t_teas",
+    "view": "{view}",
+  },
+  "status": 200,
+}
+`;
+
+exports[`64 PATCH /api/bases/{base}/links/{link} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "csv": false,
+    },
+  },
+  "said": {
+    "address": "http://localhost:4500/#view/{token}",
+    "created": "{time}",
+    "csv": false,
+    "embed": "http://localhost:4500/embed/#view/{token}",
+    "hasPassword": false,
+    "id": "{link}",
+    "madeBy": "ann",
+    "name": "Teas: All records",
+    "table": "t_teas",
+    "view": "{view}",
+  },
+  "status": 200,
+}
+`;
+
+exports[`65 GET /api/views/{token}/csv 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": {
+    "message": "This view cannot be downloaded",
+    "refused": "not_allowed",
+  },
+  "status": 403,
+}
+`;
+
+exports[`66 DELETE /api/bases/{base}/links/{link} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`67 GET /api/views/{token} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "as": "nobody",
+    "headers": {
+      "Origin": "http://localhost:4500",
+    },
+  },
+  "said": {
+    "message": "This link does not work, or no longer. Ask whoever gave it to you for a new one",
+    "refused": "not_there",
+  },
+  "status": 404,
+}
+`;
+
+exports[`68 POST /api/bases/{shelf}/syncs 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "name": "More",
+      "view": {
+        "base": "{base}",
+        "table": "t_teas",
+        "view": "{view}",
+      },
+    },
+  },
+  "said": {
+    "records": 7,
+    "revision": 2,
+    "table": "t_new1",
+  },
+  "status": 200,
+}
+`;
+
+exports[`69 PATCH /api/bases/{shelf}/syncs/{filled} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "keeps": true,
+    },
+  },
+  "said": {
+    "updated": "{time}",
+  },
+  "status": 200,
+}
+`;
+
+exports[`70 POST /api/bases/{shelf}/syncs/{filled}/update 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "updated": "{time}",
+  },
+  "status": 200,
+}
+`;
+
+exports[`71 POST /api/inbox/read 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {},
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`72 POST /api/inbox/settings 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "email": false,
+      "off": [
+        "comment",
+      ],
+    },
+  },
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`73 POST /api/bases/{base}/restore 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "changeId": "restore-12345678",
+      "revision": 1,
+    },
+  },
+  "said": {
+    "change": {
+      "at": "{time}",
+      "by": "usr_0002",
+      "byName": "ann",
+      "changeId": "restore-12345678",
+      "id": "h_new1",
+      "puts": [
+        {
+          "after": {
+            "at": "{time}",
+            "by": "usr_0002",
+          },
+          "at": "tables/t_teas/records/r_sencha/changed",
+          "before": {
+            "at": "{time}",
+            "by": "Sold out",
+          },
+        },
+        {
+          "after": 3,
+          "at": "tables/t_teas/records/r_sencha/values/f_left",
+          "before": 0,
+        },
+        {
+          "after": null,
+          "at": "{deleted}",
+          "before": {
+            "at": "{time}",
+            "by": "Claude for ann",
+            "id": "r_old",
+            "maker": "usr_0002",
+            "number": 7,
+            "order": 4,
+            "values": {
+              "f_left": 0,
+              "f_name": "Dust",
+            },
+          },
+        },
+        {
+          "after": {
+            "id": "f_new2",
+            "kind": "text",
+            "name": "Origin",
+            "order": 6,
+          },
+          "at": "tables/t_teas/fields/f_new2",
+          "before": null,
+        },
+        {
+          "after": {
+            "at": "{time}",
+            "by": "Claude for ann",
+          },
+          "at": "tables/t_teas/records/r_sencha/changed",
+          "before": {
+            "at": "{time}",
+            "by": "usr_0002",
+          },
+        },
+        {
+          "after": 4,
+          "at": "tables/t_teas/records/r_sencha/values/f_left",
+          "before": 3,
+        },
+        {
+          "after": null,
+          "at": "tables/t_teas/records/r_new3",
+          "before": {
+            "at": "{time}",
+            "by": "Delivery",
+            "id": "r_new3",
+            "number": 6,
+            "order": 6,
+            "values": {},
+          },
+        },
+        {
+          "after": null,
+          "at": "tables/t_teas/records/r_new4",
+          "before": {
+            "at": "{time}",
+            "by": "Delivery",
+            "id": "r_new4",
+            "number": 5,
+            "order": 5,
+            "values": {
+              "f_name": "Matcha",
+            },
+          },
+        },
+        {
+          "after": null,
+          "at": "tables/t_teas/records/r_new5",
+          "before": {
+            "at": "{time}",
+            "by": "Ask",
+            "id": "r_new5",
+            "number": 4,
+            "order": 4,
+            "values": {
+              "f_name": "Rooibos",
+            },
+          },
+        },
+        {
+          "after": null,
+          "at": "comments/c_new6",
+          "before": {
+            "at": "{time}",
+            "by": "usr_0006",
+            "byName": "Claude for ben",
+            "done": false,
+            "id": "c_new6",
+            "record": "r_assam",
+            "table": "t_teas",
+            "text": "Look, <@usr_0002>",
+          },
+        },
+        {
+          "after": null,
+          "at": "tables/t_teas/records/r_again/changed",
+          "before": {
+            "at": "{time}",
+            "by": "Sold out",
+          },
+        },
+        {
+          "after": 1,
+          "at": "tables/t_teas/records/r_again/values/f_left",
+          "before": 0,
+        },
+        {
+          "after": {
+            "at": "{time}",
+            "by": "Claude for ann",
+          },
+          "at": "tables/t_teas/records/r_sencha/changed",
+          "before": {
+            "at": "{time}",
+            "by": "Claude for ann",
+          },
+        },
+        {
+          "after": null,
+          "at": "tables/t_teas/records/r_sencha/values/f_photo",
+          "before": [
+            "{"id":"{note}","name":"note.txt","type":"text/plain","size":6}",
+          ],
+        },
+        {
+          "after": null,
+          "at": "comments/{comment}",
+          "before": {
+            "at": "{time}",
+            "by": "usr_0002",
+            "byName": "Claude for ann",
+            "done": false,
+            "id": "{comment}",
+            "record": "r_sencha",
+            "table": "t_teas",
+            "text": "Order more",
+          },
+        },
+        {
+          "after": {
+            "at": "{time}",
+            "by": "Claude for ann",
+            "id": "r_old",
+            "maker": "usr_0002",
+            "number": 4,
+            "order": 4,
+            "values": {
+              "f_left": 0,
+              "f_name": "Dust",
+            },
+          },
+          "at": "{deleted}",
+          "before": null,
+        },
+        {
+          "after": null,
+          "at": "tables/t_teas/fields/f_new2",
+          "before": {
+            "id": "f_new2",
+            "kind": "text",
+            "name": "Origin",
+            "order": 6,
+          },
+        },
+        {
+          "after": null,
+          "at": "tables/t_teas/records/r_sencha/changed",
+          "before": {
+            "at": "{time}",
+            "by": "Claude for ann",
+          },
+        },
+        {
+          "after": 3,
+          "at": "tables/t_teas/records/r_sencha/values/f_left",
+          "before": 4,
+        },
+      ],
+      "revision": 16,
+      "says": "Restore version 1",
+      "session": "restore",
+      "undoes": "revision 1",
+      "via": "web",
+    },
+  },
+  "status": 200,
+}
+`;
+
+exports[`74 POST /api/bases/{base}/sharing 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "principal": "member:{home}:{zoe}",
+      "role": "viewer",
+    },
+  },
+  "said": {
+    "share": {
+      "detail": "zoe@example.com",
+      "kind": "person",
+      "name": "zoe",
+      "organization": "{home}",
+      "principal": "member:{home}:{zoe}",
+      "role": "viewer",
+      "waiting": false,
+    },
+    "url": null,
+  },
+  "status": 200,
+}
+`;
+
+exports[`75 DELETE /api/bases/{base}/sharing 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": {
+    "sends": {
+      "principal": "member:{home}:{zoe}",
+    },
+  },
+  "said": {
+    "removed": true,
+  },
+  "status": 200,
+}
+`;
+
+exports[`76 DELETE /api/bases/{base} 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`77 GET /api/bases 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {
+    "bases": [
+      {
+        "id": "{shelf}",
+        "revision": 3,
+        "role": "owner",
+        "title": "Shelf",
+        "updated": "{time}",
+      },
+      {
+        "id": "a_new1",
+        "revision": 0,
+        "role": "owner",
+        "title": "Copy",
+        "updated": "{time}",
+      },
+      {
+        "id": "a_new2",
+        "revision": 0,
+        "role": "owner",
+        "title": "Came in",
+        "updated": "{time}",
+      },
+      {
+        "id": "a_new3",
+        "revision": 0,
+        "role": "owner",
+        "title": "Cups",
+        "updated": "{time}",
+      },
+      {
+        "id": "{cups}",
+        "revision": 1,
+        "role": "owner",
+        "title": "Cupboard",
+        "updated": "{time}",
+      },
+    ],
+    "deleted": [
+      {
+        "deleted": "{time}",
+        "id": "{base}",
+        "title": "Tea house",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`78 POST /api/bases/{base}/bring-back 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  },
+  "question": undefined,
+  "said": {},
+  "status": 200,
+}
+`;
+
+exports[`79 POST /access/signout 1`] = `
+{
+  "headers": {
+    "cache-control": "no-store",
+    "location": "/",
+    "set-cookie": "pretend-session=; Path=/; Max-Age=0",
+  },
+  "question": undefined,
+  "said": "",
+  "status": 303,
+}
+`;

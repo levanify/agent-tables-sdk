@@ -1,0 +1,3850 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`1 list_bases 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "bases": [
+        {
+          "address": "http://localhost:4500/#{cups}",
+          "id": "{cups}",
+          "revision": 1,
+          "role": "owner",
+          "title": "Cupboard",
+          "updated": "{time}",
+        },
+        {
+          "address": "http://localhost:4500/#{base}",
+          "id": "{base}",
+          "revision": 8,
+          "role": "owner",
+          "title": "Tea shop",
+          "updated": "{time}",
+        },
+        {
+          "address": "http://localhost:4500/#{shelf}",
+          "id": "{shelf}",
+          "revision": 1,
+          "role": "owner",
+          "title": "Shelf",
+          "updated": "{time}",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {},
+  "mcp": {
+    "_meta": {
+      "kit": {
+        "items": [
+          {
+            "at": "{time}",
+            "id": "{cups}",
+            "open": {
+              "arguments": {
+                "base": "{cups}",
+              },
+              "tool": "read_base",
+            },
+            "title": "Cupboard",
+            "type": "base",
+          },
+          {
+            "at": "{time}",
+            "id": "{base}",
+            "open": {
+              "arguments": {
+                "base": "{base}",
+              },
+              "tool": "read_base",
+            },
+            "title": "Tea shop",
+            "type": "base",
+          },
+          {
+            "at": "{time}",
+            "id": "{shelf}",
+            "open": {
+              "arguments": {
+                "base": "{shelf}",
+              },
+              "tool": "read_base",
+            },
+            "title": "Shelf",
+            "type": "base",
+          },
+        ],
+      },
+    },
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`2 list_bases 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "bases": [
+        {
+          "address": "http://localhost:4500/#{base}",
+          "id": "{base}",
+          "revision": 8,
+          "role": "owner",
+          "title": "Tea shop",
+          "updated": "{time}",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "text": "TEA",
+  },
+  "mcp": {
+    "_meta": {
+      "kit": {
+        "items": [
+          {
+            "at": "{time}",
+            "id": "{base}",
+            "open": {
+              "arguments": {
+                "base": "{base}",
+              },
+              "tool": "read_base",
+            },
+            "title": "Tea shop",
+            "type": "base",
+          },
+        ],
+      },
+    },
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`3 read_base 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "dashboards": [],
+      "forms": [
+        {
+          "address": "http://localhost:4500/#form/{base}/m_ask",
+          "embedAddress": "http://localhost:4500/form/{base}/m_ask",
+          "hasPassword": false,
+          "id": "m_ask",
+          "intro": "",
+          "name": "Ask",
+          "open": true,
+          "questions": [
+            {
+              "field": "Name",
+              "required": true,
+            },
+            {
+              "field": "Photo",
+              "required": false,
+              "takes": "any",
+            },
+          ],
+          "table": "Teas",
+          "thanks": "Thank you. Your answers are in.",
+        },
+      ],
+      "mayEdit": true,
+      "people": [
+        {
+          "id": "usr_0002",
+          "name": "ann",
+        },
+        {
+          "id": "usr_0006",
+          "name": "ben",
+        },
+        {
+          "id": "usr_0008",
+          "name": "cy",
+        },
+      ],
+      "revision": 8,
+      "tables": [
+        {
+          "fields": [
+            {
+              "id": "f_name",
+              "kind": "text",
+              "name": "Name",
+            },
+            {
+              "decimals": 0,
+              "format": "plain",
+              "id": "f_left",
+              "kind": "number",
+              "name": "Left",
+            },
+            {
+              "id": "f_kind",
+              "kind": "choice",
+              "name": "Kind",
+              "options": [
+                "Green",
+                "Black",
+              ],
+            },
+            {
+              "id": "f_photo",
+              "kind": "files",
+              "name": "Photo",
+            },
+            {
+              "ai": {
+                "prompt": "Sum up {Name}",
+                "when": "hand",
+              },
+              "id": "f_sum",
+              "kind": "text",
+              "name": "Summary",
+            },
+            {
+              "id": "f_new1",
+              "kind": "text",
+              "name": "Origin",
+            },
+          ],
+          "id": "t_teas",
+          "name": "Teas",
+          "records": 3,
+          "views": [
+            {
+              "id": "{view}",
+              "kind": "grid",
+              "name": "All records",
+            },
+          ],
+        },
+      ],
+      "title": "Tea shop",
+      "workflows": [
+        {
+          "id": "w_sold",
+          "name": "Sold out",
+          "on": true,
+          "steps": [
+            {
+              "id": "s_new2",
+              "kind": "set",
+              "values": {
+                "Left": 0,
+              },
+            },
+          ],
+          "table": "Teas",
+          "when": "pressed",
+        },
+        {
+          "id": "w_hook",
+          "name": "Delivery",
+          "on": true,
+          "steps": [
+            {
+              "id": "s_new3",
+              "kind": "add",
+              "table": "Teas",
+              "values": {
+                "Name": {
+                  "text": "{hook.name}",
+                },
+              },
+            },
+          ],
+          "table": "Teas",
+          "when": "webhook",
+        },
+      ],
+      "yourRole": "owner",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`4 export_base 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "file": {
+        "base": {
+          "comments": {},
+          "dashboards": {},
+          "forms": {
+            "m_ask": {
+              "id": "m_ask",
+              "intro": "",
+              "name": "Ask",
+              "open": false,
+              "order": 1,
+              "questions": [
+                {
+                  "field": "f_name",
+                  "required": true,
+                },
+                {
+                  "field": "f_photo",
+                  "required": false,
+                  "takes": "any",
+                },
+              ],
+              "table": "t_teas",
+              "thanks": "Thank you. Your answers are in.",
+            },
+          },
+          "tables": {
+            "t_teas": {
+              "fields": {
+                "f_kind": {
+                  "id": "f_kind",
+                  "kind": "choice",
+                  "name": "Kind",
+                  "options": [
+                    {
+                      "color": "red",
+                      "id": "o_new1",
+                      "name": "Green",
+                    },
+                    {
+                      "color": "orange",
+                      "id": "o_new2",
+                      "name": "Black",
+                    },
+                  ],
+                  "order": 3,
+                },
+                "f_left": {
+                  "decimals": 0,
+                  "format": "plain",
+                  "id": "f_left",
+                  "kind": "number",
+                  "name": "Left",
+                  "order": 2,
+                  "symbol": "",
+                },
+                "f_name": {
+                  "id": "f_name",
+                  "kind": "text",
+                  "name": "Name",
+                  "order": 1,
+                },
+                "f_new3": {
+                  "id": "f_new3",
+                  "kind": "text",
+                  "name": "Origin",
+                  "order": 6,
+                },
+                "f_photo": {
+                  "id": "f_photo",
+                  "kind": "files",
+                  "name": "Photo",
+                  "order": 4,
+                },
+                "f_sum": {
+                  "ai": {
+                    "prompt": "Sum up {f_name}",
+                    "when": "hand",
+                  },
+                  "id": "f_sum",
+                  "kind": "text",
+                  "name": "Summary",
+                  "order": 5,
+                },
+              },
+              "id": "t_teas",
+              "name": "Teas",
+              "order": 1,
+              "records": {
+                "r_again": {
+                  "at": "{time}",
+                  "by": "",
+                  "changed": {
+                    "at": "{time}",
+                    "by": "",
+                  },
+                  "id": "r_again",
+                  "number": 3,
+                  "order": 3,
+                  "values": {
+                    "f_kind": "o_new2",
+                    "f_left": 0,
+                    "f_name": "Assam",
+                  },
+                },
+                "r_assam": {
+                  "at": "{time}",
+                  "by": "",
+                  "id": "r_assam",
+                  "number": 2,
+                  "order": 2,
+                  "values": {
+                    "f_kind": "o_new2",
+                    "f_left": 5,
+                    "f_name": "Assam",
+                  },
+                },
+                "r_sencha": {
+                  "at": "{time}",
+                  "by": "",
+                  "changed": {
+                    "at": "{time}",
+                    "by": "",
+                  },
+                  "id": "r_sencha",
+                  "number": 1,
+                  "order": 1,
+                  "values": {
+                    "f_kind": "o_new1",
+                    "f_left": 4,
+                    "f_name": "Sencha",
+                  },
+                },
+              },
+              "views": {
+                "{view}": {
+                  "hidden": [],
+                  "id": "{view}",
+                  "kind": "grid",
+                  "name": "All records",
+                  "order": 1,
+                  "sorts": [],
+                  "widths": {},
+                },
+              },
+            },
+          },
+          "workflows": {
+            "w_hook": {
+              "id": "w_hook",
+              "name": "Delivery",
+              "on": false,
+              "order": 2,
+              "steps": [
+                {
+                  "id": "s_new5",
+                  "kind": "add",
+                  "table": "t_teas",
+                  "values": {
+                    "f_name": {
+                      "text": "{hook.name}",
+                    },
+                  },
+                },
+              ],
+              "table": "t_teas",
+              "when": "webhook",
+            },
+            "w_sold": {
+              "id": "w_sold",
+              "name": "Sold out",
+              "on": false,
+              "order": 1,
+              "steps": [
+                {
+                  "id": "s_new4",
+                  "kind": "set",
+                  "values": {
+                    "f_left": {
+                      "value": 0,
+                    },
+                  },
+                },
+              ],
+              "table": "t_teas",
+              "when": "pressed",
+            },
+          },
+        },
+        "kind": "agent-tables-base",
+        "title": "Tea shop",
+        "version": 1,
+      },
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`5 base_history 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "changes": [
+        {
+          "at": "{time}",
+          "by": "usr_0006",
+          "byName": "Claude for ben",
+          "id": "h_new1",
+          "revision": 8,
+          "says": "Set up",
+          "via": "agent",
+        },
+        {
+          "at": "{time}",
+          "by": "workflow w_sold",
+          "byName": "Sold out",
+          "id": "h_new2",
+          "revision": 7,
+          "says": "Workflow: Sold out",
+          "via": "workflow",
+        },
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "id": "h_new3",
+          "revision": 6,
+          "says": "Add the file note.txt",
+          "via": "agent",
+        },
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "id": "h_new4",
+          "revision": 5,
+          "says": "Set up",
+          "via": "agent",
+        },
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "id": "h_new5",
+          "revision": 4,
+          "says": "Set up",
+          "via": "agent",
+        },
+        {
+          "at": "{time}",
+          "by": "usr_0006",
+          "byName": "Claude for ben",
+          "id": "{bens}",
+          "revision": 3,
+          "says": "Set up",
+          "via": "agent",
+        },
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "id": "{change}",
+          "revision": 2,
+          "says": "Set up",
+          "via": "agent",
+        },
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "id": "h_new6",
+          "revision": 1,
+          "says": "Set up",
+          "via": "agent",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`6 base_history 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "changes": [
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "id": "{change}",
+          "revision": 2,
+          "says": "Set up",
+          "via": "agent",
+        },
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "id": "h_new1",
+          "revision": 1,
+          "says": "Set up",
+          "via": "agent",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "before": 3,
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`7 read_trash 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "count": 1,
+      "items": [
+        {
+          "at": "{time}",
+          "byName": "Claude for ann",
+          "item": "{deleted}",
+          "kind": "record",
+          "name": "Dust",
+          "table": "Teas",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`8 read_record 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "base": "{base}",
+      "record": {
+        "comments": 1,
+        "id": "r_sencha",
+        "values": {
+          "Kind": "Green",
+          "Left": 4,
+          "Name": "Sencha",
+          "Photo": [
+            {
+              "id": "{note}",
+              "name": "note.txt",
+              "size": 6,
+              "type": "text/plain",
+            },
+          ],
+        },
+      },
+      "revision": 8,
+      "table": "t_teas",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "record": "r_sencha",
+    "table": "t_teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`9 read_record 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "message": "Record unavailable",
+      "refused": "not_there",
+    },
+    "status": 404,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "record": "r_sencha",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": [
+      {
+        "text": "Refused (not_there): Record unavailable",
+        "type": "text",
+      },
+    ],
+    "id": 1,
+    "isError": true,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`10 read_records 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "count": 3,
+      "records": [
+        {
+          "comments": 1,
+          "id": "r_sencha",
+          "values": {
+            "Kind": "Green",
+            "Left": 4,
+            "Name": "Sencha",
+            "Photo": [
+              {
+                "id": "{note}",
+                "name": "note.txt",
+                "size": 6,
+                "type": "text/plain",
+              },
+            ],
+          },
+        },
+        {
+          "comments": 1,
+          "id": "r_assam",
+          "values": {
+            "Kind": "Black",
+            "Left": 5,
+            "Name": "Assam",
+          },
+        },
+        {
+          "id": "r_again",
+          "values": {
+            "Kind": "Black",
+            "Left": 0,
+            "Name": "Assam",
+          },
+        },
+      ],
+      "revision": 8,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`11 read_records 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "count": 2,
+      "records": [
+        {
+          "comments": 1,
+          "id": "r_assam",
+          "values": {
+            "Left": 5,
+            "Name": "Assam",
+          },
+        },
+      ],
+      "revision": 8,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "after": 1,
+    "base": "{base}",
+    "fields": [
+      "Name",
+      "Left",
+    ],
+    "filter": {
+      "rules": [
+        {
+          "field": "Left",
+          "test": "more",
+          "value": 0,
+        },
+      ],
+    },
+    "limit": 1,
+    "sorts": [
+      {
+        "field": "Left",
+      },
+    ],
+    "table": "Teas",
+    "view": "{view}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`12 summarize_records 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "groups": [
+        {
+          "Kind": "Green",
+          "records": 1,
+          "value": 4,
+        },
+        {
+          "Kind": "Black",
+          "records": 2,
+          "value": 5,
+        },
+      ],
+      "records": 3,
+      "value": 9,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "by": "Kind",
+    "measure": {
+      "field": "Left",
+      "how": "sum",
+    },
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`13 record_history 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "changes": [
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "fields": [
+            {
+              "after": "note.txt",
+              "before": "",
+              "field": "Photo",
+            },
+          ],
+          "id": "h_new1",
+          "revision": 6,
+          "says": "Add the file note.txt",
+          "via": "agent",
+          "what": "changed",
+        },
+        {
+          "at": "{time}",
+          "by": "usr_0002",
+          "byName": "Claude for ann",
+          "fields": [
+            {
+              "after": "4",
+              "before": "3",
+              "field": "Left",
+            },
+          ],
+          "id": "{change}",
+          "revision": 2,
+          "says": "Set up",
+          "via": "agent",
+          "what": "changed",
+        },
+      ],
+      "next": 2,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "limit": 2,
+    "record": "r_sencha",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`14 find_duplicates 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "count": 1,
+      "groups": [
+        [
+          "r_assam",
+          "r_again",
+        ],
+      ],
+      "revision": 8,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "fields": [
+      "Name",
+    ],
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`15 preview_replace 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "changes": [
+        {
+          "after": "Darjeeling",
+          "before": "Assam",
+          "field": "Name",
+          "record": "r_assam",
+        },
+        {
+          "after": "Darjeeling",
+          "before": "Assam",
+          "field": "Name",
+          "record": "r_again",
+        },
+      ],
+      "count": 2,
+      "revision": 8,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "fields": [
+      "Name",
+    ],
+    "find": "assam",
+    "replace": "Darjeeling",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`16 list_edits 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "edits": [
+        {
+          "edit": "setValues",
+          "example": {
+            "edit": "setValues",
+            "records": [
+              {
+                "id": "r_1",
+                "values": {
+                  "Stage": "Customer",
+                },
+              },
+            ],
+            "table": "People",
+          },
+          "input": {
+            "$defs": {
+              "__schema0": {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string",
+              },
+              "__schema1": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema0",
+                    "description": "The ID of a record, r_...",
+                  },
+                  "values": {
+                    "additionalProperties": {
+                      "$ref": "#/$defs/__schema3",
+                    },
+                    "description": "Field names or IDs, each with its value. Null makes it blank",
+                    "propertyNames": {
+                      "$ref": "#/$defs/__schema2",
+                    },
+                    "type": "object",
+                  },
+                },
+                "required": [
+                  "id",
+                  "values",
+                ],
+                "type": "object",
+              },
+              "__schema2": {
+                "type": "string",
+              },
+              "__schema3": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                  },
+                  {
+                    "type": "number",
+                  },
+                  {
+                    "type": "boolean",
+                  },
+                  {
+                    "type": "null",
+                  },
+                  {
+                    "items": {
+                      "$ref": "#/$defs/__schema3",
+                    },
+                    "type": "array",
+                  },
+                  {
+                    "additionalProperties": {
+                      "$ref": "#/$defs/__schema3",
+                    },
+                    "propertyNames": {
+                      "type": "string",
+                    },
+                    "type": "object",
+                  },
+                ],
+              },
+              "__schema4": {
+                "type": "boolean",
+              },
+            },
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "newOptions": {
+                "$ref": "#/$defs/__schema4",
+                "description": "Make the options of a choice that are not there yet",
+              },
+              "records": {
+                "items": {
+                  "$ref": "#/$defs/__schema1",
+                },
+                "maxItems": 5000,
+                "minItems": 1,
+                "type": "array",
+              },
+              "table": {
+                "$ref": "#/$defs/__schema0",
+                "description": "The ID or name of a table",
+              },
+            },
+            "required": [
+              "table",
+              "records",
+            ],
+            "type": "object",
+          },
+          "says": "Change values of records. Fields that are not named stay as they are",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "names": [
+      "setValues",
+    ],
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`17 list_functions 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "functions": [
+        {
+          "example": "IF(2 > 1, "yes", "no")",
+          "gives": "yes",
+          "kind": "Logic",
+          "name": "IF",
+          "says": "Gives one value when the test is true, and the other when it is not.",
+          "written": "IF(test, value if true, [value if false])",
+        },
+        {
+          "example": "SWITCH(2, 1, "one", 2, "two", "many")",
+          "gives": "two",
+          "kind": "Logic",
+          "name": "SWITCH",
+          "says": "Gives the result beside the first pattern that is equal to the value.",
+          "written": "SWITCH(value, pattern, result, [more patterns and results], [default])",
+        },
+        {
+          "example": "AND(1 < 2, 2 < 3)",
+          "gives": "true",
+          "kind": "Logic",
+          "name": "AND",
+          "says": "True when every value is true.",
+          "written": "AND(value, [more values])",
+        },
+        {
+          "example": "OR(1 > 2, 2 < 3)",
+          "gives": "true",
+          "kind": "Logic",
+          "name": "OR",
+          "says": "True when at least one value is true.",
+          "written": "OR(value, [more values])",
+        },
+        {
+          "example": "XOR(TRUE, FALSE, FALSE)",
+          "gives": "true",
+          "kind": "Logic",
+          "name": "XOR",
+          "says": "True when an odd number of values are true.",
+          "written": "XOR(value, [more values])",
+        },
+        {
+          "example": "NOT(1 > 2)",
+          "gives": "true",
+          "kind": "Logic",
+          "name": "NOT",
+          "says": "True when the value is not.",
+          "written": "NOT(value)",
+        },
+        {
+          "example": "TRUE()",
+          "gives": "true",
+          "kind": "Logic",
+          "name": "TRUE",
+          "says": "True.",
+          "written": "TRUE()",
+        },
+        {
+          "example": "FALSE()",
+          "gives": "false",
+          "kind": "Logic",
+          "name": "FALSE",
+          "says": "Not true.",
+          "written": "FALSE()",
+        },
+        {
+          "example": "BLANK()",
+          "gives": "",
+          "kind": "Logic",
+          "name": "BLANK",
+          "says": "Nothing.",
+          "written": "BLANK()",
+        },
+        {
+          "example": "IF(1 > 0, ERROR(), "fine")",
+          "gives": "#ERROR!",
+          "kind": "Logic",
+          "name": "ERROR",
+          "says": "Makes the whole formula an error, shown as #ERROR!.",
+          "written": "ERROR()",
+        },
+        {
+          "example": "IF(ISERROR(2 / 0), "cannot divide", 2 / 0)",
+          "gives": "cannot divide",
+          "kind": "Logic",
+          "name": "ISERROR",
+          "says": "True when working out the value goes wrong, such as dividing by zero.",
+          "written": "ISERROR(value)",
+        },
+        {
+          "example": "CONTAINS("Blue whale", "WHALE")",
+          "gives": "true",
+          "kind": "Logic",
+          "name": "CONTAINS",
+          "says": "True when the part is somewhere in the text, in capitals or not.",
+          "written": "CONTAINS(text, part)",
+        },
+        {
+          "example": "CONCATENATE("Ada", " ", "Lovelace")",
+          "gives": "Ada Lovelace",
+          "kind": "Text",
+          "name": "CONCATENATE",
+          "says": "Puts texts together, the same as &.",
+          "written": "CONCATENATE(text, [more texts])",
+        },
+        {
+          "example": "LEN("quick")",
+          "gives": "5",
+          "kind": "Text",
+          "name": "LEN",
+          "says": "How many letters the text has.",
+          "written": "LEN(text)",
+        },
+        {
+          "example": "UPPER("Hello")",
+          "gives": "HELLO",
+          "kind": "Text",
+          "name": "UPPER",
+          "says": "The text in capitals.",
+          "written": "UPPER(text)",
+        },
+        {
+          "example": "LOWER("Hello")",
+          "gives": "hello",
+          "kind": "Text",
+          "name": "LOWER",
+          "says": "The text without capitals.",
+          "written": "LOWER(text)",
+        },
+        {
+          "example": "TRIM("  Hello ")",
+          "gives": "Hello",
+          "kind": "Text",
+          "name": "TRIM",
+          "says": "The text without spaces at its start and end.",
+          "written": "TRIM(text)",
+        },
+        {
+          "example": "LEFT("quick brown fox", 5)",
+          "gives": "quick",
+          "kind": "Text",
+          "name": "LEFT",
+          "says": "So many letters from the start.",
+          "written": "LEFT(text, count)",
+        },
+        {
+          "example": "RIGHT("quick brown fox", 3)",
+          "gives": "fox",
+          "kind": "Text",
+          "name": "RIGHT",
+          "says": "So many letters from the end.",
+          "written": "RIGHT(text, count)",
+        },
+        {
+          "example": "MID("quick brown fox", 7, 5)",
+          "gives": "brown",
+          "kind": "Text",
+          "name": "MID",
+          "says": "So many letters from a place in the text. The first letter is 1.",
+          "written": "MID(text, start, count)",
+        },
+        {
+          "example": "FIND("fox", "quick brown fox")",
+          "gives": "13",
+          "kind": "Text",
+          "name": "FIND",
+          "says": "Where the part starts in the text. 0 if it is not there. Capitals count.",
+          "written": "FIND(part, text, [start])",
+        },
+        {
+          "example": "SEARCH("World", "Hello World")",
+          "gives": "7",
+          "kind": "Text",
+          "name": "SEARCH",
+          "says": "The same as FIND, but blank if it is not there.",
+          "written": "SEARCH(part, text, [start])",
+        },
+        {
+          "example": "REPLACE("database", 2, 5, "o")",
+          "gives": "dose",
+          "kind": "Text",
+          "name": "REPLACE",
+          "says": "Puts new text where so many letters were. The first letter is 1.",
+          "written": "REPLACE(text, start, count, new text)",
+        },
+        {
+          "example": "SUBSTITUTE("gold mold", "old", "et")",
+          "gives": "get met",
+          "kind": "Text",
+          "name": "SUBSTITUTE",
+          "says": "Replaces a text everywhere, or only the first, second and so on.",
+          "written": "SUBSTITUTE(text, old text, new text, [which one])",
+        },
+        {
+          "example": "REPT("*", 4)",
+          "gives": "****",
+          "kind": "Text",
+          "name": "REPT",
+          "says": "Repeats the text.",
+          "written": "REPT(text, count)",
+        },
+        {
+          "example": "T("only text")",
+          "gives": "only text",
+          "kind": "Text",
+          "name": "T",
+          "says": "The value if it is text, or else blank.",
+          "written": "T(value)",
+        },
+        {
+          "example": "ENCODE_URL_COMPONENT("chicken & waffles")",
+          "gives": "chicken%20%26%20waffles",
+          "kind": "Text",
+          "name": "ENCODE_URL_COMPONENT",
+          "says": "The text as it can go into a web address.",
+          "written": "ENCODE_URL_COMPONENT(text)",
+        },
+        {
+          "example": "REGEX_MATCH("Order 1234", "\\d+")",
+          "gives": "true",
+          "kind": "Text",
+          "name": "REGEX_MATCH",
+          "says": "True when something in the text fits the pattern.",
+          "written": "REGEX_MATCH(text, pattern)",
+        },
+        {
+          "example": "REGEX_EXTRACT("Order 1234", "\\d+")",
+          "gives": "1234",
+          "kind": "Text",
+          "name": "REGEX_EXTRACT",
+          "says": "The first part of the text that fits the pattern.",
+          "written": "REGEX_EXTRACT(text, pattern)",
+        },
+        {
+          "example": "REGEX_REPLACE("Lovelace, Ada", "(\\w+), (\\w+)", "$2 $1")",
+          "gives": "Ada Lovelace",
+          "kind": "Text",
+          "name": "REGEX_REPLACE",
+          "says": "Replaces everything that fits the pattern. $1 is what the first brackets found.",
+          "written": "REGEX_REPLACE(text, pattern, new text)",
+        },
+        {
+          "example": "SUM(1, 2, 3)",
+          "gives": "6",
+          "kind": "Numbers",
+          "name": "SUM",
+          "says": "Adds the numbers up.",
+          "written": "SUM(number, [more numbers])",
+        },
+        {
+          "example": "AVERAGE(2, 4, 9)",
+          "gives": "5",
+          "kind": "Numbers",
+          "name": "AVERAGE",
+          "says": "The average of the numbers. Blanks do not count.",
+          "written": "AVERAGE(number, [more numbers])",
+        },
+        {
+          "example": "MIN(4, 2, 9)",
+          "gives": "2",
+          "kind": "Numbers",
+          "name": "MIN",
+          "says": "The smallest number.",
+          "written": "MIN(number, [more numbers])",
+        },
+        {
+          "example": "MAX(4, 2, 9)",
+          "gives": "9",
+          "kind": "Numbers",
+          "name": "MAX",
+          "says": "The largest number.",
+          "written": "MAX(number, [more numbers])",
+        },
+        {
+          "example": "COUNT(1, 2, "three")",
+          "gives": "2",
+          "kind": "Numbers",
+          "name": "COUNT",
+          "says": "How many of the values are numbers.",
+          "written": "COUNT(value, [more values])",
+        },
+        {
+          "example": "COUNTA(1, "", "three")",
+          "gives": "2",
+          "kind": "Numbers",
+          "name": "COUNTA",
+          "says": "How many of the values are not blank.",
+          "written": "COUNTA(value, [more values])",
+        },
+        {
+          "example": "COUNTALL(1, "", "three")",
+          "gives": "3",
+          "kind": "Numbers",
+          "name": "COUNTALL",
+          "says": "How many values there are, blanks too.",
+          "written": "COUNTALL(value, [more values])",
+        },
+        {
+          "example": "ROUND(3.456, 2)",
+          "gives": "3.46",
+          "kind": "Numbers",
+          "name": "ROUND",
+          "says": "Rounds to the nearest number with so many decimals.",
+          "written": "ROUND(number, [decimals])",
+        },
+        {
+          "example": "ROUNDUP(1.21, 1)",
+          "gives": "1.3",
+          "kind": "Numbers",
+          "name": "ROUNDUP",
+          "says": "Rounds away from zero.",
+          "written": "ROUNDUP(number, [decimals])",
+        },
+        {
+          "example": "ROUNDDOWN(1.29, 1)",
+          "gives": "1.2",
+          "kind": "Numbers",
+          "name": "ROUNDDOWN",
+          "says": "Rounds towards zero.",
+          "written": "ROUNDDOWN(number, [decimals])",
+        },
+        {
+          "example": "CEILING(1.01, 0.1)",
+          "gives": "1.1",
+          "kind": "Numbers",
+          "name": "CEILING",
+          "says": "Rounds up to a multiple of the step, which is 1 if left out.",
+          "written": "CEILING(number, [step])",
+        },
+        {
+          "example": "FLOOR(1.99, 0.1)",
+          "gives": "1.9",
+          "kind": "Numbers",
+          "name": "FLOOR",
+          "says": "Rounds down to a multiple of the step, which is 1 if left out.",
+          "written": "FLOOR(number, [step])",
+        },
+        {
+          "example": "INT(-1.99)",
+          "gives": "-2",
+          "kind": "Numbers",
+          "name": "INT",
+          "says": "The largest whole number that is not above it.",
+          "written": "INT(number)",
+        },
+        {
+          "example": "EVEN(2.2)",
+          "gives": "4",
+          "kind": "Numbers",
+          "name": "EVEN",
+          "says": "The nearest even number, away from zero.",
+          "written": "EVEN(number)",
+        },
+        {
+          "example": "ODD(1.1)",
+          "gives": "3",
+          "kind": "Numbers",
+          "name": "ODD",
+          "says": "The nearest odd number, away from zero.",
+          "written": "ODD(number)",
+        },
+        {
+          "example": "ABS(-5)",
+          "gives": "5",
+          "kind": "Numbers",
+          "name": "ABS",
+          "says": "The number without its minus sign.",
+          "written": "ABS(number)",
+        },
+        {
+          "example": "MOD(7, 5)",
+          "gives": "2",
+          "kind": "Numbers",
+          "name": "MOD",
+          "says": "What is left after dividing. It has the sign of the divisor.",
+          "written": "MOD(number, divisor)",
+        },
+        {
+          "example": "POWER(3, 2)",
+          "gives": "9",
+          "kind": "Numbers",
+          "name": "POWER",
+          "says": "The number to a power.",
+          "written": "POWER(number, power)",
+        },
+        {
+          "example": "SQRT(100)",
+          "gives": "10",
+          "kind": "Numbers",
+          "name": "SQRT",
+          "says": "The square root.",
+          "written": "SQRT(number)",
+        },
+        {
+          "example": "ROUND(EXP(1), 3)",
+          "gives": "2.718",
+          "kind": "Numbers",
+          "name": "EXP",
+          "says": "The number e to a power.",
+          "written": "EXP(power)",
+        },
+        {
+          "example": "LOG(1024, 2)",
+          "gives": "10",
+          "kind": "Numbers",
+          "name": "LOG",
+          "says": "The logarithm, to base 10 if left out.",
+          "written": "LOG(number, [base])",
+        },
+        {
+          "example": "VALUE("$1,200.50") + 1",
+          "gives": "1201.5",
+          "kind": "Numbers",
+          "name": "VALUE",
+          "says": "Reads text such as "$1,200" or "15%" as a number.",
+          "written": "VALUE(text)",
+        },
+        {
+          "example": "TODAY()",
+          "kind": "Dates",
+          "name": "TODAY",
+          "says": "The date of today, in the time zone of the base.",
+          "written": "TODAY()",
+        },
+        {
+          "example": "NOW()",
+          "kind": "Dates",
+          "name": "NOW",
+          "says": "The date and time of now, in the time zone of the base, to the minute.",
+          "written": "NOW()",
+        },
+        {
+          "example": "DATEADD("2019-07-10", 10, "days")",
+          "gives": "2019-07-20",
+          "kind": "Dates",
+          "name": "DATEADD",
+          "says": "Adds a count of milliseconds, seconds, minutes, hours, days, weeks, months, quarters, years.",
+          "written": "DATEADD(date, count, unit)",
+        },
+        {
+          "example": "DATETIME_DIFF("04/06/2019 12:00", "04/05/2019 11:00", "hours")",
+          "gives": "25",
+          "kind": "Dates",
+          "name": "DATETIME_DIFF",
+          "says": "How many whole units lie between two dates. In seconds if the unit is left out.",
+          "written": "DATETIME_DIFF(later date, earlier date, [unit])",
+        },
+        {
+          "example": "DATETIME_FORMAT("2016-06-08T18:30", "ddd D MMM YYYY, h:mm a")",
+          "gives": "Wed 8 Jun 2016, 6:30 pm",
+          "kind": "Dates",
+          "name": "DATETIME_FORMAT",
+          "says": "The date written in your own way: YYYY, MM, MMM, D, dddd, HH, mm and so on.",
+          "written": "DATETIME_FORMAT(date, format)",
+        },
+        {
+          "example": "DATETIME_PARSE("4 Mar 2017 23:00", "D MMM YYYY HH:mm")",
+          "gives": "2017-03-04T23:00",
+          "kind": "Dates",
+          "name": "DATETIME_PARSE",
+          "says": "Reads text as a date. The format says how it is written.",
+          "written": "DATETIME_PARSE(text, [format])",
+        },
+        {
+          "example": "DATETIME_FORMAT(SET_TIMEZONE("2019-07-10T13:00", "Australia/Sydney"), "M/D/YYYY H:mm")",
+          "gives": "7/10/2019 23:00",
+          "kind": "Dates",
+          "name": "SET_TIMEZONE",
+          "says": "The same moment on the clock of a time zone, for DATETIME_FORMAT.",
+          "written": "SET_TIMEZONE(date, time zone)",
+        },
+        {
+          "example": "DATESTR("02/17/2013 7:31:25")",
+          "gives": "2013-02-17",
+          "kind": "Dates",
+          "name": "DATESTR",
+          "says": "The day as YYYY-MM-DD.",
+          "written": "DATESTR(date)",
+        },
+        {
+          "example": "TIMESTR("02/17/2013 7:31:25")",
+          "gives": "07:31:25",
+          "kind": "Dates",
+          "name": "TIMESTR",
+          "says": "The time as HH:mm:ss.",
+          "written": "TIMESTR(date)",
+        },
+        {
+          "example": "YEAR("2017-02-17")",
+          "gives": "2017",
+          "kind": "Dates",
+          "name": "YEAR",
+          "says": "The year.",
+          "written": "YEAR(date)",
+        },
+        {
+          "example": "MONTH("2017-02-17")",
+          "gives": "2",
+          "kind": "Dates",
+          "name": "MONTH",
+          "says": "The month, 1 to 12.",
+          "written": "MONTH(date)",
+        },
+        {
+          "example": "DAY("2017-02-17")",
+          "gives": "17",
+          "kind": "Dates",
+          "name": "DAY",
+          "says": "The day of the month, 1 to 31.",
+          "written": "DAY(date)",
+        },
+        {
+          "example": "HOUR("2017-02-17T07:31")",
+          "gives": "7",
+          "kind": "Dates",
+          "name": "HOUR",
+          "says": "The hour, 0 to 23.",
+          "written": "HOUR(date)",
+        },
+        {
+          "example": "MINUTE("2017-02-17T07:31")",
+          "gives": "31",
+          "kind": "Dates",
+          "name": "MINUTE",
+          "says": "The minute, 0 to 59.",
+          "written": "MINUTE(date)",
+        },
+        {
+          "example": "SECOND("2017-02-17T07:31:25")",
+          "gives": "25",
+          "kind": "Dates",
+          "name": "SECOND",
+          "says": "The second, 0 to 59.",
+          "written": "SECOND(date)",
+        },
+        {
+          "example": "WEEKDAY("2021-06-09")",
+          "gives": "3",
+          "kind": "Dates",
+          "name": "WEEKDAY",
+          "says": "The day of the week, 0 to 6. The week starts on Sunday if left out.",
+          "written": "WEEKDAY(date, ["Sunday" or "Monday"])",
+        },
+        {
+          "example": "WEEKNUM("02/17/2013")",
+          "gives": "8",
+          "kind": "Dates",
+          "name": "WEEKNUM",
+          "says": "The week of the year. The first one has 1 January in it.",
+          "written": "WEEKNUM(date, ["Sunday" or "Monday"])",
+        },
+        {
+          "example": "WORKDAY("10/16/20", 10, "2020-10-16, 2020-10-19")",
+          "gives": "2020-11-02",
+          "kind": "Dates",
+          "name": "WORKDAY",
+          "says": "The day that is so many working days later, without weekends and days off.",
+          "written": "WORKDAY(date, count, [days off])",
+        },
+        {
+          "example": "WORKDAY_DIFF("10/16/20", "11/02/2020", "2020-10-16, 2020-10-19")",
+          "gives": "10",
+          "kind": "Dates",
+          "name": "WORKDAY_DIFF",
+          "says": "How many working days there are from one date to another, with both of them.",
+          "written": "WORKDAY_DIFF(first date, last date, [days off])",
+        },
+        {
+          "example": "IS_BEFORE("2026-01-01", "2026-01-02")",
+          "gives": "true",
+          "kind": "Dates",
+          "name": "IS_BEFORE",
+          "says": "True when the date is earlier than the other one.",
+          "written": "IS_BEFORE(date, other date)",
+        },
+        {
+          "example": "IS_AFTER("2026-01-01", "2026-01-02")",
+          "gives": "false",
+          "kind": "Dates",
+          "name": "IS_AFTER",
+          "says": "True when the date is later than the other one.",
+          "written": "IS_AFTER(date, other date)",
+        },
+        {
+          "example": "IS_SAME("2026-01-05", "2026-01-31", "month")",
+          "gives": "true",
+          "kind": "Dates",
+          "name": "IS_SAME",
+          "says": "True when both dates are in the same day, month and so on. To the second if the unit is left out.",
+          "written": "IS_SAME(date, other date, [unit])",
+        },
+        {
+          "example": "TONOW("2020-01-01")",
+          "kind": "Dates",
+          "name": "TONOW",
+          "says": "How far the date is from now, in words such as 25 days.",
+          "written": "TONOW(date)",
+        },
+        {
+          "example": "FROMNOW("2020-01-01")",
+          "kind": "Dates",
+          "name": "FROMNOW",
+          "says": "How far now is from the date, in words such as 25 days.",
+          "written": "FROMNOW(date)",
+        },
+        {
+          "example": "DAYS("2026-03-01", "2026-02-01")",
+          "gives": "28",
+          "kind": "Dates",
+          "name": "DAYS",
+          "says": "How many days lie between two dates.",
+          "written": "DAYS(later date, earlier date)",
+        },
+        {
+          "example": "ADDDAYS("2026-12-30", 3)",
+          "gives": "2027-01-02",
+          "kind": "Dates",
+          "name": "ADDDAYS",
+          "says": "The day that is so many days later.",
+          "written": "ADDDAYS(date, days)",
+        },
+        {
+          "example": "ARRAYJOIN({Tags}, "; ")",
+          "kind": "Lists",
+          "name": "ARRAYJOIN",
+          "says": "Puts the values of a list together, with ", " between them if left out.",
+          "written": "ARRAYJOIN(list, [separator])",
+        },
+        {
+          "example": "ARRAYUNIQUE({Cities})",
+          "kind": "Lists",
+          "name": "ARRAYUNIQUE",
+          "says": "The list with each value only once.",
+          "written": "ARRAYUNIQUE(list)",
+        },
+        {
+          "example": "ARRAYCOMPACT({Notes})",
+          "kind": "Lists",
+          "name": "ARRAYCOMPACT",
+          "says": "The list without its blanks.",
+          "written": "ARRAYCOMPACT(list)",
+        },
+        {
+          "example": "ARRAYFLATTEN({Notes})",
+          "kind": "Lists",
+          "name": "ARRAYFLATTEN",
+          "says": "The list in one level, without its blanks. Lists have one level here already.",
+          "written": "ARRAYFLATTEN(list)",
+        },
+        {
+          "example": "ARRAYSLICE({Tags}, 1, 2)",
+          "kind": "Lists",
+          "name": "ARRAYSLICE",
+          "says": "Part of a list. The first value is 1, and -1 is the last.",
+          "written": "ARRAYSLICE(list, start, [end])",
+        },
+        {
+          "example": "LATITUDE("Office (1.3521, 103.8198)")",
+          "gives": "1.3521",
+          "kind": "Places",
+          "name": "LATITUDE",
+          "says": "The latitude of a location, in degrees. Blank if it is only an address.",
+          "written": "LATITUDE(place)",
+        },
+        {
+          "example": "LONGITUDE("Office (1.3521, 103.8198)")",
+          "gives": "103.8198",
+          "kind": "Places",
+          "name": "LONGITUDE",
+          "says": "The longitude of a location, in degrees. Blank if it is only an address.",
+          "written": "LONGITUDE(place)",
+        },
+        {
+          "example": "DISTANCE("0, 0", "0, 180")",
+          "gives": "20015.114",
+          "kind": "Places",
+          "name": "DISTANCE",
+          "says": "How far two locations are from each other in kilometres, in a straight line. Blank if one has no point.",
+          "written": "DISTANCE(place, other place)",
+        },
+        {
+          "example": "RECORD_ID()",
+          "kind": "Record",
+          "name": "RECORD_ID",
+          "says": "The ID of the record.",
+          "written": "RECORD_ID()",
+        },
+        {
+          "example": "CREATED_TIME()",
+          "kind": "Record",
+          "name": "CREATED_TIME",
+          "says": "When the record was made, in the time zone of the base.",
+          "written": "CREATED_TIME()",
+        },
+      ],
+      "patterns": "A cell stays blank when its pattern takes too much work. The more cells of a base have a pattern, the less each of them may take.",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {},
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`18 export_csv 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "csv": "Name,Left,Kind,Photo,Summary,Origin
+Sencha,4,Green,note.txt,,
+Assam,5,Black,,,
+Assam,0,Black,,,
+",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "table": "Teas",
+    "view": "{view}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`19 read_file 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "file": {
+        "id": "{note}",
+        "name": "note.txt",
+        "size": 6,
+        "type": "text/plain",
+      },
+      "text": "Leaves",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "file": "{note}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`20 record_comments 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "people": [
+        {
+          "id": "usr_0002",
+          "name": "ann",
+        },
+        {
+          "id": "usr_0006",
+          "name": "ben",
+        },
+        {
+          "id": "usr_0008",
+          "name": "cy",
+        },
+      ],
+      "threads": [
+        {
+          "comments": [
+            {
+              "at": "{time}",
+              "by": "usr_0002",
+              "byName": "Claude for ann",
+              "id": "{comment}",
+              "reactions": [],
+              "text": "Order more",
+            },
+          ],
+          "done": false,
+        },
+      ],
+      "watching": false,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "record": "r_sencha",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`21 try_workflow 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "fits": true,
+      "steps": [
+        {
+          "says": "Change 1 record in Teas",
+          "shows": [
+            {
+              "did": "changed",
+              "record": "Sencha",
+              "table": "Teas",
+              "values": {
+                "Left": 0,
+              },
+            },
+          ],
+          "step": "s_new1",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "record": "r_sencha",
+    "workflow": "Sold out",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`22 workflow_runs 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "runs": [
+        {
+          "at": "{time}",
+          "id": "n_new1",
+          "problem": null,
+          "records": 1,
+          "steps": [
+            {
+              "says": "Change 1 record in Teas",
+              "step": "s_new2",
+            },
+          ],
+          "took": 0,
+          "waiting": 0,
+          "workflow": "w_sold",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "workflow": "Sold out",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`23 list_connections 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "apps": [
+        {
+          "app": "slack",
+          "connection": {
+            "address": "Webhook URL",
+          },
+          "does": "Post a message",
+          "fields": {
+            "text": "Message",
+          },
+          "how": "In Slack, make an app with an incoming webhook for the channel and copy its webhook URL.",
+          "title": "Slack",
+        },
+        {
+          "app": "teams",
+          "connection": {
+            "address": "Webhook URL",
+          },
+          "does": "Post a message",
+          "fields": {
+            "text": "Message",
+          },
+          "how": "In Teams, open the Workflows app, take the template “Send webhook alerts to a channel” and copy its webhook link.",
+          "title": "Microsoft Teams",
+        },
+        {
+          "app": "discord",
+          "connection": {
+            "address": "Webhook URL",
+          },
+          "does": "Post a message",
+          "fields": {
+            "text": "Message",
+          },
+          "how": "In Discord, open the settings of the channel, then Integrations and Webhooks, and copy the webhook URL.",
+          "title": "Discord",
+        },
+        {
+          "app": "googleChat",
+          "connection": {
+            "address": "Webhook URL",
+          },
+          "does": "Post a message",
+          "fields": {
+            "text": "Message",
+          },
+          "how": "In Google Chat, open the space, then Apps & integrations and Webhooks, and copy the address.",
+          "title": "Google Chat",
+        },
+        {
+          "app": "jira",
+          "connection": {
+            "account": "Email address of the account",
+            "address": "Address of your site, such as https://example.atlassian.net",
+            "token": "API token",
+          },
+          "does": "Make an issue",
+          "fields": {
+            "project": "Project. Its key, such as OPS",
+            "text": "Details. Can be left out",
+            "title": "Title",
+            "type": "Type of issue. Task if left out. Can be left out",
+          },
+          "how": "Make an API token in the security settings of your Atlassian account.",
+          "title": "Jira",
+        },
+        {
+          "app": "github",
+          "connection": {
+            "address": "Address of the API. Leave it out for https://api.github.com",
+            "token": "Token",
+          },
+          "does": "Make an issue",
+          "fields": {
+            "labels": "Labels. With commas in between. Can be left out",
+            "repository": "Repository. Such as owner/name",
+            "text": "Details. Can be left out",
+            "title": "Title",
+          },
+          "how": "Make a fine-grained token that may write the issues of the repository.",
+          "title": "GitHub",
+        },
+        {
+          "app": "linear",
+          "connection": {
+            "address": "Address of the API. Leave it out for https://api.linear.app/graphql",
+            "token": "API key",
+          },
+          "does": "Make an issue",
+          "fields": {
+            "team": "ID of the team. In Linear, use “Copy model UUID” on the team",
+            "text": "Details. Can be left out",
+            "title": "Title",
+          },
+          "how": "Make a personal API key in the settings of Linear.",
+          "title": "Linear",
+        },
+        {
+          "app": "notion",
+          "connection": {
+            "address": "Address of the API. Leave it out for https://api.notion.com",
+            "token": "Token",
+          },
+          "does": "Add a page to a database",
+          "fields": {
+            "database": "ID of the data source. In the settings of the database, under data sources",
+            "text": "Details. Can be left out",
+            "title": "Title",
+          },
+          "how": "Make an internal integration in Notion, copy its token, and give the integration access to the database.",
+          "title": "Notion",
+        },
+      ],
+      "canEmail": true,
+      "connections": [
+        {
+          "allowed": true,
+          "app": "slack",
+          "host": "{host}",
+          "name": "Sales",
+        },
+      ],
+      "secretHeaders": [],
+      "sendTo": [
+        "{host}",
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`24 list_change_webhooks 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "hooks": [
+        {
+          "addedBy": "ann",
+          "created": "{time}",
+          "hook": "{hook}",
+          "host": "{host}",
+          "kinds": [
+            "deleted",
+          ],
+          "waiting": 0,
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`25 ai_waiting 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "fields": [],
+      "isOn": true,
+      "mostADay": 0,
+      "usedToday": 0,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`26 read_notifications 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "notifications": [
+        {
+          "address": "http://localhost:4500/#{base}/t_teas/r_assam",
+          "at": "{time}",
+          "base": "{base}",
+          "fields": [],
+          "id": "i_new1",
+          "kind": "mention",
+          "more": 0,
+          "read": false,
+          "record": "r_assam",
+          "recordName": "Assam",
+          "says": "Claude for ben mentioned you on Assam",
+          "table": "t_teas",
+          "tableName": "Teas",
+          "text": "Look, @ann",
+          "title": "Tea shop",
+          "who": [
+            "Claude for ben",
+          ],
+        },
+      ],
+      "unread": 1,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {},
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`27 notification_settings 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "email": true,
+      "off": [],
+      "sendsMail": true,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {},
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`28 list_view_links 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "links": [
+        {
+          "address": "http://localhost:4500/#view/{token}",
+          "created": "{time}",
+          "csv": true,
+          "embed": "http://localhost:4500/embed/#view/{token}",
+          "hasPassword": false,
+          "id": "{link}",
+          "madeBy": "ann",
+          "name": "Teas: All records",
+          "table": "t_teas",
+          "view": "{view}",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`29 list_synced_tables 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "syncs": [
+        {
+          "from": "Tea shop: Teas, All records",
+          "keeps": false,
+          "kind": "view",
+          "problem": null,
+          "setUpBy": "ann",
+          "table": "{filled}",
+          "tableName": "Teas",
+          "updated": "{time}",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{shelf}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`30 edit_outcome 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "message": "No visible outcome for this operation",
+      "refused": "not_there",
+    },
+    "status": 404,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "operationKey": "never used",
+  },
+  "mcp": {
+    "content": [
+      {
+        "text": "Refused (not_there): No visible outcome for this operation",
+        "type": "text",
+      },
+    ],
+    "id": 1,
+    "isError": true,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`31 replace_text 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "left": 0,
+      "made": [],
+      "replaced": 1,
+      "revision": 9,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "find": "Sencha",
+    "matchCase": true,
+    "replace": "Gyokuro",
+    "revision": "{revision}",
+    "table": "Teas",
+    "whole": true,
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`32 create_base 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "address": "http://localhost:4500/#a_new1",
+      "base": "a_new1",
+      "revision": 0,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "title": "Cups",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`33 rename_base 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "base": "{base}",
+      "title": "Tea house",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "title": "Tea house",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`34 duplicate_base 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "address": "http://localhost:4500/#a_new1",
+      "base": "a_new1",
+      "revision": 0,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "title": "Copy",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`35 import_base 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "address": "http://localhost:4500/#a_new1",
+      "base": "a_new1",
+      "revision": 0,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "file": {
+      "base": {
+        "comments": {},
+        "dashboards": {},
+        "forms": {},
+        "tables": {},
+        "workflows": {},
+      },
+      "kind": "agent-tables-base",
+      "title": "Cups",
+      "version": 1,
+    },
+    "title": "Came in",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`36 undo_change 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "revision": 10,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "change": "{change}",
+    "changeId": "undo-1",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`37 undo_change 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "message": "Claude for ben made this change. You can undo your own",
+      "refused": "not_allowed",
+    },
+    "status": 403,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "change": "{bens}",
+    "changeId": "undo-1",
+  },
+  "mcp": {
+    "content": [
+      {
+        "text": "Refused (not_allowed): Claude for ben made this change. You can undo your own",
+        "type": "text",
+      },
+    ],
+    "id": 1,
+    "isError": true,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`38 bring_back 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "missing": [],
+      "revision": 11,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "changeId": "back-1",
+    "items": [
+      "{deleted}",
+    ],
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`39 edit_base 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "made": [
+        "r_oolong",
+      ],
+      "revision": 12,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "edits": [
+      {
+        "edit": "setValues",
+        "records": [
+          {
+            "id": "r_assam",
+            "values": {
+              "Left": 2,
+            },
+          },
+        ],
+        "table": "Teas",
+      },
+      {
+        "edit": "addRecords",
+        "records": [
+          {
+            "id": "r_oolong",
+            "values": {
+              "Name": "Oolong",
+            },
+          },
+        ],
+        "table": "Teas",
+      },
+    ],
+    "operationKey": "sold",
+    "revision": "{revision}",
+    "says": "Sold two",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`40 edit_outcome 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "revision": 12,
+      "status": "committed",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "operationKey": "sold",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`41 import_csv 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "made": [
+        "t_new2",
+        "f_new3",
+        "f_new4",
+        "r_new5",
+      ],
+      "revision": 13,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "changeId": "csv-1",
+    "csv": "Cup,Size
+Blue,2
+",
+    "name": "Cups",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`42 import_excel 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "made": [
+        "t_new2",
+        "f_new3",
+        "f_new4",
+        "r_new5",
+      ],
+      "revision": 14,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "changeId": "excel-1",
+    "excel": "{excel}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`43 import_records 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "added": 1,
+      "change": "h_new1",
+      "changed": 1,
+      "leftOut": [],
+      "made": [
+        "r_new2",
+      ],
+      "problemCount": 0,
+      "problems": [],
+      "revision": 15,
+      "same": 0,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "columns": {
+      "Tea": "Name",
+    },
+    "csv": "Tea,Left
+Gyokuro,9
+Lapsang,1
+",
+    "match": "Name",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`44 add_file 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "file": {
+        "id": "x_new2",
+        "name": "leaf.txt",
+        "size": 6,
+        "type": "text/plain",
+      },
+      "revision": 16,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "changeId": "file-1",
+    "content": "QSBsZWFm",
+    "field": "Photo",
+    "name": "leaf.txt",
+    "record": "r_sencha",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`45 add_comment_file 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "comment": "c_new2",
+      "file": {
+        "id": "x_new3",
+        "name": "bill.txt",
+        "size": 4,
+        "type": "text/plain",
+      },
+      "revision": 17,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "content": "NC41MA==",
+    "name": "bill.txt",
+    "record": "r_sencha",
+    "replyTo": "{comment}",
+    "table": "Teas",
+    "text": "See",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`46 run_workflow 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "at": "{time}",
+      "id": "n_new1",
+      "problem": null,
+      "records": 1,
+      "steps": [
+        {
+          "says": "Change 1 record in Teas",
+          "step": "s_new2",
+        },
+      ],
+      "took": 0,
+      "waiting": 0,
+      "workflow": "w_sold",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "records": [
+      "r_sencha",
+    ],
+    "workflow": "Sold out",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`47 export_excel 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "excel": "{excel}",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{cups}",
+    "table": "Cups",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`48 make_webhook 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "address": "http://localhost:4500/v1/hooks/{base}/w_hook/{new token}",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "workflow": "Delivery",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`49 set_secret_header 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "connections": [
+        {
+          "allowed": true,
+          "app": "slack",
+          "host": "{host}",
+          "name": "Sales",
+        },
+      ],
+      "headers": [
+        {
+          "host": "{host}",
+          "name": "Authorization",
+        },
+      ],
+      "webhooks": [
+        {
+          "created": "{time}",
+          "workflow": "w_hook",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "host": "{host}",
+    "name": "Authorization",
+    "value": "Bearer hidden",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`50 set_connection 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "connections": [
+        {
+          "allowed": true,
+          "app": "slack",
+          "host": "{host}",
+          "name": "Sales",
+        },
+        {
+          "allowed": true,
+          "app": "slack",
+          "host": "{host}",
+          "name": "Stock",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "address": "http://{host}/services/T0/B0/y",
+    "app": "slack",
+    "base": "{base}",
+    "name": "Stock",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`51 remove_connection 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "connections": [
+        {
+          "allowed": true,
+          "app": "slack",
+          "host": "{host}",
+          "name": "Stock",
+        },
+      ],
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "name": "Sales",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`52 add_change_webhook 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "hook": "l_new1",
+      "secret": "whsec_{secret}",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "address": "http://{host}/more",
+    "base": "{base}",
+    "kinds": [
+      "deleted",
+    ],
+    "table": "Cups",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`53 remove_change_webhook 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {},
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "hook": "{hook}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`54 run_ai_field 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "asked": 2,
+      "mostADay": 0,
+      "usedToday": 0,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "field": "Summary",
+    "records": [
+      "r_sencha",
+      "r_assam",
+    ],
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`55 ai_waiting 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "fields": [
+        {
+          "field": "f_sum",
+          "problems": [],
+          "table": "t_teas",
+          "waiting": [
+            "r_sencha",
+            "r_assam",
+          ],
+        },
+      ],
+      "isOn": true,
+      "mostADay": 0,
+      "usedToday": 0,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`56 cancel_ai 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "canceled": 2,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "field": "Summary",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`57 mark_notifications_read 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "unread": 0,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "all": true,
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`58 set_notification_settings 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "email": true,
+      "off": [
+        "comment",
+      ],
+      "sendsMail": true,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "off": [
+      "comment",
+    ],
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`59 watch_record 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "watching": true,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "record": "r_sencha",
+    "table": "Teas",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`60 share_view 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "address": "http://localhost:4500/#view/{new token}",
+      "created": "{time}",
+      "csv": false,
+      "embed": "http://localhost:4500/embed/#view/{new token}",
+      "hasPassword": true,
+      "id": "l_new1",
+      "madeBy": "ann",
+      "name": "Teas: All records",
+      "table": "t_teas",
+      "view": "{view}",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "password": "open sesame",
+    "table": "Teas",
+    "view": "{view}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`61 change_view_link 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "address": "http://localhost:4500/#view/{token}",
+      "created": "{time}",
+      "csv": false,
+      "embed": "http://localhost:4500/embed/#view/{token}",
+      "ends": "{time}",
+      "hasPassword": false,
+      "id": "{link}",
+      "madeBy": "ann",
+      "name": "Teas: All records",
+      "table": "t_teas",
+      "view": "{view}",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "csv": false,
+    "ends": "2099-01-31T17:00:00Z",
+    "link": "{link}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`62 remove_view_link 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "removed": "{link}",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "link": "{link}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`63 add_synced_table 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "records": 6,
+      "revision": 2,
+      "table": "t_new1",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{shelf}",
+    "keeps": true,
+    "name": "More",
+    "view": {
+      "base": "{base}",
+      "table": "Teas",
+      "view": "{view}",
+    },
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`64 change_synced_table 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "updated": "{time}",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{shelf}",
+    "keeps": true,
+    "table": "{filled}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`65 update_synced_table 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "table": "{filled}",
+      "updated": "{time}",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{shelf}",
+    "table": "{filled}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`66 set_form_password 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "form": "m_ask",
+      "hasPassword": true,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "form": "Ask",
+    "password": "open sesame",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`67 restore_version 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "change": "h_new1",
+      "revision": 19,
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+    "changeId": "restore-1",
+    "revision": 1,
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
+
+exports[`68 read_base 1`] = `
+{
+  "http": {
+    "cache": "no-store",
+    "said": {
+      "dashboards": [],
+      "forms": [
+        {
+          "address": "http://localhost:4500/#form/{base}/m_ask",
+          "embedAddress": "http://localhost:4500/form/{base}/m_ask",
+          "hasPassword": true,
+          "id": "m_ask",
+          "intro": "",
+          "name": "Ask",
+          "open": true,
+          "questions": [
+            {
+              "field": "Name",
+              "required": true,
+            },
+            {
+              "field": "Photo",
+              "required": false,
+              "takes": "any",
+            },
+          ],
+          "table": "Teas",
+          "thanks": "Thank you. Your answers are in.",
+        },
+      ],
+      "mayEdit": true,
+      "people": [
+        {
+          "id": "usr_0002",
+          "name": "ann",
+        },
+        {
+          "id": "usr_0006",
+          "name": "ben",
+        },
+        {
+          "id": "usr_0008",
+          "name": "cy",
+        },
+      ],
+      "revision": 19,
+      "tables": [
+        {
+          "fields": [
+            {
+              "id": "f_name",
+              "kind": "text",
+              "name": "Name",
+            },
+            {
+              "decimals": 0,
+              "format": "plain",
+              "id": "f_left",
+              "kind": "number",
+              "name": "Left",
+            },
+            {
+              "id": "f_kind",
+              "kind": "choice",
+              "name": "Kind",
+              "options": [
+                "Green",
+                "Black",
+              ],
+            },
+            {
+              "id": "f_photo",
+              "kind": "files",
+              "name": "Photo",
+            },
+            {
+              "ai": {
+                "prompt": "Sum up {Name}",
+                "when": "hand",
+              },
+              "id": "f_sum",
+              "kind": "text",
+              "name": "Summary",
+            },
+          ],
+          "id": "t_teas",
+          "name": "Teas",
+          "records": 4,
+          "views": [
+            {
+              "id": "{view}",
+              "kind": "grid",
+              "name": "All records",
+            },
+          ],
+        },
+      ],
+      "title": "Tea house",
+      "workflows": [
+        {
+          "id": "w_sold",
+          "name": "Sold out",
+          "on": true,
+          "steps": [
+            {
+              "id": "s_new1",
+              "kind": "set",
+              "values": {
+                "Left": 0,
+              },
+            },
+          ],
+          "table": "Teas",
+          "when": "pressed",
+        },
+        {
+          "id": "w_hook",
+          "name": "Delivery",
+          "on": true,
+          "steps": [
+            {
+              "id": "s_new2",
+              "kind": "add",
+              "table": "Teas",
+              "values": {
+                "Name": {
+                  "text": "{hook.name}",
+                },
+              },
+            },
+          ],
+          "table": "Teas",
+          "when": "webhook",
+        },
+      ],
+      "yourRole": "owner",
+    },
+    "status": 200,
+    "type": "application/json",
+  },
+  "input": {
+    "base": "{base}",
+  },
+  "mcp": {
+    "content": "the same as text",
+    "id": 1,
+    "jsonrpc": "2.0",
+    "status": 200,
+    "structuredContent": "the same as over HTTP",
+    "type": "application/json",
+  },
+}
+`;
