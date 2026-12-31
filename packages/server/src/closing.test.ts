@@ -1,9 +1,11 @@
 /** `close()` while something is going on, for programs that have the server in their own. */
+import { execFile } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
 import { openStore, type Settings } from './index.ts'
@@ -76,3 +78,31 @@ test('a server far away that never answers holds it up for ten seconds, and no l
   expect((await next.ask('GET', `/${id}`)).said.revision).toBe(0)
   await next.close()
 }, 30_000)
+
+/** As a program does it that has the package. */
+const program = `
+const [index, crewAt, url, origin] = process.argv.slice(1)
+const { createTables, openStore } = await import(index),
+  { crew } = await import(crewAt),
+  team = crew(origin),
+  ann = team.join('ann'),
+  { app } = createTables({ database: await openStore({ url }), origin, people: team.people })
+const made = await app.request('/api/bases', {
+  method: 'POST',
+  headers: { Cookie: ann.cookie, Origin: origin, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ title: 'Studio' }),
+})
+console.log(made.status)
+`
+test('a program that never closes ends by itself when it has nothing left to do', async () => {
+  const { url, remove } = await testDatabase()
+  closing.push(remove)
+  const at = (file: string) => new URL(file, import.meta.url).href
+  // The pool lets go of a connection after ten seconds that nobody uses it. It rejects if the time is up.
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    ['--input-type=module', '--eval', program, at('./index.ts'), at('./crew.ts'), url, origin],
+    { timeout: 40_000 },
+  )
+  expect(stdout.trim()).toBe('200')
+}, 60_000)

@@ -16,6 +16,8 @@ nothing to do for an upgrade. To go back, start 0.10.0 with the same database.
   `mine.all('*', (c) => app.fetch(c.req.raw, c.env))`. `c.env` tells visitors apart.
 - **In your own server**, `@agent-tables/server/effect` is new, for programs with Effect. Everything else in
   `@agent-tables/server` keeps its name and its promises.
+- **In your own program**, `close()` takes 15 seconds at most when something hangs. A program that never calls it ends by
+  itself once it has nothing left to do, now also with the built-in database.
 - **In your own pages**, what `LiveBase` or `MemoryBase` could not do fails with a `NotDone`. It is an `Error` with the
   same message, so `instanceof Error` and `error.message` work as before. Do not compare `error.name` with `'Error'`.
   `error.status` is new.
