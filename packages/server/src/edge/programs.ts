@@ -10,14 +10,13 @@ import {
   type Tool,
   type ToolResult,
 } from '@agent-kit/product/effect'
-import { loosely } from '@agent-tables/engine/schema'
 import { Effect, Result, Schema } from 'effect'
 import manifest from '../../package.json' with { type: 'json' }
-import { broken, Elsewhere } from '../actions/action.ts'
+import { broken, Elsewhere, onlyReads } from '../actions/action.ts'
 import { actions } from '../actions/index.ts'
-import { Invalid, NotAllowed } from '../data/refusals.ts'
-import { mayOnlyRead } from '../rules/people.ts'
-import { bodyOf, checked, notJson, parsed, Sent, tooLarge } from './answers.ts'
+import { inputIn, notJson } from '../actions/reading.ts'
+import { Invalid } from '../data/refusals.ts'
+import { bodyOf, Sent, tooLarge } from './answers.ts'
 import { Entrance } from './doors.ts'
 import { panel } from './panel.ts'
 
@@ -82,7 +81,7 @@ export const makeTables = <const Actions extends readonly Action<unknown>[]>(all
     refusals: {
       ...{ tooLarge, notJson, broken, json: bodyOf },
       invalid: (problems) => new Invalid({ message: problemText(problems) }),
-      scope: () => new NotAllowed({ message: mayOnlyRead }),
+      scope: () => onlyReads,
       tool: (refusal, action) => refusedTool(refusal, action?.kit !== false),
     },
   })
@@ -97,8 +96,6 @@ const textFields = new Set([
 ])
 const inQuery = (query: Readonly<Record<string, string>>) =>
   Object.fromEntries(Object.entries(query).map(([name, text]) => [name, textFields.has(name) ? text : valueIn(text)]))
-const inBody = (text: string) =>
-  Effect.flatMap(parsed(text), (given) => checked(loosely(Schema.Record(Schema.String, Schema.Unknown))(given)))
 
 /** Gives a route of the product the body that was held to its limit. */
 const fromSent = <R>({ handler, ...route }: Route<R>): Route<R | Sent> => ({
@@ -110,7 +107,7 @@ export const programRoutes = actionRoutes(tables, {
   path: '/v1',
   by: () => Entrance,
   given: ({ query, text }, { method }) =>
-    method === 'GET' ? Effect.succeed(inQuery(query)) : Effect.flatMap(text, inBody),
+    method === 'GET' ? Effect.succeed(inQuery(query)) : Effect.flatMap(text, inputIn),
 }).map(fromSent)
 
 const isSimple = (field: unknown) =>

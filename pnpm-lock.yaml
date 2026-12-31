@@ -62,15 +62,9 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.3
         version: 4.2.3(effect@4.2.3)(redis@6.4.0(@opentelemetry/api@1.9.1))
-      '@hono/node-server':
-        specifier: ^2.1.13
-        version: 2.1.13(hono@5.0.5)
       effect:
         specifier: 4.2.3
         version: 4.2.3
-      hono:
-        specifier: 5.0.5
-        version: 5.0.5
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -102,10 +96,6 @@ importers:
       effect:
         specifier: 4.2.3
         version: 4.2.3
-    devDependencies:
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
 
   packages/react:
     dependencies:
@@ -142,18 +132,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: 1.25.0
         version: 1.25.0(zod@4.6.7)
-      '@hono/node-server':
-        specifier: ^2.1.13
-        version: 2.1.13(hono@5.0.5)
-      '@modelcontextprotocol/server':
-        specifier: 2.6.0
-        version: 2.6.0
       effect:
         specifier: 4.2.3
         version: 4.2.3
-      hono:
-        specifier: 5.0.5
-        version: 5.0.5
       nodemailer:
         specifier: 11.1.0
         version: 11.1.0
@@ -164,9 +145,6 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.6.0
         version: 2.6.0
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
 
 packages:
 
@@ -407,12 +385,6 @@ packages:
   '@electric-sql/pglite@0.6.4':
     resolution: {integrity: sha512-iRuBmkwJ0/vjJ9YQDJC1kk5s1eZI+hiNE9bvLXF7FaO0nvLyYc31l4sek+oDmBkBYz8rJp/XK6gg3SnTdNs0vQ==}
 
-  '@hono/node-server@2.1.13':
-    resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      hono: ^4 || ^5.0.0-0
-
   '@jitl/quickjs-ffi-types@0.32.0':
     resolution: {integrity: sha512-v9T+GQpmk43VDJ7d72sf0Nexhk+ArvtUihW27dy7lqAl0zBObFKtSBBIm5RBjwIhE8VwsPPm9PNuvPvNqLWUEg==}
 
@@ -447,10 +419,6 @@ packages:
 
   '@modelcontextprotocol/core@2.6.0':
     resolution: {integrity: sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==}
-    engines: {node: '>=20'}
-
-  '@modelcontextprotocol/server@2.6.0':
-    resolution: {integrity: sha512-pNAHpwuJ7EhB70XxG3EQOiRSe7/LMA70OaHzK38xnoUaSl/tVxTlqE2OR3fHDcwJsPyS6wNqLMlT4pvWiG7iFg==}
     engines: {node: '>=20'}
 
   '@opentelemetry/api@1.9.1':
@@ -907,10 +875,6 @@ packages:
   gensync@1.0.0-beta.2:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
     engines: {node: '>=6.9.0'}
-
-  hono@5.0.5:
-    resolution: {integrity: sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw==}
-    engines: {node: '>=22.12.0'}
 
   import-meta-resolve@4.2.0:
     resolution: {integrity: sha512-Iqv2fzaTQN28s/FwZAoFq0ZSs/7hMAHJVX+w8PZl3cY19Pxk6jFFalxQoIfW2826i/fDLXv8IiEZRIT0lDuWcg==}
@@ -1537,10 +1501,6 @@ snapshots:
 
   '@electric-sql/pglite@0.6.4': {}
 
-  '@hono/node-server@2.1.13(hono@5.0.5)':
-    dependencies:
-      hono: 5.0.5
-
   '@jitl/quickjs-ffi-types@0.32.0': {}
 
   '@jitl/quickjs-wasmfile-debug-asyncify@0.32.0':
@@ -1586,12 +1546,6 @@ snapshots:
 
   '@modelcontextprotocol/core@2.6.0':
     dependencies:
-      zod: 4.6.7
-
-  '@modelcontextprotocol/server@2.6.0':
-    dependencies:
-      '@modelcontextprotocol/core': 2.6.0
-      '@opentelemetry/api': 1.9.1
       zod: 4.6.7
 
   '@opentelemetry/api@1.9.1': {}
@@ -1869,8 +1823,6 @@ snapshots:
     optional: true
 
   gensync@1.0.0-beta.2: {}
-
-  hono@5.0.5: {}
 
   import-meta-resolve@4.2.0: {}
 

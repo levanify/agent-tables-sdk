@@ -1,7 +1,7 @@
 import type { RawEdit } from '@agent-tables/engine'
 import { stored } from '@agent-tables/engine/schema'
 import { Schema } from 'effect'
-import { type Said, type Server, said } from './share-setup.ts'
+import { type Said, type Server, said } from './share-setup.testing.ts'
 
 /** Ann's base for reports, with a table that is filled from the big deals. */
 export const report = async (server: Server, settings: object = {}) => {

@@ -160,8 +160,6 @@ test('everything belongs to a base, and so to its organization, and goes with it
   expect(rows.map(({ name }) => name).toSorted()).toEqual(outside)
 })
 
-/** Only their types are still used, by what has not moved. */
-const gone = ['bases.ts', 'crowd.ts', 'files.ts', 'open-bases.ts', 'trail.ts', 'data/old-tables.ts']
 /** Whoever else needs to write in one of these asks its owner, so that its rules are in one file. */
 const owners: Readonly<Record<string, readonly string[]>> = {
   bases: ['services/catalog.ts', 'services/changes.ts', 'services/crowd.ts'],
@@ -197,7 +195,7 @@ const owners: Readonly<Record<string, readonly string[]>> = {
 test('each table is written in one place', () => {
   const found: Record<string, string[]> = {}
   for (const file of readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' })) {
-    if (!file.endsWith('.ts') || file.endsWith('.test.ts') || gone.includes(file)) continue
+    if (!file.endsWith('.ts') || file.endsWith('.test.ts') || file === 'store.ts') continue
     const text = readFileSync(join(import.meta.dirname, file), 'utf8')
     for (const [, table = ''] of text.matchAll(/\b(?:INSERT(?: OR \w+)? INTO|UPDATE|DELETE FROM)\s+([a-z_]+)/g))
       found[table] = [...new Set([...(found[table] ?? []), file])].toSorted()

@@ -1,5 +1,5 @@
 /** Everything that this server is told from outside. README.md explains each setting. */
-import { bucketFrom, readMaps } from '@agent-tables/server'
+import { bucketFrom } from '@agent-tables/server'
 import { Config, Effect, Schema } from 'effect'
 
 /** A setting that is wrong. The message names it, and never says its value. */
@@ -68,8 +68,7 @@ export const readSettings = Effect.gen(function* () {
     // Taken from the organization of a base for each answer, where Agent Access counts credits.
     aiCredits = yield* whole('AI_CREDITS', said.AI_CREDITS, 0, 0),
     // How many stand in front, so that tries and uploads are counted for each visitor and not for the proxy.
-    proxies = yield* whole('PROXIES', said.PROXIES, 0, 0),
-    maps = yield* allowed(() => readMaps(said.MAP_TILES, said.MAP_CREDIT))
+    proxies = yield* whole('PROXIES', said.PROXIES, 0, 0)
   if ((said.SMTP_URL === '') !== (said.MAIL_FROM === ''))
     return yield* wrong('Set both SMTP_URL and MAIL_FROM, or neither')
   if (said.LINK_SECRET !== '' && said.LINK_SECRET.length < 32)
@@ -84,7 +83,9 @@ export const readSettings = Effect.gen(function* () {
     /** Where the data is without a server, and what is kept beside it. Undefined is the usual place. */
     folder: said.DATABASE || undefined,
     database: { url: said.DATABASE_URL || undefined, pool, sqliteFile: said.SQLITE_FILE || undefined },
-    ...{ bucket, fileLimits, proxies, maps },
+    ...{ bucket, fileLimits, proxies },
+    /** Pictures for maps. `readMaps` says whether they can be used. */
+    map: { tiles: said.MAP_TILES, credit: said.MAP_CREDIT },
     /** What addresses of shared views are made with. Undefined for one that is kept beside the database. */
     linkSecret: said.LINK_SECRET || undefined,
     /** Hosts that workflows may send records to, such as SEND_TO=hooks.example.com,localhost:9000 */

@@ -7,11 +7,18 @@ nothing to do for an upgrade. To go back, start 0.10.0 with the same database.
   refused one. Edits that waited were dropped when somebody left a base at that moment. Both are sent again now.
 - **Fixed:** an edit that was saved while an undo ran could not be undone. After one lost request the page went on saying that
   it was not connected.
+- **Fixed:** an email that the mail server took while Agent Tables was stopping was sent once more after the restart.
 - A form that could not be sent says why.
-- **In your own server**, `@agent-tables/server/effect` is new, for programs with Effect. Everything in
+- **In your own server**, `app` of `createTables` is no longer an app of Hono. It has `fetch`, `request` and `routes`. If you
+  added pages with `app.get` or `app.use`, answer those addresses yourself and give all others to `app.fetch(request)`.
+- **In your own server**, `database` has to be what `openStore` gave, and not an object of your own around it.
+- **In your own pages**, an edit that `LiveBase` could not make fails with a `NotDone`. It is an `Error` with the same
+  message, and has the `status` too.
+- **In your own server**, `@agent-tables/server/effect` is new, for programs with Effect. Everything else in
   `@agent-tables/server` keeps its name and its promises.
 - **In your own program**, `excelIn`, `excelOf` and `excelOfBase` of `@agent-tables/engine` are new: what `readExcel`,
-  `writeExcel` and `writeBaseExcel` do, as effects. What the engine checks input with are schemas of Effect and no longer of Zod.
+  `writeExcel` and `writeBaseExcel` do, as effects. What the engine checks input with are schemas of Effect and
+  no longer of Zod, so what is stored wrongly gives an `Error` and no `ZodError`. Some lists have the type `readonly` now.
 
 # 0.10.0
 

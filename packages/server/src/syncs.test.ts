@@ -2,7 +2,7 @@ import type { RawEdit } from '@agent-tables/engine'
 import { keeping, stored } from '@agent-tables/engine/schema'
 import { Schema } from 'effect'
 import { describe, expect, test, vi } from 'vitest'
-import { hour, minute, said, second, setUp } from './share-setup.ts'
+import { hour, minute, said, second, setUp } from './share-setup.testing.ts'
 import { deal, report, status } from './syncs.testing.ts'
 
 describe('a synced table', () => {

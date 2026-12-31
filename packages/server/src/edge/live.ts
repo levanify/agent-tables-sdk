@@ -1,19 +1,17 @@
 /** The line on which a page hears what others do. */
 import { People } from '@agent-access/client/effect'
 import { events, type ServerEvent } from '@agent-kit/product/effect'
-import type { LiveEvent } from '@agent-tables/engine'
 import { Cause, Effect, Stream } from 'effect'
-import { personOf } from '../rules/people.ts'
-import { Rooms, type Who } from '../services/live.ts'
-import { on } from './answers.ts'
-import { Person } from './doors.ts'
-import { base, revisionIn } from './page-routes.ts'
+import { hear } from '../actions/page/live.ts'
+import { on, part } from './answers.ts'
 
-const written = (event: LiveEvent): ServerEvent => ({
+interface Heard {
+  readonly event: object
+  readonly revision?: number
+}
+const written = ({ event, revision }: Heard): ServerEvent => ({
   data: JSON.stringify(event),
-  // After "anew" the page has the base at that revision or later, and hears the rest from here on.
-  ...(event.kind === 'changed' ? { id: String(event.change.revision) } : {}),
-  ...(event.kind === 'anew' ? { id: String(event.revision) } : {}),
+  ...(revision === undefined ? {} : { id: String(revision) }),
 })
 export const liveRoute = on(
   'GET',
@@ -21,13 +19,13 @@ export const liveRoute = on(
   Effect.fnUntraced(function* (ask) {
     const { request, header, query } = ask,
       people = yield* People
-    const who: Who = {
+    const heard = yield* hear({
+      base: part(ask, 'id'),
+      // A browser that connects again says which change it had last.
+      after: header('Last-Event-ID') ?? query.after ?? 0,
       session: header('Cookie') ?? '',
-      now: Effect.map(people.who(request), (identity) => (identity === null ? undefined : personOf(identity))),
-    }
-    // A browser that connects again says which change it had last.
-    const after = yield* revisionIn(header('Last-Event-ID') ?? query.after ?? 0),
-      heard = (yield* Rooms).join(who, yield* Person, base(ask), after)
+      now: people.who(request),
+    })
     const said = heard.pipe(
       Stream.map(written),
       Stream.catchCause((cause) =>

@@ -7,17 +7,15 @@ import { People } from '@agent-access/client/effect'
 import { httpApp, type Route, respond, route, within } from '@agent-kit/product/effect'
 import { Effect } from 'effect'
 import { outward } from '../actions/action.ts'
+import { leave } from '../actions/page/live.ts'
 import { refuse } from '../data/refusals.ts'
-import { mayBeFramed } from '../rules/framing.ts'
-import { Rooms } from '../services/live.ts'
 import { again, answered, bodyOf, held, part, type Question } from './answers.ts'
 import * as doors from './doors.ts'
+import { mayBeFramed } from './framing.ts'
 import { liveRoute } from './live.ts'
 import { mcp } from './mcp.ts'
-import { formRoutes, hookRoute, viewRoutes } from './open-routes.ts'
-import { baseRoutes, changeRoutes, meRoute, personRoutes, recordRoutes } from './page-routes.ts'
+import { hookRoute, meRoute, personRoutes, visitorRoutes } from './page-routes.ts'
 import { openApi, programRoutes, tables } from './programs.ts'
-import { shareRoutes, workflowRoutes } from './work-routes.ts'
 
 const securityHeaders = (origin: string) => ({
   'Cross-Origin-Resource-Policy': 'same-origin',
@@ -60,8 +58,7 @@ const signingIn = Effect.fnUntraced(function* (ask: Question) {
   const mine = isBelow(url.pathname, '/access') ? yield* Effect.result(held(ask, 64 * 1024)) : undefined
   if (mine?._tag === 'Failure') return Response.json(bodyOf(mine.failure), { status: 413 })
   const reply = yield* people.handle(mine === undefined ? request : again(ask, mine.success))
-  if (reply?.status === 303 && url.pathname === '/access/signout')
-    yield* (yield* Rooms).signedOut(ask.header('Cookie') ?? '')
+  if (reply?.status === 303 && url.pathname === '/access/signout') yield* leave(ask.header('Cookie') ?? '')
   return reply
 })
 const notOurs = () =>
@@ -108,10 +105,6 @@ const plain = <R>({ handler, ...rest }: Route<R>): Route<R> => ({
   handler: (ask) => answered(ask, handler(ask)),
 })
 
-const pageRoutes = [
-  ...[...personRoutes, ...baseRoutes, ...changeRoutes, ...recordRoutes],
-  ...[...workflowRoutes, ...shareRoutes, liveRoute],
-]
 /** `origin` is the address people open, such as https://tables.example.com. `pages` are files that everybody may load. */
 export function tablesApp(origin: string, pages: readonly Route[] = []) {
   const headers = securityHeaders(origin)
@@ -119,8 +112,8 @@ export function tablesApp(origin: string, pages: readonly Route[] = []) {
     ...within('', mcpDoor, [mcp]).map(plain),
     ...[unkept(hookRoute), unkept(openApi(origin))],
     ...within('', doors.agent, programRoutes).map(unkept),
-    ...[...formRoutes, ...viewRoutes, meRoute],
-    ...within('', doors.page, pageRoutes).map(plain),
+    ...[...visitorRoutes, meRoute],
+    ...within('', doors.page, [...personRoutes, liveRoute]).map(plain),
     ...pages,
   ]
   return httpApp({

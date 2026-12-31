@@ -2,7 +2,7 @@
 import { action, type Reply, refusal } from '@agent-kit/product/effect'
 import { type Fields, inputOf } from '@agent-tables/engine/schema'
 import { Cause, Context, Effect, Exit, Option, Schema } from 'effect'
-import { type Fails, type Outage, refusals, refuse } from '../data/refusals.ts'
+import { type Fails, NotAllowed, type Outage, refusals } from '../data/refusals.ts'
 import { type Agent as AgentShape, mayOnlyRead } from '../rules/people.ts'
 import { printOf } from '../rules/tokens.ts'
 import { Crowd } from '../services/crowd.ts'
@@ -24,6 +24,8 @@ export class Elsewhere extends Schema.TaggedError<Elsewhere, { readonly brand: u
 export class Broken extends refusal<Broken>()('Broken', { status: 500, code: 'broken' }) {
   readonly anywhere = true
 }
+/** What an agent hears that may only read, and wants to change something. */
+export const onlyReads = new NotAllowed({ message: mayOnlyRead })
 export const broken = new Broken({ message: 'Something went wrong here. Try again' })
 
 const logged = Effect.fnUntraced(function* (error: unknown) {
@@ -126,7 +128,7 @@ export function act<
           const agent = yield* Agent
           // An import that only says what it would do changes nothing.
           const isLook = scope === 'read' || ('preview' in asked && asked.preview === true)
-          if (!isLook && !agent.mayEdit) return yield* refuse('not_allowed', mayOnlyRead)
+          if (!isLook && !agent.mayEdit) return yield* onlyReads
           if ('base' in asked && typeof asked.base === 'string') yield* (yield* Crowd).load(asked.base)
           return yield* run('changeId' in asked && asked.changeId !== undefined ? ownId(name, asked) : asked, agent)
         }),

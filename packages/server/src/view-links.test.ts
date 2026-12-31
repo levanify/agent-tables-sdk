@@ -3,7 +3,7 @@ import { keeping, stored } from '@agent-tables/engine/schema'
 import { Schema } from 'effect'
 import { describe, expect, test } from 'vitest'
 import { mayBeFramed } from './index.ts'
-import { hour, minute, type Said, type Server, said, setUp } from './share-setup.ts'
+import { hour, minute, type Said, type Server, said, setUp } from './share-setup.testing.ts'
 
 describe('a link to a view', () => {
   const tokenIn = (link: Said) => /#view\/(.+)$/.exec(String(link.address))?.[1] ?? 'none'

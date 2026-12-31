@@ -4,8 +4,8 @@ import { Database as DatabaseService } from '@agent-kit/database/effect'
 import { testDatabase } from '@agent-kit/database/testing'
 import { Effect, Layer } from 'effect'
 import { afterEach } from 'vitest'
-import type { Clock } from './clock.ts'
-import { type Settings, tablesOn } from './effect.ts'
+import type { Clock } from './server.ts'
+import { type Settings, tablesOn } from './server.ts'
 import { type Database, openStore } from './store.ts'
 
 export { testDatabase }

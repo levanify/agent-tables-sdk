@@ -16,6 +16,7 @@ import {
   request,
   undoOf,
 } from '@agent-tables/engine'
+import { doAll } from './do-all.ts'
 import { type BaseHost, type BaseView, type FileHome, newId } from './host.ts'
 import { heldHere } from './local-file.ts'
 import { NotDone } from './send.ts'
@@ -81,7 +82,7 @@ export class MemoryBase implements BaseHost {
   }
   #tell(): void {
     this.#view = this.#look()
-    for (const listener of this.#listeners) listener()
+    doAll(this.#listeners)
   }
   readonly say = (message: string): void => {
     this.#notices = [...this.#notices.slice(-3), { id: newId(), message: sayHeard(message) }]
@@ -127,9 +128,9 @@ export class MemoryBase implements BaseHost {
     this.#undone = []
     this.#keep(base)
   }
-  readonly press = (id: string, records: readonly string[]): Promise<void> => {
+  readonly press = async (id: string, records: readonly string[]): Promise<void> => {
     const problem = this.#press(id, records)
-    return problem === undefined ? Promise.resolve() : Promise.reject(new NotDone({ status: 0, message: problem }))
+    if (problem !== undefined) await Promise.reject(new NotDone({ status: 0, message: problem }))
   }
   /** Runs a workflow by hand, or gives the reason why not. */
   #press(id: string, records: readonly string[]): string | undefined {
@@ -149,9 +150,8 @@ export class MemoryBase implements BaseHost {
   #keep(base: Base): void {
     this.#base = base
     this.#revision++
-    this.#tell()
     const { people: _people, ...saved } = base
-    this.#changed(saved)
+    doAll([() => this.#tell(), () => this.#changed(saved)])
   }
   readonly undo = async (): Promise<void> => this.#step('undo')
   readonly redo = async (): Promise<void> => this.#step('redo')

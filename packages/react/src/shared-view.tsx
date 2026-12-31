@@ -4,6 +4,7 @@ import { Effect, Result, Schema } from 'effect'
 import type { ReactNode } from 'react'
 import { mapTiles, onePass } from './answers.ts'
 import { actOn } from './cells/input.tsx'
+import { doAll, unheard } from './do-all.ts'
 import { Around } from './editor/around.tsx'
 import { RecordPanel } from './editor/record-panel.tsx'
 import { itsOpened, useEditor } from './editor/state.ts'
@@ -95,6 +96,7 @@ export class VisitedView implements BaseHost {
   })
   /** Asks again and again, but not for a page in the background, which nobody sees. */
   readonly #lookAgain = Effect.suspend(() => (document.hidden ? Effect.void : this.#read)).pipe(
+    Effect.catchDefect((error) => Effect.sync(() => unheard(error))),
     Effect.delay('20 seconds'),
     Effect.repeat({ while: () => this.#problem === undefined }),
   )
@@ -124,7 +126,7 @@ export class VisitedView implements BaseHost {
   }
   #tell(): void {
     this.#view = this.#look()
-    for (const listener of this.#listeners) listener()
+    doAll(this.#listeners)
   }
   /** Addresses cannot say more than the link itself, so the pass goes with them. */
   #with(path: string, more: readonly string[] = []): string {

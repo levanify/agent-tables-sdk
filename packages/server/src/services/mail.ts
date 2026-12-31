@@ -15,9 +15,11 @@ export function smtpMail(url: string, from: string): Mail {
     disableFileAccess: true,
     disableUrlAccess: true,
   })
-  return ({ to, subject, text }) =>
-    transport
-      .sendMail({
+  // What is wrong with the message itself rejects too.
+  return (message) =>
+    Promise.try(() => {
+      const { to, subject, text } = message
+      return transport.sendMail({
         from,
         // As an object it is one address, whatever is in it.
         to: { name: '', address: to },
@@ -26,7 +28,7 @@ export function smtpMail(url: string, from: string): Mail {
         // Asks programs that answer by themselves not to.
         headers: { 'Auto-Submitted': 'auto-generated' },
       })
-      .then(() => undefined)
+    }).then(() => undefined)
 }
 
 /** What it said is not kept, because it can name the account that sends. */

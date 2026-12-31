@@ -7,6 +7,7 @@ import {
   find,
   findRecords,
   hows,
+  isRefusal,
   mayChange,
   replaced,
   replacingEdits,
@@ -69,10 +70,9 @@ export const recordActions = [
       const now = yield* (yield* Bases).open(actor, base)
       const unavailable = refuse('not_there', 'Record unavailable')
       if (!Object.hasOwn(now.base.tables, table)) return yield* unavailable
-      const { records } = yield* orRefuse(describeRecords(now.base, { table, ids: [record] }, 0, 1)).pipe(
-        Effect.catch(() => unavailable),
-      )
-      const [found] = records
+      const described = describeRecords(now.base, { table, ids: [record] }, 0, 1)
+      if (isRefusal(described)) return yield* unavailable
+      const [found] = described.records
       return found === undefined ? yield* unavailable : { base, table, revision: now.revision, record: found }
     }),
   }),

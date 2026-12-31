@@ -20,6 +20,23 @@ test('messages change the part, and what commands find comes back as messages', 
   await vi.waitFor(() => expect(page.get(part)).toEqual(['a!', 'b!']))
   expect(seen).toEqual([['a!'], ['a!', 'b!']])
 })
+test('a command is carried out, also after a listener or a command that throws', async () => {
+  const page = newPage(),
+    done: string[] = [],
+    two: Update<readonly string[], Message, Command> = (model, message) =>
+      message.is === 'ask'
+        ? [[...model, message.what], ['bad', message.what].map((what): Command => ({ do: 'look', what }))]
+        : [model, []],
+    part = program<readonly string[], Message, Command>([], two, ({ what }) => {
+      if (what === 'bad') throw new Error('No such command')
+      return Effect.sync(() => void done.push(what))
+    })
+  page.subscribe(part, () => {
+    throw new Error('A listener failed')
+  })
+  expect(() => page.set(part, { is: 'ask', what: 'a' })).toThrow('A listener failed')
+  expect(done).toEqual(['a'])
+})
 test('what runs beside a part ends when nobody shows it any more', async () => {
   const page = newPage(),
     ended = vi.fn(),
