@@ -1,5 +1,6 @@
 import { say } from '@agent-tables/react'
-import { type FormEvent, type ReactNode, useState } from 'react'
+import { useCopied } from '@agent-tables/react/beside'
+import type { FormEvent, ReactNode } from 'react'
 
 export { sayWhen as when, useAction } from '@agent-tables/react'
 
@@ -55,23 +56,13 @@ export const Wrong = ({ error }: { readonly error: string | undefined }): ReactN
   )
 
 export function CopyField({ label, value }: { readonly label: string; readonly value: string }): ReactNode {
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopied()
   return (
     <label className="ao-field">
       {label}
       <span className="aw-row">
         <input className="ao-input" readOnly value={value} onFocus={(event) => event.currentTarget.select()} />
-        <button
-          type="button"
-          className="ao-press"
-          data-look="plain"
-          onClick={() =>
-            void navigator.clipboard.writeText(value).then(
-              () => setCopied(true),
-              () => undefined,
-            )
-          }
-        >
+        <button type="button" className="ao-press" data-look="plain" onClick={() => copy(value)}>
           {copied ? say('Copied') : say('Copy')}
         </button>
       </span>

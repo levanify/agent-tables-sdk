@@ -2,10 +2,13 @@ import { loosely, wrongWith } from '@agent-tables/engine/schema'
 import { Effect, Result, Schema } from 'effect'
 
 /** Nothing came back. The message is what the browser says about it. */
-export class NoConnection extends Schema.TaggedError<NoConnection>()('NoConnection', { message: Schema.String }) {}
-/** The server said no, or something that this page cannot read. The message is for people. */
-export class NotDone extends Schema.TaggedError<NotDone>()('NotDone', {
-  /** 0 if nothing came back. */
+export class NoConnection extends Schema.TaggedError<NoConnection, { readonly brand: unique symbol }>()(
+  'NoConnection',
+  { message: Schema.String },
+) {}
+/** Something that a person asked for and that did not happen. The message is for people. */
+export class NotDone extends Schema.TaggedError<NotDone, { readonly brand: unique symbol }>()('NotDone', {
+  /** What the server answered. 0 if nothing came back, or if it had no part in it. */
   status: Schema.Finite,
   message: Schema.String,
 }) {}
