@@ -2,6 +2,7 @@ import { Database, type DatabaseError } from '@agent-kit/database/effect'
 import { type Change, goneIn, isAbout, type Put, readChange, touchedIn } from '@agent-tables/engine'
 import { Clock, Context, Effect, Layer } from 'effect'
 import { fromJson } from '../data/stored.ts'
+import { sure } from '../rules/changes.ts'
 import { momentOf } from '../rules/moments.ts'
 
 const trashKeeps = 30 * 24 * 60 * 60_000
@@ -139,11 +140,7 @@ export class Trail extends Context.Service<
               ))
                 read.set(Number(row.revision), savedIn(row))
             }),
-            change: (revision) => {
-              const change = read.get(revision)
-              if (change === undefined) throw new Error(`Change ${revision} of this base is not there`)
-              return change
-            },
+            change: (revision) => sure(read.get(revision), `Change ${revision} of this base`),
           }
         },
       })

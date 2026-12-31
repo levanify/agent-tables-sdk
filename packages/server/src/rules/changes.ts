@@ -108,3 +108,8 @@ export function allTakenBack(now: Base, changes: readonly Change[]): Done | Refu
   }
   return { base, puts }
 }
+/** What was looked up and has to be there. If it is not, that is a mistake of ours. */
+export function sure<T>(found: T | undefined, what: string): T {
+  if (found === undefined) throw new Error(`${what} is not there`)
+  return found
+}
