@@ -11,16 +11,21 @@ nothing to do for an upgrade. To go back, start 0.10.0 with the same database.
 - **Fixed:** what a change sets off was lost if the server was killed right after the change was saved. It runs at the next
   start now.
 - A form that could not be sent says why.
-- **In your own server**, `app` of `createTables` is no longer an app of Hono. It has `fetch`, `request` and `routes`. If you
-  added pages with `app.get` or `app.use`, answer those addresses yourself and give all others to `app.fetch(request)`.
-- **In your own server**, `database` has to be what `openStore` gave, and not an object of your own around it.
-- **In your own pages**, an edit that `LiveBase` could not make fails with a `NotDone`. It is an `Error` with the same
-  message, and has the `status` too.
+- **In your own server**, `app` of `createTables` is no longer an app of Hono, and has no `get`, `use` or `route`. It
+  has `fetch`, `request` and `routes`. Put your pages in an app of your own, and give it the rest: `mine.all('*', (c) =>
+  app.fetch(c.req.raw, c.env))`. `c.env` tells visitors apart.
 - **In your own server**, `@agent-tables/server/effect` is new, for programs with Effect. Everything else in
   `@agent-tables/server` keeps its name and its promises.
+- **In your own pages**, what `LiveBase` or `MemoryBase` could not do fails with a `NotDone`. It is an `Error` with the
+  same message, so `instanceof Error` and `error.message` work as before. Do not compare `error.name` with `'Error'`.
+  `error.status` is new.
 - **In your own program**, `excelIn`, `excelOf` and `excelOfBase` of `@agent-tables/engine` are new: what `readExcel`,
-  `writeExcel` and `writeBaseExcel` do, as effects. What the engine checks input with are schemas of Effect and
-  no longer of Zod, so what is stored wrongly gives an `Error` and no `ZodError`. Some lists have the type `readonly` now.
+  `writeExcel` and `writeBaseExcel` do, as effects. What the engine checks input with are schemas of Effect and no
+  longer of Zod.
+- **In your own program**, `readChange` throws an `Error` that begins with "What is stored here is wrong", and no
+  `ZodError`. Read `error.message` instead of `error.issues`.
+- **In your own program**, `kinds` of `@agent-tables/engine` and the lists in what the engine and `LiveBase` give have
+  the type `readonly`. Copy one before you change it: `[...kinds].sort()`.
 
 # 0.10.0
 
