@@ -1,6 +1,6 @@
 export { type Bucket, bucketFrom } from '@agent-kit/database'
+export { mayBeFramed } from './edge/framing.ts'
 export type { Ai, Answer, Ask } from './rules/asks.ts'
-export { mayBeFramed } from './rules/framing.ts'
 export { type MapTiles, pagePolicy, readMaps } from './rules/maps.ts'
 export { claude, createTables, peopleOf, type Settings, type TablesApp } from './server.ts'
 export { type ClaudeSettings, usualModel } from './services/claude.ts'

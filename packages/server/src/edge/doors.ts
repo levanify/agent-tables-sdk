@@ -5,14 +5,11 @@
 import { People, Respond } from '@agent-access/client/effect'
 import type { Entered } from '@agent-kit/product/effect'
 import { Context, Effect } from 'effect'
-import { Agent, Asked } from '../actions/action.ts'
+import { type Agent, Asked, type Broken } from '../actions/action.ts'
+import { asAgent, atPage, gather } from '../actions/who.ts'
 import { type Fails, NotAllowed, refuse, SignedOut } from '../data/refusals.ts'
-import { type Actor, agentOf, personOf } from '../rules/people.ts'
-import { Crowd } from '../services/crowd.ts'
 import { held, no, part, type Question, Sent, usual } from './answers.ts'
 
-/** Somebody who is signed in, at a page. */
-export class Person extends Context.Service<Person, Actor>()('tables/Person') {}
 /** An agent, with what its calls work with and who hears of them. */
 export class Entrance extends Context.Service<Entrance, Entered<Agent>>()('tables/Entrance') {}
 
@@ -30,15 +27,14 @@ const sent = Effect.fnUntraced(function* (ask: Question) {
 })
 const whoIsIt = Effect.fnUntraced(function* ({ request }: Question) {
   const identity = yield* (yield* People).who(request)
-  return identity === null ? yield* refuse('signed_out', 'Sign in first') : personOf(identity)
+  return identity === null ? yield* refuse('signed_out', 'Sign in first') : atPage(identity)
 })
 /** For pages. */
 export const page = Effect.fnUntraced(function* (ask: Question) {
-  const actor = yield* whoIsIt(ask),
+  const person = yield* whoIsIt(ask),
     body = yield* sent(ask)
-  // Whom a base can name is known elsewhere, and what follows cannot wait for it.
-  if (ask.params.id !== undefined) yield* (yield* Crowd).load(part(ask, 'id'))
-  return Context.make(Person, actor).pipe(Context.add(Sent, body))
+  if (ask.params.id !== undefined) yield* gather(part(ask, 'id'))
+  return Context.add(person, Sent, body)
 })
 const signIn = new SignedOut({ message: 'Say which agent this is: Authorization: Bearer ...' })
 const mayNotRead = new NotAllowed({
@@ -58,7 +54,7 @@ export const agent = Effect.fnUntraced(function* (ask: Question) {
   )
   if (!identity.scopes.includes('read')) return yield* mayNotRead
   const body = yield* sent(ask)
-  const services = Context.make(Agent, agentOf(identity))
+  const services = asAgent(identity)
   return Context.make(Entrance, {
     scopes: identity.scopes,
     services: isMcp ? Context.add(services, Asked, 'An MCP tool') : services,
@@ -66,7 +62,9 @@ export const agent = Effect.fnUntraced(function* (ask: Question) {
   }).pipe(Context.add(Sent, body))
 })
 /** The door that an address is behind, also where there is nothing: who is not let in does not hear that. */
-export const doorOf = (ask: Question): Effect.Effect<unknown, Fails | Respond, People | Crowd> => {
+export const doorOf = (
+  ask: Question,
+): Effect.Effect<unknown, Fails | Broken | Respond, People | Effect.Services<ReturnType<typeof gather>>> => {
   const { pathname } = ask.url
   if (pathname === '/api/me' || isOpen(pathname)) return Effect.void
   if (isForAgents(pathname)) return agent(ask)

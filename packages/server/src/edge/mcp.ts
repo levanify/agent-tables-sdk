@@ -1,8 +1,8 @@
 /** The address for agents. The product answers every message, and says what is wrong with one in the words of its clients. */
 import { mcpRoute, type Route } from '@agent-kit/product/effect'
-import { explain, loosely } from '@agent-tables/engine/schema'
 import { Effect, Result, Schema } from 'effect'
-import { notJson, Sent } from './answers.ts'
+import { notJson, paramsIn } from '../actions/reading.ts'
+import { Sent } from './answers.ts'
 import { Entrance } from './doors.ts'
 import { panel } from './panel.ts'
 import { tables } from './programs.ts'
@@ -54,9 +54,9 @@ interface Wrong {
   readonly data?: object
 }
 function wrongIn({ method, params }: typeof message.Type): Wrong | undefined {
-  const fits = loosely<{ readonly name?: string; readonly uri?: string }>(paramsOf[method])(params)
+  const fits = paramsIn<{ readonly name?: string; readonly uri?: string }>(paramsOf[method], params)
   if (Result.isFailure(fits)) {
-    const problems = explain(fits.failure).map(({ path, message }) => ({
+    const problems = fits.failure.map(({ path, message }) => ({
       expected: /expected (\w+)/.exec(message)?.[1],
       code: 'invalid_type',
       path: ['params', ...path],
