@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { type AiHome, limitSays } from '../../ai-host.ts'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
-import { messageOf, useResource } from '../../resource.ts'
+import { attempt, useResource } from '../../resource.ts'
 import { say, sayCount } from '../../words/say.ts'
 
 /** Has AI write a field in many records at once, after saying how many. */
@@ -30,17 +30,18 @@ export function AiRun({
     queue = now?.queueOf(table.id, field.id),
     waiting = queue?.waiting.size ?? 0,
     failed = queue?.problems.size ?? 0
-  const attempt = (work: Promise<void>, after?: () => void) => {
+  const work = (what: () => Promise<void>, after: () => void = () => undefined) => {
     setProblem(undefined)
-    work.then(after, (reason: unknown) => setProblem(messageOf(reason)))
+    attempt(what, after, setProblem)
   }
   const run = () =>
-    attempt(
-      ai.run(
-        table.id,
-        field.id,
-        wanted.map(({ id }) => id),
-      ),
+    work(
+      () =>
+        ai.run(
+          table.id,
+          field.id,
+          wanted.map(({ id }) => id),
+        ),
       close,
     )
   return (
@@ -97,7 +98,7 @@ export function AiRun({
                 <Press
                   look="plain"
                   says={waiting > 0 ? say('Stop what waits') : say('Clear the problems')}
-                  onPress={() => attempt(ai.stop(table.id, field.id))}
+                  onPress={() => work(() => ai.stop(table.id, field.id))}
                 />
               </span>
             </div>

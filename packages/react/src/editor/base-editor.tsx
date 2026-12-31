@@ -1,4 +1,5 @@
 import {
+  type Base,
   canWrite,
   type Dashboard,
   type Field,
@@ -9,21 +10,23 @@ import {
   type Table,
   tablesFromSheets,
 } from '@agent-tables/engine'
-import { Fragment, type ReactNode, useState } from 'react'
-import { BaseNow, MayNow, mayBuildIn } from '../cells/base-now.ts'
-import { FilesFrom } from '../cells/files.tsx'
+import { Effect } from 'effect'
+import { Fragment, type ReactNode } from 'react'
+import { mayBuildIn } from '../cells/base-now.ts'
 import { keepPage } from '../cells/files-input.tsx'
-import { actOn } from '../cells/input.tsx'
+import { type Act, actOn } from '../cells/input.tsx'
 import { FileField } from '../controls/choose-files.tsx'
 import { Confirm } from '../controls/dialog.tsx'
 import { askBeside } from '../controls/hooks/ask-beside.ts'
 import { Icon, type IconName } from '../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
-import { type Extension, ExtensionsHere, PickedRecords } from '../extensions/extension.tsx'
+import { type Extension, ExtensionsHere } from '../extensions/extension.tsx'
 import { ExtensionList } from '../extensions/extension-list.tsx'
-import { type BaseHost, newId, useBase } from '../host.ts'
+import { type BaseHost, type BaseView, newId, useBase } from '../host.ts'
+import { useBeside } from '../program.ts'
 import { say } from '../words/say.ts'
+import { Around } from './around.tsx'
 import { Access } from './dialogs/access.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
 import { AppDialog, PageDialog } from './dialogs/page-dialog.tsx'
@@ -31,18 +34,14 @@ import { SyncDialog } from './dialogs/sync.tsx'
 import { Trash } from './dialogs/trash.tsx'
 import { isOnControl, undoKeys } from './fields.ts'
 import { readTableFile, tableFiles } from './read-file.ts'
-import { type Opened, RecordPanel } from './record-panel.tsx'
+import { RecordPanel } from './record-panel.tsx'
 import { DashboardScreen } from './screens/dashboard.tsx'
 import { FormScreen } from './screens/form.tsx'
 import { WorkflowScreen } from './screens/workflow.tsx'
+import { type Asking, itsAsking, itsOpened, type Kind, type Opened, type Place, useEditor, useTell } from './state.ts'
 import { TableView, viewIn } from './views/table-view.tsx'
 import { ZoneChoice } from './zone-choice.tsx'
 
-type Kind = 'table' | 'dashboard' | 'form' | 'workflow'
-interface Place {
-  readonly kind: Kind
-  readonly id: string
-}
 const kinds: Readonly<Record<Kind, { readonly icon: IconName; readonly name: () => string }>> = {
   table: { icon: 'table', name: () => say('Tables') },
   dashboard: { icon: 'chart', name: () => say('Pages') },
@@ -61,40 +60,31 @@ export const BaseEditor = ({
   readonly start?: Opened | undefined
   /** What an app adds to the editor. */
   readonly extensions?: readonly Extension[]
-}): ReactNode => {
-  const now = useBase(host)
-  return (
-    <BaseNow value={now.base}>
-      <MayNow value={now}>
-        <FilesFrom value={host.files}>
-          <Editor host={host} start={start} extensions={extensions} />
-        </FilesFrom>
-      </MayNow>
-    </BaseNow>
-  )
-}
+}): ReactNode => (
+  <Around host={host} start={start}>
+    <Editor host={host} extensions={extensions} />
+  </Around>
+)
 function Editor({
   host,
-  start,
   extensions,
 }: {
   readonly host: BaseHost
-  readonly start: Opened | undefined
   readonly extensions: readonly Extension[]
 }): ReactNode {
   const now = useBase(host),
     act = actOn(host)
-  const [chosen, go] = useState<Place | undefined>(
-      start === undefined ? undefined : { kind: 'table', id: start.table },
-    ),
-    [views, setViews] = useState<Readonly<Record<string, string>>>({}),
-    [opened, open] = useState<Opened | undefined>(start),
-    [dialog, setDialog] = useState<Place & { readonly does: 'rename' | 'access' | 'delete' }>(),
-    [settingUp, setUp] = useState<string>(),
-    [isTrashOpen, showTrash] = useState(false),
-    [isSyncing, setSyncing] = useState(false),
-    [isListOpen, showList] = useState(false),
-    [picked] = useState(() => new PickedRecords())
+  const tell = useTell(),
+    beside = useBeside(),
+    // Each on its own, so that the editor is not drawn again for every arrow key in a grid.
+    chosen = useEditor(({ chosen }) => chosen),
+    views = useEditor(({ views }) => views),
+    opened = useEditor(itsOpened),
+    asking = useEditor(itsAsking),
+    isListOpen = useEditor(({ isListOpen }) => isListOpen),
+    ask = (what: Asking) => tell({ is: 'ask', what }),
+    answered = () => tell({ is: 'answered' }),
+    open = (table: string, record: string) => tell({ is: 'open', record: { table, record } })
   const { base, role, limited } = now,
     mayBuild = mayBuildIn(now),
     tables = inOrder(base.tables),
@@ -108,11 +98,7 @@ function Editor({
   const has = (place: Place | undefined) => place !== undefined && lists[place.kind].some(({ id }) => id === place.id)
   const place = has(chosen) ? chosen : first === undefined ? undefined : { kind: 'table' as const, id: first.id }
 
-  const move = (next: Place) => {
-    go(next)
-    picked.pick('', [])
-    if (next.kind !== 'table' || next.id !== opened?.table) open(undefined)
-  }
+  const move = (to: Place) => tell({ is: 'go', to })
   // The names of new tables, pages, forms and workflows are data that everybody reads, so they stay English.
   const freeName = (kind: Kind, wanted: string): string => {
     const names = new Set(lists[kind].map(({ name }) => name.toLowerCase()))
@@ -129,21 +115,23 @@ function Editor({
       form: { edit: 'addForm', id, table: of, name: freeName('form', `${about} form`) },
       workflow: { edit: 'addWorkflow', id, table: of, name: freeName('workflow', `${about} workflow`), on: false },
     }
-    if (act([edits[kind]], `Add a ${kind === 'dashboard' ? 'page' : kind}`)) go({ kind, id })
+    if (act([edits[kind]], `Add a ${kind === 'dashboard' ? 'page' : kind}`)) tell({ is: 'made', place: { kind, id } })
   }
   /** One table for a text file, and one for each sheet of a spreadsheet. */
-  const importFile = async (file: File) => {
-    const read = await readTableFile(file),
-      made = isRefusal(read) ? read : tablesFromSheets(base, read.sheets, () => `t_${newId()}`, read.isTyped)
-    if (isRefusal(made)) host.say(made.message)
-    else if (act(made.edits, `Import ${file.name}`.slice(0, 300))) go({ kind: 'table', id: made.tables[0] ?? '' })
-  }
+  const importFile = (file: File) =>
+    Effect.promise(() => readTableFile(file)).pipe(
+      Effect.andThen((read) =>
+        Effect.sync(() => {
+          const now = host.view().base,
+            made = isRefusal(read) ? read : tablesFromSheets(now, read.sheets, () => `t_${newId()}`, read.isTyped)
+          if (isRefusal(made)) host.say(made.message)
+          else if (act(made.edits, `Import ${file.name}`.slice(0, 300)))
+            tell({ is: 'made', place: { kind: 'table', id: made.tables[0] ?? '' } })
+        }),
+      ),
+    )
   const table = place?.kind === 'table' ? base.tables[place.id] : undefined
-  const renaming = dialog?.does === 'rename' ? lists[dialog.kind].find(({ id }) => id === dialog.id) : undefined,
-    guarded = dialog?.does === 'access' ? base.tables[dialog.id] : undefined,
-    deleting = dialog?.does === 'delete' ? lists[dialog.kind].find(({ id }) => id === dialog.id) : undefined
   const withPanel = extensions.filter(({ panel }) => panel !== undefined)
-  const capital = (kind: Kind) => `${kind[0]?.toUpperCase()}${kind.slice(1)}`
   const here = {
     list: extensions,
     common: {
@@ -154,11 +142,9 @@ function Editor({
       me: now.me,
       edit: act,
       say: host.say,
-      open: (table: string, record: string) => open({ table, record }),
+      open,
     },
     screen: { table, view: table === undefined ? undefined : viewIn(table, now.me.id, views[table.id]) },
-    picked,
-    opened,
   }
   const editor = (
     <div className="ao at-editor" onDragOver={keepPage} onKeyDown={undoKeys(host)}>
@@ -183,7 +169,7 @@ function Editor({
                     says={say('The app of this base')}
                     onPress={() => {
                       close()
-                      setUp('app')
+                      ask({ does: 'set up app' })
                     }}
                   />
                 </div>
@@ -191,14 +177,14 @@ function Editor({
             </PopupPress>
           )}
           {!mayBuild || host.trash === undefined || host.bringBack === undefined ? null : (
-            <IconPress icon="bin" says={say('Trash')} onPress={() => showTrash(true)} />
+            <IconPress icon="bin" says={say('Trash')} onPress={() => ask({ does: 'trash' })} />
           )}
           {withPanel.length === 0 ? null : (
             <IconPress
               icon="extension"
               says={say('Extensions')}
               on={isListOpen}
-              onPress={() => showList(!isListOpen)}
+              onPress={() => tell({ is: 'show extensions', on: !isListOpen })}
             />
           )}
         </div>
@@ -231,7 +217,7 @@ function Editor({
                         accept={tableFiles}
                         onFiles={([file]) => {
                           close()
-                          if (file !== undefined) void importFile(file)
+                          if (file !== undefined) beside(importFile(file))
                         }}
                       />
                       {host.syncs === undefined ? null : (
@@ -240,7 +226,7 @@ function Editor({
                           says={say('Add a table from elsewhere')}
                           onPress={() => {
                             close()
-                            setSyncing(true)
+                            ask({ does: 'sync' })
                           }}
                         />
                       )}
@@ -281,7 +267,7 @@ function Editor({
                   className="at-side-item"
                   data-on={place?.kind === kind && place.id === id}
                   onDoubleClick={(event) => {
-                    if (mayBuild && !isOnControl(event.target)) setDialog({ kind, id, does: 'rename' })
+                    if (mayBuild && !isOnControl(event.target)) ask({ kind, id, does: 'rename' })
                   }}
                 >
                   <button
@@ -302,7 +288,7 @@ function Editor({
                             says={say('Rename')}
                             onPress={() => {
                               close()
-                              setDialog({ kind, id, does: 'rename' })
+                              ask({ kind, id, does: 'rename' })
                             }}
                           />
                           {kind !== 'dashboard' ? null : (
@@ -311,7 +297,7 @@ function Editor({
                               says={say('Icon, group and who it is for')}
                               onPress={() => {
                                 close()
-                                setUp(id)
+                                ask({ does: 'set up page', page: id })
                               }}
                             />
                           )}
@@ -341,7 +327,7 @@ function Editor({
                               says={say('Who can see this table')}
                               onPress={() => {
                                 close()
-                                setDialog({ kind, id, does: 'access' })
+                                ask({ kind, id, does: 'access' })
                               }}
                             />
                           )}
@@ -350,7 +336,7 @@ function Editor({
                             says={say('Delete')}
                             onPress={() => {
                               close()
-                              setDialog({ kind, id, does: 'delete' })
+                              ask({ kind, id, does: 'delete' })
                             }}
                           />
                         </div>
@@ -379,19 +365,7 @@ function Editor({
             ) : null}
           </div>
         ) : table !== undefined ? (
-          <TableView
-            key={table.id}
-            host={host}
-            act={act}
-            now={now}
-            table={table}
-            viewId={views[table.id]}
-            pickView={(view) => {
-              setViews({ ...views, [table.id]: view })
-              picked.pick('', [])
-            }}
-            open={(record, among, of) => open({ table: of, record, ...(among === undefined ? {} : { among }) })}
-          />
+          <TableView key={table.id} host={host} act={act} now={now} table={table} />
         ) : place.kind === 'dashboard' ? (
           <Known item={base.dashboards[place.id]}>
             {(item) => (
@@ -401,7 +375,7 @@ function Editor({
                 act={act}
                 now={now}
                 dashboard={item}
-                open={(table, record) => open({ table, record })}
+                open={open}
                 goTo={(id) => move({ kind: 'dashboard', id })}
               />
             )}
@@ -416,67 +390,99 @@ function Editor({
           </Known>
         )}
       </main>
-      {opened === undefined ? null : (
-        <RecordPanel host={host} act={act} view={now} opened={opened} open={open} close={() => open(undefined)} />
+      {opened === undefined ? null : <RecordPanel host={host} act={act} view={now} opened={opened} />}
+      {!isListOpen || withPanel.length === 0 ? null : (
+        <ExtensionList list={withPanel} close={() => tell({ is: 'show extensions', on: false })} />
       )}
-      {!isListOpen || withPanel.length === 0 ? null : <ExtensionList list={withPanel} close={() => showList(false)} />}
-      {!isTrashOpen || host.trash === undefined || host.bringBack === undefined ? null : (
-        <Trash load={host.trash} bringBack={host.bringBack} close={() => showTrash(false)} />
-      )}
-      {settingUp === 'app' ? (
-        <AppDialog
-          act={act}
-          base={base}
-          title={now.title}
-          address={host.appAddress?.()}
-          close={() => setUp(undefined)}
-        />
-      ) : (
-        <Known item={base.dashboards[settingUp ?? '']}>
-          {(page) => <PageDialog act={act} base={base} page={page} close={() => setUp(undefined)} />}
-        </Known>
-      )}
-      {!isSyncing || host.syncs === undefined ? null : (
-        <SyncDialog
-          syncs={host.syncs}
-          sendTo={host.sendTo ?? []}
-          close={() => setSyncing(false)}
-          added={(id) => go({ kind: 'table', id })}
-        />
-      )}
-      {renaming === undefined || dialog === undefined ? null : (
-        <NameDialog
-          title={say('Rename {name}', { name: renaming.name })}
-          name={renaming.name}
-          close={() => setDialog(undefined)}
-          save={(name) =>
-            act(
-              [{ edit: `change${capital(dialog.kind)}`, [dialog.kind]: dialog.id, name }],
-              dialog.kind === 'dashboard' ? 'Rename a page' : `Rename a ${dialog.kind}`,
-            )
-          }
-        />
-      )}
-      {guarded === undefined ? null : <Access act={act} table={guarded} close={() => setDialog(undefined)} />}
-      {deleting === undefined || dialog === undefined ? null : (
-        <Confirm
-          title={say('Delete {name}?', { name: deleting.name })}
-          says={
-            dialog.kind === 'table'
-              ? say('Its records, views, forms and workflows go too, and so do links to it. You can undo this.')
-              : say('You can undo this.')
-          }
-          doneSays={say('Delete')}
-          close={() => setDialog(undefined)}
-          done={() =>
-            act([{ edit: `delete${capital(dialog.kind)}`, [dialog.kind]: dialog.id }], `Delete ${deleting.name}`)
-          }
-        />
-      )}
+      {asking === undefined ? null : <Box asking={asking} host={host} act={act} now={now} close={answered} />}
     </div>
   )
   return <ExtensionsHere value={extensions.length === 0 ? undefined : here}>{editor}</ExtensionsHere>
 }
+const capital = (kind: Kind) => `${kind[0]?.toUpperCase()}${kind.slice(1)}`
+/** The box that is open over the page. What it is about may be gone, and then nothing shows. */
+function Box({
+  asking,
+  host,
+  act,
+  now: { base, title },
+  close,
+}: {
+  readonly asking: Asking
+  readonly host: BaseHost
+  readonly act: Act
+  readonly now: BaseView
+  readonly close: () => void
+}): ReactNode {
+  const tell = useTell()
+  switch (asking.does) {
+    case 'trash':
+      return host.trash === undefined || host.bringBack === undefined ? null : (
+        <Trash load={host.trash} bringBack={host.bringBack} close={close} />
+      )
+    case 'set up app':
+      return <AppDialog act={act} base={base} title={title} address={host.appAddress?.()} close={close} />
+    case 'set up page':
+      return (
+        <Known item={base.dashboards[asking.page]}>
+          {(page) => <PageDialog act={act} base={base} page={page} close={close} />}
+        </Known>
+      )
+    case 'sync':
+      return host.syncs === undefined ? null : (
+        <SyncDialog
+          syncs={host.syncs}
+          sendTo={host.sendTo ?? []}
+          close={close}
+          added={(id) => tell({ is: 'made', place: { kind: 'table', id } })}
+        />
+      )
+    case 'access':
+      return <Known item={base.tables[asking.id]}>{(table) => <Access act={act} table={table} close={close} />}</Known>
+    case 'rename': {
+      const { kind, id } = asking
+      return (
+        <Known item={itemIn(base, asking)}>
+          {({ name }) => (
+            <NameDialog
+              title={say('Rename {name}', { name })}
+              name={name}
+              close={close}
+              save={(name) =>
+                act(
+                  [{ edit: `change${capital(kind)}`, [kind]: id, name }],
+                  kind === 'dashboard' ? 'Rename a page' : `Rename a ${kind}`,
+                )
+              }
+            />
+          )}
+        </Known>
+      )
+    }
+    case 'delete': {
+      const { kind, id } = asking
+      return (
+        <Known item={itemIn(base, asking)}>
+          {({ name }) => (
+            <Confirm
+              title={say('Delete {name}?', { name })}
+              says={
+                kind === 'table'
+                  ? say('Its records, views, forms and workflows go too, and so do links to it. You can undo this.')
+                  : say('You can undo this.')
+              }
+              doneSays={say('Delete')}
+              close={close}
+              done={() => act([{ edit: `delete${capital(kind)}`, [kind]: id }], `Delete ${name}`)}
+            />
+          )}
+        </Known>
+      )
+    }
+  }
+}
+const itemIn = (base: Base, { kind, id }: Place): { readonly name: string } | undefined =>
+  ({ table: base.tables, dashboard: base.dashboards, form: base.forms, workflow: base.workflows })[kind][id]
 /** The name of a group, above the first of its pages. */
 function GroupName({ pages, at }: { readonly pages: readonly Dashboard[]; readonly at: number }): ReactNode {
   const group = pages[at]?.group

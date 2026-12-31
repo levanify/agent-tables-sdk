@@ -1,11 +1,11 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { type Refusal, refuse } from './refusal.ts'
 
 export type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json }
 type Branch = { readonly [key: string]: Json }
 
 /** One step of a change: what was at a place in the base, and what is there now. Null is nothing. */
-export const put = z.object({ at: z.string(), before: z.json(), after: z.json() }).readonly()
+export const put = Schema.Struct({ at: Schema.String, before: Schema.Json, after: Schema.Json })
 export interface Put {
   readonly at: string
   readonly before: Json

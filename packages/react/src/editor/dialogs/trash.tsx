@@ -1,10 +1,13 @@
 import type { InTrash } from '@agent-tables/engine'
+import { Effect } from 'effect'
 import { type ReactNode, useState } from 'react'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
-import { messageOf, paged, useResource } from '../../resource.ts'
-import { say, sayCount, sayWhen } from '../../words/say.ts'
+import { program, useProgram } from '../../program.ts'
+import { paged, tried, useResource } from '../../resource.ts'
+import { say, sayWhen } from '../../words/say.ts'
+import { readyIn, start, update } from './trash-state.ts'
 
 const kindNames = (): Readonly<Record<InTrash['kind'], string>> => ({
   table: say('Table'),
@@ -24,42 +27,32 @@ export function Trash({
 }): ReactNode {
   const [list] = useState(() => paged(load))
   const { value, error } = useResource(list.all)
-  const [chosen, choose] = useState<readonly string[]>([]),
-    [busy, setBusy] = useState(false),
-    [problem, setProblem] = useState<string>(),
-    [told, tell] = useState<readonly string[]>([])
+  const [model, tell] = useProgram(() =>
+    program(start, update, ({ items, says }, tell) =>
+      tried(() => bringBack(items)).pipe(
+        Effect.tap((missing) => Effect.sync(() => tell({ is: 'brought back', says, missing }))),
+        Effect.andThen(Effect.promise(list.all.refresh)),
+        Effect.match({
+          onSuccess: () => tell({ is: 'read again' }),
+          onFailure: (problem) => tell({ is: 'not brought back', problem }),
+        }),
+      ),
+    ),
+  )
   const items = value?.items ?? [],
-    ready = items.filter(({ item }) => chosen.includes(item))
-  const back = async () => {
-    if (busy || ready.length === 0) return
-    setBusy(true)
-    setProblem(undefined)
-    const many =
-      ready.length === 1
-        ? say('Brought back {name}.', { name: ready[0]?.name || say('a record') })
-        : sayCount(ready.length, 'Brought back {count} thing.', 'Brought back {count} things.')
-    try {
-      const missing = await bringBack(ready.map(({ item }) => item))
-      tell([missing.length === 0 ? many : `${many} ${say('This is missing:')}`, ...missing])
-      choose([])
-      await list.all.refresh()
-    } catch (error) {
-      setProblem(messageOf(error))
-    }
-    setBusy(false)
-  }
+    ready = readyIn(model, items)
   return (
     <Dialog
       title={say('Trash')}
       wide
       close={close}
-      done={() => void back()}
+      done={() => tell({ is: 'bring back', from: items })}
       doneSays={ready.length < 2 ? say('Bring back') : say('Bring back {count}', { count: ready.length })}
-      problem={problem ?? error}
+      problem={model.problem ?? error}
     >
       <p className="ao-quiet">{say('Tables, records, fields and views that were deleted in the last 30 days.')}</p>
       <div role="status">
-        {told.map((line, at) => (
+        {model.told.map((line, at) => (
           // The first line says what came back, the others what did not.
           <p key={line} className={at === 0 ? undefined : 'ao-quiet'}>
             {line}
@@ -73,10 +66,8 @@ export function Trash({
             <label>
               <input
                 type="checkbox"
-                checked={chosen.includes(item)}
-                onChange={(event) =>
-                  choose(event.currentTarget.checked ? [...chosen, item] : chosen.filter((one) => one !== item))
-                }
+                checked={model.chosen.includes(item)}
+                onChange={(event) => tell({ is: 'choose', item, on: event.currentTarget.checked })}
               />
               <span className="at-change">
                 <span>{name === '' ? say('No name') : name}</span>

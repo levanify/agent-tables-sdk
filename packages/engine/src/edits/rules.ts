@@ -1,5 +1,5 @@
 /** Filters and sorts, as edits take them. */
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { isList } from '../cells.ts'
 import { readWhen } from '../days.ts'
 import { rulesIn } from '../filters.ts'
@@ -16,42 +16,42 @@ import {
 } from '../model.ts'
 import { placeIn, pointOf } from '../places.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { list, withDefault } from '../schema.ts'
 import { dateIn, find, ruleField, valueIn } from '../values.ts'
 import { each, fieldKey } from './edit.ts'
 
-export const ruleInput = z.strictObject({
+export const ruleInput = Schema.Struct({
   field: fieldKey,
-  test: z
-    .enum(tests)
-    .describe(
+  test: Schema.Literals(tests).annotate({
+    description:
       'anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is "this week", between "last month" and "today". hasPoint, noPoint and near are for locations. near takes a point as value, such as "1.3521, 103.8198", and kilometres as to',
-    ),
-  value: value
-    .optional()
-    .describe(
+  }),
+  value: Schema.optional(value).annotate({
+    description:
       'Dates can be 2026-01-31, "today", "tomorrow", "yesterday", "today+7", "today-30", "this week", "last month", "next year", "past 7 days" or "next 7 days". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today',
-    ),
-  to: value.optional().describe('between: the other end. near: how many kilometres'),
+  }),
+  to: Schema.optional(value).annotate({ description: 'between: the other end. near: how many kilometres' }),
 })
-type RuleInput = z.output<typeof ruleInput>
+type RuleInput = typeof ruleInput.Type
 interface FilterInput {
   readonly match: 'all' | 'any'
   readonly rules: readonly RuleInput[]
   readonly groups?: readonly FilterInput[] | undefined
 }
-const filterParts = { match: z.enum(['all', 'any']).default('all'), rules: z.array(ruleInput).max(50).default([]) }
-const withGroups = (group: z.ZodType<FilterInput>): z.ZodType<FilterInput> =>
-  z.strictObject({
+const filterParts = {
+  match: Schema.Literals(['all', 'any']).pipe(withDefault('all')),
+  rules: list(ruleInput, 50).pipe(withDefault([])),
+}
+const withGroups = (group: Schema.Codec<FilterInput, unknown>): Schema.Codec<FilterInput, unknown> =>
+  Schema.Struct({
     ...filterParts,
-    groups: z
-      .array(group)
-      .max(20)
-      .optional()
-      .describe('Groups of rules, each with its own all or any. A group can have groups, up to three levels in all'),
+    groups: Schema.optional(list(group, 20)).annotate({
+      description: 'Groups of rules, each with its own all or any. A group can have groups, up to three levels in all',
+    }),
   })
-export const filterInput = withGroups(withGroups(z.strictObject(filterParts)))
+export const filterInput = withGroups(withGroups(Schema.Struct(filterParts)))
 const mostRules = 100
-export const sortInput = z.strictObject({ field: fieldKey, down: z.boolean().default(false) })
+export const sortInput = Schema.Struct({ field: fieldKey, down: Schema.Boolean.pipe(withDefault(false)) })
 
 /** What rules said before. Options and records that are gone by now may stay in them. Rules about a gone field leave. */
 export type Held = ReadonlySet<unknown>
@@ -131,7 +131,7 @@ export const idOf = (table: Table) => (key: string) => {
   const field = find('field', table.fields, key)
   return isRefusal(field) ? field : field.id
 }
-export const sortsIn = (table: Table, sorts: readonly z.output<typeof sortInput>[]) =>
+export const sortsIn = (table: Table, sorts: readonly (typeof sortInput.Type)[]) =>
   each(sorts, ({ field, down }) => {
     const id = idOf(table)(field)
     return isRefusal(id) ? id : { field: id, down }

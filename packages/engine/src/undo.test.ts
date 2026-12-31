@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
+import { attempt, crm, made, tableNamed } from './base.testing.ts'
 import { type Done, type RawEdit, undoOf } from './change.ts'
 import { type Base, emptyBase } from './model.ts'
 import { isRefusal } from './refusal.ts'
-import { attempt, crm, made, tableNamed } from './testing.ts'
 
 const clients = made(
   emptyBase,

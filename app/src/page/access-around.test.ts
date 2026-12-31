@@ -20,7 +20,7 @@ import {
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
-import { type AiHome, aiNow } from '../../../packages/react/src/ai-host.ts'
+import { type AiHome, aiNowOf } from '../../../packages/react/src/ai-host.ts'
 import { Resource } from '../../../packages/react/src/resource.ts'
 
 const context = { id: idsFrom('around'), by: 'u_ann', byName: 'Ann', isOwner: true, now: '2026-01-05T10:00:00.000Z' }
@@ -113,7 +113,7 @@ test('a map moves and adds no pins where the place is locked', () => {
 
 test('the panel of a record offers no signing, scanning or AI for a locked field', async () => {
   const now = new Resource(async () =>
-      aiNow.parse({
+      aiNowOf({
         isOn: true,
         usedToday: 0,
         mostADay: 10,

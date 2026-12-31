@@ -1,3 +1,32 @@
+# Unreleased
+
+Agent Tables is built with Effect now. The tools, the addresses, the pages and the database are the same, and there is
+nothing to do for an upgrade. To go back, start 0.10.0 with the same database.
+
+- **Fixed: an edit could be lost on a bad connection.** The page took one that was saved, but whose answer broke off, for a
+  refused one. Edits that waited were dropped when somebody left a base at that moment. Both are sent again now.
+- **Fixed:** an edit that was saved while an undo ran could not be undone. After one lost request the page went on saying that
+  it was not connected.
+- **Fixed:** an email that the mail server took while Agent Tables was stopping was sent once more after the restart.
+- **Fixed:** what a change sets off was lost if the server was killed right after the change was saved. It runs at the next
+  start now.
+- A form that could not be sent says why.
+- **In your own server**, `app` of `createTables` is no longer an app of Hono, and has no `get`, `use` or `route`. It
+  has `fetch`, `request` and `routes`. Put your pages in an app of your own, and give it the rest:
+  `mine.all('*', (c) => app.fetch(c.req.raw, c.env))`. `c.env` tells visitors apart.
+- **In your own server**, `@agent-tables/server/effect` is new, for programs with Effect. Everything else in
+  `@agent-tables/server` keeps its name and its promises.
+- **In your own pages**, what `LiveBase` or `MemoryBase` could not do fails with a `NotDone`. It is an `Error` with the
+  same message, so `instanceof Error` and `error.message` work as before. Do not compare `error.name` with `'Error'`.
+  `error.status` is new.
+- **In your own program**, `excelIn`, `excelOf` and `excelOfBase` of `@agent-tables/engine` are new: what `readExcel`,
+  `writeExcel` and `writeBaseExcel` do, as effects. What the engine checks input with are schemas of Effect and no
+  longer of Zod.
+- **In your own program**, `readChange` throws an `Error` that begins with "What is stored here is wrong", and no
+  `ZodError`. Read `error.message` instead of `error.issues`.
+- **In your own program**, `kinds` of `@agent-tables/engine` and the lists in what the engine and `LiveBase` give have
+  the type `readonly`. Copy one before you change it: `[...kinds].sort()`.
+
 # 0.10.0
 
 **Back up the database before you upgrade.** 0.9 cannot open what 0.10 writes. To go back, start 0.9 with the old file.

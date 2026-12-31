@@ -13,10 +13,10 @@ import {
   type RawEdit,
   seenBy,
 } from '@agent-tables/engine'
+import { inputJsonSchema, stored } from '@agent-tables/engine/schema'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { expect, test } from 'vitest'
-import { z } from 'zod'
-import { actions } from './actions.ts'
+import { actions } from './actions/index.ts'
 import { crew } from './crew.ts'
 import type { createTables } from './index.ts'
 import { closing, serve, TestClock } from './test-server.ts'
@@ -91,7 +91,7 @@ class Person {
         rest = rest.slice(at + 2)
         if (data === undefined) continue
         this.heard.push(`live: ${data}`)
-        const event = liveEvent.parse(JSON.parse(data)) as LiveEvent
+        const event = stored(liveEvent)(JSON.parse(data)) as LiveEvent
         if (event.kind !== 'watching' && event.kind !== 'inbox' && event.kind !== 'ai') return event
       }
     }
@@ -565,9 +565,9 @@ test('no action gives somebody anything that is hidden from them, whatever they 
   const key1 = await key(ben),
     call = await agent(app, key1)
   // What reads goes first, before anything is changed.
-  for (const { name, input, reads, method, path } of actions.toSorted((a, b) => Number(b.reads) - Number(a.reads))) {
+  for (const { name, input, scope, method, path = '/' } of actions.toSorted((a, b) => a.scope.localeCompare(b.scope))) {
     if (name === 'import_base' || name === 'create_base') continue
-    const { properties = {}, required = [] } = z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' })
+    const { properties = {}, required = [] } = inputJsonSchema(input) as { properties?: object; required?: string[] }
     const known = Object.keys(properties).filter((part) => part !== 'changeId' && parts[part] !== undefined)
     for (const part of required) expect(known, `${name} needs ${part}. Say in "parts" what to send`).toContain(part)
     const least = Object.fromEntries(
@@ -589,7 +589,7 @@ test('no action gives somebody anything that is hidden from them, whatever they 
       if (!answer.includes('"isError":true')) worked++
       expect(leakIn(withoutAsked(answer, given)), `${name} ${JSON.stringify(given)}`).toBe('nothing')
       expect(answer.replaceAll('zebra file', '')).toBe(answer)
-      if (!reads) continue
+      if (scope !== 'read') continue
       // The same for programs.
       const query = new URLSearchParams(
         Object.entries(given).map(([part, value]) => [part, typeof value === 'string' ? value : JSON.stringify(value)]),
@@ -821,7 +821,7 @@ test.each([1, 2, 3])(
       people = Object.fromEntries(known.map((person) => [person.id, person]))
     const load = async (person: Person) => {
       const { base: saved, revision, role, limited } = (await person.send('GET', `/api/bases/${base}`)).body
-      return { base: { ...baseShape.parse(saved), people } as Base, revision, role, limited }
+      return { base: { ...stored(baseShape)(saved), people } as Base, revision, role, limited }
     }
     const now = await load(ben)
     const page = new LocalCopy(now.base, now.revision, { id: idOf('ben'), name: 'ben' }, now.role, now.limited),

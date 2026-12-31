@@ -12,7 +12,7 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { describe, expect, test } from 'vitest'
-import { worked } from '../../../engine/src/testing.ts'
+import { worked } from '../../../engine/src/base.testing.ts'
 import { inkFrom, inkPath } from '../cells/ink.ts'
 import { readAs } from '../cells/scan.tsx'
 import { MemoryBase } from '../memory-base.ts'

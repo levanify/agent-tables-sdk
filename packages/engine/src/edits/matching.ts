@@ -1,8 +1,9 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { linked } from '../cells.ts'
 import { matcher } from '../matches.ts'
 import { type Field, type FieldOf, isWorkedOut, type Row } from '../model.ts'
 import { isRefusal, refuse } from '../refusal.ts'
+import { list } from '../schema.ts'
 import { same } from '../tree.ts'
 import { find } from '../values.ts'
 import { chain, edit, fieldKey, ownId, tableIn, tableKey, values } from './edit.ts'
@@ -22,12 +23,15 @@ export const matchingEdits = [
     },
     {
       table: tableKey,
-      match: z.array(fieldKey).min(1).max(3).describe('The fields that say which record it is'),
-      records: z
-        .array(z.strictObject({ id: ownId.describe('Your own ID, if it is added'), values }))
-        .min(1)
-        .max(5_000),
-      newOptions: z.boolean().optional().describe('Make the options of a choice that are not there yet'),
+      match: list(fieldKey, 3, 1).annotate({ description: 'The fields that say which record it is' }),
+      records: list(
+        Schema.Struct({ id: ownId.annotate({ description: 'Your own ID, if it is added' }), values }),
+        5_000,
+        1,
+      ),
+      newOptions: Schema.optional(Schema.Boolean).annotate({
+        description: 'Make the options of a choice that are not there yet',
+      }),
     },
     ({ base }, input, context) => {
       const table = tableIn(base, input.table)
@@ -74,14 +78,12 @@ export const matchingEdits = [
     },
     {
       table: tableKey,
-      keep: recordKey.describe('The record that stays'),
-      records: z.array(recordKey).min(1).max(100).describe('The records that go into it'),
-      take: z
-        .record(z.string(), recordKey)
-        .optional()
-        .describe(
+      keep: recordKey.annotate({ description: 'The record that stays' }),
+      records: list(recordKey, 100, 1).annotate({ description: 'The records that go into it' }),
+      take: Schema.optional(Schema.Record(Schema.String, recordKey)).annotate({
+        description:
           'Field names or IDs, each with the record whose value is kept. Other fields keep the value of the record that stays, or the first one there is if that is blank',
-        ),
+      }),
     },
     (puts, input, context) => {
       const { base } = puts,

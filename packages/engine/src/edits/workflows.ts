@@ -1,7 +1,9 @@
-import { z } from 'zod'
+import { explain } from '@agent-kit/product/effect/schema'
+import { Result, Schema } from 'effect'
 import { appProblem, apps } from '../apps.ts'
 import { dayOf } from '../days.ts'
 import { rulesIn } from '../filters.ts'
+import { jsonIn } from '../json.ts'
 import { afterStep, allSteps, hasRecord, isMixed, mixedIn, type Scope, scopeOf, sourceIn } from '../mixed.ts'
 import {
   appNames,
@@ -27,6 +29,7 @@ import {
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isZone, nextAfter } from '../schedule.ts'
+import { byTag, email, list, recordOf, strictly, telling, text, trimmed, urlOf, whole, withDefault } from '../schema.ts'
 import { find, valueIn } from '../values.ts'
 import { deleting } from './deleting.ts'
 import { type Context, each, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey } from './edit.ts'
@@ -34,115 +37,103 @@ import { filterIn, filterInput, type Held, idOf, sortInput, sortsIn } from './ru
 
 const mostWorkflows = 100,
   mostSteps = 50
-const id = ownId.describe('Your own ID for this step, s_..., so that later steps can use its records')
-const of = z
-  .string()
-  .max(62)
-  .optional()
-  .describe('The ID of an earlier find or add step. Without it, the record that set this off')
+const id = ownId.annotate({ description: 'Your own ID for this step, s_..., so that later steps can use its records' })
+const of = Schema.optional(text(62)).annotate({
+  description: 'The ID of an earlier find or add step. Without it, the record that set this off',
+})
 const places =
   '{Name} is a field of the record that set this off, {record} its ID, {s_x.Name} a field of the records of step s_x, ' +
   '{s_x} how many those are, {s_x.output.total} a part of what the script s_x gave, {hook.customer.email} a part of the JSON of a webhook, {comment.text} and {comment.by} the comment'
-const mixed = z.string().describe(`Text that may hold values. ${places}`)
-const writtenInput = z
-  .union([
-    z.strictObject({ value: z.json() }),
-    z.strictObject({ from: fieldKey, of }),
-    z.strictObject({ record: z.literal(true), of }),
-    z.strictObject({ text: mixed.max(10_000) }),
-    value,
-  ])
-  .describe(
-    `A value, text such as "Call {Name}", {"from": field} to copy a field as it is, or {"record": true} to link to the record that set this off. ${places}`,
-  )
-const writesInput = z.record(z.string(), writtenInput)
+const mixed = (most: number, least = 0) =>
+  text(most, least).annotate({ description: `Text that may hold values. ${places}` })
+const writtenInput = Schema.Union([
+  Schema.Struct({ value: Schema.Json }),
+  Schema.Struct({ from: fieldKey, of }),
+  Schema.Struct({ record: Schema.Literal(true), of }),
+  Schema.Struct({ text: mixed(10_000) }),
+  value,
+]).annotate({
+  description: `A value, text such as "Call {Name}", {"from": field} to copy a field as it is, or {"record": true} to link to the record that set this off. ${places}`,
+})
+const writesInput = Schema.Record(Schema.String, writtenInput)
 const plainInputs = [
-  z.strictObject({ id, kind: z.literal('set'), values: writesInput }),
-  z.strictObject({ id, kind: z.literal('add'), table: tableKey, values: writesInput }),
-  z.strictObject({
+  Schema.Struct({ id, kind: Schema.Literal('set'), values: writesInput }),
+  Schema.Struct({ id, kind: Schema.Literal('add'), table: tableKey, values: writesInput }),
+  Schema.Struct({
     id,
-    kind: z.literal('send'),
-    url: z
-      .url({ protocol: /^https?$/ })
-      .max(2_000)
-      .describe('Values can be in it after the host'),
-    method: z.enum(methods).optional().describe('POST if left out'),
-    headers: z
-      .record(z.string(), z.string().max(2_000))
-      .optional()
-      .describe('Everybody who can open the base sees these. Keys and passwords go in with set_secret_header'),
-    body: mixed
-      .max(20_000)
-      .optional()
-      .describe(
-        `JSON, or other text with a Content-Type of its own. Without it, the whole record is sent. "{Deal}" alone in quotes stays a number. ${places}`,
-      ),
+    kind: Schema.Literal('send'),
+    url: urlOf(/^https?$/)
+      .check(Schema.isMaxCodePoints(2_000))
+      .annotate({ description: 'Values can be in it after the host' }),
+    method: Schema.optional(Schema.Literals(methods)).annotate({ description: 'POST if left out' }),
+    headers: Schema.optional(Schema.Record(Schema.String, text(2_000))).annotate({
+      description: 'Everybody who can open the base sees these. Keys and passwords go in with set_secret_header',
+    }),
+    body: Schema.optional(mixed(20_000)).annotate({
+      description: `JSON, or other text with a Content-Type of its own. Without it, the whole record is sent. "{Deal}" alone in quotes stays a number. ${places}`,
+    }),
   }),
-  z.strictObject({
+  Schema.Struct({
     id,
-    kind: z.literal('find'),
+    kind: Schema.Literal('find'),
     table: tableKey,
-    filter: filterInput.nullable().optional(),
-    equals: writesInput
-      .optional()
-      .describe('Fields that have to hold a value from the trigger or an earlier step. A blank value finds nothing'),
-    sorts: z.array(sortInput).max(10).optional(),
-    limit: z.int().min(1).max(1_000).default(100),
+    filter: Schema.optional(Schema.NullOr(filterInput)),
+    equals: Schema.optional(writesInput).annotate({
+      description: 'Fields that have to hold a value from the trigger or an earlier step. A blank value finds nothing',
+    }),
+    sorts: Schema.optional(list(sortInput, 10)),
+    limit: whole(1, 1_000).pipe(withDefault(100)),
   }),
-  z.strictObject({
+  Schema.Struct({
     id,
-    kind: z.literal('change'),
+    kind: Schema.Literal('change'),
     of,
-    link: fieldKey.nullable().optional().describe('Change the records this link field leads to instead'),
+    link: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+      description: 'Change the records this link field leads to instead',
+    }),
     values: writesInput,
   }),
-  z.strictObject({ id, kind: z.literal('delete'), of }),
-  z.strictObject({ id, kind: z.literal('comment'), of, text: mixed.min(1).max(10_000) }),
-  z.strictObject({
+  Schema.Struct({ id, kind: Schema.Literal('delete'), of }),
+  Schema.Struct({ id, kind: Schema.Literal('comment'), of, text: mixed(10_000, 1) }),
+  Schema.Struct({
     id,
-    kind: z.literal('email'),
-    to: mixed
-      .max(2_000)
-      .describe(
-        `Addresses with commas in between. An email field gives its address and a person field that of the person. Everybody gets an email of their own. ${places}`,
-      ),
-    subject: mixed.max(300),
-    text: mixed.max(20_000).describe('Plain text'),
+    kind: Schema.Literal('email'),
+    to: mixed(2_000).annotate({
+      description: `Addresses with commas in between. An email field gives its address and a person field that of the person. Everybody gets an email of their own. ${places}`,
+    }),
+    subject: mixed(300),
+    text: mixed(20_000).annotate({ description: 'Plain text' }),
   }),
-  z.strictObject({
+  Schema.Struct({
     id,
-    kind: z.literal('app'),
-    app: z.enum(appNames),
-    connection: z
-      .string()
-      .trim()
-      .min(1, 'Choose a connection')
-      .max(100)
-      .describe('The name of a connection, from list_connections'),
-    fields: z
-      .record(z.string().max(60), mixed.max(20_000))
-      .describe(
-        `What the service gets: ${appNames.map((app) => `${app}: ${apps[app].fields.map(({ key, needed }) => (needed === true ? key : `${key}?`)).join(', ')}`).join('. ')}`,
-      ),
+    kind: Schema.Literal('app'),
+    app: Schema.Literals(appNames),
+    connection: trimmed
+      .check(Schema.isMinCodePoints(1, { message: 'Choose a connection' }), Schema.isMaxCodePoints(100))
+      .annotate({
+        description: 'The name of a connection, from list_connections',
+      }),
+    fields: recordOf(text(60), mixed(20_000)).annotate({
+      description: `What the service gets: ${appNames.map((app) => `${app}: ${apps[app].fields.map(({ key, needed }) => (needed === true ? key : `${key}?`)).join(', ')}`).join('. ')}`,
+    }),
   }),
-  z.strictObject({
+  Schema.Struct({
     id,
-    kind: z.literal('script'),
-    input: z
-      .record(z.string().regex(/^[A-Za-z_]\w{0,59}$/, 'Name it with letters, digits and _'), mixed.max(10_000))
-      .default({})
-      .describe('Values for the script. "{Deal}" alone stays a number'),
-    code: z
-      .string()
-      .min(1)
-      .max(20_000)
-      .describe(
+    kind: Schema.Literal('script'),
+    input: recordOf(
+      Schema.String.check(Schema.isPattern(/^[A-Za-z_]\w{0,59}$/, { message: 'Name it with letters, digits and _' })),
+      mixed(10_000),
+    )
+      .pipe(withDefault({}))
+      .annotate({ description: 'Values for the script. "{Deal}" alone stays a number' }),
+    code: text(20_000, 1).annotate({
+      description:
         'JavaScript. It reads input.name and sets output, such as output = { total: input.deal * 2 }. It runs once for each record, for at most a second, and reaches no network, files or records',
-      ),
+    }),
   }),
 ] as const
-type PlainInput = z.output<(typeof plainInputs)[number]>
-type FilterGiven = z.output<typeof filterInput> | null | undefined
+type PlainInput = (typeof plainInputs)[number]['Type']
+type FilterGiven = typeof filterInput.Type | null | undefined
 type StepInput =
   | PlainInput
   | {
@@ -161,73 +152,70 @@ type StepInput =
       readonly of: string
       readonly steps: readonly StepInput[]
     }
-const stepInputWith = (inside: z.ZodType<StepInput>): z.ZodType<StepInput> => {
-  const branch = z.array(inside).max(20)
-  return z.discriminatedUnion('kind', [
+const stepInputWith = (inside: Schema.Codec<StepInput, unknown>): Schema.Codec<StepInput, unknown> => {
+  const branch = list(inside, 20)
+  return byTag('kind', [
     ...plainInputs,
-    z.strictObject({
+    Schema.Struct({
       id,
-      kind: z.literal('if'),
+      kind: Schema.Literal('if'),
       of,
-      filter: filterInput
-        .nullable()
-        .optional()
-        .describe('Whether the record, or any record of the step in "of", passes'),
-      text: mixed.max(2_000).nullable().optional().describe('Compared with "is", such as {hook.type}'),
-      is: mixed.max(2_000).nullable().optional(),
-      yes: branch.default([]),
-      no: branch.default([]),
+      filter: Schema.optional(Schema.NullOr(filterInput)).annotate({
+        description: 'Whether the record, or any record of the step in "of", passes',
+      }),
+      text: Schema.optional(Schema.NullOr(mixed(2_000))).annotate({
+        description: 'Compared with "is", such as {hook.type}',
+      }),
+      is: Schema.optional(Schema.NullOr(mixed(2_000))),
+      yes: branch.pipe(withDefault([])),
+      no: branch.pipe(withDefault([])),
     }),
-    z.strictObject({
+    Schema.Struct({
       id,
-      kind: z.literal('repeat'),
-      of: z.string().max(62).describe('The ID of an earlier find step'),
+      kind: Schema.Literal('repeat'),
+      of: text(62).annotate({ description: 'The ID of an earlier find step' }),
       steps: branch,
     }),
   ])
 }
 /** Named, so that the description for agents has each level once and not once for every place it can stand in. */
-const innermost = z
-  .discriminatedUnion('kind', plainInputs, {
-    error: `This is no step that can stand here. "if" and "repeat" go into each other at most ${stepLevels} deep`,
-  })
-  .meta({ id: 'PlainStep' })
+const innermost = byTag('kind', plainInputs).pipe(
+  telling(() => `This is no step that can stand here. "if" and "repeat" go into each other at most ${stepLevels} deep`),
+  Schema.annotate({ identifier: 'PlainStep' }),
+)
 const stepInput = stepInputWith(
-  stepInputWith(stepInputWith(innermost).meta({ id: 'StepInTwo' })).meta({ id: 'StepInOne' }),
+  stepInputWith(stepInputWith(innermost).annotate({ identifier: 'StepInTwo' })).annotate({ identifier: 'StepInOne' }),
 )
 
 const workflowParts = {
-  name: name.optional(),
-  on: z.boolean().optional(),
-  when: z
-    .enum(whens)
-    .optional()
-    .describe(
+  name: Schema.optional(name),
+  on: Schema.optional(Schema.Boolean),
+  when: Schema.optional(Schema.Literals(whens)).annotate({
+    description:
       'added: a record is new. matches: a record comes to pass the filter. changed: a record is changed. submitted: a form is sent. commented: somebody comments on a record. pressed: somebody runs it by hand on records. schedule: at set times, without a record. webhook: JSON comes in at an address, without a record',
-    ),
-  filter: filterInput.nullable().optional().describe('Which records it is for. Not for schedule and webhook'),
-  fields: z.array(fieldKey).max(200).nullable().optional().describe('changed: only when one of these fields is'),
-  schedule: schedule
-    .nullable()
-    .optional()
-    .describe(
+  }),
+  filter: Schema.optional(Schema.NullOr(filterInput)).annotate({
+    description: 'Which records it is for. Not for schedule and webhook',
+  }),
+  fields: Schema.optional(Schema.NullOr(list(fieldKey, 200))).annotate({
+    description: 'changed: only when one of these fields is',
+  }),
+  schedule: Schema.optional(Schema.NullOr(schedule)).annotate({
+    description:
       'schedule: when it runs, such as {"every": "week", "on": ["mon"], "at": "09:00", "zone": "Europe/Paris"}. Day 31 is the last day of any month',
-    ),
-  steps: z
-    .array(stepInput)
-    .max(20)
-    .optional()
-    .describe(
+  }),
+  steps: Schema.optional(list(stepInput, 20)).annotate({
+    description:
       'set: write fields of the record. add: make a record. find: find records for later steps. change: write fields of found or linked records. delete: delete them. comment: comment on them. send: send to an address. email: send an email. app: post to Slack, Teams, Discord or Google Chat, or make an issue in Jira, GitHub or Linear, or a page in Notion. script: work something out in JavaScript. if: steps for yes and for no. repeat: steps for each found record. "if" and "repeat" can hold each other, up to three levels in all',
-    ),
+  }),
 }
-type WorkflowParts = { readonly [Part in keyof typeof workflowParts]?: z.output<(typeof workflowParts)[Part]> }
+type WorkflowParts = { readonly [Part in keyof typeof workflowParts]?: (typeof workflowParts)[Part]['Type'] }
 
 function writesIn(
   base: Base,
   scope: Scope,
   target: Table,
-  given: z.output<typeof writesInput>,
+  given: typeof writesInput.Type,
 ): Readonly<Record<string, Written>> | Refusal {
   const writes: Record<string, Written> = {}
   for (const [key, input] of Object.entries(given)) {
@@ -253,7 +241,7 @@ function writesIn(
         writes[field.id] = { record: true, ...step }
       }
     } else {
-      const wanted = typeof given === 'object' && 'value' in given ? given.value : (given as z.output<typeof value>)
+      const wanted = typeof given === 'object' && 'value' in given ? given.value : (given as typeof value.Type)
       const day = dayOf(wanted)
       const read = day !== undefined && field.kind === 'date' ? String(wanted) : valueIn(base, field, wanted)
       if (isRefusal(read)) return read
@@ -267,10 +255,11 @@ function writesIn(
 const ownHeaders =
   /^(host|connection|content-length|transfer-encoding|te|trailer|upgrade|keep-alive|expect|idempotency-key)$/i
 const secretHeaders = /auth|cookie|key|token|secret|passw|signature|credential/i
-export const headerName = z
-  .string()
-  .regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/, 'This cannot be the name of a header')
-  .refine((name) => !ownHeaders.test(name), 'The server sets this header itself')
+export const headerName = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/, { message: 'This cannot be the name of a header' }),
+  Schema.makeFilter<string>((name) => !ownHeaders.test(name), { message: 'The server sets this header itself' }),
+)
+const asHeader = strictly(headerName)
 function sendIn(scope: Scope, step: PlainInput & { readonly kind: 'send' }): PlainStep | Refusal {
   const url = mixedIn(scope, step.url)
   if (isRefusal(url)) return url
@@ -282,9 +271,9 @@ function sendIn(scope: Scope, step: PlainInput & { readonly kind: 'send' }): Pla
     )
   const headers: Record<string, string> = {}
   for (const [name, given] of Object.entries(step.headers ?? {})) {
-    const read = headerName.safeParse(name),
+    const read = asHeader(name),
       text = mixedIn(scope, given)
-    if (!read.success) return refuse('invalid', `${name}: ${read.error.issues[0]?.message}`)
+    if (Result.isFailure(read)) return refuse('invalid', `${name}: ${explain(read.failure)[0]?.message}`)
     if (secretHeaders.test(name))
       return refuse('invalid', `Everybody who can open the base would see ${name}. Add it as a secret header instead`)
     if (isRefusal(text)) return text
@@ -295,7 +284,7 @@ function sendIn(scope: Scope, step: PlainInput & { readonly kind: 'send' }): Pla
   if (isRefusal(body)) return body
   if (body !== undefined) {
     if (step.method === 'GET') return refuse('invalid', 'GET sends no body')
-    if (isJson(headers) && !parses(body))
+    if (isJson(headers) && jsonIn(body) === undefined)
       return refuse('invalid', 'The body is not JSON. Put values in quotes, such as {"name": "{Name}"}')
   }
   const { headers: _headers, body: _body, ...rest } = step
@@ -311,14 +300,6 @@ export function isJson(headers: Readonly<Record<string, string>> = {}): boolean 
   const type = Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1]
   return type === undefined || /[/+]json\b/i.test(type)
 }
-function parses(text: string): boolean {
-  try {
-    JSON.parse(text)
-    return true
-  } catch {
-    return false
-  }
-}
 /**
  * Options and records that are gone by now may stay in the rules. A rule about a gone field has to be taken out
  * by hand: without it, a step that deletes would reach more records than anybody meant.
@@ -329,8 +310,8 @@ const heldIn = (old: Workflow | undefined): Held =>
       .flatMap(rulesIn)
       .flatMap(({ value, to }) => [value, to].flat()),
   )
-const emailAddress = z.email().max(254)
-export const isEmailAddress = (text: string): boolean => emailAddress.safeParse(text).success
+const emailAddress = email.check(Schema.isMaxCodePoints(254))
+export const isEmailAddress = (text: string): boolean => Schema.is(emailAddress)(text)
 /** Turns the names in every text into IDs. */
 function textsIn(scope: Scope, texts: Readonly<Record<string, string>>): Readonly<Record<string, string>> | Refusal {
   const kept: Record<string, string> = {}

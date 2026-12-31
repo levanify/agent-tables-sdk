@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { newCircle } from './ai.ts'
 import { builtOn } from './built-on.ts'
 import { editNamed } from './edits/all.ts'
@@ -6,33 +6,35 @@ import type { Context } from './edits/edit.ts'
 import { repeated, tooManyLinks } from './edits/limits.ts'
 import type { Base } from './model.ts'
 import { atLeast, isRefusal, type Refusal, type Role, refuse } from './refusal.ts'
+import { int, keeping, stored, text } from './schema.ts'
 import { syncedProblem } from './synced.ts'
 import { apply, inverse, type Put, put, withoutOldStamps } from './tree.ts'
 
-export const rawEdit = z.looseObject({ edit: z.string().max(60) })
+export const rawEdit = keeping({ edit: text(60) })
 export interface RawEdit {
   readonly edit: string
   readonly [part: string]: unknown
 }
-export const change = z.object({
-  id: z.string(),
-  revision: z.int(),
-  changeId: z.string(),
-  by: z.string(),
-  byName: z.string(),
-  via: z.enum(['web', 'agent', 'form', 'workflow', 'ai', 'sync']),
+export const change = Schema.Struct({
+  id: Schema.String,
+  revision: int,
+  changeId: Schema.String,
+  by: Schema.String,
+  byName: Schema.String,
+  via: Schema.Literals(['web', 'agent', 'form', 'workflow', 'ai', 'sync']),
   /** The page, key or program it came from. */
-  session: z.string(),
-  at: z.string(),
-  undoes: z.string().optional(),
-  says: z.string(),
-  puts: z.array(put),
+  session: Schema.String,
+  at: Schema.String,
+  undoes: Schema.optional(Schema.String),
+  says: Schema.String,
+  puts: Schema.Array(put),
 })
-export interface Change extends Omit<z.output<typeof change>, 'puts' | 'undoes'> {
+export interface Change extends Omit<typeof change.Type, 'puts' | 'undoes'> {
   readonly undoes?: string | undefined
   readonly puts: readonly Put[]
 }
-export const readChange = (input: unknown): Change => change.parse(input) as Change
+const readAsChange = stored(change)
+export const readChange = (input: unknown): Change => readAsChange(input)
 
 /** The same IDs for the same change everywhere, so a page can show a new record before the server has it. */
 export function idsFrom(changeId: string): Context['id'] {

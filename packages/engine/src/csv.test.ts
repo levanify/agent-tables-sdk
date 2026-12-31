@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest'
+import { attempt, made, tableNamed } from './base.testing.ts'
 import { guessKind, readCsv, tableFromCsv, writeCsv } from './csv.ts'
 import { columnsFor, importInto } from './import.ts'
 import { type Base, emptyBase, fieldsOf, recordsOf } from './model.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
-import { attempt, made, tableNamed } from './testing.ts'
 
 const good = <Value>(value: Value | Refusal): Value => {
   if (isRefusal(value)) throw new Error(value.message)

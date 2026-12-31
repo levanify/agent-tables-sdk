@@ -1,25 +1,15 @@
 import { embedCode, type Form } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { Dialog } from '../../controls/dialog.tsx'
+import { useCopied } from '../../controls/hooks/use-copied.ts'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost } from '../../host.ts'
-import { messageOf, Resource, useResource } from '../../resource.ts'
+import { attempt, Resource, useResource } from '../../resource.ts'
 import { say } from '../../words/say.ts'
 
 export function CopyPress({ text }: { readonly text: string }): ReactNode {
-  const [copied, setCopied] = useState(false)
-  return (
-    <Press
-      look="plain"
-      says={copied ? say('Copied') : say('Copy')}
-      onPress={() =>
-        void navigator.clipboard.writeText(text).then(
-          () => setCopied(true),
-          () => undefined,
-        )
-      }
-    />
-  )
+  const [copied, copy] = useCopied()
+  return <Press look="plain" says={copied ? say('Copied') : say('Copy')} onPress={() => copy(text)} />
 }
 
 /** What to paste into another site to show the form there. */
@@ -69,17 +59,17 @@ export function FormPassword({
     [password, setPassword] = useState(''),
     [problem, setProblem] = useState<string>()
   const has = locked?.includes(form.id) === true
-  const set = async (next: string | null) => {
-    try {
-      await save(form.id, next)
-      setProblem(undefined)
-      setTyping(false)
-      setPassword('')
-      await all.refresh()
-    } catch (wrong) {
-      setProblem(messageOf(wrong))
-    }
-  }
+  const set = (next: string | null) =>
+    attempt(
+      () => save(form.id, next),
+      () => {
+        setProblem(undefined)
+        setTyping(false)
+        setPassword('')
+        void all.refresh()
+      },
+      setProblem,
+    )
   return (
     <div className="ao-field" role="group" aria-label={say('Password')}>
       {say('Password')}
@@ -88,7 +78,7 @@ export function FormPassword({
           className="ao-row"
           onSubmit={(event) => {
             event.preventDefault()
-            void set(password)
+            set(password)
           }}
         >
           <input
@@ -113,7 +103,7 @@ export function FormPassword({
             off={locked === undefined}
             onPress={() => setTyping(true)}
           />
-          {has ? <Press says={say('Take it away')} onPress={() => void set(null)} /> : null}
+          {has ? <Press says={say('Take it away')} onPress={() => set(null)} /> : null}
         </span>
       )}
       <span className="ao-quiet" role="status">

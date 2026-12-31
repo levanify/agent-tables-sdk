@@ -5,6 +5,7 @@ import { Press } from '../../controls/press.tsx'
 import type { LinkSettings, ViewLink, ViewLinks } from '../../host.ts'
 import { Resource, useAction, useResource } from '../../resource.ts'
 import { say, sayWhen } from '../../words/say.ts'
+import { CopyPress } from '../screens/form-sharing.tsx'
 
 /** The day ends where the person is who chose it. */
 const endOf = (day: string): string | null => (day === '' ? null : new Date(`${day}T23:59:59`).toISOString())
@@ -192,7 +193,6 @@ function OneLink({
   )
 }
 function CopyLine({ says, value }: { readonly says: string; readonly value: string }): ReactNode {
-  const [copied, setCopied] = useState(false)
   return (
     <span className="ao-row">
       <input
@@ -203,16 +203,7 @@ function CopyLine({ says, value }: { readonly says: string; readonly value: stri
         value={value}
         onFocus={(event) => event.currentTarget.select()}
       />
-      <Press
-        look="plain"
-        says={copied ? say('Copied') : say('Copy')}
-        onPress={() =>
-          void navigator.clipboard.writeText(value).then(
-            () => setCopied(true),
-            () => undefined,
-          )
-        }
-      />
+      <CopyPress text={value} />
     </span>
   )
 }

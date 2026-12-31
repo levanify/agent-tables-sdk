@@ -10,11 +10,15 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./beside": "./src/beside.ts",
+    "./send": "./src/send.ts",
     "./editor.css": "./src/editor.css"
   },
   "dependencies": {
     "@agent-tables/engine": "workspace:*",
+    "@effect/atom-react": "4.2.3",
+    "effect": "4.2.3",
     "react": "19.3.1",
-    "zod": "4.6.7"
+    "scheduler": "0.28.0"
   }
 }

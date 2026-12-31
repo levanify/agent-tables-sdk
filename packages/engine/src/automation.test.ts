@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import { appRequest, apps, describeApps, keptIn } from './apps.ts'
+import { ann, attempt, crm, made } from './base.testing.ts'
 import { fileOfBase } from './base-file.ts'
 import { idsFrom } from './change.ts'
 import { describeBase } from './describe.ts'
 import { appNames, type Base, base as baseShape, type Workflow } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { reportKinds, reportOf } from './report.ts'
-import { ann, attempt, crm, made } from './testing.ts'
+import { stored } from './schema.ts'
 import type { Json } from './tree.ts'
 import { carryOut, type Script, tryOut, type Way } from './workflows.ts'
 
@@ -117,7 +118,7 @@ describe('steps inside each other', () => {
         },
       },
     }
-    expect(baseShape.parse(JSON.parse(JSON.stringify(old))).workflows.w_old?.steps).toMatchObject(
+    expect(stored(baseShape)(JSON.parse(JSON.stringify(old))).workflows.w_old?.steps).toMatchObject(
       old.workflows.w_old.steps,
     )
   })

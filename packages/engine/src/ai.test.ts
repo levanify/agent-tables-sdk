@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import { isByAi } from './ai.ts'
 import { aiDue } from './ai-due.ts'
+import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { idsFrom, type RawEdit, readChange, request, undoOf } from './change.ts'
 import { describeBase } from './describe.ts'
 import { openForm } from './forms.ts'
 import { type Base, base as baseShape, fieldsOf } from './model.ts'
 import { isRefusal } from './refusal.ts'
-import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed } from './testing.ts'
+import { stored } from './schema.ts'
 
 const add = (field: object, table = 'People'): RawEdit => ({ edit: 'addField', table, field })
 const change = (field: string, parts: object, table = 'People'): RawEdit => ({
@@ -238,8 +239,8 @@ describe('copies, undo and old bases', () => {
     expect(JSON.stringify(openForm(base, 'm_ask'))).not.toContain('Sum up')
   })
   test('bases and changes from before AI fields still open', () => {
-    expect(baseShape.parse(JSON.parse(JSON.stringify(crm)))).toEqual(crm)
-    expect(baseShape.parse(JSON.parse(JSON.stringify(written)))).toEqual(written)
+    expect(stored(baseShape)(JSON.parse(JSON.stringify(crm)))).toEqual(crm)
+    expect(stored(baseShape)(JSON.parse(JSON.stringify(written)))).toEqual(written)
     expect(readChange(JSON.parse(JSON.stringify({ ...changeFrom([]), via: 'ai' }))).via).toBe('ai')
   })
 })

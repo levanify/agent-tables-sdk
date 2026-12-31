@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { worked } from '../../../engine/src/testing.ts'
+import { worked } from '../../../engine/src/base.testing.ts'
 import { dateShown } from './dates.ts'
 import { linkTo, plainMarkdown, readMarkdown } from './markdown.ts'
 

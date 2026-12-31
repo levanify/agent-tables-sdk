@@ -4,11 +4,11 @@
  */
 import type { Pretender } from '@agent-access/client/testing'
 import type { Role } from '@agent-tables/engine'
-import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
-import { type Database, tables } from './store.ts'
-import { emptyStore, quiet } from './test-server.ts'
+import { tables } from './data/tables.ts'
+import type { Clock } from './server.ts'
+import type { Database } from './store.ts'
+import { emptyStore, quiet, tablesFor } from './test-server.ts'
 
 export const origin = 'http://localhost:4500'
 const secret = 'only for tests, and long enough for them'
@@ -48,7 +48,7 @@ export async function stockroom() {
     zoe = team.people.person('Zoe', team.people.organization('Elsewhere'))
 
   function open(database: Database) {
-    const { app, close } = createTables({
+    const { app, close } = tablesFor({
       ...{ people: team.people, database, origin, secret, clock: standing },
       sendTo: ['hooks.example.com', 'hooks.slack.com'],
       // It never answers, so what is asked keeps waiting.

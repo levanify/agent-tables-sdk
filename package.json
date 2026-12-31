@@ -12,7 +12,7 @@
     "dev": "pnpm --filter @agent-tables/app dev",
     "build": "pnpm --filter @agent-tables/app build",
     "start": "pnpm --filter @agent-tables/app start",
-    "typecheck": "tsc -p .",
+    "typecheck": "effect-tsgo tsc -p .",
     "lint": "biome check . --error-on-warnings",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@effect/tsgo": "0.81.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

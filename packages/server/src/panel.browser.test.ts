@@ -2,7 +2,7 @@
 import { showPanel, type ToolCall } from '@agent-kit/product/testing'
 import { type Browser, chromium, type FrameLocator, type Page } from 'playwright-core'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { panel } from './panel.ts'
+import { panel } from './edge/panel.ts'
 import { type Answer, stockroom } from './stock.ts'
 
 type Result = {

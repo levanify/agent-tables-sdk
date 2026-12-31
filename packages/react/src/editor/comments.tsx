@@ -12,8 +12,8 @@ import {
   reactions,
   type Table,
   threadsOf,
-  withMentions,
 } from '@agent-tables/engine'
+import { Effect } from 'effect'
 import { type ClipboardEvent, type ReactNode, useRef, useState } from 'react'
 import { keepFiles, takesFiles } from '../cells/files-input.tsx'
 import type { Act } from '../cells/input.tsx'
@@ -21,13 +21,12 @@ import { ChooseFiles } from '../controls/choose-files.tsx'
 import { PopupPress } from '../controls/popup.tsx'
 import { Press } from '../controls/press.tsx'
 import type { BaseHost, BaseView } from '../host.ts'
+import { program, useProgram } from '../program.ts'
+import { tried } from '../resource.ts'
 import { say, sayCount, sayWhen } from '../words/say.ts'
 import { CommentFiles } from './comment-files.tsx'
+import { isReady, keptText, type Named, offeredIn, startWith, update } from './writing-state.ts'
 
-interface Named {
-  readonly id: string
-  readonly name: string
-}
 const signs: Readonly<Record<Reaction['with'], { readonly sign: string; readonly name: () => string }>> = {
   yes: { sign: '👍', name: () => say('Yes') },
   love: { sign: '❤️', name: () => say('Love it') },
@@ -276,53 +275,39 @@ function Writing({
   readonly send: (text: string, files: readonly HeldFile[]) => boolean
   readonly close?: () => void
 }): ReactNode {
-  const known = (id: string) => people.find((person) => person.id === id)
   const box = useRef<HTMLTextAreaElement>(null)
-  const [text, setText] = useState(() =>
-      // Somebody who has left has no name to type, so the mention stays as it is kept.
-      commentParts(start, (id) => known(id)?.name)
-        .map((part) =>
-          part.person === undefined || known(part.person) !== undefined ? part.text : `<@${part.person}>`,
-        )
-        .join(''),
+  const [model, tell] = useProgram(() =>
+      program(startWith(start, startFiles, people), update, (command, tell) => {
+        switch (command.do) {
+          case 'add files': {
+            const count = command.files.length,
+              told = (files: readonly HeldFile[]) => tell({ is: 'files added', count, files })
+            return Effect.match(
+              tried(() => keepFiles(host, command.files)),
+              { onSuccess: told, onFailure: () => told([]) },
+            )
+          }
+          case 'say':
+            return Effect.sync(() => host.say(command.text))
+        }
+      }),
     ),
-    // Two people may have the same name. The one that was picked is meant.
-    [picked, setPicked] = useState<readonly Named[]>(() =>
-      commentParts(start, () => undefined).flatMap(({ person }) => (person === undefined ? [] : (known(person) ?? []))),
-    ),
-    [files, setFiles] = useState(startFiles),
-    [adding, setAdding] = useState(0),
-    [word, setWord] = useState<string>(),
-    [at, setAt] = useState(0)
-  const isReady = adding === 0 && (text.trim() !== '' || files.length > 0)
-  const found =
-    word === undefined ? [] : people.filter(({ name }) => name.toLowerCase().includes(word.toLowerCase())).slice(0, 6)
+    { text, files, adding, word, at } = model,
+    found = offeredIn(model, people)
   const look = () => {
     const area = box.current
     if (area === null) return
-    const next = mentioned.exec(area.value.slice(0, area.selectionStart))?.[2]
-    if (next !== word) setAt(0)
-    setWord(next)
+    tell({ is: 'look for', word: mentioned.exec(area.value.slice(0, area.selectionStart))?.[2] })
   }
   const pick = (person: Named) => {
     const area = box.current
     if (area === null || word === undefined) return
     area.setRangeText(`@${person.name} `, area.selectionStart - word.length - 1, area.selectionStart, 'end')
-    setText(area.value)
-    setPicked([person, ...picked])
-    setWord(undefined)
+    tell({ is: 'mention', person, text: area.value })
     area.focus()
   }
-  const add = async (chosen: readonly File[]) => {
-    const some = chosen.slice(0, Math.max(0, mostInComment - files.length - adding))
-    if (some.length < chosen.length) host.say(say('A comment holds at most {count} files', { count: mostInComment }))
-    if (some.length === 0) return
-    setAdding((count) => count + some.length)
-    const added = await keepFiles(host, some)
-    setFiles((before) => [...before, ...added])
-    setAdding((count) => count - some.length)
-  }
-  const take = host.files === undefined ? undefined : (chosen: readonly File[]) => void add(chosen)
+  const take =
+    host.files === undefined ? undefined : (chosen: readonly File[]) => tell({ is: 'add files', files: chosen })
   const paste = (event: ClipboardEvent) => {
     const { files: pasted, types } = event.clipboardData
     // Text from a spreadsheet brings a picture of itself along.
@@ -332,10 +317,8 @@ function Writing({
     take([...pasted])
   }
   const done = () => {
-    if (!isReady || !send(withMentions(text, [...picked, ...people]), files)) return
-    setText('')
-    setFiles([])
-    setPicked([])
+    if (!isReady(model) || !send(keptText(model, people), files)) return
+    tell({ is: 'sent' })
     close?.()
   }
   return (
@@ -350,17 +333,17 @@ function Writing({
         placeholder={says}
         value={text}
         onChange={(event) => {
-          setText(event.currentTarget.value)
+          tell({ is: 'type', text: event.currentTarget.value })
           look()
         }}
         onSelect={look}
         onKeyDown={(event) => {
           const person = found[at]
           if (person !== undefined && !event.metaKey && !event.ctrlKey) {
-            if (event.key === 'ArrowDown') setAt(Math.min(at + 1, found.length - 1))
-            else if (event.key === 'ArrowUp') setAt(Math.max(at - 1, 0))
+            if (event.key === 'ArrowDown') tell({ is: 'go to', at: Math.min(at + 1, found.length - 1) })
+            else if (event.key === 'ArrowUp') tell({ is: 'go to', at: Math.max(at - 1, 0) })
             else if (event.key === 'Enter' || event.key === 'Tab') pick(person)
-            else if (event.key === 'Escape') setWord(undefined)
+            else if (event.key === 'Escape') tell({ is: 'look for', word: undefined })
             else return
           } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) done()
           else if (event.key === 'Escape' && close !== undefined) close()
@@ -386,7 +369,7 @@ function Writing({
           ))}
         </div>
       )}
-      <CommentFiles files={files} remove={(file) => setFiles(files.filter((one) => one !== file))} />
+      <CommentFiles files={files} remove={(file) => tell({ is: 'remove file', file })} />
       <div className="ao-panel-buttons">
         <span className="ao-quiet" role="status">
           {adding === 0 ? '' : sayCount(adding, 'Adding a file…', 'Adding {count} files…')}
@@ -395,7 +378,7 @@ function Writing({
           <ChooseFiles says={say('Add files')} accept="" many off={files.length >= mostInComment} onFiles={take} />
         )}
         {close === undefined ? null : <Press says={say('Cancel')} onPress={close} />}
-        <Press says={doneSays} look="main" off={!isReady} onPress={done} />
+        <Press says={doneSays} look="main" off={!isReady(model)} onPress={done} />
       </div>
     </div>
   )

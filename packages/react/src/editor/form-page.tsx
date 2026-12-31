@@ -1,32 +1,99 @@
 import {
   type Answers,
   type Asked,
-  asked,
   filesIn,
   type HeldFile,
   hasOptions,
   isPicture,
   isRefusal,
-  mostAsked,
   type OpenForm,
-  packFile,
   prefilled,
   type Refusal,
-  submission,
   type Value,
 } from '@agent-tables/engine'
-import { type ReactNode, useState } from 'react'
+import { Effect } from 'effect'
+import type { ReactNode } from 'react'
+import { useRef } from 'react'
 import { ValueInput } from '../cells/input.tsx'
 import { Press } from '../controls/press.tsx'
+import { program, useProgram } from '../program.ts'
+import { messageOf } from '../resource.ts'
 import { say, sayHeard } from '../words/say.ts'
 import { FilesAnswer, type FindRecords, RecordsAnswer } from './form-answers.tsx'
+import { type Command, type Message, needsLook, pagesOf, startWith, textsIn, updateOf } from './form-state.ts'
 import { forgetUnfinished, keepUnfinished, readUnfinished } from './unfinished.ts'
 
-const needsLook = () => say('Some answers need another look')
 const nothingWrong: Readonly<Record<string, string>> = {}
 /** A new page starts where a reader and the keyboard are. */
 const startHere = (page: HTMLElement | null): void => page?.focus()
 const hostOf = (address: string): string => new URL(address).host
+
+type AddFile = (field: string, file: File) => Promise<HeldFile | Refusal>
+type Send = (answers: Answers) => Promise<string | undefined>
+function carryOut(
+  command: Command,
+  tell: (message: Message) => void,
+  {
+    open,
+    place,
+    box,
+    send,
+    go,
+    addFile,
+  }: {
+    readonly open: OpenForm
+    readonly place: string | undefined
+    readonly box: { readonly current: HTMLElement | null }
+    readonly send: Send
+    readonly go: ((address: string) => void) | undefined
+    readonly addFile: AddFile | undefined
+  },
+): Effect.Effect<void> {
+  switch (command.do) {
+    case 'add files':
+      return Effect.gen(function* () {
+        const { field, files } = command,
+          problems = [...command.problems]
+        for (const file of files) {
+          if (addFile === undefined) break
+          const held = yield* reasoned(() => addFile(field, file))
+          if (typeof held === 'string') problems.push(held)
+          else if (isRefusal(held)) problems.push(sayHeard(held.message))
+          else
+            tell({
+              ...{ is: 'file added', field, file: held },
+              ...(isPicture(held) ? { preview: URL.createObjectURL(file) } : {}),
+            })
+        }
+        tell({ is: 'files done', field, problems })
+      })
+    case 'let go':
+      return Effect.sync(() => {
+        for (const preview of command.previews) URL.revokeObjectURL(preview)
+      })
+    case 'keep':
+      return Effect.sync(() => place !== undefined && keepUnfinished(place, open, command.what))
+    case 'forget':
+      return Effect.sync(() => place !== undefined && forgetUnfinished(place))
+    case 'show wrong':
+      return Effect.sync(() =>
+        requestAnimationFrame(() =>
+          box.current?.querySelector<HTMLElement>('[data-wrong="true"] :is(input, select, textarea, button)')?.focus(),
+        ),
+      )
+    case 'send':
+      // What was sent has to be forgotten here too, even if nobody waits for the answer any more.
+      return reasoned(() => send(command.answers)).pipe(
+        Effect.andThen((problem) => Effect.sync(() => tell({ is: 'sent', problem }))),
+        Effect.uninterruptible,
+      )
+    case 'go':
+      return Effect.sync(() => go?.(command.to))
+  }
+}
+/** What comes of it, or the reason why nothing did. */
+const reasoned = <T,>(work: () => Promise<T>): Effect.Effect<T | string> =>
+  Effect.tryPromise({ try: work, catch: messageOf }).pipe(Effect.catch((problem) => Effect.succeed(problem)))
 
 /** A form as people outside fill it in. `send` gives the message to show if it did not work. */
 export function FormPage({
@@ -39,79 +106,36 @@ export function FormPage({
   keepAs,
 }: {
   readonly open: OpenForm
-  readonly send: (answers: Answers) => Promise<string | undefined>
+  readonly send: Send
   /** The part of the address with answers to start with, such as "prefill_Name=Ada". */
   readonly address?: string
   /** Opens the address the form goes to after sending. Without it, people get a link. */
   readonly go?: (address: string) => void
   /** Keeps a file for the answer to this field. Without it, no files can be added. */
-  readonly addFile?: (field: string, file: File) => Promise<HeldFile | Refusal>
+  readonly addFile?: AddFile
   /** Finds the records that a link question offers. Without it, none can be chosen. */
   readonly findRecords?: FindRecords
   /** The name under which this browser keeps unfinished answers, where the form offers that. */
   readonly keepAs?: string
 }): ReactNode {
   const place = open.form.keeps === true ? keepAs : undefined
-  const [start] = useState(() => prefilled(open, new URLSearchParams(address))),
-    [unfinished] = useState(() => (place === undefined ? undefined : readUnfinished(place, open))),
-    [answers, setAnswers] = useState<Answers>({ ...start, ...unfinished?.answers }),
-    [names, setNames] = useState<Readonly<Record<string, string>>>(unfinished?.names ?? {}),
-    [isKeeping, setKeeping] = useState(unfinished !== undefined),
-    [previews, setPreviews] = useState<Readonly<Record<string, string>>>({}),
-    [adding, setAdding] = useState<string>(),
-    [fileProblems, setFileProblems] = useState<Readonly<Record<string, string>>>({}),
-    [state, setState] = useState<'filling' | 'sending' | 'sent'>('filling'),
-    [at, setAt] = useState(0),
-    [isMoved, move] = useState(false),
-    [isChecked, check] = useState(false),
-    [problem, setProblem] = useState<string>()
+  const box = useRef<HTMLFormElement>(null)
+  const [model, tell] = useProgram(() => {
+    const start = prefilled(open, new URLSearchParams(address)),
+      unfinished = place === undefined ? undefined : readUnfinished(place, open)
+    return program(startWith(start, unfinished), updateOf(open, start, place !== undefined), (command, tell) =>
+      carryOut(command, tell, { open, place, box, send, go, addFile }),
+    )
+  })
   const { form } = open,
-    { pages, wrong } = asked(open, answers)
-  const turn = (page: number) => {
-    setAt(page)
-    move(true)
-  }
-  const answer = (field: string, value: Answers[string], known = names) => {
-    setAnswers((now) => ({ ...now, [field]: value }))
-    if (known !== names) setNames(known)
-    if (isKeeping && place !== undefined)
-      keepUnfinished(place, open, { answers: { ...answers, [field]: value }, names: known })
-  }
-  const removeFile = (field: string, file: HeldFile) => {
-    const preview = previews[file.id]
-    if (preview !== undefined) URL.revokeObjectURL(preview)
-    setAnswers((now) => ({ ...now, [field]: textsIn(now[field]).filter((one) => one !== packFile(file)) }))
-  }
-  const addFiles = async ({ question, field }: Asked, chosen: readonly File[]) => {
-    if (addFile === undefined || adding !== undefined) return
-    const most = question.most ?? mostAsked,
-      room = most - textsIn(answers[field.id]).length,
-      problems =
-        chosen.length > room
-          ? [most === 1 ? say('Send only one file') : say('Send at most {most} files', { most })]
-          : []
-    setAdding(field.id)
-    for (const file of chosen.slice(0, room)) {
-      const held = await addFile(field.id, file)
-      if (isRefusal(held)) {
-        problems.push(sayHeard(held.message))
-        continue
-      }
-      setAnswers((now) => ({ ...now, [field.id]: [...textsIn(now[field.id]), packFile(held)] }))
-      if (isPicture(held)) {
-        const preview = URL.createObjectURL(file)
-        setPreviews((now) => ({ ...now, [held.id]: preview }))
-      }
-    }
-    setFileProblems((now) => ({ ...now, [field.id]: problems.join('. ') }))
-    setAdding(undefined)
-  }
+    { answers, names, previews, adding, problem } = model,
+    { pages, wrong, page, isLast, isWrong } = pagesOf(open, model)
   const title = (
     <header className="at-form-head" data-color={form.cover}>
       <h1>{form.name}</h1>
     </header>
   )
-  if (state === 'sent')
+  if (model.state === 'sent')
     return (
       <div className="ao at-form" role="status">
         {title}
@@ -125,58 +149,19 @@ export function FormPage({
         )}
         {form.again === false ? null : (
           <div>
-            <Press
-              look="plain"
-              says={say('Send another answer')}
-              onPress={() => {
-                for (const preview of Object.values(previews)) URL.revokeObjectURL(preview)
-                setPreviews({})
-                setAnswers(start)
-                check(false)
-                setProblem(undefined)
-                turn(0)
-                setState('filling')
-              }}
-            />
+            <Press look="plain" says={say('Send another answer')} onPress={() => tell({ is: 'start again' })} />
           </div>
         )}
       </div>
     )
-  const page = Math.min(at, Math.max(0, pages.length - 1)),
-    isLast = page >= pages.length - 1
-  const isWrong = (index: number) =>
-    pages[index]?.some(({ questions }) => questions.some(({ field }) => wrong[field.id] !== undefined)) === true
-  const finish = async (box: HTMLElement) => {
-    // Going on checks one page. Sending checks them all, and goes back to the first that needs a look.
-    const bad = isLast ? pages.findIndex((_, index) => isWrong(index)) : isWrong(page) ? page : -1
-    check(bad >= 0)
-    setProblem(undefined)
-    if (bad >= 0) {
-      setProblem(needsLook())
-      if (bad !== page) turn(bad)
-      else
-        requestAnimationFrame(() =>
-          box.querySelector<HTMLElement>('[data-wrong="true"] :is(input, select, textarea, button)')?.focus(),
-        )
-      return
-    }
-    if (!isLast) return turn(page + 1)
-    const ready = submission(open, answers)
-    if (isRefusal(ready)) return setProblem(sayHeard(ready.message))
-    setState('sending')
-    const message = await send(answers)
-    setState(message === undefined ? 'sent' : 'filling')
-    setProblem(message)
-    if (message === undefined && place !== undefined) forgetUnfinished(place)
-    if (message === undefined && form.next !== undefined) go?.(form.next)
-  }
   return (
     <form
+      ref={box}
       className="ao at-form"
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        void finish(event.currentTarget)
+        tell({ is: 'go on' })
       }}
     >
       {title}
@@ -190,7 +175,7 @@ export function FormPage({
       <div
         key={page}
         className="at-form-page"
-        ref={isMoved ? startHere : undefined}
+        ref={model.isMoved ? startHere : undefined}
         tabIndex={-1}
         role="group"
         aria-label={
@@ -206,8 +191,8 @@ export function FormPage({
                 key={one.field.id}
                 asked={one}
                 answers={answers}
-                wrong={(isChecked ? wrong : nothingWrong)[one.field.id]}
-                answer={(value) => answer(one.field.id, value)}
+                wrong={(model.isChecked ? wrong : nothingWrong)[one.field.id]}
+                answer={(value) => tell({ is: 'answer', field: one.field.id, value })}
               >
                 {one.field.kind === 'files' ? (
                   <FilesAnswer
@@ -217,9 +202,9 @@ export function FormPage({
                     previews={previews}
                     isAdding={adding === one.field.id}
                     isBusy={adding !== undefined}
-                    problem={fileProblems[one.field.id] || undefined}
-                    add={addFile === undefined ? undefined : (chosen) => void addFiles(one, chosen)}
-                    remove={(file) => removeFile(one.field.id, file)}
+                    problem={model.fileProblems[one.field.id] || undefined}
+                    add={addFile === undefined ? undefined : (files) => tell({ is: 'add files', to: one, files })}
+                    remove={(file) => tell({ is: 'remove file', field: one.field.id, file })}
                   />
                 ) : one.field.kind === 'link' ? (
                   <RecordsAnswer
@@ -229,7 +214,10 @@ export function FormPage({
                     names={names}
                     find={findRecords}
                     pick={(ids, known) =>
-                      answer(one.field.id, ids, known === undefined ? names : { ...names, [known.id]: known.name })
+                      tell({
+                        ...{ is: 'answer', field: one.field.id, value: ids },
+                        ...(known === undefined ? {} : { names: { ...names, [known.id]: known.name } }),
+                      })
                     }
                   />
                 ) : null}
@@ -242,13 +230,8 @@ export function FormPage({
         <label className="at-tick">
           <input
             type="checkbox"
-            checked={isKeeping}
-            onChange={(event) => {
-              const { checked } = event.currentTarget
-              setKeeping(checked)
-              if (checked) keepUnfinished(place, open, { answers, names })
-              else forgetUnfinished(place)
-            }}
+            checked={model.isKeeping}
+            onChange={(event) => tell({ is: 'keep', on: event.currentTarget.checked })}
           />
           {say('Save my unfinished answers in this browser, but no files')}
         </label>
@@ -259,21 +242,12 @@ export function FormPage({
         </p>
       )}
       <div className="ao-row at-form-foot">
-        {page === 0 ? null : (
-          <Press
-            look="plain"
-            says={say('Back')}
-            onPress={() => {
-              setProblem(undefined)
-              turn(page - 1)
-            }}
-          />
-        )}
+        {page === 0 ? null : <Press look="plain" says={say('Back')} onPress={() => tell({ is: 'back' })} />}
         <button
           type="submit"
           className="ao-press"
           data-look="main"
-          disabled={state === 'sending' || adding !== undefined}
+          disabled={model.state === 'sending' || adding !== undefined}
         >
           {isLast ? say('Send') : say('Next')}
         </button>
@@ -281,9 +255,6 @@ export function FormPage({
     </form>
   )
 }
-/** The files or records in an answer. */
-const textsIn = (answer: Answers[string] | undefined): readonly string[] =>
-  Array.isArray(answer) ? (answer as readonly string[]) : []
 const saidOf = ({ question, field }: Asked): string => {
   const label = question.label || field.name
   return question.required ? say('{label}, needed', { label }) : label

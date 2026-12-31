@@ -1,7 +1,8 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { baselineIn } from '../baselines.ts'
 import { type Base, type Field, pushes, scales, type Table, type View } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { list } from '../schema.ts'
 import { find } from '../values.ts'
 import { canBeProgress, canPlace, isNumeric, isOwnLink, scalesOf } from '../view-fields.ts'
 import { viewChartIn, viewChartInput } from './chart-parts.ts'
@@ -9,47 +10,46 @@ import { fieldKey, key } from './edit.ts'
 
 /** The settings that only some kinds of view have. */
 export const extrasParts = {
-  scale: z
-    .enum(scales)
-    .nullable()
-    .optional()
-    .describe('How much time it opens with. calendar: month, week, day or list. timeline and gantt: day to year'),
-  total: fieldKey.nullable().optional().describe('kanban: the number to add up for each lane'),
-  after: fieldKey
-    .nullable()
-    .optional()
-    .describe('gantt: the link of this table to itself with the records that have to end first'),
-  progress: fieldKey
-    .nullable()
-    .optional()
-    .describe('gantt: how much is done: a percentage, a number up to 100, a rating or a checkbox'),
-  workdays: z.boolean().optional().describe('gantt: moving a record in the page skips Saturdays and Sundays'),
-  push: z
-    .enum(pushes)
-    .optional()
-    .describe(
+  scale: Schema.optional(Schema.NullOr(Schema.Literals(scales))).annotate({
+    description: 'How much time it opens with. calendar: month, week, day or list. timeline and gantt: day to year',
+  }),
+  total: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'kanban: the number to add up for each lane',
+  }),
+  after: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'gantt: the link of this table to itself with the records that have to end first',
+  }),
+  progress: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'gantt: how much is done: a percentage, a number up to 100, a rating or a checkbox',
+  }),
+  workdays: Schema.optional(Schema.Boolean).annotate({
+    description: 'gantt: moving a record in the page skips Saturdays and Sundays',
+  }),
+  push: Schema.optional(Schema.Literals(pushes)).annotate({
+    description:
       'gantt: what happens to the records that wait for one that moves in the page or with moveInTime. never: nothing. overlap: they move only as far as needed. keep: the time between them stays the same',
-    ),
-  critical: z.boolean().optional().describe('gantt: opens with the critical path'),
-  baseline: key
-    .nullable()
-    .optional()
-    .describe('gantt: the saved plan, made with addBaseline, that shows under the bars'),
-  parent: fieldKey
-    .nullable()
-    .optional()
-    .describe('list: the link of this table to itself with the record that each one stands under'),
-  below: z
-    .array(fieldKey)
-    .max(2)
-    .nullable()
-    .optional()
-    .describe('list, instead of parent: the link to the records under each one, and then a link of that table'),
-  cards: z.enum(['small', 'medium', 'large']).optional().describe('gallery: how large the cards are'),
-  chart: viewChartInput.nullable().optional().describe('chart: what is drawn from the records of the view'),
-  place: fieldKey.nullable().optional().describe('map: the location field that says where each record is'),
+  }),
+  critical: Schema.optional(Schema.Boolean).annotate({ description: 'gantt: opens with the critical path' }),
+  baseline: Schema.optional(Schema.NullOr(key)).annotate({
+    description: 'gantt: the saved plan, made with addBaseline, that shows under the bars',
+  }),
+  parent: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'list: the link of this table to itself with the record that each one stands under',
+  }),
+  below: Schema.optional(Schema.NullOr(list(fieldKey, 2))).annotate({
+    description: 'list, instead of parent: the link to the records under each one, and then a link of that table',
+  }),
+  cards: Schema.optional(Schema.Literals(['small', 'medium', 'large'])).annotate({
+    description: 'gallery: how large the cards are',
+  }),
+  chart: Schema.optional(Schema.NullOr(viewChartInput)).annotate({
+    description: 'chart: what is drawn from the records of the view',
+  }),
+  place: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'map: the location field that says where each record is',
+  }),
 }
-type Parts = { readonly [Part in keyof typeof extrasParts]?: z.output<(typeof extrasParts)[Part]> }
+type Parts = { readonly [Part in keyof typeof extrasParts]?: (typeof extrasParts)[Part]['Type'] }
 type Extras = Pick<View, keyof typeof extrasParts>
 
 export function extrasIn(

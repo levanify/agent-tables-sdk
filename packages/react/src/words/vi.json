@@ -1073,7 +1073,6 @@
   "Text on the button": "Chữ trên nút",
   "Text, in Markdown": "Văn bản, dạng Markdown",
   "That changes nothing": "Thao tác này không thay đổi gì",
-  "That did not work": "Không thực hiện được",
   "That is not in the trash. It keeps things for 30 days": "Mục này không có trong thùng rác. Thùng rác giữ các mục trong 30 ngày",
   "That is {count} records, which takes a while and a lot of paper. A filter in the view makes it less.": {
     "other": "Có tất cả {count} bản ghi, sẽ mất một lúc và tốn nhiều giấy. Bạn có thể dùng bộ lọc trong chế độ xem để giảm bớt."
@@ -1087,7 +1086,6 @@
   "The JSON that came in": "JSON đã nhận",
   "The JSON that comes in": "JSON sẽ nhận",
   "The address can bring answers along, by the name of a field:": "Địa chỉ có thể kèm sẵn câu trả lời, theo tên của trường:",
-  "The address could not be made": "Không thể tạo địa chỉ",
   "The agent then asks you to sign in and to choose what it may do.": "Sau đó tác nhân sẽ yêu cầu bạn đăng nhập và chọn những gì nó được làm.",
   "The app of this base": "Ứng dụng của base này",
   "The arrow keys move it, plus and minus zoom, and Home shows everything": "Phím mũi tên để di chuyển, dấu cộng và dấu trừ để thu phóng, phím Home để xem toàn bộ",
@@ -1148,7 +1146,6 @@
   "The records have no values that differ.": "Các bản ghi không có giá trị nào khác nhau.",
   "The records of this view": "Các bản ghi của chế độ xem này",
   "The rules": "Các điều kiện",
-  "The runs could not be read": "Không đọc được các lần chạy",
   "The same as FIND, but blank if it is not there.": "Giống FIND, nhưng trả về trống nếu không tìm thấy.",
   "The same moment on the clock of a time zone, for DATETIME_FORMAT.": "Cùng thời điểm đó theo giờ của một múi giờ, dùng cho DATETIME_FORMAT.",
   "The second, 0 to 59.": "Giây, từ 0 đến 59.",

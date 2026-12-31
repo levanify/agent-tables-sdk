@@ -1073,7 +1073,6 @@
   "Text on the button": "按钮文本",
   "Text, in Markdown": "文本（支持 Markdown）",
   "That changes nothing": "此操作不会产生任何更改",
-  "That did not work": "操作失败",
   "That is not in the trash. It keeps things for 30 days": "该内容不在回收站中。回收站只保留 30 天",
   "That is {count} records, which takes a while and a lot of paper. A filter in the view makes it less.": {
     "other": "共有 {count} 条记录，打印会花费一些时间和大量纸张。可以在视图中添加筛选来减少记录。"
@@ -1087,7 +1086,6 @@
   "The JSON that came in": "收到的 JSON",
   "The JSON that comes in": "收到的 JSON",
   "The address can bring answers along, by the name of a field:": "可通过网址预先填写回答，使用字段名称作为参数：",
-  "The address could not be made": "无法生成网址",
   "The agent then asks you to sign in and to choose what it may do.": "随后智能体会请你登录，并选择它可以做什么。",
   "The app of this base": "此多维表格的应用",
   "The arrow keys move it, plus and minus zoom, and Home shows everything": "按方向键可移动，按加号和减号可缩放，按 Home 键可显示全部",
@@ -1148,7 +1146,6 @@
   "The records have no values that differ.": "这些记录没有不同的值。",
   "The records of this view": "此视图中的记录",
   "The rules": "条件",
-  "The runs could not be read": "无法读取运行记录",
   "The same as FIND, but blank if it is not there.": "与 FIND 相同，但未找到时为空白。",
   "The same moment on the clock of a time zone, for DATETIME_FORMAT.": "同一时刻在指定时区的时间，与 DATETIME_FORMAT 配合使用。",
   "The second, 0 to 59.": "秒，0 到 59。",

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { attempt, crm, fieldNamed, made } from './base.testing.ts'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { describeBase } from './describe.ts'
 import { mended } from './edits/forms.ts'
@@ -8,7 +9,7 @@ import { areOffered, findOffered } from './form-links.ts'
 import { type Answers, asked, openForm, prefilled, submission } from './forms.ts'
 import { type Base, base as baseShape, type Form } from './model.ts'
 import { isRefusal } from './refusal.ts'
-import { attempt, crm, fieldNamed, made } from './testing.ts'
+import { stored } from './schema.ts'
 
 const id = (name: string) => fieldNamed(base, 'People', name).id
 const base = made(crm, {
@@ -213,7 +214,7 @@ test('an open form tells nobody what fields start with, which templates there ar
 })
 test('forms from before all this still open', () => {
   const old = { ...made(base, form([{ field: 'Name' }, { heading: 'More' }, { field: 'Deal' }])) },
-    read = baseShape.parse(JSON.parse(JSON.stringify(old)))
+    read = stored(baseShape)(JSON.parse(JSON.stringify(old)))
   expect(read.forms).toEqual(old.forms)
   expect(headings(read, {})).toEqual([
     [

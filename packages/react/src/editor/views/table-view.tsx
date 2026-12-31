@@ -1,5 +1,5 @@
 import { atLeast, fieldsOf, inOrder, query, type Table, type View, viewKinds, wordsIn } from '@agent-tables/engine'
-import { type ComponentType, type ReactNode, useContext, useDeferredValue, useRef, useState } from 'react'
+import { type ComponentType, type ReactNode, useContext, useDeferredValue, useRef } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Confirm } from '../../controls/dialog.tsx'
 import { Icon, type IconName } from '../../controls/icon.tsx'
@@ -7,12 +7,14 @@ import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import { ExtensionsHere, ExtensionView } from '../../extensions/extension.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
+import { program, useProgram } from '../../program.ts'
 import { say } from '../../words/say.ts'
 import { ExchangeMenu } from '../dialogs/exchange-menu.tsx'
 import { LinksDialog } from '../dialogs/links-dialog.tsx'
 import { NameDialog } from '../dialogs/name-dialog.tsx'
 import { SyncBar } from '../dialogs/sync.tsx'
 import { changeView } from '../fields.ts'
+import { useEditor, useTell } from '../state.ts'
 import { Calendar } from './calendar.tsx'
 import { ChartView } from './chart-view.tsx'
 import { foundIn } from './find.ts'
@@ -21,9 +23,9 @@ import { Gantt } from './gantt.tsx'
 import { Grid, type ViewProps } from './grid.tsx'
 import { Kanban } from './kanban.tsx'
 import { List } from './list.tsx'
-import type { Look } from './look.ts'
 import { MapView } from './map.tsx'
 import { RecordTools } from './record-tools.tsx'
+import { start, update } from './table-state.ts'
 import { Timeline } from './timeline.tsx'
 import { Toolbar } from './toolbar.tsx'
 
@@ -56,25 +58,16 @@ export function TableView({
   act,
   now: { base, role, limited, title, me },
   table,
-  viewId,
-  pickView,
-  open: openAmong,
 }: {
   readonly host: BaseHost
   readonly act: Act
   readonly now: BaseView
   readonly table: Table
-  readonly viewId: string | undefined
-  readonly pickView: (view: string) => void
-  /** Opens a record of a table, with the ones it is shown among. */
-  readonly open: (record: string, among: readonly string[] | undefined, table: string) => void
 }): ReactNode {
-  const [search, setSearch] = useState(''),
-    [hides, setHides] = useState(true),
-    [dialog, setDialog] = useState<'rename' | 'delete' | 'links'>(),
-    /** An extension that shows the records instead of the view. */
-    [extended, extend] = useState<string>(),
-    [looks, setLooks] = useState<Readonly<Record<string, Look>>>({})
+  const [{ search, hides, dialog, extension: extended, looks }, tell] = useProgram(() => program(start, update)),
+    tellAll = useTell(),
+    pickView = (id: string) => tellAll({ is: 'pick view', table: table.id, view: id }),
+    viewId = useEditor(({ views }) => views[table.id])
   const words = useDeferredValue(search),
     step = useRef<(way: 1 | -1) => void>(null)
   const views = viewsOf(table, me.id),
@@ -98,7 +91,9 @@ export function TableView({
     { Show } = screens[view.kind]
   const open = (record: string, of = table.id) => {
     const among = rows.map(({ id }) => id)
-    openAmong(record, of !== table.id ? undefined : among.includes(record) ? among : [...among, record], of)
+    // A record of another table is shown among all of its own.
+    const others = of === table.id ? { among: among.includes(record) ? among : [...among, record] } : {}
+    tellAll({ is: 'open', record: { table: of, record, ...others } })
   }
   const add = (kind: View['kind']) => {
     const id = `v_${newId()}`,
@@ -125,13 +120,19 @@ export function TableView({
             says={one.owner === undefined ? one.name : say('{name} (only you)', { name: one.name })}
             on={one === view && extension === undefined}
             onPress={() => {
-              extend(undefined)
+              tell({ is: 'show in', extension: undefined })
               pickView(one.id)
             }}
           />
         ))}
         {extensions.map(({ id, name, icon }) => (
-          <Press key={id} icon={icon ?? 'extension'} says={name} on={extension?.id === id} onPress={() => extend(id)} />
+          <Press
+            key={id}
+            icon={icon ?? 'extension'}
+            says={name}
+            on={extension?.id === id}
+            onPress={() => tell({ is: 'show in', extension: id })}
+          />
         ))}
         {!mayEdit ? null : (
           <>
@@ -145,7 +146,7 @@ export function TableView({
                       off={view.locked === true}
                       onPress={() => {
                         close()
-                        setDialog('rename')
+                        tell({ is: 'ask', dialog: 'rename' })
                       }}
                     />
                     <MenuItem
@@ -191,7 +192,7 @@ export function TableView({
                         says={say('Links for people without an account')}
                         onPress={() => {
                           close()
-                          setDialog('links')
+                          tell({ is: 'ask', dialog: 'links' })
                         }}
                       />
                     )}
@@ -201,7 +202,7 @@ export function TableView({
                       off={isOnlyShared || view.locked === true}
                       onPress={() => {
                         close()
-                        setDialog('delete')
+                        tell({ is: 'ask', dialog: 'delete' })
                       }}
                     />
                   </div>
@@ -237,7 +238,7 @@ export function TableView({
         table={table}
         view={view}
         search={search}
-        setSearch={setSearch}
+        setSearch={(words) => tell({ is: 'search', words })}
         findNext={isGrid ? (way) => step.current?.(way) : undefined}
         exchange={
           host.visits === undefined ? (
@@ -277,27 +278,27 @@ export function TableView({
           mayArrange={mayArrange}
           open={open}
           look={look}
-          setLook={(next) => setLooks({ ...looks, [view.id]: next })}
-          find={{ words: sought, found, hides, setHides, step }}
+          setLook={(next) => tell({ is: 'look', view: view.id, look: next })}
+          find={{ words: sought, found, hides, setHides: (on) => tell({ is: 'hide others', on }), step }}
         />
       )}
       {dialog === 'rename' ? (
         <NameDialog
           title={say('Rename view')}
           name={view.name}
-          close={() => setDialog(undefined)}
+          close={() => tell({ is: 'answered' })}
           save={(name) => act([{ edit: 'changeView', table: table.id, view: view.id, name }], 'Rename a view')}
         />
       ) : null}
       {dialog === 'links' && host.links !== undefined ? (
-        <LinksDialog links={host.links} table={table} view={view} close={() => setDialog(undefined)} />
+        <LinksDialog links={host.links} table={table} view={view} close={() => tell({ is: 'answered' })} />
       ) : null}
       {dialog === 'delete' ? (
         <Confirm
           title={say('Delete {name}?', { name: view.name })}
           says={say('Only the view goes. The records stay.')}
           doneSays={say('Delete view')}
-          close={() => setDialog(undefined)}
+          close={() => tell({ is: 'answered' })}
           done={() => act([{ edit: 'deleteView', table: table.id, view: view.id }], 'Delete a view')}
         />
       ) : null}

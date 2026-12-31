@@ -1,5 +1,5 @@
 /** Pages: dashboards, app pages and what is on them. */
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { rulesIn } from '../filters.ts'
 import {
   type Base,
@@ -14,6 +14,7 @@ import {
   widgetId,
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse, roles } from '../refusal.ts'
+import { list, text, trimmedText, whole, withDefault } from '../schema.ts'
 import { type Json, same } from '../tree.ts'
 import { find } from '../values.ts'
 import { chartIn, chartParts, chartSays, partsOfChart, strangePart } from './chart-parts.ts'
@@ -44,39 +45,35 @@ import {
 } from './page-widgets.ts'
 import { filterIn, filterInput, type Held, heldBy, sortInput, sortsIn } from './rules.ts'
 
-const placeInput = z.strictObject({
-  x: z.int().min(0).max(11),
-  y: z.int().min(0).max(10_000),
-  w: z.int().min(2).max(12),
-  h: z.int().min(2).max(30),
+const placeInput = Schema.Struct({
+  x: whole(0, 11),
+  y: whole(0, 10_000),
+  w: whole(2, 12),
+  h: whole(2, 30),
 })
-const widgetInput = z.strictObject({
-  id: widgetId.optional(),
-  title: z.string().max(200),
-  kind: z
-    .enum([...chartKinds, 'text', 'header', 'button', 'review', 'form'])
-    .describe(
-      `${chartSays}. list shows records. header is the top of a page. button does something, form adds a record, and review goes through records one by one`,
-    ),
-  table: tableKey.optional().describe('Every kind but text, header and button needs one'),
-  filter: filterInput.nullable().optional(),
+const widgetInput = Schema.Struct({
+  id: Schema.optional(widgetId),
+  title: text(200),
+  kind: Schema.Literals([...chartKinds, 'text', 'header', 'button', 'review', 'form']).annotate({
+    description: `${chartSays}. list shows records. header is the top of a page. button does something, form adds a record, and review goes through records one by one`,
+  }),
+  table: Schema.optional(tableKey).annotate({ description: 'Every kind but text, header and button needs one' }),
+  filter: Schema.optional(Schema.NullOr(filterInput)),
   ...chartParts,
-  sorts: z.array(sortInput).max(10).optional().describe('list and review: the order'),
-  text: z.string().max(20_000).optional().describe('text: Markdown. header and button: a line below the title'),
-  extension: z
-    .string()
-    .min(1)
-    .max(100)
-    .optional()
-    .describe('text: the ID of an extension of the page that draws this instead. The text shows where it is missing'),
+  sorts: Schema.optional(list(sortInput, 10)).annotate({ description: 'list and review: the order' }),
+  text: Schema.optional(text(20_000)).annotate({
+    description: 'text: Markdown. header and button: a line below the title',
+  }),
+  extension: Schema.optional(text(100, 1)).annotate({
+    description: 'text: the ID of an extension of the page that draws this instead. The text shows where it is missing',
+  }),
   ...pageParts,
-  wide: z.boolean().default(false),
-  place: placeInput
-    .nullable()
-    .optional()
-    .describe('Where it stands on a grid of 12 columns, and its size. Widgets move up into free room'),
+  wide: Schema.Boolean.pipe(withDefault(false)),
+  place: Schema.optional(Schema.NullOr(placeInput)).annotate({
+    description: 'Where it stands on a grid of 12 columns, and its size. Widgets move up into free room',
+  }),
 })
-type WidgetInput = z.output<typeof widgetInput>
+type WidgetInput = typeof widgetInput.Type
 type WidgetPart = Exclude<
   keyof WidgetInput,
   'id' | 'title' | 'kind' | 'table' | 'filter' | 'measure' | 'wide' | 'place'
@@ -152,19 +149,18 @@ function widgetsIn(base: Base, inputs: readonly WidgetInput[], old: readonly Wid
     : refuse('invalid', 'Two widgets have the same ID')
 }
 const pageSettings = {
-  icon: z.enum(pageIcons).nullable().optional(),
-  group: z.string().trim().max(60).nullable().optional().describe('Pages of one group stand together under its name'),
-  role: z
-    .enum(roles)
-    .nullable()
-    .optional()
-    .describe(
+  icon: Schema.optional(Schema.NullOr(Schema.Literals(pageIcons))),
+  group: Schema.optional(Schema.NullOr(trimmedText(60))).annotate({
+    description: 'Pages of one group stand together under its name',
+  }),
+  role: Schema.optional(Schema.NullOr(Schema.Literals(roles))).annotate({
+    description:
       'The lowest role the page is for. Others do not see it in their list. It is no permission: anyone who has the base can read what is in it',
-    ),
+  }),
 }
 /** What was set before, with what is given in its place. Null and an empty text take a setting away. */
 const settingsOfPage = (
-  given: { readonly [Part in keyof typeof pageSettings]?: z.output<(typeof pageSettings)[Part]> | undefined },
+  given: { readonly [Part in keyof typeof pageSettings]?: (typeof pageSettings)[Part]['Type'] | undefined },
   old: Partial<Dashboard> = {},
 ): Partial<Dashboard> => {
   const [icon, group, role] = [
@@ -174,13 +170,11 @@ const settingsOfPage = (
   ]
   return { ...(icon ? { icon } : {}), ...(group ? { group } : {}), ...(role ? { role } : {}) }
 }
-const dashboardFilters = z
-  .array(z.strictObject({ table: tableKey, filter: filterInput }))
-  .max(100)
-  .optional()
-  .describe('Filters for all widgets of a table at once')
+const dashboardFilters = Schema.optional(list(Schema.Struct({ table: tableKey, filter: filterInput }), 100)).annotate({
+  description: 'Filters for all widgets of a table at once',
+})
 /** One filter for each table. Those of a table that is gone go too. */
-function wideFiltersIn(base: Base, given: z.output<typeof dashboardFilters>, old: Dashboard['filters'] = []) {
+function wideFiltersIn(base: Base, given: typeof dashboardFilters.Type, old: Dashboard['filters'] = []) {
   const held = heldBy(...old.map(({ filter }) => filter))
   const filters =
     given === undefined
@@ -255,7 +249,7 @@ export const dashboardEdits = [
     {
       id: ownId,
       name,
-      widgets: z.array(widgetInput).max(50).default([]),
+      widgets: list(widgetInput, 50).pipe(withDefault([])),
       filters: dashboardFilters,
       ...pageSettings,
       before,
@@ -293,8 +287,8 @@ export const dashboardEdits = [
     },
     {
       dashboard: key,
-      name: name.optional(),
-      widgets: z.array(widgetInput).max(50).optional(),
+      name: Schema.optional(name),
+      widgets: Schema.optional(list(widgetInput, 50)),
       filters: dashboardFilters,
       ...pageSettings,
       before,
@@ -328,9 +322,9 @@ export const dashboardEdits = [
       example: { name: 'Sales desk', color: 'teal', opens: true },
     },
     {
-      name: name.nullable().optional().describe('Null takes the name of the base'),
-      color: color.nullable().optional(),
-      opens: z.boolean().optional(),
+      name: Schema.optional(Schema.NullOr(name)).annotate({ description: 'Null takes the name of the base' }),
+      color: Schema.optional(Schema.NullOr(color)),
+      opens: Schema.optional(Schema.Boolean),
     },
     (puts, given) => {
       const old = puts.base.app,

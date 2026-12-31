@@ -16,8 +16,10 @@ import {
   request,
   undoOf,
 } from '@agent-tables/engine'
+import { doAll } from './do-all.ts'
 import { type BaseHost, type BaseView, type FileHome, newId } from './host.ts'
 import { heldHere } from './local-file.ts'
+import { NotDone } from './send.ts'
 import { say, sayHeard } from './words/say.ts'
 
 const nobody = (): Me => ({ id: 'p_me', name: say('You') })
@@ -80,7 +82,7 @@ export class MemoryBase implements BaseHost {
   }
   #tell(): void {
     this.#view = this.#look()
-    for (const listener of this.#listeners) listener()
+    doAll(this.#listeners)
   }
   readonly say = (message: string): void => {
     this.#notices = [...this.#notices.slice(-3), { id: newId(), message: sayHeard(message) }]
@@ -127,26 +129,29 @@ export class MemoryBase implements BaseHost {
     this.#keep(base)
   }
   readonly press = async (id: string, records: readonly string[]): Promise<void> => {
+    const problem = this.#press(id, records)
+    if (problem !== undefined) await Promise.reject(new NotDone({ status: 0, message: problem }))
+  }
+  /** Runs a workflow by hand, or gives the reason why not. */
+  #press(id: string, records: readonly string[]): string | undefined {
     const workflow = this.#base.workflows[id],
       table = this.#base.tables[workflow?.table ?? '']
-    if (workflow === undefined || table === undefined) throw new Error(say('This workflow is gone'))
+    if (workflow === undefined || table === undefined) return say('This workflow is gone')
     const isRight = (record: string) => {
       const row = table.records[record]
       return row !== undefined && passesAll(this.#base, table, row, workflow.filter)
     }
-    if (records.length === 0 && needsRecord(workflow)) throw new Error(say('Choose at least one record'))
-    if (!records.every(isRight))
-      throw new Error(say('Not every record passes the rules of {name}', { name: workflow.name }))
+    if (records.length === 0 && needsRecord(workflow)) return say('Choose at least one record')
+    if (!records.every(isRight)) return say('Not every record passes the rules of {name}', { name: workflow.name })
     const { base, puts, problem } = carryOut(this.#base, { workflow, records }, this.#context(workflow.name))
-    if (problem !== undefined) throw new Error(problem)
-    if (puts.length > 0) this.#did(puts, base)
+    if (problem === undefined && puts.length > 0) this.#did(puts, base)
+    return problem
   }
   #keep(base: Base): void {
     this.#base = base
     this.#revision++
-    this.#tell()
     const { people: _people, ...saved } = base
-    this.#changed(saved)
+    doAll([() => this.#tell(), () => this.#changed(saved)])
   }
   readonly undo = async (): Promise<void> => this.#step('undo')
   readonly redo = async (): Promise<void> => this.#step('redo')

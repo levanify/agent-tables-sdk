@@ -60,7 +60,7 @@
           "level": "error",
           "options": {
             "paths": {
-              "node:sqlite": "Only store.ts knows SQLite, to take over files from before 0.10. Take a Database and use all, one, run and transaction.",
+              "node:sqlite": "Only data/old-tables.ts knows SQLite, to take over files from before 0.10. Take a Database and use all, one, run and transaction.",
               "@agent-kit/database": {
                 "importNames": ["openDatabase"],
                 "message": "Only store.ts opens the database. Take the Database that openStore gives."
@@ -83,7 +83,11 @@
   },
   "overrides": [
     {
-      "includes": ["packages/server/src/store.ts", "packages/server/src/*.test.ts"],
+      "includes": [
+        "packages/server/src/store.ts",
+        "packages/server/src/data/old-tables.ts",
+        "packages/server/src/*.test.ts"
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -99,7 +103,7 @@
         "app/src/page/**",
         "app/src/extensions/**",
         "!**/*.test.ts",
-        "!packages/engine/src/testing.ts"
+        "!packages/engine/src/base.testing.ts"
       ],
       "linter": {
         "rules": {

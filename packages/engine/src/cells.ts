@@ -1,3 +1,4 @@
+import { minuteNow } from './clock.ts'
 import { durationText } from './durations.ts'
 import { filesIn } from './files.ts'
 import { errorShown, type Formula, parseFormula, work } from './formula.ts'
@@ -111,6 +112,8 @@ export function gather(
 const exactly = (value: number): number => Number.parseFloat(value.toPrecision(15))
 
 interface WorkedOut {
+  /** The cell that has to be worked out first, from further down. */
+  tooDeep?: { readonly key: string; readonly work: () => Cell }
   readonly cells: Map<string, Cell>
   readonly indexes: Indexes
   /** How many cells wait for each other right now. */
@@ -145,23 +148,18 @@ function atHome(zone: string | undefined, at: string): string {
     size = Math.abs(ahead)
   return `${new Date(time + ahead * 60_000).toISOString().slice(0, -1)}${ahead < 0 ? '-' : '+'}${two(Math.floor(size / 60))}:${two(size % 60)}`
 }
-const minuteNow = (): number => Math.floor(Date.now() / 60_000) * 60_000
 /** Cells that wait for each other can fill the stack, as in a balance that starts from the record before. */
 const deepest = 60
-class TooDeep extends Error {
-  readonly key: string
-  readonly work: () => Cell
-  constructor(key: string, work: () => Cell) {
-    super('Too many cells wait for each other')
-    this.key = key
-    this.work = work
-  }
-}
+/** Thrown to leave the stack. Which cell is next is in `tooDeep` of what is worked out. */
+const leaving = new Error('Too many cells wait for each other')
 /** Works out a value the first time that it is asked for. */
 function once(done: WorkedOut, key: string, work: () => Cell): Cell {
   const { cells } = done
   if (cells.has(key)) return cells.get(key)
-  if (done.depth >= deepest) throw new TooDeep(key, work)
+  if (done.depth >= deepest) {
+    done.tooDeep = { key, work }
+    throw leaving
+  }
   // A field that needs itself finds this blank, so a loop ends.
   cells.set(key, undefined)
   done.depth += 1
@@ -186,10 +184,11 @@ function worked(done: WorkedOut, key: string, work: () => Cell): Cell {
       value = once(done, next.key, next.work)
       waiting.pop()
     } catch (problem) {
-      if (!(problem instanceof TooDeep)) throw problem
+      const further = done.tooDeep
+      if (problem !== leaving || further === undefined) throw problem
       // It waits for itself, by a long way round.
-      if (waiting.some((one) => one.key === problem.key)) done.cells.set(problem.key, undefined)
-      else waiting.push(problem)
+      if (waiting.some((one) => one.key === further.key)) done.cells.set(further.key, undefined)
+      else waiting.push(further)
     }
   return value
 }

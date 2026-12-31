@@ -1,4 +1,5 @@
 {
+  "extends": "./effect.json",
   "compilerOptions": {
     "target": "ES2025",
     "lib": ["ES2025", "DOM", "DOM.Iterable"],

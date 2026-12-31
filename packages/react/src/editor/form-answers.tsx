@@ -2,18 +2,20 @@ import {
   type FieldOf,
   type Found,
   type HeldFile,
-  isRefusal,
   mostAsked,
   pictureTypes,
   type Question,
   type Refusal,
   sizeText,
 } from '@agent-tables/engine'
-import { type ReactNode, useId, useRef, useState } from 'react'
+import { Effect } from 'effect'
+import { type ReactNode, useId } from 'react'
 import { DropFiles } from '../controls/choose-files.tsx'
 import { Icon } from '../controls/icon.tsx'
 import { IconPress } from '../controls/press.tsx'
-import { say, sayHeard } from '../words/say.ts'
+import { program, useProgram } from '../program.ts'
+import { say } from '../words/say.ts'
+import { start, update } from './find-records.ts'
 
 const accepted = { any: '', pictures: pictureTypes.join(','), pdf: 'application/pdf,.pdf' } as const
 /** What a file question takes, in words. */
@@ -88,8 +90,6 @@ export function FilesAnswer({
 }
 
 export type FindRecords = (field: string, search: string) => Promise<Found | Refusal>
-/** How long somebody has to stop typing before it looks. In milliseconds. */
-const pause = 250
 /** Records found by name. Only the server knows them. */
 export function RecordsAnswer({
   field,
@@ -106,39 +106,23 @@ export function RecordsAnswer({
   readonly find: FindRecords | undefined
   readonly pick: (ids: readonly string[], name?: { readonly id: string; readonly name: string }) => void
 }): ReactNode {
-  const [found, setFound] = useState<Found>(),
-    [problem, setProblem] = useState<string>(),
-    [words, setWords] = useState(''),
-    [at, setAt] = useState(0)
-  const list = useId(),
-    turn = useRef(0),
-    timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [{ words, found, at, problem }, tell] = useProgram(() =>
+      program(start, update, ({ turn, words, wait }, tell) =>
+        words === undefined || find === undefined
+          ? Effect.void
+          : Effect.promise(() => find(field.id, words)).pipe(
+              Effect.andThen((what) => Effect.sync(() => tell({ is: 'found', turn, what }))),
+              Effect.delay(wait),
+            ),
+      ),
+    ),
+    list = useId()
   if (find === undefined) return <span className="ao-quiet">{say('Records cannot be found here')}</span>
-  const look = (text: string, wait: number) => {
-    const mine = ++turn.current
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      void find(field.id, text).then((answer) => {
-        // Only the last one asked for counts, in whatever order they come.
-        if (mine !== turn.current) return
-        setAt(0)
-        setFound(isRefusal(answer) ? undefined : answer)
-        setProblem(isRefusal(answer) ? sayHeard(answer.message) : undefined)
-      })
-    }, wait)
-  }
-  const close = () => {
-    turn.current++
-    clearTimeout(timer.current)
-    setFound(undefined)
-  }
   const press = (one: Found['records'][number]) => {
     const isIn = chosen.includes(one.id)
     if (isIn) return pick(chosen.filter((id) => id !== one.id))
     pick(field.single === true ? [one.id] : [...chosen, one.id], one)
-    if (field.single !== true) return
-    setWords('')
-    close()
+    if (field.single === true) tell({ is: 'chosen' })
   }
   return (
     <div className="at-picker at-records-answer" role="group" aria-label={label}>
@@ -172,21 +156,18 @@ export function RecordsAnswer({
         placeholder={say('Find')}
         value={words}
         onFocus={() => {
-          if (found === undefined) look(words, 0)
+          if (found === undefined) tell({ is: 'look' })
         }}
-        onChange={(event) => {
-          setWords(event.currentTarget.value)
-          look(event.currentTarget.value, pause)
-        }}
+        onChange={(event) => tell({ is: 'typed', words: event.currentTarget.value })}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             // Never sends the form from here.
             const one = found?.records[at]
             if (one !== undefined) press(one)
-            else look(words, 0)
-          } else if (event.key === 'ArrowDown') setAt(Math.min(at + 1, (found?.records.length ?? 1) - 1))
-          else if (event.key === 'ArrowUp') setAt(Math.max(at - 1, 0))
-          else if (event.key === 'Escape' && found !== undefined) close()
+            else tell({ is: 'look' })
+          } else if (event.key === 'ArrowDown') tell({ is: 'move', way: 1 })
+          else if (event.key === 'ArrowUp') tell({ is: 'move', way: -1 })
+          else if (event.key === 'Escape' && found !== undefined) tell({ is: 'close' })
           else return
           event.preventDefault()
         }}

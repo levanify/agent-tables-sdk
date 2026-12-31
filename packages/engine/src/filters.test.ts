@@ -1,16 +1,17 @@
+import { inputJsonSchema } from '@agent-kit/product/effect/schema'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { z } from 'zod'
+import { attempt, crm, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { isList } from './cells.ts'
 import { describeBase, describeRecords, summary } from './describe.ts'
+import { due } from './due.ts'
 import { edits } from './edits/all.ts'
 import { filterInput } from './edits/rules.ts'
 import { asked, openForm, submission } from './forms.ts'
 import { type Base, base as baseShape, type ChartWidget, type Filter, fieldsOf } from './model.ts'
 import { query } from './query.ts'
 import { isRefusal } from './refusal.ts'
+import { stored as readStored } from './schema.ts'
 import { summariesFor, summaryOf, summaryText } from './summaries.ts'
-import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
-import { due } from './workflows.ts'
 
 // A Wednesday.
 beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-04-15T12:00:00Z') }))
@@ -30,7 +31,7 @@ test('the fields that hold several values are known, also when they take them fr
   expect(several('Companies')).toEqual(['People', 'Stages'])
 })
 
-const read = (filter: object) => filterInput.parse(filter)
+const read = (filter: object) => readStored(filterInput)(filter)
 const found = (base: Base, table: string, filter: object) => {
   const records = describeRecords(base, { table, filter: read(filter) }, 0, 100)
   if (isRefusal(records)) throw new Error(records.message)
@@ -89,7 +90,7 @@ describe('groups of rules', () => {
     const base = made(crm, { edit: 'addView', table: 'People', name: 'Old', filter: old })
     const stored = JSON.parse(JSON.stringify(base))
     expect(JSON.stringify(stored.tables.t_people.views)).not.toContain('groups')
-    expect(baseShape.parse(stored)).toEqual(base)
+    expect(readStored(baseShape)(stored)).toEqual(base)
     expect(describeRecords(base, { table: 'People', view: 'Old' }, 0, 9)).toMatchObject({ count: 2 })
   })
   test('an agent reads a view back the way it can write it', () => {
@@ -103,12 +104,10 @@ describe('groups of rules', () => {
       .tables.find(({ name }) => name === 'People')
       ?.views.at(-1)
     expect(view).toMatchObject({ filter })
-    expect(baseShape.parse(JSON.parse(JSON.stringify(base)))).toEqual(base)
+    expect(readStored(baseShape)(JSON.parse(JSON.stringify(base)))).toEqual(base)
   })
   test('agents are told about groups, periods and the other end', () => {
-    const text = JSON.stringify(
-      edits.map(({ input }) => z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' })),
-    )
+    const text = JSON.stringify(edits.map(({ input }) => inputJsonSchema(input)))
     for (const part of ['up to three levels', 'past 7 days', 'startsWith', 'the other end'])
       expect(text).toContain(part)
   })
@@ -280,7 +279,7 @@ describe('everything that has a filter', () => {
     ]).toEqual([false, true, false, true])
     expect(isRefusal(submission(open, { [stage]: 'Lead' }))).toBe(true)
     expect(describeBase(base).forms[0]?.questions[3]).toMatchObject({ when })
-    expect(baseShape.parse(JSON.parse(JSON.stringify(base)))).toEqual(base)
+    expect(readStored(baseShape)(JSON.parse(JSON.stringify(base)))).toEqual(base)
     // Only questions before it count, in groups too.
     const early = [{ field: 'Name', when }, { field: 'Stage' }, { field: 'Active' }, { field: 'Deal' }]
     expect(refusal(attempt(base, { edit: 'changeForm', form: 'Ask', questions: early }))).toContain(

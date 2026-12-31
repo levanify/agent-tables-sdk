@@ -17,13 +17,16 @@ import {
   tryOut,
   type Workflow,
 } from '@agent-tables/engine'
+import { Effect } from 'effect'
 import { type ReactNode, useState } from 'react'
 import { Picker } from '../../cells/picker.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, BaseView } from '../../host.ts'
-import { messageOf } from '../../resource.ts'
+import { program, useProgram } from '../../program.ts'
+import { attempt, tried as tryPromised } from '../../resource.ts'
 import { say, sayCount, sayHeard } from '../../words/say.ts'
+import { readData, start, update, type What } from './try-state.ts'
 
 /** Lets somebody choose records of a table from a list. */
 function RecordPicker({
@@ -62,6 +65,38 @@ function RecordPicker({
   )
 }
 const keyOf = ({ code, input }: Script): string => JSON.stringify([code, input])
+/** Tries it on the base as it would be once the draft is saved. Scripts run where the base lives. */
+async function outcomeOf(
+  { now, draft, saving, record }: What,
+  data: Json | undefined,
+  runScripts: BaseHost['runScripts'],
+): Promise<Tried | Refusal> {
+  const at = new Date().toISOString(),
+    { me, role } = now,
+    context = { id: idsFrom('trying'), by: me.id, byName: me.name, isOwner: role === 'owner', now: at }
+  const saved = saving === undefined ? undefined : request(now.base, [saving], context, role)
+  if (isRefusal(saved) && saved.refused !== 'no_change') return saved
+  const base = saved === undefined || isRefusal(saved) ? now.base : saved.base,
+    answers = new Map<string, ScriptAnswer>()
+  for (;;) {
+    const until = performance.now() + 3_000
+    const tried = tryOut(
+      base,
+      base.workflows[draft.id] ?? draft,
+      { record, ...(data === undefined ? {} : { data }) },
+      {
+        now: at,
+        isLate: () => performance.now() > until,
+        ...(runScripts === undefined ? {} : { answer: (script: Script) => answers.get(keyOf(script)) }),
+      },
+    )
+    if (isRefusal(tried) || tried.wants === undefined || runScripts === undefined) return tried
+    const { wants } = tried,
+      gave = await runScripts(wants)
+    for (const [index, script] of wants.entries())
+      answers.set(keyOf(script), gave[index] ?? { problem: say('The server gave no answer') })
+  }
+}
 /** Shows what the workflow would do, as it is on the screen now. Nothing is saved or sent. */
 export function TryIt({
   host: { runScripts },
@@ -77,40 +112,17 @@ export function TryIt({
   /** The edit that would save the draft, if it differs from what is saved. */
   readonly saving: RawEdit | undefined
 }): ReactNode {
-  const [record, setRecord] = useState<string>(),
-    [data, setData] = useState('{\n  "name": "Ada"\n}'),
-    [tried, setTried] = useState<Tried | Refusal>(),
-    [isBusy, setBusy] = useState(false)
-  const needsRecord = hasRecord(draft.when),
+  const [{ record, data, tried, isBusy }, tell] = useProgram(() =>
+      program(start, update, ({ what, data }, tell) =>
+        tryPromised(() => outcomeOf(what, data, runScripts)).pipe(
+          Effect.catch((why) => Effect.succeed(refuse('invalid', why))),
+          Effect.andThen((gave) => Effect.sync(() => tell({ is: 'tried', gave }))),
+        ),
+      ),
+    ),
+    needsRecord = hasRecord(draft.when),
     chosen = record !== undefined && table.records[record] !== undefined ? record : undefined
-  const run = async (): Promise<Tried | Refusal> => {
-    const at = new Date().toISOString(),
-      { me, role } = now,
-      context = { id: idsFrom('trying'), by: me.id, byName: me.name, isOwner: role === 'owner', now: at }
-    const saved = saving === undefined ? undefined : request(now.base, [saving], context, role)
-    if (isRefusal(saved) && saved.refused !== 'no_change') return saved
-    const base = saved === undefined || isRefusal(saved) ? now.base : saved.base,
-      answers = new Map<string, ScriptAnswer>()
-    for (;;) {
-      const until = performance.now() + 3_000
-      const tried = tryOut(
-        base,
-        base.workflows[draft.id] ?? draft,
-        { record: chosen, ...(draft.when === 'webhook' ? { data: JSON.parse(data) as Json } : {}) },
-        {
-          now: at,
-          isLate: () => performance.now() > until,
-          ...(runScripts === undefined ? {} : { answer: (script: Script) => answers.get(keyOf(script)) }),
-        },
-      )
-      if (isRefusal(tried) || tried.wants === undefined || runScripts === undefined) return tried
-      const { wants } = tried,
-        gave = await runScripts(wants)
-      for (const [index, script] of wants.entries())
-        answers.set(keyOf(script), gave[index] ?? { problem: say('The server gave no answer') })
-    }
-  }
-  const isJson = draft.when !== 'webhook' || parses(data)
+  const isJson = draft.when !== 'webhook' || readData(data) !== undefined
   return (
     <section className="at-step" aria-label={say('Try it')}>
       <div className="ao-row">
@@ -120,10 +132,7 @@ export function TryIt({
             now={now}
             table={table}
             chosen={chosen === undefined ? [] : [chosen]}
-            pick={(ids) => {
-              setRecord(ids.at(-1))
-              setTried(undefined)
-            }}
+            pick={(ids) => tell({ is: 'pick record', record: ids.at(-1) })}
             says={say('Choose a record')}
           />
         ) : null}
@@ -131,15 +140,7 @@ export function TryIt({
           look="plain"
           says={say('Show what it would do')}
           off={(needsRecord && chosen === undefined) || !isJson || isBusy}
-          onPress={() => {
-            setBusy(true)
-            void run()
-              .catch((error: unknown) => refuse('invalid', messageOf(error)))
-              .then((next) => {
-                setTried(next)
-                setBusy(false)
-              })
-          }}
+          onPress={() => tell({ is: 'try', what: { now, draft, saving, record: chosen } })}
         />
       </div>
       <p className="ao-quiet">{say('Nothing is saved or sent.')}</p>
@@ -150,7 +151,7 @@ export function TryIt({
             className="ao-input"
             rows={4}
             value={data}
-            onChange={(event) => setData(event.currentTarget.value)}
+            onChange={(event) => tell({ is: 'type', data: event.currentTarget.value })}
           />
           {isJson ? null : <span className="ao-wrong">{say('This is not JSON yet.')}</span>}
         </label>
@@ -188,14 +189,6 @@ export function TryIt({
       </div>
     </section>
   )
-}
-function parses(text: string): boolean {
-  try {
-    JSON.parse(text)
-    return true
-  } catch {
-    return false
-  }
 }
 function valueInWords(value: Json): string {
   if (value === null) return say('blank')
@@ -253,9 +246,10 @@ export function RunByHand({
   const chosen = records.filter((id) => table.records[id] !== undefined)
   const run = () => {
     setSays(say('Running'))
-    void press(workflow.id, chosen).then(
+    attempt(
+      () => press(workflow.id, chosen),
       () => setSays(sayCount(chosen.length, 'Done for {count} record', 'Done for {count} records')),
-      (error: unknown) => setSays(error instanceof Error ? error.message : say('That did not work')),
+      setSays,
     )
   }
   return (

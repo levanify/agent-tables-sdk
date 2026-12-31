@@ -1,28 +1,27 @@
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { Pretender } from '@agent-access/client/testing'
 import type { Base, RawEdit } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { describe, expect, test } from 'vitest'
-import { z } from 'zod'
 import { crew } from './crew.ts'
-import { type Ai, type Answer, type Ask, claude } from './index.ts'
+import type { Ai, Answer, Ask } from './index.ts'
 import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
   second = 1_000,
   minute = 60 * second
-const said = z.looseObject({ message: z.string().optional() })
-const stateShape = z.object({
-  isOn: z.boolean(),
-  usedToday: z.number(),
-  mostADay: z.number(),
-  fields: z.array(
-    z.object({
-      table: z.string(),
-      field: z.string(),
-      waiting: z.array(z.string()),
-      trouble: z.string().optional(),
-      problems: z.array(z.object({ record: z.string(), says: z.string() })),
+const said = keeping({ message: Schema.optional(Schema.String) })
+const stateShape = Schema.Struct({
+  isOn: Schema.Boolean,
+  usedToday: Schema.Finite,
+  mostADay: Schema.Finite,
+  fields: Schema.Array(
+    Schema.Struct({
+      table: Schema.String,
+      field: Schema.String,
+      waiting: Schema.Array(Schema.String),
+      trouble: Schema.optional(Schema.String),
+      problems: Schema.Array(Schema.Struct({ record: Schema.String, says: Schema.String })),
     }),
   ),
 })
@@ -62,7 +61,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true } = {}) {
       headers: { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   const id = String((await send('POST', '/api/bases', { title: 'Help desk' })).body.id),
     path = `/api/bases/${id}`
@@ -113,7 +112,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true } = {}) {
       send('POST', `${path}/ai`, { table: 'Requests', field, records }, who),
     values: async (field = 'f_sum') =>
       Object.values((await base()).tables.t_asks?.records ?? {}).map(({ values }) => values[field]),
-    state: async () => stateShape.parse((await send('GET', `${path}/ai`)).body),
+    state: async () => stored(stateShape)((await send('GET', `${path}/ai`)).body),
     history: async () =>
       (await send('GET', `${path}/history`)).body.changes as { byName: string; via: string; says: string }[],
     live: async () => {
@@ -139,7 +138,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true } = {}) {
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
-      return { status: response.status, body: said.parse(await response.json()) }
+      return { status: response.status, body: stored(said)(await response.json()) }
     },
   }
 }
@@ -454,80 +453,5 @@ describe('who may', () => {
     expect((await agent('GET', '')).body).toMatchObject({
       tables: [{ fields: [{}, {}, { ai: { prompt: 'Sum up {Text} for {Name}', when: 'changed' } }] }],
     })
-  })
-})
-
-describe('Claude', () => {
-  /** Stands in for the service. */
-  async function service(status: number, body: object, headers: Record<string, string> = {}) {
-    const calls: { path: string | undefined; sent: Record<string, unknown>; headers: object }[] = []
-    const server = createServer(async (request, response) => {
-      let text = ''
-      for await (const part of request) text += String(part)
-      calls.push({ path: request.url, sent: JSON.parse(text), headers: request.headers })
-      response.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(body))
-    })
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
-    closing.push(() => server.close())
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      ask = claude({ key: 'test-key', url })
-    const shape = {
-      type: 'object',
-      properties: { value: { type: 'string' } },
-      required: ['value'],
-      additionalProperties: false,
-    }
-    return {
-      calls,
-      answer: () => ask({ system: 'Rules', prompt: 'Question', shape, signal: new AbortController().signal }),
-    }
-  }
-  const message = (stop_reason: string, text = '') => ({
-    id: 'msg_1',
-    type: 'message',
-    role: 'assistant',
-    model: 'claude-haiku-5-5',
-    content: [
-      { type: 'thinking', thinking: '', signature: 'x' },
-      { type: 'text', text },
-    ],
-    stop_reason,
-    usage: { input_tokens: 1, output_tokens: 1 },
-  })
-  const failing = (type: string) => ({ type: 'error', error: { type, message: 'No' } })
-  test('asks once, for JSON of the given shape and without tools', async () => {
-    const { calls, answer } = await service(200, message('end_turn', '{"value":"Drips"}'))
-    expect(await answer()).toEqual({ json: { value: 'Drips' } })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({
-      path: '/v1/messages',
-      sent: {
-        model: 'claude-haiku-5-5',
-        system: 'Rules',
-        messages: [{ role: 'user', content: 'Question' }],
-        output_config: { format: { type: 'json_schema', schema: { required: ['value'] } } },
-      },
-    })
-    expect(calls[0]?.sent).not.toHaveProperty('tools')
-    expect(JSON.stringify(calls[0]?.headers)).toContain('test-key')
-  })
-  test('says what went wrong, and whether to try again', async () => {
-    const problem = async (...asked: Parameters<typeof service>) => {
-      const { calls, answer } = await service(...asked)
-      const got = await answer()
-      expect(calls).toHaveLength(1)
-      return got
-    }
-    expect(await problem(200, message('refusal'))).toEqual({ problem: 'AI declined to answer this' })
-    expect(await problem(200, message('max_tokens', '{"value":"Dr'))).toEqual({
-      problem: 'The answer of AI was too long',
-    })
-    expect(await problem(200, message('schema_enforcement_failed'))).toMatchObject({ tryAgain: true })
-    expect(await problem(429, failing('rate_limit_error'), { 'Retry-After': '30' })).toMatchObject({
-      tryAgain: true,
-      rest: 30_000,
-    })
-    expect(await problem(529, failing('overloaded_error'))).toMatchObject({ tryAgain: true })
-    expect(await problem(500, failing('api_error'))).toMatchObject({ tryAgain: true })
   })
 })

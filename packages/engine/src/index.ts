@@ -53,6 +53,7 @@ export { commentParts, commentWords, mentionsIn, type Thread, threadsOf, withMen
 export { fieldFor, guessKind, headingsOf, type Input, readCsv, tableFromCsv, writeCsv } from './csv.ts'
 export { daysOf, readWhen, wallTime } from './days.ts'
 export { type Ask, describeBase, describeRecords, findRecords, summary } from './describe.ts'
+export { type Due, due } from './due.ts'
 export { durationText, exactDuration, secondsIn } from './durations.ts'
 export { edits } from './edits/all.ts'
 export { partsOfChart } from './edits/chart-parts.ts'
@@ -65,7 +66,16 @@ export { formulaShown } from './edits/tables.ts'
 export { fitting, templatesOf } from './edits/templates.ts'
 export { headerName, isEmailAddress } from './edits/workflows.ts'
 export { embedCode, heightKind } from './embedding.ts'
-export { readExcel, type Sheet, tablesFromSheets, writeBaseExcel, writeExcel } from './excel.ts'
+export {
+  excelIn,
+  excelOf,
+  excelOfBase,
+  readExcel,
+  type Sheet,
+  tablesFromSheets,
+  writeBaseExcel,
+  writeExcel,
+} from './excel.ts'
 export {
   aboutContent,
   cleanName,
@@ -207,8 +217,6 @@ export {
 } from './workdays.ts'
 export {
   carryOut,
-  type Due,
-  due,
   hasScripts,
   type Letter,
   type Message,

@@ -1,11 +1,11 @@
 /** What has to hold for whatever people do, tried with random work. FAST_CHECK_RUNS says how often; the night does more. */
 import * as fc from 'fast-check'
 import { expect, test } from 'vitest'
+import { ann, attempt, crm, made, tableNamed } from './base.testing.ts'
 import { type Done, idsFrom, type RawEdit, request, together, undoOf } from './change.ts'
 import { readCsv, tableFromCsv, writeCsv } from './csv.ts'
 import { type Base, emptyBase, fieldsOf, inOrder, recordsOf } from './model.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
-import { ann, attempt, crm, made, tableNamed } from './testing.ts'
 import { apply, type Json, meet, type Put, same, valueAt } from './tree.ts'
 
 const numRuns = Number(process.env.FAST_CHECK_RUNS || 60)

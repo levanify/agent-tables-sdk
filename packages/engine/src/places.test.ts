@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { attempt, baseIn, fieldNamed, made, tableNamed, worked } from './base.testing.ts'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { cell, textOf } from './cells.ts'
 import type { RawEdit } from './change.ts'
@@ -6,12 +7,11 @@ import { readCsv, tableFromCsv, writeCsv } from './csv.ts'
 import { describeBase, describeRecords } from './describe.ts'
 import { readExcel, tablesFromSheets, writeExcel } from './excel.ts'
 import { type Answers, asked, openForm, submission } from './forms.ts'
-import { type Base, base as baseShape, emptyBase, fieldsOf, recordsOf } from './model.ts'
+import { type Base, emptyBase, fieldsOf, recordsOf } from './model.ts'
 import { pointOf } from './places.ts'
 import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
 import { inkOf, packInk } from './signatures.ts'
-import { attempt, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { valueIn } from './values.ts'
 
 const refusal = (result: ReturnType<typeof attempt>): string => (isRefusal(result) ? result.message : 'done')
@@ -605,7 +605,7 @@ describe('maps', () => {
   })
   test('what was saved before any of this still opens, and what is saved now opens again', () => {
     const base = made(shops, map(), set('r_sg', { Signed: 'typed:Ann' }))
-    expect(baseShape.parse(JSON.parse(JSON.stringify(base)))).toEqual(JSON.parse(JSON.stringify(base)))
+    expect(baseIn(JSON.parse(JSON.stringify(base)))).toEqual(JSON.parse(JSON.stringify(base)))
     const table = tableNamed(base, 'Shops')
     expect(query(base, table, {})).toHaveLength(5)
   })

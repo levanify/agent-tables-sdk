@@ -1,8 +1,12 @@
 /** For tests: servers with a database of their own, time that stands still, and what is closed when a test is over. */
+
+import { Database as DatabaseService } from '@agent-kit/database/effect'
 import { testDatabase } from '@agent-kit/database/testing'
+import { Effect, Layer } from 'effect'
 import { afterEach } from 'vitest'
-import type { Clock } from './clock.ts'
-import { createTables, type Settings } from './index.ts'
+import type { Clock } from './server.ts'
+import { type Settings, tablesOn } from './server.ts'
+import { type GivenDatabase, layerOfGiven } from './services/given-database.ts'
 import { type Database, openStore } from './store.ts'
 
 export { testDatabase }
@@ -21,24 +25,52 @@ async function counted<T>(work: Promise<T>): Promise<T> {
     working--
   }
 }
+/** The databases behind those that count. */
+const counts = new WeakMap<object, Database>()
+const counting = <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => working++),
+    () => work,
+    () => Effect.sync(() => working--),
+  )
+/** The same database for effects, where what goes on is counted too. */
+const countedLayer = (database: GivenDatabase) =>
+  Layer.effect(
+    DatabaseService,
+    Effect.map(DatabaseService, (db) =>
+      DatabaseService.of({
+        ...db,
+        all: (text, values) => counting(db.all(text, values)),
+        one: (text, values) => counting(db.one(text, values)),
+        query: (text, values) => counting(db.query(text, values)),
+        run: (text, values) => counting(db.run(text, values)),
+        transaction: (work, options) => counting(db.transaction(work, options)),
+      }),
+    ),
+  ).pipe(Layer.provide(layerOfGiven(counts.get(database) ?? database)))
+/** The server on a database of `emptyStore`, or on any other. */
+export const tablesFor = (settings: Settings) => tablesOn(countedLayer(settings.database), settings)
 /** Until nothing reads or writes a database any more, so that all that a request set off has happened. */
 export async function quiet(): Promise<void> {
-  for (let calm = 0; calm < 4; calm = working === 0 ? calm + 1 : 0) await new Promise((done) => setImmediate(done))
+  for (let calm = 0; calm < 8; calm = working === 0 ? calm + 1 : 0) await new Promise((done) => setImmediate(done))
 }
 
 /** An empty database, for who ends it by themselves. */
 export async function emptyStore(): Promise<{ readonly database: Database; readonly end: () => Promise<void> }> {
   const { url, remove } = await testDatabase(),
     db = await openStore({ url })
+  const database: Database = {
+    all: (text, values) => counted(db.all(text, values)),
+    one: (text, values) => counted(db.one(text, values)),
+    query: (text, values) => counted(db.query(text, values)),
+    run: (text, values) => counted(db.run(text, values)),
+    transaction: (work, options) => counted(db.transaction(work, options)),
+    copy: db.copy,
+    close: async () => undefined,
+  }
+  counts.set(database, db)
   return {
-    database: {
-      all: (text, values) => counted(db.all(text, values)),
-      one: (text, values) => counted(db.one(text, values)),
-      run: (text, values) => counted(db.run(text, values)),
-      transaction: (work, options) => counted(db.transaction(work, options)),
-      copy: db.copy,
-      close: async () => undefined,
-    },
+    database,
     end: async () => {
       await db.close()
       await remove()
@@ -52,8 +84,8 @@ export async function newStore(): Promise<Database> {
   return database
 }
 /** A server, on a new database if none is given. */
-export async function serve({ database, ...settings }: Omit<Settings, 'database'> & { database?: Database }) {
-  const tables = createTables({ ...settings, database: database ?? (await newStore()) })
+export async function serve({ database, ...settings }: Omit<Settings, 'database'> & { database?: GivenDatabase }) {
+  const tables = tablesFor({ ...settings, database: database ?? (await newStore()) })
   closing.push(tables.close)
   return tables
 }

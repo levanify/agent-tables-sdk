@@ -1093,7 +1093,6 @@
   "Text on the button": "Texto del botón",
   "Text, in Markdown": "Texto, en Markdown",
   "That changes nothing": "Eso no cambia nada",
-  "That did not work": "No ha funcionado",
   "That is not in the trash. It keeps things for 30 days": "Eso no está en la papelera. La papelera conserva los elementos durante 30 días",
   "That is {count} records, which takes a while and a lot of paper. A filter in the view makes it less.": {
     "one": "Es {count} registro. Un filtro en la vista lo reduce.",
@@ -1108,7 +1107,6 @@
   "The JSON that came in": "El JSON recibido",
   "The JSON that comes in": "El JSON que se recibe",
   "The address can bring answers along, by the name of a field:": "La dirección puede traer respuestas, según el nombre de un campo:",
-  "The address could not be made": "No se pudo crear la dirección",
   "The agent then asks you to sign in and to choose what it may do.": "El agente te pide entonces que inicies sesión y elijas qué puede hacer.",
   "The app of this base": "La app de esta base",
   "The arrow keys move it, plus and minus zoom, and Home shows everything": "Las teclas de flecha lo mueven, más y menos cambian el zoom, e Inicio muestra todo",
@@ -1169,7 +1167,6 @@
   "The records have no values that differ.": "Los registros no tienen valores diferentes.",
   "The records of this view": "Los registros de esta vista",
   "The rules": "Las reglas",
-  "The runs could not be read": "No se pudieron leer las ejecuciones",
   "The same as FIND, but blank if it is not there.": "Igual que FIND, pero vacío si no está.",
   "The same moment on the clock of a time zone, for DATETIME_FORMAT.": "El mismo momento en el reloj de una zona horaria, para DATETIME_FORMAT.",
   "The second, 0 to 59.": "El segundo, de 0 a 59.",

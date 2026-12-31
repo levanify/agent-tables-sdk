@@ -1,10 +1,23 @@
 import { type HeldFile, packFile, type RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test, vi } from 'vitest'
-import { type Clock, realClock } from './clock.ts'
 import { crew } from './crew.ts'
-import type { FileLimits } from './files.ts'
+import type { FileLimits } from './rules/files.ts'
+import type { Clock } from './server.ts'
 import { quiet, serve } from './test-server.ts'
 
+/** The time as it is. */
+const realClock: Clock = {
+  now: Date.now,
+  lookEvery: 60_000,
+  after: (milliseconds, wake) => {
+    const timer = setTimeout(() => {
+      wake().catch((error: unknown) => console.error('Something that was due failed:', error))
+    }, milliseconds)
+    // Waiting for a schedule does not keep the server from stopping.
+    timer.unref()
+    return () => clearTimeout(timer)
+  },
+}
 const origin = 'http://localhost:4500'
 afterEach(() => {
   vi.useRealTimers()

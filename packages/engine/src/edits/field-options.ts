@@ -1,4 +1,3 @@
-import type { z } from 'zod'
 import { rulesIn } from '../filters.ts'
 import { parseFormula } from '../formula.ts'
 import { type Base, type Field, type FieldOf, type Filter, field, type Kind, type Table, type Value } from '../model.ts'
@@ -13,19 +12,14 @@ export const given = <Parts extends object>(parts: Parts) =>
   Object.fromEntries(Object.entries(parts).filter(([, part]) => part !== undefined && part !== null)) as {
     -readonly [Part in keyof Parts]?: NonNullable<Parts[Part]>
   }
-const shapes = new Map<Kind, object>(
-  field.options.map((one) => {
-    const { shape } = one.unwrap()
-    return [shape.kind.value, shape]
-  }),
-)
+const shapes = new Map<Kind, object>(field.members.map(({ fields }) => [fields.kind.literal, fields]))
 export const fieldTakes = (kind: Kind, part: 'default' | 'unique' | 'ai'): boolean => part in (shapes.get(kind) ?? {})
 
 /** The filter of a rollup, lookup or link, about the records of the other table. Rules about deleted fields go. */
 export function countingIn(
   base: Base,
   target: Table,
-  input: z.output<typeof filterInput> | Filter | null | undefined,
+  input: typeof filterInput.Type | Filter | null | undefined,
   old: Field | undefined,
 ): Pick<FieldOf<'rollup'>, 'filter'> | Refusal {
   if (input === undefined || input === null) return {}

@@ -1,4 +1,5 @@
-import { z } from 'zod'
+import { explain } from '@agent-kit/product/effect/schema'
+import { Result, Schema } from 'effect'
 import { mostRecords } from './edits/records.ts'
 import { allSteps } from './mixed.ts'
 import {
@@ -22,11 +23,18 @@ import {
 } from './model.ts'
 import { isRefusal, type Refusal, refuse } from './refusal.ts'
 import { isZone } from './schedule.ts'
+import { loosely } from './schema.ts'
 import { withoutMark, withoutSource } from './synced.ts'
 import { valueIn } from './values.ts'
 
-const file = z.object({ kind: z.literal('agent-tables-base'), version: z.literal(1), title: name, base: baseShape })
-export type BaseFile = z.output<typeof file>
+const file = Schema.Struct({
+  kind: Schema.Literal('agent-tables-base'),
+  version: Schema.Literal(1),
+  title: name,
+  base: baseShape,
+})
+export type BaseFile = typeof file.Type
+const readFile = loosely(file)
 
 const mostInBase = 100_000,
   mostTables = 100
@@ -254,12 +262,12 @@ export const fileOfBase = (title: string, base: Base): BaseFile => ({
 
 /** Reads such a file. Whatever is in it is checked as if a stranger wrote it, for anybody can. */
 export function baseFromFile(input: unknown, by: string): { readonly title: string; readonly base: Base } | Refusal {
-  const read = file.safeParse(input)
-  if (!read.success) {
-    const [issue] = read.error.issues
+  const read = readFile(input)
+  if (Result.isFailure(read)) {
+    const [issue] = explain(read.failure)
     return refuse('invalid', `This is not a base: ${issue?.path.join('/') || 'the file'}: ${issue?.message ?? ''}`)
   }
-  const { title, base } = read.data,
+  const { title, base } = read.success,
     problem = wrongIn(base)
   if (problem !== undefined) return refuse('invalid', `This file does not fit together: ${problem}`)
   const count = Object.values(base.tables).reduce((sum, { records }) => sum + Object.keys(records).length, 0)

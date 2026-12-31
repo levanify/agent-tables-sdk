@@ -1,30 +1,11 @@
-import { createServer, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { inOrder, type RawEdit, recordsOf } from '@agent-tables/engine'
+import type { RawEdit } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { describe, expect, test, vi } from 'vitest'
-import { z } from 'zod'
-import { hour, minute, type Said, type Server, said, second, setUp } from './share-setup.ts'
-import { closing } from './test-server.ts'
+import { hour, minute, said, second, setUp } from './share-setup.testing.ts'
+import { deal, report, status } from './syncs.testing.ts'
 
 describe('a synced table', () => {
-  /** Ann's base for reports, with a table that is filled from the big deals. */
-  const report = async (server: Server, settings: object = {}) => {
-    const base = await server.make('Reports')
-    const { table } = await server.ok('POST', `/api/bases/${base}/syncs`, {
-      name: 'Deals',
-      view: { base: server.sales, table: 'People', view: 'Big deals' },
-      ...settings,
-    })
-    return { base, table: String(table) }
-  }
-  const status = async (server: Server, base: string) =>
-    (z.array(said).parse((await server.ok('GET', `/api/bases/${base}/syncs`)).syncs)[0] ?? {}) as Partial<Said>
-  const deal = (record: string, amount: number): RawEdit => ({
-    edit: 'setValues',
-    table: 'People',
-    records: [{ id: record, values: { Deal: amount } }],
-  })
-
   test('is filled from a view of another base and follows it within seconds', async () => {
     const server = await setUp()
     const { base } = await report(server)
@@ -150,7 +131,7 @@ describe('a synced table', () => {
     await server.clock.pass(10 * second)
     expect(await rowsOf()).toEqual(['Ada|5'])
     const { syncs } = await server.ok('GET', `/api/bases/${base}/syncs`, undefined, 'ben')
-    expect(z.array(said).parse(syncs)[0]?.problem).toBe('ben no longer sees all of the base this is filled from')
+    expect(stored(Schema.Array(said))(syncs)[0]?.problem).toBe('ben no longer sees all of the base this is filled from')
     const again = await server.send('POST', `/api/bases/${base}/syncs`, { ...asked, name: 'Again' }, 'ben')
     expect(again.status).toBe(403)
     expect(again.body.message).toMatch(/you cannot pass on what is in it/)
@@ -180,7 +161,9 @@ describe('a synced table', () => {
       seen = await server.read(base, 'eve'),
       { syncs } = await server.ok('GET', `${path}/syncs`, undefined, 'eve')
     expect(seen.base.tables[table]?.source).toEqual({ kind: 'view', name: 'elsewhere' })
-    expect(z.array(said).parse(syncs)).toEqual([expect.objectContaining({ table, from: 'elsewhere', problem: null })])
+    expect(stored(Schema.Array(said))(syncs)).toEqual([
+      expect.objectContaining({ table, from: 'elsewhere', problem: null }),
+    ])
     expect(JSON.stringify([seen, syncs])).not.toMatch(/Sales|Big deals|ann"/)
     for (const [method, at, body] of [
       ['POST', `${path}/syncs`, { name: 'X', view: { base: server.sales, table: 'People', view: 'Big deals' } }],
@@ -199,7 +182,7 @@ describe('a synced table', () => {
     await server.send('POST', `${path}/syncs/Deals/update`)
     expect((await status(server, base)).problem).toMatch(/ann can no longer open/)
     const late = await server.ok('GET', `${path}/syncs`, undefined, 'eve')
-    expect(z.array(said).parse(late.syncs)[0]?.problem).toBe('This could not be updated. An owner can see why')
+    expect(stored(Schema.Array(said))(late.syncs)[0]?.problem).toBe('This could not be updated. An owner can see why')
   })
   test('keeps the rule of a field that goes away at the source and comes back', async () => {
     const server = await setUp(),
@@ -258,57 +241,6 @@ describe('a synced table', () => {
     await server.clock.pass(minute)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|7|'])
   })
-  test('does not run round in a circle forever', async () => {
-    const server = await setUp()
-    const { base } = await report(server)
-    // Each round makes the number larger, so without an end this would never stop.
-    await server.edit(base, {
-      edit: 'addField',
-      table: 'Deals',
-      field: { name: 'More', kind: 'formula', formula: '{Deal} + 1' },
-    })
-    const view = Object.values((await server.read(base)).base.tables)[0]
-    await server.ok('POST', `/api/bases/${server.sales}/syncs`, {
-      name: 'Back',
-      view: { base, table: 'Deals', view: inOrder(view?.views ?? {})[0]?.id },
-    })
-    await server.edit(
-      server.sales,
-      { edit: 'addField', table: 'Back', field: { name: 'Person', kind: 'link', table: 'People' } },
-      { edit: 'setValues', table: 'Back', records: [{ id: 'r_ada', values: { Person: ['r_ada'] } }] },
-      {
-        edit: 'addField',
-        table: 'People',
-        field: { name: 'Round', kind: 'rollup', link: 'Back', field: 'More', how: 'sum' },
-      },
-    )
-    await server.edit(server.sales, {
-      edit: 'addField',
-      table: 'People',
-      field: { name: 'Total', kind: 'formula', formula: '{Round} + 1' },
-    })
-    // The view gives what came back, plus one.
-    await server.clock.pass(10 * second)
-    await server.edit(base, { edit: 'changeField', table: 'Deals', field: 'More', formula: '{Total} + 1' })
-    for (let round = 0; round < 20; round++) {
-      await server.clock.pass(10 * minute)
-      await server.read(base)
-    }
-    const { revision } = await server.read(base)
-    await server.clock.pass(10 * minute)
-    expect((await server.read(base)).revision).toBe(revision)
-    expect(revision).toBeLessThan(30)
-    const problems = [await status(server, base), await status(server, server.sales)].map(({ problem }) => problem)
-    expect(problems.join()).toMatch(/round in a circle/)
-    expect(
-      (
-        await server.send('POST', `/api/bases/${base}/syncs`, {
-          name: 'Itself',
-          view: { base, table: 'Deals', view: 'All' },
-        })
-      ).status,
-    ).toBe(400)
-  })
   test('comes through undo, a deleted table and an earlier version', async () => {
     const server = await setUp()
     const { base } = await report(server)
@@ -354,89 +286,6 @@ describe('a synced table', () => {
     await server.clock.pass(2 * hour)
     expect(await server.rows(base, 'Deals')).toEqual(['Ada|8||'])
     expect(await status(server, base)).toEqual({})
-  })
-  /** Lets answers of AI arrive while time goes by. */
-  const passSlowly = async (server: Server, seconds: number) => {
-    for (let count = 0; count < seconds; count++) {
-      await server.clock.pass(second)
-      await new Promise<void>((done) => setImmediate(() => setImmediate(done)))
-    }
-  }
-  const sumUp = (prompt: string) => ({
-    edit: 'addField' as const,
-    table: 'Deals',
-    field: { id: 'f_note', name: 'Note', kind: 'text' as const, ai: { prompt, when: 'changed' as const } },
-  })
-  test('has AI write its own fields when what comes changes, and never what comes', async () => {
-    const asks: string[] = []
-    const server = await setUp({
-      ai: async (ask) => {
-        asks.push(JSON.stringify(ask))
-        return { json: { value: `Note ${asks.length}` } }
-      },
-    })
-    const { base } = await report(server)
-    await server.edit(base, sumUp('Judge {Deal}'))
-    await server.edit(server.sales, deal('r_ada', 7))
-    await passSlowly(server, 20)
-    expect(asks).toHaveLength(1)
-    expect(await server.rows(base, 'Deals')).toEqual(['Ada|7||Note 1'])
-    // A record that is new there is one as well.
-    await server.edit(server.sales, deal('r_bob', 9))
-    await passSlowly(server, 20)
-    expect(await server.rows(base, 'Deals')).toEqual(['Ada|7||Note 1', 'Bob|9||Note 2'])
-    const { status, body } = await server.change(base, [
-      { edit: 'changeField', table: 'Deals', field: 'Deal', ai: { prompt: 'Guess from {Name}', when: 'changed' } },
-    ])
-    expect([status, body.message]).toEqual([403, expect.stringMatching(/filled from .* Change the field Deal there/)])
-    const run = await server.send('POST', `/api/bases/${base}/ai`, {
-      table: 'Deals',
-      field: 'Deal',
-      records: ['r_ada'],
-    })
-    expect(run.body.message).toMatch(/not an AI field/)
-  })
-  test('does not go round for ever by way of AI', async () => {
-    let asked = 0
-    const server = await setUp({ ai: async () => ({ json: { value: `Note ${++asked}` } }) }),
-      { base } = await report(server)
-    const view = Object.values((await server.read(base)).base.tables)[0]
-    await server.edit(base, { ...sumUp('Judge {Name}') })
-    await server.ok('POST', `/api/bases/${server.sales}/syncs`, {
-      name: 'Back',
-      view: { base, table: 'Deals', view: inOrder(view?.views ?? {})[0]?.id },
-    })
-    // The name that the first base sends is what AI last made of it.
-    await server.edit(
-      server.sales,
-      { edit: 'addField', table: 'Back', field: { name: 'Person', kind: 'link', table: 'People' } },
-      { edit: 'setValues', table: 'Back', records: [{ id: 'r_ada', values: { Person: ['r_ada'] } }] },
-      {
-        edit: 'addField',
-        table: 'People',
-        field: { name: 'Heard', kind: 'rollup', link: 'Back', field: 'Note', how: 'joined' },
-      },
-    )
-    await passSlowly(server, 20)
-    await server.edit(base, {
-      edit: 'changeField',
-      table: 'Deals',
-      field: 'Note',
-      ai: { prompt: 'Judge {Name} {Heard}', when: 'changed' },
-    })
-    await server.edit(server.sales, {
-      edit: 'setValues',
-      table: 'People',
-      records: [{ id: 'r_ada', values: { Name: 'Ada B' } }],
-    })
-    await passSlowly(server, 600)
-    const before = asked
-    expect(before).toBeGreaterThan(0)
-    await passSlowly(server, 600)
-    expect(asked).toBe(before)
-    expect(before).toBeLessThan(10)
-    const problems = [await status(server, base), await status(server, server.sales)].map(({ problem }) => problem)
-    expect(problems.join()).toMatch(/round in a circle/)
   })
   test('tells who watches its records in a few lines, however many come', async () => {
     const server = await setUp()
@@ -502,89 +351,6 @@ describe('a synced table', () => {
     expect(JSON.stringify(described.body)).toMatch(/"filledFrom":\{"kind":"view","name":"Sales: People, Big deals"/)
   })
 
-  /** A server elsewhere that gives CSV. */
-  const elsewhere = async () => {
-    let answer = (response: ServerResponse): void => {
-      response.end('Code,Item,Count\nA1,Apple,3\nB2,Bean,4\n')
-    }
-    let asked = 0
-    const headers: (string | undefined)[] = []
-    const site = createServer((request, response) => {
-      asked++
-      headers.push(request.headers['x-key'] as string | undefined)
-      answer(response)
-    })
-    await new Promise<void>((done) => site.listen(0, '127.0.0.1', done))
-    closing.push(() => {
-      site.closeAllConnections()
-      site.close()
-    })
-    const host = `127.0.0.1:${(site.address() as AddressInfo).port}`
-    return {
-      host,
-      url: `http://${host}/stock.csv?key=private`,
-      asked: () => asked,
-      headers,
-      says: (next: (response: ServerResponse) => void) => {
-        answer = next
-      },
-    }
-  }
-  test('is filled from a CSV address again and again', async () => {
-    const site = await elsewhere(),
-      server = await setUp({ sendTo: [site.host] }),
-      base = await server.make('Shop')
-    const add = { name: 'Stock', csv: { url: site.url, match: 'Code', minutes: 15 } }
-    await server.ok('POST', `/api/bases/${base}/secrets`, { host: site.host, name: 'X-Key', value: 'sesame' })
-    await server.ok('POST', `/api/bases/${base}/syncs`, add)
-    expect(site.headers).toEqual(['sesame'])
-    expect(await server.rows(base, 'Stock')).toEqual(['A1|Apple|3', 'B2|Bean|4'])
-    await server.edit(base, { edit: 'addField', table: 'Stock', field: { name: 'Note', kind: 'text' } })
-    const { base: held } = await server.read(base),
-      bean = recordsOf(Object.values(held.tables)[0] as never)[1]?.id
-    await server.edit(base, { edit: 'setValues', table: 'Stock', records: [{ id: bean, values: { Note: 'Mine' } }] })
-    site.says((response) => void response.end('Code,Item,Count\nB2,Broad bean,5\nC3,Corn,1\n'))
-    await server.clock.pass(10 * minute)
-    expect(site.asked()).toBe(1)
-    await server.clock.pass(6 * minute)
-    await expect.poll(() => server.rows(base, 'Stock')).toEqual(['B2|Broad bean|5|Mine', 'C3|Corn|1|'])
-    // The address may have a key in it. Neither the base nor the list shows it.
-    const shown = [(await server.read(base)).base, await server.ok('GET', `/api/bases/${base}/syncs`)]
-    expect(JSON.stringify(shown)).not.toMatch(/private|stock\.csv/)
-    expect(await status(server, base)).toMatchObject({ from: site.host, minutes: 15, match: 'Code', problem: null })
-  })
-  test('keeps its records and says why when the CSV address fails', async () => {
-    const site = await elsewhere(),
-      server = await setUp({ sendTo: [site.host] }),
-      base = await server.make('Shop')
-    await server.ok('POST', `/api/bases/${base}/syncs`, { name: 'Stock', csv: { url: site.url } })
-    const update = async () => (await server.send('POST', `/api/bases/${base}/syncs/Stock/update`)).body.message
-    site.says((response) => void response.writeHead(500).end())
-    expect(await update()).toMatch(/answered 500/)
-    site.says((response) => void response.writeHead(302, { Location: 'http://169.254.169.254/' }).end())
-    expect(await update()).toMatch(/somewhere else/)
-    site.says((response) => void response.end('<!doctype html><h1>Sign in</h1>'))
-    expect(await update()).toMatch(/web page/)
-    site.says((response) => {
-      const lots = Buffer.alloc(1_000_000, 'x')
-      response.on('error', () => undefined)
-      for (let part = 0; part < 12; part++) response.write(lots)
-      response.end()
-    })
-    expect(await update()).toMatch(/sent more than 10 MB/)
-    expect(await server.rows(base, 'Stock')).toEqual(['A1|Apple|3', 'B2|Bean|4'])
-    expect((await status(server, base)).problem).toMatch(/sent more than/)
-  })
-  test('reads no host that is not in SEND_TO', async () => {
-    const site = await elsewhere(),
-      server = await setUp(),
-      base = await server.make('Shop')
-    const add = (url: string) => server.send('POST', `/api/bases/${base}/syncs`, { name: 'Stock', csv: { url } })
-    expect(await add(site.url)).toMatchObject({ status: 403, body: { message: expect.stringMatching(/SEND_TO/) } })
-    expect((await add('file:///etc/passwd')).status).toBe(400)
-    expect(site.asked()).toBe(0)
-    expect(await server.rows(base, 'Stock')).toBeUndefined()
-  })
   test('brings the files that its view shows', async () => {
     const server = await setUp()
     const headers = {
@@ -593,7 +359,7 @@ describe('a synced table', () => {
       'Content-Type': 'application/octet-stream',
     }
     const sent = await server.raw('POST', `/api/bases/${server.sales}/files`, headers, 'A photo')
-    const { file } = z.object({ file: z.looseObject({ id: z.string() }) }).parse(await sent.json())
+    const { file } = stored(Schema.Struct({ file: keeping({ id: Schema.String }) }))(await sent.json())
     await server.edit(server.sales, {
       edit: 'setValues',
       table: 'People',

@@ -1,3 +1,4 @@
+import { Effect, Fiber, Schedule } from 'effect'
 import { useState, useSyncExternalStore } from 'react'
 import { say, sayHeard } from './words/say.ts'
 
@@ -11,7 +12,7 @@ export class Resource<T> {
   readonly #listeners = new Set<() => void>()
   #now: Answer<T> = {}
   #turn = 0
-  #timer: ReturnType<typeof setInterval> | undefined
+  #again: Fiber.Fiber<unknown> | undefined
   readonly #every: number | undefined
   /** With `every`, it also reads again after so many milliseconds, for as long as somebody shows it. */
   constructor(load: () => Promise<T>, every?: number) {
@@ -22,59 +23,63 @@ export class Resource<T> {
   readonly subscribe = (listener: () => void): (() => void) => {
     const isFirst = this.#listeners.size === 0
     this.#listeners.add(listener)
-    if (isFirst) void this.refresh()
-    if (isFirst && this.#every !== undefined) this.#timer = setInterval(() => void this.refresh(), this.#every)
+    const read = Effect.sync(() => void this.refresh())
+    if (isFirst)
+      this.#again = Effect.runFork(this.#every === undefined ? read : Effect.repeat(read, Schedule.fixed(this.#every)))
     return () => {
       this.#listeners.delete(listener)
-      if (this.#listeners.size === 0) clearInterval(this.#timer)
+      if (this.#listeners.size === 0 && this.#again !== undefined) Effect.runFork(Fiber.interrupt(this.#again))
     }
   }
-  readonly refresh = async (): Promise<void> => {
+  readonly refresh = (): Promise<void> => {
     const turn = ++this.#turn
-    let next: Answer<T>
-    try {
-      next = { value: await this.#load() }
-    } catch (error) {
-      next = { ...this.#now, error: messageOf(error) }
-    }
-    if (turn !== this.#turn) return
-    this.#now = next
-    for (const listener of this.#listeners) listener()
+    return Effect.runPromise(
+      tried(this.#load).pipe(
+        Effect.match({
+          onSuccess: (value): Answer<T> => ({ value }),
+          onFailure: (error): Answer<T> => ({ ...this.#now, error }),
+        }),
+        Effect.andThen((next) =>
+          Effect.sync(() => {
+            // Only the answer to the last question counts.
+            if (turn !== this.#turn) return
+            this.#now = next
+            for (const listener of this.#listeners) listener()
+          }),
+        ),
+      ),
+    )
   }
+}
+/** What a promise gives, or the reason for people why it gives nothing. */
+export const tried = <T>(work: () => Promise<T>): Effect.Effect<T, string> =>
+  Effect.tryPromise({ try: work, catch: messageOf })
+/** Does something that goes on even if nobody waits for it any more, and tells how it went. */
+export function attempt<T>(
+  work: () => Promise<T>,
+  done: (value: T) => void,
+  failed: (why: string) => void = () => undefined,
+): void {
+  Effect.runFork(Effect.match(tried(work), { onSuccess: done, onFailure: failed }))
 }
 export const useResource = <T>(resource: Resource<T>) =>
   useSyncExternalStore(resource.subscribe, resource.read, resource.read)
 export const messageOf = (error: unknown): string =>
   error instanceof Error ? sayHeard(error.message) : say('Something went wrong')
 /** Reads again and again while somebody shows it. */
-export function polled<T>(load: () => Promise<T>, every: number): Resource<T> {
-  const resource = new Resource(load),
-    { subscribe } = resource
-  let shown = 0,
-    timer: ReturnType<typeof setInterval> | undefined
-  return Object.assign(resource, {
-    subscribe: (listener: () => void) => {
-      const stop = subscribe(listener)
-      if (shown++ === 0) timer = setInterval(() => void resource.refresh(), every)
-      return () => {
-        stop()
-        if (--shown === 0) clearInterval(timer)
-      }
-    },
-  })
-}
+export const polled = <T>(load: () => Promise<T>, every: number): Resource<T> => new Resource(load, every)
 /** Runs one action at a time and keeps what went wrong. */
 export function useAction() {
   const [state, setState] = useState<{ readonly busy: boolean; readonly error?: string }>({ busy: false })
-  const run = async (work: () => Promise<unknown>): Promise<void> => {
-    if (state.busy) return
+  const run = (work: () => Promise<unknown>): Promise<void> => {
+    if (state.busy) return Promise.resolve()
     setState({ busy: true })
-    try {
-      await work()
-      setState({ busy: false })
-    } catch (error) {
-      setState({ busy: false, error: messageOf(error) })
-    }
+    return Effect.runPromise(
+      Effect.match(tried(work), {
+        onSuccess: () => setState({ busy: false }),
+        onFailure: (error) => setState({ busy: false, error }),
+      }),
+    )
   }
   return { ...state, run }
 }

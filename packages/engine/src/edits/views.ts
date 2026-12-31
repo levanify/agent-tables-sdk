@@ -1,5 +1,5 @@
 /** Views of a table. */
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { rulesIn } from '../filters.ts'
 import {
   type Base,
@@ -16,6 +16,7 @@ import {
   viewKinds,
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { list, whole, withDefault } from '../schema.ts'
 import { summariesFor, summaryIn } from '../summaries.ts'
 import { find } from '../values.ts'
 import { canBeLane, viewGuess } from '../view-fields.ts'
@@ -38,62 +39,66 @@ import { filterIn, filterInput, type Held, heldBy, idOf, sortInput, sortsIn } fr
 import { extrasIn, extrasParts, keptExtras } from './view-extras.ts'
 
 const viewParts = {
-  filter: filterInput.nullable().optional(),
-  sorts: z.array(sortInput).max(10).optional(),
-  hidden: z.array(fieldKey).optional().describe('Fields that are not shown'),
-  group: fieldKey
-    .nullable()
-    .optional()
-    .describe(
+  filter: Schema.optional(Schema.NullOr(filterInput)),
+  sorts: Schema.optional(list(sortInput, 10)),
+  hidden: Schema.optional(Schema.Array(fieldKey)).annotate({ description: 'Fields that are not shown' }),
+  group: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description:
       'kanban: the choice, person or link field that makes the lanes. timeline: makes groups. grid: short for groups with this one field',
+  }),
+  start: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'calendar, timeline and gantt: the date field',
+  }),
+  end: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'calendar, timeline and gantt: the date field where it ends. In a gantt, no end is a milestone',
+  }),
+  cover: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'gallery and kanban: the files field whose first picture is shown',
+  }),
+  widths: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Finite.check(Schema.isGreaterThanOrEqualTo(60), Schema.isLessThanOrEqualTo(1_000)),
     ),
-  start: fieldKey.nullable().optional().describe('calendar, timeline and gantt: the date field'),
-  end: fieldKey
-    .nullable()
-    .optional()
-    .describe('calendar, timeline and gantt: the date field where it ends. In a gantt, no end is a milestone'),
-  cover: fieldKey.nullable().optional().describe('gallery and kanban: the files field whose first picture is shown'),
-  widths: z.record(z.string(), z.number().min(60).max(1_000)).optional(),
-  groups: z.array(sortInput).max(3).optional().describe('grid: groups in groups, the outermost first'),
-  hideEmptyGroups: z.boolean().optional().describe('grid: leave out options that no record has'),
-  rowHeight: z.enum(rowHeights).optional().describe('grid: higher rows show more lines of a text. Short without it'),
-  colorBy: z
-    .union([
-      z.strictObject({ field: fieldKey }),
-      z.strictObject({
-        conditions: z
-          .array(z.strictObject({ filter: filterInput, color, field: fieldKey.optional() }))
-          .min(1)
-          .max(20),
-      }),
-    ])
-    .nullable()
-    .optional()
-    .describe(
+  ),
+  groups: Schema.optional(list(sortInput, 3)).annotate({ description: 'grid: groups in groups, the outermost first' }),
+  hideEmptyGroups: Schema.optional(Schema.Boolean).annotate({
+    description: 'grid: leave out options that no record has',
+  }),
+  rowHeight: Schema.optional(Schema.Literals(rowHeights)).annotate({
+    description: 'grid: higher rows show more lines of a text. Short without it',
+  }),
+  colorBy: Schema.optional(
+    Schema.NullOr(
+      Schema.Union([
+        Schema.Struct({ field: fieldKey }),
+        Schema.Struct({
+          conditions: list(Schema.Struct({ filter: filterInput, color, field: Schema.optional(fieldKey) }), 20, 1),
+        }),
+      ]),
+    ),
+  ).annotate({
+    description:
       'Colors records by {"field": a choice field}, or by {"conditions": [{"filter", "color"}]} where the first that passes counts. A condition with a field colors only that cell. Null takes the colors away',
-    ),
-  summaries: z
-    .record(z.string(), z.enum(summaryKinds).nullable())
-    .optional()
-    .describe('grid: fields, each with what stands under its column. Null takes it away, and the rest stay'),
-  frozen: z
-    .int()
-    .min(0)
-    .max(200)
-    .optional()
-    .describe('grid: how many of the first columns stay while the rest scrolls. One without it'),
-  fieldOrder: z
-    .array(fieldKey)
-    .optional()
-    .describe('Fields in the order of this view, after the first field of the table. Missing ones follow'),
-  locked: z.boolean().optional().describe('A locked view takes no change until one with "locked": false'),
-  personal: z
-    .boolean()
-    .optional()
-    .describe('Only you see it, and only you change it. Nobody else who has the base gets it'),
+  }),
+  summaries: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.Literals(summaryKinds)))).annotate({
+    description: 'grid: fields, each with what stands under its column. Null takes it away, and the rest stay',
+  }),
+  frozen: Schema.optional(whole(0, 200)).annotate({
+    description: 'grid: how many of the first columns stay while the rest scrolls. One without it',
+  }),
+  fieldOrder: Schema.optional(Schema.Array(fieldKey)).annotate({
+    description: 'Fields in the order of this view, after the first field of the table. Missing ones follow',
+  }),
+  locked: Schema.optional(Schema.Boolean).annotate({
+    description: 'A locked view takes no change until one with "locked": false',
+  }),
+  personal: Schema.optional(Schema.Boolean).annotate({
+    description: 'Only you see it, and only you change it. Nobody else who has the base gets it',
+  }),
   ...extrasParts,
 }
-type ViewParts = { readonly [Part in keyof typeof viewParts]?: z.output<(typeof viewParts)[Part]> }
+type ViewParts = { readonly [Part in keyof typeof viewParts]?: (typeof viewParts)[Part]['Type'] }
 const isDay = (field: Field) => field.kind === 'date' || field.kind === 'madeAt' || field.kind === 'changedAt'
 const isDated = (kind: View['kind']) => kind === 'calendar' || kind === 'timeline' || kind === 'gantt'
 const fitsLane = (kind: View['kind'], field: Field | undefined) =>
@@ -250,7 +255,7 @@ export const viewEdits = [
       says: 'Add a way to look at a table: a grid, kanban, calendar, timeline, gallery, gantt, list, chart or map',
       example: { table: 'People', name: 'Pipeline', kind: 'kanban', group: 'Stage' },
     },
-    { id: ownId, table: tableKey, name, kind: z.enum(viewKinds).default('grid'), ...viewParts },
+    { id: ownId, table: tableKey, name, kind: Schema.Literals(viewKinds).pipe(withDefault('grid')), ...viewParts },
     (puts, { id: given, table: tableName, name, kind, ...input }, context) => {
       const table = tableIn(puts.base, tableName)
       if (isRefusal(table)) return table
@@ -297,7 +302,7 @@ export const viewEdits = [
         summaries: { Name: 'filled' },
       },
     },
-    { table: tableKey, view: key, name: name.optional(), before, ...viewParts },
+    { table: tableKey, view: key, name: Schema.optional(name), before, ...viewParts },
     (puts, { table: tableName, view: viewName, name, before: target, personal, ...input }, context) => {
       const table = tableIn(puts.base, tableName)
       if (isRefusal(table)) return table
@@ -351,7 +356,7 @@ export const viewEdits = [
       says: 'Make a copy of a view with all its settings. The copy is not locked',
       example: { table: 'People', view: 'Pipeline', name: 'My pipeline' },
     },
-    { id: ownId, table: tableKey, view: key, name: name.optional() },
+    { id: ownId, table: tableKey, view: key, name: Schema.optional(name) },
     (puts, { id: given, table: tableName, view: viewName, name }, context) => {
       const table = tableIn(puts.base, tableName)
       if (isRefusal(table)) return table

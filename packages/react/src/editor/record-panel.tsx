@@ -19,6 +19,7 @@ import { addFiles, FilesField, takesFiles } from '../cells/files-input.tsx'
 import { type Act, PickField, pickFor, ValueInput } from '../cells/input.tsx'
 import { RichField } from '../cells/rich.tsx'
 import { CellShow } from '../cells/show.tsx'
+import { useCopied } from '../controls/hooks/use-copied.ts'
 import { Icon } from '../controls/icon.tsx'
 import { MenuItem, PopupPress } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
@@ -31,30 +32,24 @@ import { Comments } from './comments.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
 import { PrintRecords } from './print/print-records.tsx'
 import { RecordHistory } from './record-history.tsx'
+import { type Opened, useTell } from './state.ts'
 import { kindIcons } from './views/kind-icons.ts'
 
-export interface Opened {
-  readonly table: string
-  readonly record: string
-  /** The records it is shown among, in their order. All of the table if left out. */
-  readonly among?: readonly string[]
-}
 export function RecordPanel({
   host,
   act,
   view,
   opened,
-  open,
-  close,
 }: {
   readonly host: BaseHost
   readonly act: Act
   readonly view: BaseView
   readonly opened: Opened
-  readonly open: (next: Opened) => void
-  readonly close: () => void
 }): ReactNode {
   const mayWrite = useMayWrite(),
+    tell = useTell(),
+    open = (record: Opened) => tell({ is: 'open', record }),
+    close = () => tell({ is: 'close record' }),
     { base } = view,
     table = base.tables[opened.table],
     row = table?.records[opened.record]
@@ -284,7 +279,7 @@ function PanelMenu({
   readonly deleted: () => void
 }): ReactNode {
   const [isNaming, setNaming] = useState(false),
-    [hasLink, setLink] = useState(false),
+    [hasLink, copy] = useCopied(),
     [isPrinting, setPrinting] = useState(false)
   const mayEdit = atLeast(role, 'editor')
   const saveTemplate = (name: string): boolean => {
@@ -304,9 +299,8 @@ function PanelMenu({
           icon={hasLink ? 'check' : 'link'}
           says={hasLink ? say('Link copied') : say('Copy a link to this record')}
           onPress={() =>
-            void navigator.clipboard.writeText(address).then(
-              () => setLink(true),
-              () => tell(say('This browser does not let the page copy. The link is {address}', { address })),
+            copy(address, () =>
+              tell(say('This browser does not let the page copy. The link is {address}', { address })),
             )
           }
         />

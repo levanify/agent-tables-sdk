@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import {
   type Base,
   type ButtonWidget,
@@ -16,74 +16,80 @@ import {
 } from '../model.ts'
 import { canFill, linkBetween, needsRecord, tableOf } from '../pages.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { byTag, list, text, trimmedText, urlOf, withDefault } from '../schema.ts'
 import type { Json } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
 import { each, fieldKey, key, tableIn, tableKey, values } from './edit.ts'
 import { dayAsked } from './keeping.ts'
 
-const written = values.describe(
-  'Field names or IDs, each with its value. "today" and "today+7" stand for the day it is pressed, "me" for who presses it, and null makes the field blank',
-)
+const written = values.annotate({
+  description:
+    'Field names or IDs, each with its value. "today" and "today+7" stand for the day it is pressed, "me" for who presses it, and null makes the field blank',
+})
 /** The settings of the widgets that a team works with. */
 export const pageParts = {
-  fields: z
-    .array(
-      z.union([
+  fields: Schema.optional(
+    list(
+      Schema.Union([
         fieldKey,
-        z.strictObject({
+        Schema.Struct({
           field: fieldKey,
-          edits: z.boolean().optional().describe('review: whether it can be changed there'),
-          required: z.boolean().optional().describe('form: whether it has to be answered'),
-          label: z.string().max(300).optional().describe('form: what is asked instead of its name'),
+          edits: Schema.optional(Schema.Boolean).annotate({ description: 'review: whether it can be changed there' }),
+          required: Schema.optional(Schema.Boolean).annotate({ description: 'form: whether it has to be answered' }),
+          label: Schema.optional(text(300)).annotate({ description: 'form: what is asked instead of its name' }),
         }),
       ]),
-    )
-    .max(100)
-    .optional()
-    .describe(
+      100,
+    ),
+  ).annotate({
+    description:
       'list, review and form: the fields, each by name or as {"field": …} with settings. The first few without it',
+  }),
+  buttons: Schema.optional(
+    list(
+      Schema.Struct({ label: trimmedText(60, 1), color: Schema.optional(Schema.NullOr(color)), values: written }),
+      10,
     ),
-  buttons: z
-    .array(
-      z.strictObject({ label: z.string().trim().min(1).max(60), color: color.nullable().optional(), values: written }),
-    )
-    .max(10)
-    .optional()
-    .describe(
+  ).annotate({
+    description:
       'review: each sets fields of the chosen record, such as Approve. Once that takes the record off the list, the next one comes up',
-    ),
-  comments: z.boolean().optional().describe('review: shows the comments of the chosen record'),
-  values: written.optional().describe('form: what every record gets besides the answers'),
-  button: z.string().trim().min(1).max(60).nullable().optional().describe('form: what its button says'),
-  color: color.nullable().optional().describe('header: its color'),
-  does: z
-    .discriminatedUnion('kind', [
-      z.strictObject({ kind: z.literal('run'), workflow: key.describe('A workflow with "when": "pressed"') }),
-      z.strictObject({
-        kind: z.literal('open'),
-        address: z.url({ protocol: /^https?$/, error: 'Give an address that starts with https://' }).max(2_000),
+  }),
+  comments: Schema.optional(Schema.Boolean).annotate({
+    description: 'review: shows the comments of the chosen record',
+  }),
+  values: Schema.optional(written).annotate({ description: 'form: what every record gets besides the answers' }),
+  button: Schema.optional(Schema.NullOr(trimmedText(60, 1))).annotate({ description: 'form: what its button says' }),
+  color: Schema.optional(Schema.NullOr(color)).annotate({ description: 'header: its color' }),
+  does: Schema.optional(
+    byTag('kind', [
+      Schema.Struct({
+        kind: Schema.Literal('run'),
+        workflow: key.annotate({ description: 'A workflow with "when": "pressed"' }),
       }),
-      z.strictObject({ kind: z.literal('page'), page: key.describe('The ID or name of a page') }),
-      z.strictObject({ kind: z.literal('add'), table: tableKey, values: written.default({}) }),
-    ])
-    .optional()
-    .describe('button: what it does. It runs a workflow, opens an address or a page, or adds a record'),
-  follows: z
-    .strictObject({
-      widget: key.describe('The ID or title of a review on the same page'),
-      link: fieldKey
-        .nullable()
-        .optional()
-        .describe('The link of the table of this widget to the table of the review. The first one without it'),
-    })
-    .nullable()
-    .optional()
-    .describe(
-      'Keeps to the record that is chosen in a review: a chart, list or review shows only what is linked to it, what a form or an add button adds is linked to it, and a run button runs for it',
+      Schema.Struct({
+        kind: Schema.Literal('open'),
+        address: urlOf(/^https?$/, 'Give an address that starts with https://').check(Schema.isMaxCodePoints(2_000)),
+      }),
+      Schema.Struct({ kind: Schema.Literal('page'), page: key.annotate({ description: 'The ID or name of a page' }) }),
+      Schema.Struct({ kind: Schema.Literal('add'), table: tableKey, values: written.pipe(withDefault({})) }),
+    ]),
+  ).annotate({ description: 'button: what it does. It runs a workflow, opens an address or a page, or adds a record' }),
+  follows: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        widget: key.annotate({ description: 'The ID or title of a review on the same page' }),
+        link: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+          description: 'The link of the table of this widget to the table of the review. The first one without it',
+        }),
+      }),
     ),
+  ).annotate({
+    description:
+      'Keeps to the record that is chosen in a review: a chart, list or review shows only what is linked to it, what a form or an add button adds is linked to it, and a run button runs for it',
+  }),
 }
 export type PageInput = {
-  readonly [Part in keyof typeof pageParts]?: z.output<(typeof pageParts)[Part]> | undefined
+  readonly [Part in keyof typeof pageParts]?: (typeof pageParts)[Part]['Type'] | undefined
 } & {
   readonly text?: string | undefined
 }

@@ -4,7 +4,7 @@
  */
 import { beforeAll, describe, expect, test } from 'vitest'
 import { examples as tried } from './action-examples.ts'
-import { type ActionName, actions } from './actions.ts'
+import { type ActionName, actions } from './actions/index.ts'
 import { type Answer, everybody, origin, type Somebody, type Stock, stockroom } from './stock.ts'
 
 interface Example {

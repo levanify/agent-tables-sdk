@@ -3,31 +3,29 @@ import {
   colors,
   type Field,
   fieldsOf,
-  formulaShown,
   inOrder,
   type Kind,
   kinds,
   type Option,
-  type RawEdit,
   type RollupHow,
   rollupHows,
   type Table,
-  takesFrom,
 } from '@agent-tables/engine'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { type BaseHost, newId } from '../../host.ts'
+import { program, useProgram } from '../../program.ts'
 import { colorNames } from '../../words/names.ts'
 import { say } from '../../words/say.ts'
 import { howNames, kindNames } from '../fields.ts'
 import { AiParts } from './ai-parts.tsx'
-import { draftOf, FieldParts, partsOf } from './field-parts.tsx'
+import { FieldParts } from './field-parts.tsx'
+import { editOf, linksIn, sourceOf, startWith, update } from './field-state.ts'
 import { FormulaBox } from './formula-box.tsx'
-import { MatchParts, matchOf } from './match-parts.tsx'
+import { MatchParts } from './match-parts.tsx'
 
-type OptionDraft = Pick<Option, 'name' | 'color'> & { readonly id?: string; readonly key: string }
 const symbols = ['$', '€', '£', '¥', '₹', 'S$']
 
 export function FieldDialog({
@@ -45,72 +43,26 @@ export function FieldDialog({
   readonly field?: Field
   readonly close: () => void
 }): ReactNode {
-  const links = fieldsOf(table).filter((one) => one.kind === 'link')
-  const [name, setName] = useState(field?.name ?? ''),
-    [kind, setKind] = useState<Kind>(field?.kind ?? 'text'),
-    [options, setOptions] = useState<readonly OptionDraft[]>(
-      field?.kind === 'choice' || field?.kind === 'choices'
-        ? field.options.map((option) => ({ ...option, key: option.id }))
-        : [],
-    ),
-    [format, setFormat] = useState(field?.kind === 'number' ? field.format : 'plain'),
-    [decimals, setDecimals] = useState(field?.kind === 'number' ? field.decimals : 0),
-    [symbol, setSymbol] = useState((field?.kind === 'number' ? field.symbol : '') || '$'),
-    [time, setTime] = useState(field?.kind === 'date' && field.time),
-    [target, setTarget] = useState(inOrder(base.tables).find(({ id }) => id !== table.id)?.id ?? table.id),
-    [link, setLink] = useState(
-      field?.kind === 'rollup' || field?.kind === 'lookup' ? field.link : (links[0]?.id ?? ''),
-    ),
-    [from, setFrom] = useState(field !== undefined && takesFrom(field) ? field.field : ''),
-    [how, setHow] = useState<RollupHow>(field?.kind === 'rollup' ? field.how : 'count'),
-    [match, setMatch] = useState(() => matchOf(base, table, field)),
-    [formula, setFormula] = useState(field?.kind === 'formula' ? formulaShown(table, field) : ''),
-    [draft, setDraft] = useState(() => draftOf(base, table, field)),
-    [problem, setProblem] = useState<string>()
+  const around = { base, table, field },
+    links = linksIn(table)
+  const [model, tell] = useProgram(() => program(startWith(around), update)),
+    { name, kind, options, format, decimals, symbol, time, target, link, from, how, match, formula, draft } = model
   // A link stays a link, because its other end is in another table.
   const offered =
     field === undefined ? kinds : field.kind === 'link' ? ['link' as const] : kinds.filter((one) => one !== 'link')
-  const linked = table.fields[link],
-    linkedTable =
-      kind === 'match' ? base.tables[match.table] : linked?.kind === 'link' ? base.tables[linked.table] : undefined,
+  const linkedTable = sourceOf(model, around),
     isTaken = kind === 'rollup' || kind === 'lookup'
-
   const save = () => {
-    const parts = partsOf(kind, draft, options, format !== 'percent')
-    if (kind === 'choice' || kind === 'choices')
-      parts.options = options.filter((option) => option.name.trim() !== '').map(({ key: _key, ...option }) => option)
-    if (kind === 'number') Object.assign(parts, { format, decimals, symbol: format === 'money' ? symbol : '' })
-    if (kind === 'date') parts.time = time
-    if (kind === 'link' && field === undefined) parts.table = target
-    if (kind === 'formula') parts.formula = formula
-    if (isTaken) Object.assign(parts, { link, ...(kind === 'rollup' ? { how } : {}) })
-    if (kind === 'match') {
-      const pairs = match.pairs.filter(({ here, there }) => here !== '' && there !== '')
-      if (pairs.length === 0) return setProblem(say('Choose the fields that have to be the same'))
-      Object.assign(parts, {
-        ...(field === undefined ? { table: match.table } : { fromTable: match.table }),
-        pairs,
-        how: match.how === '' ? null : match.how,
-      })
-    }
-    if ((isTaken || kind === 'match') && linkedTable?.fields[from] !== undefined)
-      Object.assign(parts, field === undefined ? { field: from } : { from })
-    if (isTaken && links.length === 0) return setProblem(say('Add a link to another table first'))
-    if (name.trim() === '') return setProblem(say('Give the field a name'))
-    const edit: RawEdit =
-      field === undefined
-        ? { edit: 'addField', table: table.id, field: { name: name.trim(), kind, ...parts } }
-        : { edit: 'changeField', table: table.id, field: field.id, name: name.trim(), kind, ...parts }
-    return act([edit], field === undefined ? `Add the field ${name}` : `Change the field ${name}`) ? close() : undefined
+    const made = editOf(model, around)
+    if ('problem' in made) tell({ is: 'refused', problem: made.problem })
+    else if (act([made.edit], field === undefined ? `Add the field ${name}` : `Change the field ${name}`)) close()
   }
-  const changeOption = (key: string, parts: Partial<OptionDraft>) =>
-    setOptions(options.map((option) => (option.key === key ? { ...option, ...parts } : option)))
   return (
     <Dialog
       title={field === undefined ? say('New field') : say('Change {name}', { name: field.name })}
       close={close}
       done={save}
-      problem={problem}
+      problem={model.problem}
     >
       <label className="ao-field">
         {say('Name')}
@@ -119,12 +71,16 @@ export function FieldDialog({
           autoFocus
           maxLength={200}
           value={name}
-          onChange={(event) => setName(event.currentTarget.value)}
+          onChange={(event) => tell({ is: 'fill in', name: event.currentTarget.value })}
         />
       </label>
       <label className="ao-field">
         {say('Kind')}
-        <select className="ao-input" value={kind} onChange={(event) => setKind(event.currentTarget.value as Kind)}>
+        <select
+          className="ao-input"
+          value={kind}
+          onChange={(event) => tell({ is: 'fill in', kind: event.currentTarget.value as Kind })}
+        >
           {offered.map((one) => (
             <option key={one} value={one}>
               {kindNames()[one]}
@@ -147,7 +103,13 @@ export function FieldDialog({
                 data-color={option.color}
                 aria-label={say('Color of {name}', { name: option.name })}
                 value={option.color}
-                onChange={(event) => changeOption(option.key, { color: event.currentTarget.value as Option['color'] })}
+                onChange={(event) =>
+                  tell({
+                    is: 'change option',
+                    key: option.key,
+                    parts: { color: event.currentTarget.value as Option['color'] },
+                  })
+                }
               >
                 {colors.map((color) => (
                   <option key={color} value={color}>
@@ -160,35 +122,24 @@ export function FieldDialog({
                 aria-label={say('Option {at}', { at: at + 1 })}
                 value={option.name}
                 maxLength={200}
-                onChange={(event) => changeOption(option.key, { name: event.currentTarget.value })}
+                onChange={(event) =>
+                  tell({ is: 'change option', key: option.key, parts: { name: event.currentTarget.value } })
+                }
               />
               <IconPress
                 icon="up"
                 says={say('Move up')}
                 off={at === 0}
-                onPress={() => {
-                  const next = [...options]
-                  next.splice(at - 1, 0, ...next.splice(at, 1))
-                  setOptions(next)
-                }}
+                onPress={() => tell({ is: 'move option up', key: option.key })}
               />
               <IconPress
                 icon="close"
                 says={say('Remove')}
-                onPress={() => setOptions(options.filter(({ key }) => key !== option.key))}
+                onPress={() => tell({ is: 'remove option', key: option.key })}
               />
             </div>
           ))}
-          <Press
-            icon="plus"
-            says={say('Add an option')}
-            onPress={() =>
-              setOptions([
-                ...options,
-                { key: newId(), name: '', color: colors[(options.length + 1) % colors.length] ?? 'gray' },
-              ])
-            }
-          />
+          <Press icon="plus" says={say('Add an option')} onPress={() => tell({ is: 'add option', key: newId() })} />
         </fieldset>
       )}
       {kind !== 'number' ? null : (
@@ -198,11 +149,7 @@ export function FieldDialog({
             <select
               className="ao-input"
               value={format}
-              onChange={(event) => {
-                const next = event.currentTarget.value as typeof format
-                setFormat(next)
-                if (next === 'money' && decimals === 0) setDecimals(2)
-              }}
+              onChange={(event) => tell({ is: 'show as', format: event.currentTarget.value as typeof format })}
             >
               <option value="plain">{say('Plain')}</option>
               <option value="percent">{say('Percent')}</option>
@@ -217,9 +164,7 @@ export function FieldDialog({
               min={0}
               max={8}
               value={decimals}
-              onChange={(event) =>
-                setDecimals(Math.max(0, Math.min(8, Math.round(event.currentTarget.valueAsNumber || 0))))
-              }
+              onChange={(event) => tell({ is: 'decimals', count: event.currentTarget.valueAsNumber })}
             />
           </label>
           {format !== 'money' ? null : (
@@ -230,7 +175,7 @@ export function FieldDialog({
                 list="at-symbols"
                 maxLength={5}
                 value={symbol}
-                onChange={(event) => setSymbol(event.currentTarget.value)}
+                onChange={(event) => tell({ is: 'fill in', symbol: event.currentTarget.value })}
               />
               <datalist id="at-symbols">
                 {symbols.map((one) => (
@@ -243,7 +188,11 @@ export function FieldDialog({
       )}
       {kind !== 'date' ? null : (
         <label className="at-tick">
-          <input type="checkbox" checked={time} onChange={(event) => setTime(event.currentTarget.checked)} />
+          <input
+            type="checkbox"
+            checked={time}
+            onChange={(event) => tell({ is: 'fill in', time: event.currentTarget.checked })}
+          />
           {say('With a time')}
         </label>
       )}
@@ -259,10 +208,7 @@ export function FieldDialog({
           <select
             className="ao-input"
             value={target}
-            onChange={(event) => {
-              setTarget(event.currentTarget.value)
-              setDraft({ ...draft, filter: undefined })
-            }}
+            onChange={(event) => tell({ is: 'link to', table: event.currentTarget.value })}
           >
             {inOrder(base.tables).map(({ id, name }) => (
               <option key={id} value={id}>
@@ -282,10 +228,7 @@ export function FieldDialog({
             <select
               className="ao-input"
               value={link}
-              onChange={(event) => {
-                setLink(event.currentTarget.value)
-                setDraft({ ...draft, filter: undefined })
-              }}
+              onChange={(event) => tell({ is: 'follow', link: event.currentTarget.value })}
             >
               {links.map(({ id, name }) => (
                 <option key={id} value={id}>
@@ -301,7 +244,7 @@ export function FieldDialog({
                 <select
                   className="ao-input"
                   value={how}
-                  onChange={(event) => setHow(event.currentTarget.value as RollupHow)}
+                  onChange={(event) => tell({ is: 'fill in', how: event.currentTarget.value as RollupHow })}
                 >
                   {rollupHows.map((one) => (
                     <option key={one} value={one}>
@@ -318,7 +261,7 @@ export function FieldDialog({
                   className="ao-input"
                   required
                   value={from}
-                  onChange={(event) => setFrom(event.currentTarget.value)}
+                  onChange={(event) => tell({ is: 'fill in', from: event.currentTarget.value })}
                 >
                   <option value="">{say('Choose a field')}</option>
                   {linkedTable === undefined
@@ -341,22 +284,20 @@ export function FieldDialog({
           field={field}
           match={match}
           from={from}
-          change={(next) => {
-            // Rules about one table say nothing about another.
-            if (next.table !== match.table) setDraft({ ...draft, filter: undefined })
-            setMatch(next)
-          }}
-          take={setFrom}
+          change={(next) => tell({ is: 'match', match: next })}
+          take={(id) => tell({ is: 'fill in', from: id })}
         />
       )}
-      {kind !== 'formula' ? null : <FormulaBox table={table} formula={formula} change={setFormula} />}
+      {kind !== 'formula' ? null : (
+        <FormulaBox table={table} formula={formula} change={(text) => tell({ is: 'fill in', formula: text })} />
+      )}
       <AiParts
         home={host.ai}
         table={table}
         kind={kind}
         field={field}
         ai={draft.ai}
-        change={(ai) => setDraft((now) => ({ ...now, ai }))}
+        change={(ai) => tell({ is: 'draft', parts: { ai } })}
       />
       <FieldParts
         base={base}
@@ -367,7 +308,7 @@ export function FieldDialog({
         time={time}
         options={options}
         draft={draft}
-        change={(parts) => setDraft((now) => ({ ...now, ...parts }))}
+        change={(parts) => tell({ is: 'draft', parts })}
       />
     </Dialog>
   )

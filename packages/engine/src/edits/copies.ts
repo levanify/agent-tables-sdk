@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { isByAi } from '../ai.ts'
 import { copiedBaselines } from '../baselines.ts'
 import { linked } from '../cells.ts'
@@ -16,6 +16,7 @@ import {
 } from '../model.ts'
 import { makerOf } from '../people.ts'
 import { isRefusal, refuse } from '../refusal.ts'
+import { list, withDefault } from '../schema.ts'
 import { withoutMark, withoutSource } from '../synced.ts'
 import { find } from '../values.ts'
 import { copyRule } from './access.ts'
@@ -53,10 +54,11 @@ export const copyEdits = [
     },
     {
       table: tableKey,
-      records: z
-        .array(z.strictObject({ id: recordKey, as: ownId.describe('Your own ID for the copy') }))
-        .min(1)
-        .max(1_000),
+      records: list(
+        Schema.Struct({ id: recordKey, as: ownId.annotate({ description: 'Your own ID for the copy' }) }),
+        1_000,
+        1,
+      ),
     },
     (puts, input, context) => {
       const { base } = puts,
@@ -112,7 +114,7 @@ export const copyEdits = [
       says: 'Copy a table with its fields, views and templates, and with its records unless you leave them out. Copied records link to the same records of other tables as the first ones do, and links inside the table lead to the copies. Forms, workflows and comments are not copied',
       example: { table: 'People', name: 'People 2027', records: false },
     },
-    { table: tableKey, id: ownId, name: name.optional(), records: z.boolean().default(true) },
+    { table: tableKey, id: ownId, name: Schema.optional(name), records: Schema.Boolean.pipe(withDefault(true)) },
     (puts, input, context) => {
       const { base } = puts,
         table = tableIn(base, input.table),
@@ -198,7 +200,13 @@ export const copyEdits = [
       says: 'Copy a field right after itself, with its values unless you leave them out. The copy of a link is a new link with an end of its own in the other table',
       example: { table: 'People', field: 'Stage', name: 'Stage last year' },
     },
-    { table: tableKey, field: fieldKey, id: ownId, name: name.optional(), values: z.boolean().default(true) },
+    {
+      table: tableKey,
+      field: fieldKey,
+      id: ownId,
+      name: Schema.optional(name),
+      values: Schema.Boolean.pipe(withDefault(true)),
+    },
     (puts, input, context) => {
       const { base } = puts,
         table = tableIn(base, input.table)

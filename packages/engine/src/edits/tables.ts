@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { parseFormula, renameFields } from '../formula.ts'
 import { canPair } from '../matching.ts'
 import {
@@ -26,6 +26,7 @@ import {
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
 import { isZone } from '../schedule.ts'
+import { list, text, trimmedText, whole } from '../schema.ts'
 import type { Put } from '../tree.ts'
 import { find } from '../values.ts'
 import { forgetFields } from './access.ts'
@@ -51,98 +52,94 @@ import { filterInput } from './rules.ts'
 
 export const mostFields = 200
 export const mostTables = 100
-const optionInput = z.union([
+const optionInput = Schema.Union([
   name,
-  z.strictObject({ id: optionId.optional(), was: name.optional(), name, color: color.optional() }),
+  Schema.Struct({ id: Schema.optional(optionId), was: Schema.optional(name), name, color: Schema.optional(color) }),
 ])
 const parts = {
-  options: z
-    .array(optionInput)
-    .max(500)
-    .optional()
-    .describe(
+  options: Schema.optional(list(optionInput, 500)).annotate({
+    description:
       'choice and choices: all that can be chosen, as names. {"was": "Lead", "name": "Contact"} renames one. One that is left out goes from every record',
-    ),
-  table: tableKey.optional().describe('link: the table it links to. match: the table to look in'),
-  link: fieldKey.optional().describe('rollup and lookup: the link field of this table to follow'),
-  field: fieldKey.optional().describe('rollup, lookup and match: the field of the other records to take'),
-  pairs: z
-    .array(z.strictObject({ here: fieldKey, there: fieldKey }))
-    .min(1)
-    .max(mostPairs)
-    .optional()
-    .describe(
+  }),
+  table: Schema.optional(tableKey).annotate({
+    description: 'link: the table it links to. match: the table to look in',
+  }),
+  link: Schema.optional(fieldKey).annotate({
+    description: 'rollup and lookup: the link field of this table to follow',
+  }),
+  field: Schema.optional(fieldKey).annotate({
+    description: 'rollup, lookup and match: the field of the other records to take',
+  }),
+  pairs: Schema.optional(list(Schema.Struct({ here: fieldKey, there: fieldKey }), mostPairs, 1)).annotate({
+    description:
       'match: finds the records of the other table where each field "there" has the same value as the field "here" of this table. A blank matches nothing, and case does not count',
-    ),
-  how: rollupHow
-    .nullable()
-    .optional()
-    .describe(
+  }),
+  how: Schema.optional(Schema.NullOr(rollupHow)).annotate({
+    description:
       'rollup: how to take them together. match: the same, and null or left out shows each value by itself, up to 200. median and range are for numbers and dates, unique and filled count, all and any answer yes or no, list leaves out repeats and joined keeps them',
-    ),
-  filter: filterInput
-    .nullable()
-    .optional()
-    .describe(
+  }),
+  filter: Schema.optional(Schema.NullOr(filterInput)).annotate({
+    description:
       'rollup, lookup and match: only the records that pass count. link: the picker offers only these, as a guide and not a check. It is about fields of the other table',
-    ),
-  single: z
-    .boolean()
-    .optional()
-    .describe('link: takes one record. Records that link to several already keep them until a link is added'),
-  formula: z
-    .string()
-    .max(2_000)
-    .optional()
-    .describe('formula: such as IF({Paid}, "done", {Total} - {Deposit}). list_functions shows what it can use'),
-  format: numberFormat.optional(),
-  decimals: z
-    .int()
-    .min(0)
-    .max(8)
-    .optional()
-    .describe('number: how many to show. Without it none, or 2 for money. The whole value is kept'),
-  symbol: z.string().max(5).optional().describe('number as money: such as $'),
-  time: z.boolean().optional().describe('date: whether it has a time'),
-  description: z.string().max(2_000).optional().describe('What the field is for. It shows on the heading'),
-  default: z
-    .json()
-    .optional()
-    .describe('What new records start with. A date can be "today" or "today+7", and people "me". Null for nothing'),
-  unique: z.boolean().optional().describe('text, email, url, phone and number: no two records may have the same'),
+  }),
+  single: Schema.optional(Schema.Boolean).annotate({
+    description: 'link: takes one record. Records that link to several already keep them until a link is added',
+  }),
+  formula: Schema.optional(text(2_000)).annotate({
+    description: 'formula: such as IF({Paid}, "done", {Total} - {Deposit}). list_functions shows what it can use',
+  }),
+  format: Schema.optional(numberFormat),
+  decimals: Schema.optional(whole(0, 8)).annotate({
+    description: 'number: how many to show. Without it none, or 2 for money. The whole value is kept',
+  }),
+  symbol: Schema.optional(text(5)).annotate({ description: 'number as money: such as $' }),
+  time: Schema.optional(Schema.Boolean).annotate({ description: 'date: whether it has a time' }),
+  description: Schema.optional(text(2_000)).annotate({ description: 'What the field is for. It shows on the heading' }),
+  default: Schema.optional(Schema.Json).annotate({
+    description: 'What new records start with. A date can be "today" or "today+7", and people "me". Null for nothing',
+  }),
+  unique: Schema.optional(Schema.Boolean).annotate({
+    description: 'text, email, url, phone and number: no two records may have the same',
+  }),
   ai: aiInput,
-  rich: z.boolean().optional().describe('long: the text is Markdown and shows as formatted text'),
-  most: z.int().min(1).max(10).optional().describe('rating: the highest, 5 if left out'),
-  icon: z.enum(ratingIcons).optional().describe('rating: star if left out'),
-  grouped: z.boolean().optional().describe('number: 1,200 and not 1200. True if left out'),
-  bar: z.boolean().optional().describe('number as percent: shows a bar'),
-  lowest: z.number().nullable().optional().describe('number: the lowest that can be written'),
-  highest: z.number().nullable().optional().describe('number: the highest that can be written'),
-  look: z.enum(dateLooks).optional().describe('date: how people see it. You always read and write 2026-01-31'),
-  half: z.boolean().optional().describe('date with a time: 1:30 pm and not 13:30'),
-  many: z.boolean().optional().describe('person: takes several people'),
-  seconds: z.boolean().optional().describe('duration: h:mm:ss and not h:mm'),
-  code: z.enum(barcodes).optional().describe('barcode: its kind'),
-  prefix: z.string().max(20).optional().describe('counter: text before the number, such as INV-'),
-  digits: z.int().min(1).max(12).optional().describe('counter: at least this many digits, such as 4 for 0042'),
-  fields: z
-    .array(fieldKey)
-    .max(200)
-    .optional()
-    .describe('changedAt and changedBy: only changes of these fields count. An empty list means any'),
-  label: z.string().trim().min(1).max(100).optional().describe('button: what it says'),
-  address: z
-    .string()
-    .max(2_000)
-    .optional()
-    .describe('button: a formula for the http or https address it opens, such as "https://example.com/" & {Code}'),
+  rich: Schema.optional(Schema.Boolean).annotate({
+    description: 'long: the text is Markdown and shows as formatted text',
+  }),
+  most: Schema.optional(whole(1, 10)).annotate({ description: 'rating: the highest, 5 if left out' }),
+  icon: Schema.optional(Schema.Literals(ratingIcons)).annotate({ description: 'rating: star if left out' }),
+  grouped: Schema.optional(Schema.Boolean).annotate({ description: 'number: 1,200 and not 1200. True if left out' }),
+  bar: Schema.optional(Schema.Boolean).annotate({ description: 'number as percent: shows a bar' }),
+  lowest: Schema.optional(Schema.NullOr(Schema.Finite)).annotate({
+    description: 'number: the lowest that can be written',
+  }),
+  highest: Schema.optional(Schema.NullOr(Schema.Finite)).annotate({
+    description: 'number: the highest that can be written',
+  }),
+  look: Schema.optional(Schema.Literals(dateLooks)).annotate({
+    description: 'date: how people see it. You always read and write 2026-01-31',
+  }),
+  half: Schema.optional(Schema.Boolean).annotate({ description: 'date with a time: 1:30 pm and not 13:30' }),
+  many: Schema.optional(Schema.Boolean).annotate({ description: 'person: takes several people' }),
+  seconds: Schema.optional(Schema.Boolean).annotate({ description: 'duration: h:mm:ss and not h:mm' }),
+  code: Schema.optional(Schema.Literals(barcodes)).annotate({ description: 'barcode: its kind' }),
+  prefix: Schema.optional(text(20)).annotate({ description: 'counter: text before the number, such as INV-' }),
+  digits: Schema.optional(whole(1, 12)).annotate({
+    description: 'counter: at least this many digits, such as 4 for 0042',
+  }),
+  fields: Schema.optional(list(fieldKey, 200)).annotate({
+    description: 'changedAt and changedBy: only changes of these fields count. An empty list means any',
+  }),
+  label: Schema.optional(trimmedText(100, 1)).annotate({ description: 'button: what it says' }),
+  address: Schema.optional(text(2_000)).annotate({
+    description: 'button: a formula for the http or https address it opens, such as "https://example.com/" & {Code}',
+  }),
 }
-const kind = z.enum(kinds as readonly [Field['kind'], ...Field['kind'][]])
-export const fieldInput = z.strictObject({ id: ownId, name, kind, ...parts })
-type FieldInput = Partial<z.output<typeof fieldInput>> & Pick<z.output<typeof fieldInput>, 'name' | 'kind'>
+const kind = Schema.Literals(kinds)
+export const fieldInput = Schema.Struct({ id: ownId, name, kind, ...parts })
+type FieldInput = Partial<typeof fieldInput.Type> & Pick<typeof fieldInput.Type, 'name' | 'kind'>
 
 function optionsFrom(
-  given: readonly z.output<typeof optionInput>[],
+  given: readonly (typeof optionInput.Type)[],
   old: readonly Option[],
   context: Context,
 ): readonly Option[] | Refusal {
@@ -372,7 +369,7 @@ export const tableEdits = [
       says: 'Set where the base has its day, for "today", TODAY() and when records were made. Null goes by UTC',
       example: { zone: 'Asia/Singapore' },
     },
-    { zone: z.string().max(60).nullable() },
+    { zone: Schema.NullOr(text(60)) },
     (puts, { zone }) => {
       if (zone !== null && !isZone(zone))
         return refuse('invalid', `"${zone}" is not a time zone. Use a name such as Asia/Singapore`)
@@ -393,7 +390,7 @@ export const tableEdits = [
         ],
       },
     },
-    { id: ownId, name, fields: z.array(fieldInput).min(1).max(100).optional() },
+    { id: ownId, name, fields: Schema.optional(list(fieldInput, 100, 1)) },
     (puts, { id: given, name, fields }, context) => {
       const { base } = puts
       if (Object.values(base.tables).some((table) => table.name.toLowerCase() === name.toLowerCase()))
@@ -420,7 +417,7 @@ export const tableEdits = [
   ),
   edit(
     { name: 'changeTable', says: 'Rename a table or move it', example: { table: 'People', name: 'Contacts' } },
-    { table: tableKey, name: name.optional(), before },
+    { table: tableKey, name: Schema.optional(name), before },
     (puts, input) => {
       const table = tableIn(puts.base, input.table)
       if (isRefusal(table)) return table
@@ -485,9 +482,11 @@ export const tableEdits = [
       table: tableKey,
       field: fieldKey,
       from: parts.field,
-      fromTable: parts.table.describe('match: another table to look in. Give pairs and from along with it'),
-      name: name.optional(),
-      kind: kind.optional(),
+      fromTable: parts.table.annotate({
+        description: 'match: another table to look in. Give pairs and from along with it',
+      }),
+      name: Schema.optional(name),
+      kind: Schema.optional(kind),
       before,
     },
     (puts, { table: tableName, field: fieldName, from, fromTable, before: target, ...input }, context) => {

@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'vitest'
+import { ann, attempt, crm, fieldNamed, made } from './base.testing.ts'
 import { idsFrom, type RawEdit } from './change.ts'
 import { describeBase, describeRecords } from './describe.ts'
+import { type Due, due } from './due.ts'
 import { type Base, base as baseShape, type Schedule } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { nextAfter } from './schedule.ts'
-import { ann, attempt, crm, fieldNamed, made } from './testing.ts'
+import { stored } from './schema.ts'
 import type { Json } from './tree.ts'
-import { carryOut, type Due, due, type Message, type Way } from './workflows.ts'
+import { carryOut, type Message, type Way } from './workflows.ts'
 
 const shop: Base = made(
   crm,
@@ -377,7 +379,7 @@ describe('setting one up', () => {
     const { id, ...parts } = shown
     const again = made(made(base, { edit: 'deleteWorkflow', workflow: id }), { edit: 'addWorkflow', id, ...parts })
     expect(again.workflows).toEqual(base.workflows)
-    expect(baseShape.parse(JSON.parse(JSON.stringify(base)))).toEqual(base)
+    expect(stored(baseShape)(JSON.parse(JSON.stringify(base)))).toEqual(base)
   })
   test('one saved before there were step IDs, schedules and methods still opens and runs', () => {
     const name = fieldNamed(shop, 'People', 'Name').id,
@@ -394,7 +396,7 @@ describe('setting one up', () => {
           { kind: 'send', url: 'https://x.example/' },
         ],
       }
-    const base = baseShape.parse({ ...shop, workflows: { w_1: old } })
+    const base = stored(baseShape)({ ...shop, workflows: { w_1: old } })
     expect(base.workflows.w_1).toEqual(old)
     const done = run(base, ['r_ada'])
     expect(done.sends).toHaveLength(1)

@@ -9,7 +9,6 @@ import {
   type HeldFile,
   isPicture,
   type Json,
-  mostAsked,
   type Only,
   packFile,
   pagesFor,
@@ -18,16 +17,20 @@ import {
   type Value,
   writable,
 } from '@agent-tables/engine'
-import { type ReactNode, useState } from 'react'
+import { Effect } from 'effect'
+import { type ReactNode, useRef, useState } from 'react'
 import { type MayWrite, useMayWrite } from '../../cells/base-now.ts'
-import { type Draft, DraftValue } from '../../cells/draft.tsx'
+import { DraftValue } from '../../cells/draft.tsx'
 import { keepFiles } from '../../cells/files-input.tsx'
 import type { Act } from '../../cells/input.tsx'
 import { Icon } from '../../controls/icon.tsx'
 import { type BaseHost, type BaseView, newId } from '../../host.ts'
+import { program, useProgram } from '../../program.ts'
+import { attempt, tried } from '../../resource.ts'
 import { roleNames } from '../../words/names.ts'
-import { say, sayCount, sayHeard, sayList } from '../../words/say.ts'
+import { say, sayCount, sayList } from '../../words/say.ts'
 import { FilesAnswer } from '../form-answers.tsx'
+import { start, update } from './page-form-state.ts'
 import type { OpenRecord } from './record-list.tsx'
 
 /** What the parts of a page have in common. */
@@ -90,13 +93,15 @@ export function ButtonShow({
       if (act([{ edit: 'addRecords', table: table.id, records: [{ values }] }], title)) setState('done')
       return
     }
-    if (does.kind !== 'run' || host.press === undefined) return
+    const { press } = host
+    if (does.kind !== 'run' || press === undefined) return
     setState('busy')
-    host.press(does.workflow, only?.record === undefined ? [] : [only.record]).then(
+    attempt(
+      () => press(does.workflow, only?.record === undefined ? [] : [only.record]),
       () => setState('done'),
-      (error: unknown) => {
+      (why) => {
         setState('ready')
-        setProblem(error instanceof Error ? sayHeard(error.message) : String(error))
+        setProblem(why)
       },
     )
   }
@@ -174,10 +179,30 @@ export function FormShow({
   widget,
   only,
 }: OnPage & { readonly widget: FormWidget; readonly only: Only | undefined }): ReactNode {
-  const [answers, setAnswers] = useState<Draft>({}),
-    [isChecked, check] = useState(false),
-    [added, setAdded] = useState(0),
-    [adding, setAdding] = useState<string>(),
+  const form = useRef<HTMLFormElement>(null)
+  const [{ answers, isChecked, added, adding }, tell] = useProgram(() =>
+      program(start, update, (command, tell) => {
+        switch (command.do) {
+          case 'add files': {
+            const told = (files: readonly HeldFile[]) => tell({ is: 'files added', field: command.field, files })
+            return Effect.match(
+              tried(() => keepFiles(host, command.files)),
+              { onSuccess: told, onFailure: () => told([]) },
+            )
+          }
+          case 'say':
+            return Effect.sync(() => host.say(command.text))
+          case 'show wrong':
+            return Effect.sync(() =>
+              requestAnimationFrame(() =>
+                form.current
+                  ?.querySelector<HTMLElement>('[data-wrong="true"] :is(input, select, textarea, button)')
+                  ?.focus(),
+              ),
+            )
+        }
+      }),
+    ),
     mayWrite = useMayWrite()
   const table = base.tables[widget.table]
   if (table === undefined) return null
@@ -198,23 +223,8 @@ export function FormShow({
     mayEdit = isEditor && locked === undefined,
     isWaiting = widget.follows !== undefined && only?.record === undefined
   const filesOf = (id: string) => filesIn(answers[id] as Value | undefined)
-  const addFiles = async (id: string, chosen: readonly File[]) => {
-    const room = chosen.slice(0, mostAsked - filesOf(id).length)
-    if (room.length < chosen.length) host.say(say('At most {count} files can be added here', { count: mostAsked }))
-    setAdding(id)
-    const more = (await keepFiles(host, room)).map(packFile)
-    setAdding(undefined)
-    // Other answers may have changed since.
-    setAnswers((now) => ({ ...now, [id]: [...((now[id] ?? []) as readonly string[]), ...more] }))
-  }
-  const send = (form: HTMLFormElement) => {
-    if (asked.some((one) => one.required && one.isBlank)) {
-      check(true)
-      requestAnimationFrame(() =>
-        form.querySelector<HTMLElement>('[data-wrong="true"] :is(input, select, textarea, button)')?.focus(),
-      )
-      return
-    }
+  const send = () => {
+    if (asked.some((one) => one.required && one.isBlank)) return tell({ is: 'not whole' })
     const given = Object.fromEntries(
         asked.flatMap(({ field, isBlank }) => (isBlank ? [] : [[field.id, answers[field.id] as Json]])),
       ),
@@ -223,21 +233,17 @@ export function FormShow({
         ...given,
         ...linkTo(only),
       }
-    if (
-      !act([{ edit: 'addRecords', table: table.id, records: [{ id: `r_${newId()}`, values }] }], `Add to ${table.name}`)
-    )
-      return
-    setAnswers({})
-    check(false)
-    setAdded(added + 1)
+    const edits = [{ edit: 'addRecords', table: table.id, records: [{ id: `r_${newId()}`, values }] }]
+    return act(edits, `Add to ${table.name}`) ? tell({ is: 'sent' }) : undefined
   }
   return (
     <form
+      ref={form}
       className="at-page-form"
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        send(event.currentTarget)
+        send()
       }}
     >
       <fieldset key={added} disabled={!mayEdit}>
@@ -256,11 +262,16 @@ export function FormShow({
                 isAdding={adding === field.id}
                 isBusy={adding !== undefined}
                 problem={undefined}
-                add={host.files === undefined ? undefined : (chosen) => void addFiles(field.id, chosen)}
+                add={
+                  host.files === undefined
+                    ? undefined
+                    : (files) => tell({ is: 'add files', field: field.id, files, has: filesOf(field.id).length })
+                }
                 remove={({ id }) =>
-                  setAnswers({
-                    ...answers,
-                    [field.id]: filesOf(field.id)
+                  tell({
+                    is: 'answer',
+                    field: field.id,
+                    value: filesOf(field.id)
                       .filter((file) => file.id !== id)
                       .map(packFile),
                   })
@@ -272,7 +283,7 @@ export function FormShow({
                 table={table}
                 field={required ? { ...field, name: say('{label}, needed', { label: field.name }) } : field}
                 value={answers[field.id]}
-                save={(value) => setAnswers({ ...answers, [field.id]: value })}
+                save={(value) => tell({ is: 'answer', field: field.id, value })}
               />
             )}
             {isChecked && required && isBlank ? (

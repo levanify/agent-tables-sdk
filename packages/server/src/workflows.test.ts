@@ -2,31 +2,41 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Pretender } from '@agent-access/client/testing'
 import type { Base, RawEdit } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { z } from 'zod'
 import { crew } from './crew.ts'
+import type { Mail } from './services/mail.ts'
 import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
   minute = 60_000,
   day = 24 * 60 * minute
-const said = z.looseObject({ message: z.string().optional() })
-const ranShape = z.object({
-  runs: z.array(
-    z.object({
-      id: z.string().nullable(),
-      workflow: z.string(),
-      records: z.number(),
-      problem: z.string().nullable(),
-      took: z.number().nullable(),
-      waiting: z.number(),
-      steps: z.array(z.looseObject({ says: z.string() })),
+const said = keeping({ message: Schema.optional(Schema.String) })
+const ranShape = Schema.Struct({
+  runs: Schema.Array(
+    Schema.Struct({
+      id: Schema.NullOr(Schema.String),
+      workflow: Schema.String,
+      records: Schema.Finite,
+      problem: Schema.NullOr(Schema.String),
+      took: Schema.NullOr(Schema.Finite),
+      waiting: Schema.Finite,
+      steps: Schema.Array(keeping({ says: Schema.String })),
     }),
   ),
 })
 
 /** A server that can be stopped and started again on the same file, with one base in it. */
-async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly string[] } = {}) {
+async function setUp({
+  start = '2026-01-05T10:00:00Z',
+  sendTo = [],
+  mail,
+}: {
+  start?: string
+  sendTo?: readonly string[]
+  mail?: Mail
+} = {}) {
   const database = await newStore(),
     clock = new TestClock(start)
   const team = crew(origin),
@@ -34,7 +44,7 @@ async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly s
   const enter = (name: string) => (there[name] ??= team.join(name)),
     cookieOf = (name: string) => there[name]?.cookie ?? ''
   enter('ann')
-  const open = () => serve({ people: team.people, database, origin, sendTo, clock })
+  const open = () => serve({ people: team.people, database, origin, sendTo, clock, mail })
   let tables = await open(),
     turn = 0
   const stop = () => tables.close()
@@ -44,7 +54,7 @@ async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly s
       headers: { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   const id = String((await send('POST', '/api/bases', { title: 'Sales' })).body.id),
     path = `/api/bases/${id}`
@@ -84,7 +94,7 @@ async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly s
       const { tables } = (await send('GET', path)).body.base as Base
       return Object.values(tables.t_log?.records ?? {}).map(({ values }) => values.f_text)
     },
-    runs: async () => ranShape.parse((await send('GET', `${path}/runs`)).body).runs,
+    runs: async () => stored(ranShape)((await send('GET', `${path}/runs`)).body).runs,
     invite: async (name: string, role: string) => {
       const them = enter(name)
       expect(await team.share(tables.app, cookieOf('ann'), id, them, role)).toBe(200)
@@ -395,6 +405,28 @@ test('a run that fails saves and sends nothing, and says what went wrong', async
   await server.clock.pass(day)
   expect(got).toEqual([])
 })
+test('an email that is taken while the server stops is not sent again', async () => {
+  const sent: string[] = []
+  let take = () => {}
+  const mail: Mail = async ({ to }) => {
+    sent.push(to)
+    await new Promise<void>((done) => {
+      take = done
+    })
+  }
+  const server = await setUp({ mail })
+  const letter = { kind: 'email', to: 'ada@example.com', subject: 'Hi', text: 'Hi' }
+  await server.edit(addWorkflow({ when: 'pressed', steps: [letter] }))
+  await server.send('POST', `${server.path}/press`, { workflow: 'W', records: ['r_ada'] })
+  await expect.poll(() => sent).toHaveLength(1)
+  const again = server.restart()
+  await new Promise((done) => setTimeout(done, 100))
+  take()
+  await again
+  await server.clock.pass(minute)
+  expect(await server.runs()).toMatchObject([{ waiting: 0, problem: null }])
+  expect(sent).toHaveLength(1)
+}, 30_000)
 test('one base cannot flood the server with runs or messages', async () => {
   const { host } = await listen()
   const server = await setUp({ sendTo: [host] })
@@ -426,7 +458,7 @@ test('an agent tries a workflow, runs it, reads its runs and sets up a webhook',
       headers: { Authorization: `Bearer ${token}` },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   await server.edit(
     addWorkflow({ when: 'pressed', steps: [{ kind: 'set', values: { Deal: 7 } }] }),

@@ -1,133 +1,131 @@
 /** CSV and Excel, in and out. */
-import { isRefusal, refuse, tableFromCsv } from '@agent-tables/engine'
-import { z } from 'zod'
-import { action } from '../action.ts'
-import { csvOf } from '../csv.ts'
-import { excelOf, planImport, tablesFromExcel } from '../exchange.ts'
-import { newId } from '../tokens.ts'
+import { tableFromCsv } from '@agent-tables/engine'
+import { int, text, withDefault } from '@agent-tables/engine/schema'
+import { Effect, Schema } from 'effect'
+import { orRefuse, refuse } from '../data/refusals.ts'
+import { csvOf } from '../rules/csv.ts'
+import { newId } from '../rules/tokens.ts'
+import { Bases } from '../services/bases.ts'
+import { act } from './action.ts'
 import { ask, base, changeId, title } from './inputs.ts'
 import { save } from './saving.ts'
+import { optional, saved } from './shapes.ts'
+import { excelOf, planImport, tablesFromExcel } from './spreadsheets.ts'
 
-const excel = z.string().min(1).max(11_000_000).describe('An .xlsx file, its bytes in base64')
+const excel = text(11_000_000, 1).annotate({ description: 'An .xlsx file, its bytes in base64' })
+const { revision, change, made, ...more } = saved
+/** What an import would do, and with these it has done it. */
+const imported = Schema.Struct({
+  ...{ added: int, changed: int, same: int, leftOut: Schema.Array(Schema.String) },
+  problems: Schema.Array(Schema.Struct({ line: int, field: Schema.String, message: Schema.String })),
+  problemCount: int,
+  ...{ revision: optional(revision), change: optional(change), made: optional(made), ...more },
+})
 
 export const exchangeActions = [
-  action(
-    {
-      name: 'import_csv',
-      kit: {},
-      says: 'Make a table from CSV text with headings in the first line. The kinds of the fields are guessed. To add rows to a table that is there, use addRecords in edit_base.',
-      reads: false,
-      method: 'POST',
-      path: '/bases/:base/import',
-    },
-    { base, name: title.describe('The name of the new table'), csv: z.string().min(1).max(10_000_000), changeId },
-    async ({ bases }, actor, { base, name, csv, changeId }) => {
-      const now = await bases.open(actor, base, 'editor')
-      if (isRefusal(now)) return now
-      const edits = tableFromCsv(name, newId('t_'), csv)
-      return isRefusal(edits) ? edits : await save(bases, actor, base, now.revision, edits, `Import ${name}`, changeId)
-    },
-  ),
-  action(
-    {
-      name: 'export_csv',
-      kit: {},
-      says: 'A table as CSV text, whole or as one view shows it.',
-      reads: true,
-      method: 'GET',
-      path: '/bases/:base/csv',
-    },
-    { base, table: ask.table, view: ask.view },
-    async ({ bases }, actor, { base, table, view }) => {
-      const now = await bases.open(actor, base)
-      if (isRefusal(now)) return now
-      const csv = csvOf(now.base, table, view)
-      return isRefusal(csv) ? csv : { csv }
-    },
-  ),
-  action(
-    {
-      name: 'import_excel',
-      says: 'Make a table from each sheet of an .xlsx file, with headings in the first row. Formulas come in as their last result.',
-      reads: false,
-      method: 'POST',
-      path: '/bases/:base/import-excel',
-    },
-    { base, excel, sheet: z.string().optional().describe('Only the sheet with this name'), changeId },
-    async ({ bases }, actor, { base, excel, sheet, changeId }) => {
-      const now = await bases.open(actor, base, 'editor')
-      if (isRefusal(now)) return now
-      const edits = await tablesFromExcel(now.base, excel, sheet)
-      return isRefusal(edits)
-        ? edits
-        : await save(bases, actor, base, now.revision, edits, 'Import from Excel', changeId)
-    },
-  ),
-  action(
-    {
-      name: 'import_records',
-      says: 'Bring rows of CSV or Excel into a table that is there already: add them, or change the records that match. Look first with preview.',
-      reads: false,
-      method: 'POST',
-      path: '/bases/:base/import-records',
-    },
-    {
+  act({
+    name: 'import_csv',
+    description:
+      'Make a table from CSV text with headings in the first line. The kinds of the fields are guessed. To add rows to a table that is there, use addRecords in edit_base.',
+    scope: 'write',
+    path: '/bases/:base/import',
+    kit: {},
+    input: {
       base,
-      table: ask.table,
-      csv: z.string().min(1).max(10_000_000).optional().describe('Text with headings in the first line'),
-      excel: excel.optional(),
-      sheet: z.string().optional().describe('The sheet to take, if the Excel file has several'),
-      columns: z
-        .record(z.string(), z.string().nullable())
-        .optional()
-        .describe(
-          'Headings and the field each goes to. Null leaves one out. The others go to the field of the same name',
-        ),
-      match: z
-        .string()
-        .optional()
-        .describe(
-          'A field. A row whose value in it is in the table already changes that record, and blanks leave it as it is',
-        ),
-      preview: z.boolean().default(false).describe('Say what would happen, and change nothing'),
+      name: title.annotate({ description: 'The name of the new table' }),
+      csv: text(10_000_000, 1),
       changeId,
     },
-    async ({ bases }, actor, { base, preview, changeId, ...asked }) => {
-      const now = await bases.open(actor, base, preview ? 'viewer' : 'editor')
-      if (isRefusal(now)) return now
-      const planned = await planImport(now.base, asked)
-      if (isRefusal(planned)) return planned
-      const { edits, problems, ...counts } = planned.plan,
-        said = { ...counts, leftOut: planned.leftOut, problems: problems.slice(0, 50), problemCount: problems.length }
+    answer: Schema.Struct(saved),
+    run: Effect.fnUntraced(function* ({ base, name, csv, changeId }, actor) {
+      const { revision } = yield* (yield* Bases).open(actor, base, 'editor'),
+        edits = yield* orRefuse(tableFromCsv(name, newId('t_'), csv))
+      return yield* save(actor, base, { revision, edits, says: `Import ${name}`, changeId })
+    }),
+  }),
+  act({
+    name: 'export_csv',
+    description: 'A table as CSV text, whole or as one view shows it.',
+    scope: 'read',
+    path: '/bases/:base/csv',
+    kit: {},
+    input: { base, table: ask.table, view: ask.view },
+    answer: Schema.Struct({ csv: Schema.String }),
+    run: Effect.fnUntraced(function* ({ base, table, view }, actor) {
+      const now = yield* (yield* Bases).open(actor, base)
+      return { csv: yield* orRefuse(csvOf(now.base, table, view)) }
+    }),
+  }),
+  act({
+    name: 'import_excel',
+    description:
+      'Make a table from each sheet of an .xlsx file, with headings in the first row. Formulas come in as their last result.',
+    scope: 'write',
+    path: '/bases/:base/import-excel',
+    input: {
+      base,
+      excel,
+      sheet: Schema.optional(Schema.String).annotate({ description: 'Only the sheet with this name' }),
+      changeId,
+    },
+    answer: Schema.Struct(saved),
+    run: Effect.fnUntraced(function* ({ base, excel, sheet, changeId }, actor) {
+      const now = yield* (yield* Bases).open(actor, base, 'editor'),
+        edits = yield* tablesFromExcel(now.base, excel, sheet)
+      return yield* save(actor, base, { revision: now.revision, edits, says: 'Import from Excel', changeId })
+    }),
+  }),
+  act({
+    name: 'import_records',
+    description:
+      'Bring rows of CSV or Excel into a table that is there already: add them, or change the records that match. Look first with preview.',
+    scope: 'write',
+    path: '/bases/:base/import-records',
+    input: {
+      base,
+      table: ask.table,
+      csv: Schema.optional(text(10_000_000, 1)).annotate({ description: 'Text with headings in the first line' }),
+      excel: Schema.optional(excel),
+      sheet: Schema.optional(Schema.String).annotate({
+        description: 'The sheet to take, if the Excel file has several',
+      }),
+      columns: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))).annotate({
+        description:
+          'Headings and the field each goes to. Null leaves one out. The others go to the field of the same name',
+      }),
+      match: Schema.optional(Schema.String).annotate({
+        description:
+          'A field. A row whose value in it is in the table already changes that record, and blanks leave it as it is',
+      }),
+      preview: Schema.Boolean.pipe(withDefault(false)).annotate({
+        description: 'Say what would happen, and change nothing',
+      }),
+      changeId,
+    },
+    answer: imported,
+    run: Effect.fnUntraced(function* ({ base, preview, changeId, ...asked }, actor) {
+      const now = yield* (yield* Bases).open(actor, base, preview ? 'viewer' : 'editor')
+      const { plan, leftOut } = yield* planImport(now.base, asked),
+        { edits, problems, ...counts } = plan,
+        said = { ...counts, leftOut, problems: problems.slice(0, 50), problemCount: problems.length }
       if (preview || edits.length === 0) return said
-      const saved = await save(
-        bases,
-        actor,
-        base,
-        now.revision,
-        edits,
-        `Import into ${asked.table}`.slice(0, 300),
-        changeId,
-      )
-      return isRefusal(saved) ? saved : { ...said, ...saved }
-    },
-  ),
-  action(
-    {
-      name: 'export_excel',
-      says: 'An .xlsx file, its bytes in base64: one table as a view shows it, a whole table, or every table with a sheet for each.',
-      reads: true,
-      method: 'GET',
-      path: '/bases/:base/excel',
-    },
-    { base, table: ask.table.optional(), view: ask.view },
-    async ({ bases }, actor, { base, table, view }) => {
-      const now = await bases.open(actor, base)
-      if (isRefusal(now)) return now
+      const says = `Import into ${asked.table}`.slice(0, 300)
+      return { ...said, ...(yield* save(actor, base, { revision: now.revision, edits, says, changeId })) }
+    }),
+  }),
+  act({
+    name: 'export_excel',
+    description:
+      'An .xlsx file, its bytes in base64: one table as a view shows it, a whole table, or every table with a sheet for each.',
+    scope: 'read',
+    path: '/bases/:base/excel',
+    input: { base, table: Schema.optional(ask.table), view: ask.view },
+    answer: Schema.Struct({ excel: Schema.String }),
+    run: Effect.fnUntraced(function* ({ base, table, view }, actor) {
+      const now = yield* (yield* Bases).open(actor, base)
       if (now.limited && table === undefined)
-        return refuse('not_allowed', 'Not all of this base is open to you, so take one table at a time')
-      const excel = await excelOf(now.base, table, view)
-      return isRefusal(excel) ? excel : { excel }
-    },
-  ),
+        return yield* refuse('not_allowed', 'Not all of this base is open to you, so take one table at a time')
+      return { excel: yield* excelOf(now.base, table, view) }
+    }),
+  }),
 ] as const

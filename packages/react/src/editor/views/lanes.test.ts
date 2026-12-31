@@ -1,6 +1,6 @@
 import { type Base, type RawEdit, type Table, writeExcel } from '@agent-tables/engine'
 import { expect, test } from 'vitest'
-import { crm, fieldNamed, made, tableNamed } from '../../../../engine/src/testing.ts'
+import { crm, fieldNamed, made, tableNamed } from '../../../../engine/src/base.testing.ts'
 import { readTableFile } from '../read-file.ts'
 import { addLane, lanesOf, moveCard, moveLane, renameLane } from './lanes.ts'
 

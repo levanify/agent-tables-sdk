@@ -1,11 +1,11 @@
 import { pretendPeople } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
 import { SharedView, VisitedView } from '@agent-tables/react'
 import { peopleOf } from '@agent-tables/server'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
-import { z } from 'zod'
 import { LinksDialog } from '../../../packages/react/src/editor/dialogs/links-dialog.tsx'
 import { SyncBar, SyncDialog } from '../../../packages/react/src/editor/dialogs/sync.tsx'
 import { RecordPanel } from '../../../packages/react/src/editor/record-panel.tsx'
@@ -29,6 +29,7 @@ const views: readonly (readonly [kind: string, settings: object])[] = [
   ['map', { place: 'Site' }],
   ['list', {}],
 ]
+const read = stored(keeping({}))
 /** A server with one person, whose page asks it as a browser would. */
 async function setUp() {
   const people = pretendPeople(peopleOf(origin)),
@@ -43,7 +44,7 @@ async function setUp() {
       headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    const answer = z.looseObject({}).parse(await response.json())
+    const answer = read(await response.json())
     if (!response.ok) throw new Error(JSON.stringify(answer))
     return answer
   }
@@ -149,8 +150,6 @@ test('the panel of a record has nothing for visitors but what the view shows', a
       act: () => false,
       view,
       opened: { table: table?.id ?? '', record: 'r_plan' },
-      open: () => undefined,
-      close: () => undefined,
     }),
   )
   expect(page).toMatch(/Plan it.*Mood/s)

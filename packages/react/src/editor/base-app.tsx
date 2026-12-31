@@ -1,16 +1,17 @@
 import { groupedPages, pagesFor } from '@agent-tables/engine'
-import { type ReactNode, useState } from 'react'
-import { BaseNow, MayNow, useMayBuild, useMayWrite } from '../cells/base-now.ts'
-import { FilesFrom } from '../cells/files.tsx'
+import type { ReactNode } from 'react'
+import { useMayBuild, useMayWrite } from '../cells/base-now.ts'
 import { keepPage } from '../cells/files-input.tsx'
 import { actOn } from '../cells/input.tsx'
 import { Icon } from '../controls/icon.tsx'
-import { type Extension, ExtensionsHere, PickedRecords } from '../extensions/extension.tsx'
+import { type Extension, ExtensionsHere } from '../extensions/extension.tsx'
 import { type BaseHost, useBase } from '../host.ts'
 import { say } from '../words/say.ts'
+import { Around } from './around.tsx'
 import { undoKeys } from './fields.ts'
-import { type Opened, RecordPanel } from './record-panel.tsx'
+import { RecordPanel } from './record-panel.tsx'
 import { DashboardScreen } from './screens/dashboard.tsx'
+import { itsOpened, type Opened, useEditor, useTell } from './state.ts'
 
 interface App {
   readonly host: BaseHost
@@ -25,23 +26,17 @@ interface App {
   readonly foot?: ReactNode
 }
 /** The pages of a base as an app of their own, without tables, views and building tools. */
-export const BaseApp = (props: App): ReactNode => {
-  const now = useBase(props.host)
-  return (
-    <BaseNow value={now.base}>
-      <MayNow value={now}>
-        <FilesFrom value={props.host.files}>
-          <Pages {...props} />
-        </FilesFrom>
-      </MayNow>
-    </BaseNow>
-  )
-}
-function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App): ReactNode {
+export const BaseApp = (props: App): ReactNode => (
+  <Around host={props.host} start={props.start}>
+    <Pages {...props} />
+  </Around>
+)
+function Pages({ host, page: wanted, goTo, extensions = [], foot }: App): ReactNode {
   const now = useBase(host),
     act = actOn(host),
-    [opened, open] = useState(start),
-    [picked] = useState(() => new PickedRecords()),
+    tell = useTell(),
+    opened = useEditor(itsOpened),
+    open = (table: string, record: string) => tell({ is: 'open', record: { table, record } }),
     mayWrite = useMayWrite(),
     mayBuild = useMayBuild()
   const { base, role, title } = now,
@@ -59,11 +54,9 @@ function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App):
       me: now.me,
       edit: act,
       say: host.say,
-      open: (table: string, record: string) => open({ table, record }),
+      open,
     },
     screen: { table: undefined, view: undefined },
-    picked,
-    opened,
   }
   const app = (
     <div className="ao at-editor at-app" onDragOver={keepPage} onKeyDown={undoKeys(host)}>
@@ -79,7 +72,7 @@ function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App):
                 className="ao-press at-menu-item at-app-page"
                 aria-current={one === page ? 'page' : undefined}
                 onClick={() => {
-                  open(undefined)
+                  tell({ is: 'close record' })
                   goTo(one.id)
                 }}
               >
@@ -105,14 +98,12 @@ function Pages({ host, page: wanted, goTo, start, extensions = [], foot }: App):
             act={act}
             now={now}
             dashboard={page}
-            open={(table, record) => open({ table, record })}
+            open={open}
             goTo={goTo}
           />
         )}
       </main>
-      {opened === undefined ? null : (
-        <RecordPanel host={host} act={act} view={now} opened={opened} open={open} close={() => open(undefined)} />
-      )}
+      {opened === undefined ? null : <RecordPanel host={host} act={act} view={now} opened={opened} />}
     </div>
   )
   return <ExtensionsHere value={extensions.length === 0 ? undefined : here}>{app}</ExtensionsHere>

@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import {
   type Base,
   type Field,
@@ -13,16 +13,17 @@ import {
   type Value,
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { list, withDefault } from '../schema.ts'
 import type { Json } from '../tree.ts'
 import { find, valueIn } from '../values.ts'
 import { before, chain, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey, values } from './edit.ts'
 import { read, recordStep } from './records.ts'
 
-const templateKey = key.describe('The ID or name of a template')
-const linkedInput = z
-  .array(z.strictObject({ field: fieldKey.describe('A link of this table'), values }))
-  .max(50)
-  .describe('Records to make in the linked tables, one for each item')
+const templateKey = key.annotate({ description: 'The ID or name of a template' })
+const linkedInput = list(
+  Schema.Struct({ field: fieldKey.annotate({ description: 'A link of this table' }), values }),
+  50,
+).annotate({ description: 'Records to make in the linked tables, one for each item' })
 
 function valuesIn(base: Base, table: Table, given: Readonly<Record<string, Json>>) {
   const all = read(base, table, given, undefined)
@@ -35,7 +36,7 @@ function valuesIn(base: Base, table: Table, given: Readonly<Record<string, Json>
 function linkedIn(
   base: Base,
   table: Table,
-  given: z.output<typeof linkedInput>,
+  given: typeof linkedInput.Type,
 ): readonly Template['linked'][number][] | Refusal {
   const linked: Template['linked'][number][] = []
   for (const { field: name, values } of given) {
@@ -87,7 +88,7 @@ export const templateEdits = [
         linked: [{ field: 'Tasks', values: { Name: 'Call' } }],
       },
     },
-    { table: tableKey, id: ownId, name, values, linked: linkedInput.default([]) },
+    { table: tableKey, id: ownId, name, values, linked: linkedInput.pipe(withDefault([])) },
     (puts, input, context) => {
       const table = tableIn(puts.base, input.table)
       if (isRefusal(table)) return table
@@ -116,9 +117,9 @@ export const templateEdits = [
     {
       table: tableKey,
       template: templateKey,
-      name: name.optional(),
-      values: values.optional(),
-      linked: linkedInput.optional(),
+      name: Schema.optional(name),
+      values: Schema.optional(values),
+      linked: Schema.optional(linkedInput),
     },
     (puts, input) => {
       const { base } = puts,
@@ -159,7 +160,7 @@ export const templateEdits = [
       says: 'Add a record from a template, with its linked records. Values given here win over those of the template',
       example: { table: 'People', template: 'New lead', values: { Name: 'Ada Lovelace' } },
     },
-    { table: tableKey, template: templateKey, id: ownId, values: values.default({}), before },
+    { table: tableKey, template: templateKey, id: ownId, values: values.pipe(withDefault({})), before },
     ({ base }, input, context) => {
       const table = tableIn(base, input.table)
       if (isRefusal(table)) return table

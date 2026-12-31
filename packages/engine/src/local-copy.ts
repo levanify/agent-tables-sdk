@@ -1,4 +1,5 @@
 import { type Change, idsFrom, type RawEdit, request } from './change.ts'
+import { timeNow } from './clock.ts'
 import { limitedRequest } from './limited.ts'
 import type { Base } from './model.ts'
 import { isRefusal, type Refusal, type Role } from './refusal.ts'
@@ -80,7 +81,7 @@ export class LocalCopy {
     this.#settle(this.#waiting)
   }
   edit(changeId: string, says: string, edits: readonly RawEdit[]): Waiting | Refusal {
-    const next = { changeId, says, edits, baseRevision: this.#revision, at: new Date().toISOString() },
+    const next = { changeId, says, edits, baseRevision: this.#revision, at: new Date(timeNow()).toISOString() },
       done = this.#try(this.#shown, next)
     if (isRefusal(done)) return done
     this.#shown = done.base

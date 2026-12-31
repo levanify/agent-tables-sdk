@@ -2,7 +2,7 @@ import { type AppName, appNames, apps, type Scope, type Step } from '@agent-tabl
 import { type ReactNode, useState } from 'react'
 import { Press } from '../../controls/press.tsx'
 import type { BaseHost, Connection, Secrets } from '../../host.ts'
-import { messageOf, type Resource, useResource } from '../../resource.ts'
+import { attempt, type Resource, useResource } from '../../resource.ts'
 import { say, sayHeard } from '../../words/say.ts'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
 
@@ -127,13 +127,14 @@ function Connections({
   const name = (given.name ?? '').trim(),
     isWhole = parts.every((part) => part.says === undefined || 'usual' in part || (given[part.key] ?? '').trim() !== '')
   const work = (what: () => Promise<void>, done: () => void) =>
-    void what().then(
+    attempt(
+      what,
       () => {
         setProblem(undefined)
         done()
-        return kept.refresh()
+        void kept.refresh()
       },
-      (error: unknown) => setProblem(messageOf(error)),
+      setProblem,
     )
   const type = (key: string, says: string, isSecret: boolean, hint?: string) => (
     <label key={key} className="ao-field">

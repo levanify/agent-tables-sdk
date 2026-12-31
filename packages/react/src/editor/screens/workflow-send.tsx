@@ -2,6 +2,7 @@ import { methods, type Scope, type Step } from '@agent-tables/engine'
 import { type ReactNode, useState } from 'react'
 import { IconPress, Press } from '../../controls/press.tsx'
 import type { BaseHost, Secrets } from '../../host.ts'
+import { attempt } from '../../resource.ts'
 import { say } from '../../words/say.ts'
 import { Text } from './form.tsx'
 import { MixedText, type StepNames } from './workflow-mixed.tsx'
@@ -108,20 +109,19 @@ function SecretHeaders({ host, to }: { readonly host: BaseHost; readonly to: str
   const { setSecret, secrets } = host
   if (setSecret === undefined || secrets === undefined) return null
   const work = (what: () => Promise<void>) =>
-    void what()
-      .then(secrets)
-      .then(
-        ({ headers }) => {
-          setKept(headers.filter((one) => one.host === to))
-          setValue('')
-        },
-        (error: unknown) => host.say(error instanceof Error ? error.message : say('That did not work')),
-      )
+    attempt(
+      () => what().then(secrets),
+      ({ headers }) => {
+        setKept(headers.filter((one) => one.host === to))
+        setValue('')
+      },
+      host.say,
+    )
   return (
     <details
       className="at-secrets"
       onToggle={(event) => {
-        if (event.currentTarget.open && kept === undefined) work(async () => undefined)
+        if (event.currentTarget.open && kept === undefined) work(() => Promise.resolve())
       }}
     >
       <summary>{say('Keys and passwords for {host}', { host: to })}</summary>

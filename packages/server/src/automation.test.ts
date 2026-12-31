@@ -2,20 +2,20 @@ import { createServer } from 'node:http'
 import { type AddressInfo, createServer as createSocket } from 'node:net'
 import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { z } from 'zod'
-import { signatureOf } from './change-hooks.ts'
 import { crew } from './crew.ts'
-import { type Mail, smtpMail } from './mail.ts'
-import { Answers, Scripts } from './scripts.ts'
+import { signatureOf } from './rules/sending.ts'
+import { type Mail, smtpMail } from './services/mail.ts'
 import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
   minute = 60_000,
   hour = 60 * minute
 /** Until it is so. A busy machine takes its time. */
-const said = z.record(z.string(), z.json())
-type Said = z.output<typeof said>
+const said = Schema.Record(Schema.String, Schema.Json)
+type Said = typeof said.Type
 const base = (steps: readonly object[], parts: object = {}): RawEdit => ({
   edit: 'addWorkflow',
   id: 'w_1',
@@ -45,7 +45,7 @@ async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: read
         : { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   const id = String((await send('POST', '/api/bases', { title: 'Sales' })).body.id),
     path = `/api/bases/${id}`,
@@ -96,10 +96,14 @@ async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: read
     attempt: async (who = key) =>
       (await send('POST', `${v1}/workflows/try`, { workflow: 'W', record: 'r_ada' }, who)).body,
     log: async () => {
-      const { tables } = z
-        .looseObject({ tables: z.record(z.string(), z.looseObject({ records: z.record(z.string(), z.any()) })) })
-        .parse((await send('GET', path)).body.base)
-      return Object.values(tables.t_log?.records ?? {}).map(({ values }) => values.f_text as unknown)
+      const { tables } = stored(
+        keeping({
+          tables: Schema.Record(Schema.String, keeping({ records: Schema.Record(Schema.String, Schema.Unknown) })),
+        }),
+      )((await send('GET', path)).body.base)
+      return Object.values(tables.t_log?.records ?? {}).map(
+        (record) => (record as { values: Record<string, unknown> }).values.f_text,
+      )
     },
     agent,
     invite: async (name: string, role: string | null) => {
@@ -242,6 +246,11 @@ test('SMTP gets one address and one line of subject, whatever is in them', async
   await mail({ to: 'ada@example.com, eve@example.com', subject: 'x', text: 'x' }).catch(() => undefined)
   expect(lines.filter((line) => /RCPT.*eve/.test(line) && !line.includes('ada'))).toEqual([])
   await expect(mail({ to: 'gone@example.com', subject: 'x', text: 'x' })).rejects.toMatchObject({ responseCode: 550 })
+  // Programs without types can leave something out.
+  const broken = mail(JSON.parse('{"to":"ada@example.com","text":"x"}'))
+  await expect(broken).rejects.toThrow(TypeError)
+  await mail({ to: 'ada@example.com', subject: 'Again', text: 'x' })
+  expect(lines).toContain('Subject: Again')
 })
 
 test('each service gets its request over a connection that nobody can read again', async () => {
@@ -413,59 +422,6 @@ test('runs with scripts go one after another, and one that the server did not fi
   expect(await server.runs()).toHaveLength(3)
   expect(await server.log()).toHaveLength(2)
 })
-test('a script has no way out and cannot hold up the server, however it goes about it', async () => {
-  const scripts = new Scripts()
-  closing.push(() => scripts.close())
-  const run = (code: string, input = {}) => scripts.run({ code, input })
-  expect(
-    await run(
-      'output = ["fetch","process","require","std","os","setTimeout","XMLHttpRequest","WebAssembly"].filter((n) => n in globalThis)',
-    ),
-  ).toEqual({ output: [] })
-  expect(await run('import("node:fs").then((m) => { output = "in" }, () => { output = "out" })')).toEqual({
-    output: 'out',
-  })
-  expect(await run('output = this.constructor.constructor("return typeof process")()')).toEqual({ output: 'undefined' })
-  expect(await run('globalThis.left = 1; Array.prototype.map = null; output = 1')).toEqual({ output: 1 })
-  expect(await run('output = [typeof left, typeof [].map]')).toEqual({ output: ['undefined', 'function'] })
-
-  let longest = 0,
-    last = performance.now()
-  const ticking = setInterval(() => {
-    longest = Math.max(longest, performance.now() - last)
-    last = performance.now()
-  }, 5)
-  closing.push(() => clearInterval(ticking))
-  const slow = /took longer than a second/
-  expect(await run('while (true) {}')).toEqual({ problem: expect.stringMatching(slow) })
-  expect(await run('/^(a+)+$/.test("a".repeat(40) + "b")')).toEqual({ problem: expect.stringMatching(slow) })
-  expect(await run('[].indexOf.call({length: 2 ** 53 - 1}, 1)')).toEqual({ problem: expect.stringMatching(slow) })
-  // Whichever limit it meets first.
-  expect(await run('const again = () => Promise.resolve().then(again); again()')).toHaveProperty('problem')
-  // Each of them took a second somewhere else.
-  expect(longest).toBeLessThan(900)
-  expect(await run('const a = []; for (;;) a.push(new Array(10_000).fill(a.length))')).toHaveProperty('problem')
-  expect(await run('const f = () => f(); f()')).toEqual({ problem: expect.stringMatching(/^Line 1: .*stack/) })
-  expect(await run('output = "x".repeat(200_000)')).toEqual({ problem: 'The output is larger than 100 kB' })
-  expect(await run('output = {}; output.me = output')).toHaveProperty('problem')
-  expect(await run('(async () => {\n  await null\n  throw new Error("lost")\n})()')).toEqual({
-    problem: 'Line 3: Error: lost',
-  })
-  expect(await run('(async () => { output = await Promise.resolve(3) })()')).toEqual({ output: 3 })
-  expect(await run('new Promise(() => {})')).toEqual({ problem: 'It waits for something that never comes' })
-  expect(await run('let a = ;')).toEqual({ problem: expect.stringMatching(/^Line 1: SyntaxError/) })
-  expect(await run('output = input.a', { a: '</script>\u2028`' })).toEqual({ output: '</script>\u2028`' })
-}, 30_000)
-test('all scripts of one run together have a limit', async () => {
-  const scripts = new Scripts(),
-    answers = new Answers(scripts)
-  closing.push(() => scripts.close())
-  const wants = Array.from({ length: 9 }, (_, at) => ({ code: `/* ${at} */ while (true) {}`, input: null }))
-  await answers.find(wants)
-  expect(answers.answer(wants[8] ?? { code: '', input: null })).toEqual({
-    problem: 'The scripts of one run take at most 5 seconds together',
-  })
-}, 30_000)
 
 test('a program hears what changed, signed, in order and again after a failure', async () => {
   const { got, host } = await listen(500)

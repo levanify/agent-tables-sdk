@@ -1,30 +1,38 @@
 import { fileURLToPath } from 'node:url'
 import { checkContract } from '@agent-kit/product/check'
+import { inputJsonSchema, stored, withDefault } from '@agent-tables/engine/schema'
+import { Context, Effect, Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { z } from 'zod'
-import { actions } from './actions.ts'
-import type { Parts } from './http.ts'
-import type { Agent } from './people.ts'
+import { Agent } from './actions/action.ts'
+import { actions } from './actions/index.ts'
 import { stockroom } from './stock.ts'
 
-const offered = actions.filter(({ kit }) => kit !== undefined)
+const offered = actions.filter(({ kit }) => kit !== false)
 
 const listEdits = (input: object) => {
   const list = actions.find(({ name }) => name === 'list_edits')
   if (list === undefined) throw new Error('No list_edits')
-  return list.run({} as Parts, { mayEdit: true } as Agent, input)
+  type Run = ReturnType<typeof list.run>
+  // It needs no more than who asks, though all actions together need more.
+  const agent = Context.make(Agent, { mayEdit: true } as Agent['Service']) as Context.Context<Effect.Services<Run>>,
+    run: Effect.Effect<Effect.Success<Run>, Effect.Error<Run>, Effect.Services<Run>> = list.run(input)
+  const said = Effect.match(run, {
+    onSuccess: ({ data }) => data,
+    onFailure: (error) => ('code' in error ? { refused: error.code } : error),
+  })
+  return Effect.runPromise(Effect.provideContext(said, agent))
 }
 
 test('what Agent Kit offers sends nobody to a tool that it leaves out', async () => {
-  const { edits } = z.object({ edits: z.array(z.object({ edit: z.string() })) }).parse(await listEdits({}))
+  const { edits } = stored(Schema.Struct({ edits: Schema.Array(Schema.Struct({ edit: Schema.String })) }))(
+    await listEdits({}),
+  )
   const texts = [
-    ...offered.map(
-      ({ says, input }) => says + JSON.stringify(z.toJSONSchema(input, { unrepresentable: 'any', io: 'input' })),
-    ),
+    ...offered.map(({ description, input }) => description + JSON.stringify(inputJsonSchema(input))),
     ...(await Promise.all(edits.map(async ({ edit }) => JSON.stringify(await listEdits({ names: [edit] }))))),
   ]
   const missing = actions.filter(
-    ({ name, kit }) => kit === undefined && texts.some((text) => new RegExp(`\\b${name}\\b`).test(text)),
+    ({ name, kit }) => kit === false && texts.some((text) => new RegExp(`\\b${name}\\b`).test(text)),
   )
   expect(missing.map(({ name }) => name).toSorted()).toEqual([
     // For comments with files, AI fields and workflows, which are set up in Agent Tables itself.
@@ -55,21 +63,21 @@ test('Agent Kit can work with every tool, and a released one stays as it is or g
     { resources } = await rpc(agent, 'resources/list')
   await close()
   checkContract(fileURLToPath(new URL('kit-contract.json', import.meta.url)), { tools, resources })
-  const listed = z
-    .array(
-      z.object({
-        name: z.string(),
-        inputSchema: z.object({
-          properties: z.record(z.string(), z.unknown()),
-          required: z.array(z.string()).default([]),
+  const listed = stored(
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        inputSchema: Schema.Struct({
+          properties: Schema.Record(Schema.String, Schema.Unknown),
+          required: Schema.Array(Schema.String).pipe(withDefault([])),
         }),
-        _meta: z
-          .object({ kit: z.unknown(), ui: z.object({ resourceUri: z.string() }).optional() })
-          .partial()
-          .default({}),
+        _meta: Schema.Struct({
+          kit: Schema.optional(Schema.Unknown),
+          ui: Schema.optional(Schema.Struct({ resourceUri: Schema.String })),
+        }).pipe(withDefault({})),
       }),
-    )
-    .parse(tools)
+    ),
+  )(tools)
   expect(listed.map(({ name }) => name)).toEqual(actions.map(({ name }) => name))
   expect(listed.filter(({ _meta }) => _meta.ui !== undefined)).toMatchObject([
     { name: 'read_base', _meta: { ui: { resourceUri: resources[0].uri } } },

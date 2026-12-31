@@ -1,4 +1,6 @@
 import { ChooseFiles, Press, roleNames, say } from '@agent-tables/react'
+import { NotDone, tryToSend } from '@agent-tables/react/send'
+import { Effect } from 'effect'
 import { type ReactNode, useState } from 'react'
 import { AgentKeys } from './agent-keys.tsx'
 import { Bell } from './inbox.tsx'
@@ -8,22 +10,33 @@ import { Resource, useResource } from './resource.ts'
 import { ask, type Bases, list, type Me, made, nothing, type Person } from './server.ts'
 
 const bases = new Resource<Bases>(() => ask('GET', '/api/bases', list))
-function jsonIn(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new Error(say('Choose a base file: the one that Export gives as "The whole base as a file"'))
-  }
-}
+/** Rejects with a reason for people if it is no file of a base. */
+const jsonIn = (file: File): Promise<unknown> =>
+  file.text().then((text) =>
+    Effect.runPromise(
+      Effect.try({
+        try: (): unknown => JSON.parse(text),
+        catch: () =>
+          new NotDone({
+            status: 0,
+            message: say('Choose a base file: the one that Export gives as "The whole base as a file"'),
+          }),
+      }),
+    ),
+  )
 export const openBase = (id: string): void => {
   location.hash = id
 }
 /** The page starts anew, so nothing of this person stays in it. */
-async function signOut(): Promise<void> {
-  const { ok } = await fetch('/access/signout', { method: 'POST' }).catch(() => ({ ok: false }))
-  if (!ok) throw new Error(say('There is no connection to the server'))
-  location.replace('/')
-}
+const signOut = (): Promise<void> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const came = yield* tryToSend('/access/signout', { method: 'POST' })
+      if (came?.ok !== true)
+        return yield* new NotDone({ status: 0, message: say('There is no connection to the server') })
+      return location.replace('/')
+    }),
+  )
 export function Home({
   me,
   organizations,
@@ -91,10 +104,7 @@ export function Home({
             off={action.busy}
             onFiles={([file]) => {
               if (file !== undefined)
-                void action.run(async () => {
-                  const text = await file.text()
-                  openBase((await ask('POST', importTo, made, jsonIn(text))).id)
-                })
+                void action.run(async () => openBase((await ask('POST', importTo, made, await jsonIn(file))).id))
             }}
           />
         </span>

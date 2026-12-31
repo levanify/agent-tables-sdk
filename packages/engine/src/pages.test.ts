@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest'
+import { attempt, baseIn, crm, fieldNamed, made, tableNamed } from './base.testing.ts'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import type { RawEdit } from './change.ts'
 import { chartOf, isSameUnit, lineOf, rowsOf, stepsOf } from './charts.ts'
 import { describeBase } from './describe.ts'
 import {
   type Base,
-  base as baseShape,
   type ChartWidget,
   chartKinds,
   type Dashboard,
@@ -25,7 +25,6 @@ import {
   writable,
 } from './pages.ts'
 import { isRefusal } from './refusal.ts'
-import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 
 const day = { place: { x: 0, y: 0, w: 4, h: 4 }, wide: false }
 /** Tasks of people, one workflow for a person and one for the whole base. */
@@ -485,7 +484,7 @@ describe('what is stored', () => {
         },
       },
     }
-    const base = baseShape.parse(old)
+    const base = baseIn(old)
     expect(base).toEqual(old)
     expect(pagesFor(base, 'viewer')).toHaveLength(1)
     expect(opensAsApp(base, 'viewer')).toBe(false)

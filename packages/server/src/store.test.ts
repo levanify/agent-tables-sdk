@@ -7,7 +7,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { testDatabase } from '@agent-kit/database/testing'
 import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { mostInPart, oldSteps, openStore, steps } from './store.ts'
+import { oldSteps } from './data/old-tables.ts'
+import { mostInPart, steps } from './data/tables.ts'
+import { openStore } from './store.ts'
 import { closing, emptyStore, serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
@@ -160,35 +162,35 @@ test('everything belongs to a base, and so to its organization, and goes with it
 
 /** Whoever else needs to write in one of these asks its owner, so that its rules are in one file. */
 const owners: Readonly<Record<string, readonly string[]>> = {
-  bases: ['bases.ts', 'crowd.ts'],
-  snapshots: ['open-bases.ts'],
-  shares: ['bases.ts'],
-  changes: ['bases.ts'],
-  edit_receipts: ['bases.ts'],
-  crowd: ['bases.ts', 'crowd.ts'],
-  gone: ['trail.ts'],
-  touches: ['trail.ts'],
-  trails: ['trail.ts'],
-  base_files: ['files.ts'],
-  form_files: ['forms.ts'],
-  form_passwords: ['forms.ts'],
-  runs: ['runs.ts'],
-  script_runs: ['runner.ts'],
-  schedules: ['schedules.ts'],
-  webhooks: ['webhooks.ts'],
-  sends: ['sends.ts'],
-  mail_days: ['sends.ts'],
-  secret_headers: ['sends.ts'],
-  connections: ['connections.ts'],
-  change_hooks: ['change-hooks.ts'],
-  reports: ['change-hooks.ts'],
-  notifications: ['inbox.ts'],
-  notification_settings: ['inbox.ts'],
-  watches: ['watches.ts'],
-  ai_asks: ['ai.ts'],
-  ai_days: ['ai.ts'],
-  view_links: ['view-links.ts'],
-  syncs: ['syncs.ts'],
+  bases: ['services/catalog.ts', 'services/changes.ts', 'services/crowd.ts'],
+  snapshots: ['services/open-bases.ts'],
+  shares: ['services/catalog.ts'],
+  changes: ['services/changes.ts'],
+  edit_receipts: ['services/changes.ts'],
+  crowd: ['services/catalog.ts', 'services/crowd.ts'],
+  gone: ['services/trail.ts'],
+  touches: ['services/trail.ts'],
+  trails: ['services/trail.ts'],
+  base_files: ['services/files.ts'],
+  form_files: ['services/forms.ts'],
+  form_passwords: ['services/forms.ts'],
+  runs: ['services/runs.ts'],
+  script_runs: ['services/runner.ts'],
+  schedules: ['services/schedules.ts'],
+  webhooks: ['services/webhooks.ts'],
+  sends: ['services/sends.ts'],
+  mail_days: ['services/sends.ts'],
+  secret_headers: ['services/sends.ts'],
+  connections: ['services/connections.ts'],
+  change_hooks: ['services/change-hooks.ts'],
+  reports: ['services/change-hooks.ts'],
+  notifications: ['services/inbox.ts'],
+  notification_settings: ['services/inbox.ts'],
+  watches: ['services/watches.ts'],
+  ai_asks: ['services/ai-asks.ts'],
+  ai_days: ['services/ai-asks.ts'],
+  view_links: ['services/view-links.ts'],
+  syncs: ['services/syncs.ts'],
 }
 test('each table is written in one place', () => {
   const found: Record<string, string[]> = {}

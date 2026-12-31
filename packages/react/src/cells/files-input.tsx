@@ -14,6 +14,7 @@ import { DropFiles } from '../controls/choose-files.tsx'
 import { Popup } from '../controls/popup.tsx'
 import { IconPress } from '../controls/press.tsx'
 import type { BaseHost } from '../host.ts'
+import { attempt } from '../resource.ts'
 import { say, sayCount } from '../words/say.ts'
 import { useMayWrite } from './base-now.ts'
 import { Download, FilesShow, Thumb, Viewer } from './files.tsx'
@@ -98,12 +99,12 @@ export function FilesField(place: FilesPlace & { readonly mayEdit: boolean }): R
   const [viewed, view] = useState<string>(),
     [adding, setAdding] = useState(0)
   const files = filesIn(row.values[field.id])
-  const add = async (chosen: readonly File[]) => {
+  const add = (chosen: readonly File[]) => {
+    const done = () => setAdding((count) => count - chosen.length)
     setAdding((count) => count + chosen.length)
-    await addFiles(place, chosen)
-    setAdding((count) => count - chosen.length)
+    attempt(() => addFiles(place, chosen), done, done)
   }
-  const take = mayEdit && host.files !== undefined ? (chosen: readonly File[]) => void add(chosen) : undefined
+  const take = mayEdit && host.files !== undefined ? add : undefined
   return (
     // It can have the focus itself, so that a click in here or a cell that opens is enough to paste a picture.
     <div className="at-files" role="group" aria-label={field.name} tabIndex={-1} data-start {...takesFiles(take)}>
