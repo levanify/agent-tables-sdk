@@ -1,12 +1,15 @@
 import type { Table } from '@agent-tables/engine'
+import { Effect } from 'effect'
 import { type ReactNode, useState } from 'react'
 import type { Act } from '../../cells/input.tsx'
 import { Confirm, Dialog } from '../../controls/dialog.tsx'
 import { PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import type { Syncs } from '../../host.ts'
-import { polled, Resource, useAction, useResource } from '../../resource.ts'
+import { program, useProgram } from '../../program.ts'
+import { polled, Resource, tried, useAction, useResource } from '../../resource.ts'
 import { say, sayCount, sayWhen } from '../../words/say.ts'
+import { chosenIn, start, update } from './sync-state.ts'
 
 const often = () =>
   [
@@ -65,49 +68,44 @@ export function SyncDialog({
   readonly close: () => void
   readonly added: (table: string) => void
 }): ReactNode {
-  const [from, setFrom] = useState<'view' | 'csv'>('view'),
-    [name, setName] = useState(''),
-    [keeps, setKeeps] = useState(false),
-    [place, setPlace] = useState({ table: '', view: '' }),
-    [csv, setCsv] = useState({ url: '', match: '', minutes: 60 })
   const [bases] = useState(() => new Resource(syncs.bases)),
-    [chosen, choose] = useState<{
-      readonly id: string
-      readonly tables: Resource<Awaited<ReturnType<Syncs['tables']>>>
-    }>({ id: '', tables: new Resource(async () => []) })
-  const { value: all, error } = useResource(bases),
-    { value: tables, error: wrong } = useResource(chosen.tables),
-    action = useAction()
-  const table = tables?.find(({ id }) => id === place.table),
-    view = table?.views.find(({ id }) => id === place.view) ?? table?.views[0]
-  const done = () =>
-    void action.run(async () => {
-      if (from === 'view' && (table === undefined || view === undefined))
-        throw new Error(say('Choose a base and a table'))
-      if (from === 'csv' && csv.url.trim() === '') throw new Error(say('Write the address of the CSV'))
-      const { match } = csv
-      const id = await syncs.add(name.trim() || (table?.name ?? 'New table'), {
-        keeps,
-        ...(from === 'view'
-          ? { view: { base: chosen.id, table: table?.id ?? '', view: view?.id ?? '' } }
-          : {
-              csv: {
-                url: csv.url.trim(),
-                minutes: csv.minutes,
-                ...(match.trim() === '' ? {} : { match: match.trim() }),
-              },
-            }),
-      })
-      added(id)
-      close()
-    })
+    { value: all, error } = useResource(bases)
+  const [model, tell] = useProgram(() =>
+      program(start, update, (command, tell) => {
+        switch (command.do) {
+          case 'read tables':
+            return command.base === ''
+              ? Effect.void
+              : tried(() => syncs.tables(command.base)).pipe(
+                  Effect.match({
+                    onSuccess: (tables) => tell({ is: 'tables came', tables }),
+                    onFailure: (problem) => tell({ is: 'no tables came', problem }),
+                  }),
+                )
+          case 'add':
+            // The new table opens even if the dialog was closed meanwhile.
+            return tried(() => syncs.add(command.name, command.source)).pipe(
+              Effect.match({
+                onSuccess: (id) => {
+                  added(id)
+                  close()
+                },
+                onFailure: (problem) => tell({ is: 'not added', problem }),
+              }),
+              Effect.uninterruptible,
+            )
+        }
+      }),
+    ),
+    { from, name, keeps, base, tables, url, match, minutes, isAdding } = model,
+    { table, view } = chosenIn(model)
   return (
     <Dialog
       title={say('Add a table from elsewhere')}
       close={close}
-      doneSays={action.busy ? say('Adding') : say('Add')}
-      done={done}
-      problem={action.error ?? (from === 'view' ? (error ?? wrong) : undefined)}
+      doneSays={isAdding ? say('Adding') : say('Add')}
+      done={() => tell({ is: 'add' })}
+      problem={model.problem ?? (from === 'view' ? (error ?? model.tablesProblem) : undefined)}
     >
       <p className="ao-quiet">
         {say(
@@ -119,7 +117,7 @@ export function SyncDialog({
         <select
           className="ao-input"
           value={from}
-          onChange={(event) => setFrom(event.currentTarget.value === 'csv' ? 'csv' : 'view')}
+          onChange={(event) => tell({ is: 'fill in', from: event.currentTarget.value === 'csv' ? 'csv' : 'view' })}
         >
           <option value="view">{say('A view of another base')}</option>
           <option value="csv">{say('A CSV address')}</option>
@@ -131,12 +129,8 @@ export function SyncDialog({
             {say('Base')}
             <select
               className="ao-input"
-              value={chosen.id}
-              onChange={(event) => {
-                const id = event.currentTarget.value
-                setPlace({ table: '', view: '' })
-                choose({ id, tables: new Resource(async () => (id === '' ? [] : syncs.tables(id))) })
-              }}
+              value={base}
+              onChange={(event) => tell({ is: 'pick base', base: event.currentTarget.value })}
             >
               <option value="">{all?.length === 0 ? say('You have no other base') : say('Choose a base')}</option>
               {all?.map(({ id, name }) => (
@@ -151,8 +145,8 @@ export function SyncDialog({
             <select
               className="ao-input"
               value={table?.id ?? ''}
-              disabled={chosen.id === ''}
-              onChange={(event) => setPlace({ table: event.currentTarget.value, view: '' })}
+              disabled={base === ''}
+              onChange={(event) => tell({ is: 'pick table', table: event.currentTarget.value })}
             >
               <option value="">{say('Choose a table')}</option>
               {tables?.map(({ id, name }) => (
@@ -168,7 +162,7 @@ export function SyncDialog({
               className="ao-input"
               value={view?.id ?? ''}
               disabled={table === undefined}
-              onChange={(event) => setPlace({ ...place, view: event.currentTarget.value })}
+              onChange={(event) => tell({ is: 'fill in', view: event.currentTarget.value })}
             >
               {table?.views.map(({ id, name }) => (
                 <option key={id} value={id}>
@@ -187,8 +181,8 @@ export function SyncDialog({
               type="url"
               maxLength={2_000}
               placeholder="https://example.com/stock.csv"
-              value={csv.url}
-              onChange={(event) => setCsv({ ...csv, url: event.currentTarget.value })}
+              value={url}
+              onChange={(event) => tell({ is: 'fill in', url: event.currentTarget.value })}
             />
             <span className="ao-quiet">
               {sendTo.length === 0
@@ -202,11 +196,11 @@ export function SyncDialog({
               className="ao-input"
               maxLength={200}
               placeholder={say('The first column')}
-              value={csv.match}
-              onChange={(event) => setCsv({ ...csv, match: event.currentTarget.value })}
+              value={match}
+              onChange={(event) => tell({ is: 'fill in', match: event.currentTarget.value })}
             />
           </label>
-          <HowOften value={csv.minutes} change={(minutes) => setCsv({ ...csv, minutes })} />
+          <HowOften value={minutes} change={(minutes) => tell({ is: 'fill in', minutes })} />
         </>
       )}
       <label className="ao-field">
@@ -216,10 +210,10 @@ export function SyncDialog({
           maxLength={200}
           placeholder={table?.name ?? 'New table'}
           value={name}
-          onChange={(event) => setName(event.currentTarget.value)}
+          onChange={(event) => tell({ is: 'fill in', name: event.currentTarget.value })}
         />
       </label>
-      <Keeps value={keeps} change={setKeeps} />
+      <Keeps value={keeps} change={(keeps) => tell({ is: 'fill in', keeps })} />
     </Dialog>
   )
 }

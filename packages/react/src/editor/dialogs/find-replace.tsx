@@ -3,21 +3,20 @@ import {
   canReplace,
   fieldsOf,
   nameOf,
-  type Replaced,
   type Row,
   replaced,
   replacingEdits,
   type Table,
 } from '@agent-tables/engine'
-import { type ReactNode, useDeferredValue, useState } from 'react'
+import { type ReactNode, useDeferredValue } from 'react'
 import { useMayWrite } from '../../cells/base-now.ts'
 import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { Press } from '../../controls/press.tsx'
+import { program, useProgram } from '../../program.ts'
 import { say, sayCount } from '../../words/say.ts'
+import { keyOf, start, update } from './find-state.ts'
 
-const atOnce = 100
-const keyOf = ({ record, field }: Replaced): string => `${record} ${field}`
 /** Finds text in the records of a view, shows what would change, and changes what stays ticked. */
 export function FindReplace({
   act,
@@ -32,13 +31,7 @@ export function FindReplace({
   readonly rows: readonly Row[]
   readonly close: () => void
 }): ReactNode {
-  const [find, setFind] = useState(''),
-    [replace, setReplace] = useState(''),
-    [matchCase, setMatchCase] = useState(false),
-    [whole, setWhole] = useState(false),
-    [only, setOnly] = useState(''),
-    [left, leave] = useState<ReadonlySet<string>>(new Set()),
-    [count, setCount] = useState(atOnce)
+  const [{ find, replace, matchCase, whole, only, left, count }, tell] = useProgram(() => program(start, update))
   const wanted = useDeferredValue(find),
     mayWrite = useMayWrite()
   const fields = fieldsOf(table).filter((field) => canReplace(field) && mayWrite(table, field)),
@@ -71,7 +64,7 @@ export function FindReplace({
             autoFocus
             maxLength={1_000}
             value={find}
-            onChange={(event) => setFind(event.currentTarget.value)}
+            onChange={(event) => tell({ is: 'fill in', find: event.currentTarget.value })}
           />
         </label>
         <label className="ao-field">
@@ -80,13 +73,17 @@ export function FindReplace({
             className="ao-input"
             maxLength={10_000}
             value={replace}
-            onChange={(event) => setReplace(event.currentTarget.value)}
+            onChange={(event) => tell({ is: 'fill in', replace: event.currentTarget.value })}
           />
         </label>
       </div>
       <label className="ao-field">
         {say('In')}
-        <select className="ao-input" value={only} onChange={(event) => setOnly(event.currentTarget.value)}>
+        <select
+          className="ao-input"
+          value={only}
+          onChange={(event) => tell({ is: 'fill in', only: event.currentTarget.value })}
+        >
           <option value="">{say('All fields with text, numbers, dates or one choice')}</option>
           {fields.map(({ id, name }) => (
             <option key={id} value={id}>
@@ -96,11 +93,19 @@ export function FindReplace({
         </select>
       </label>
       <label className="at-tick">
-        <input type="checkbox" checked={matchCase} onChange={(event) => setMatchCase(event.currentTarget.checked)} />
+        <input
+          type="checkbox"
+          checked={matchCase}
+          onChange={(event) => tell({ is: 'fill in', matchCase: event.currentTarget.checked })}
+        />
         {say('Match capitals')}
       </label>
       <label className="at-tick">
-        <input type="checkbox" checked={whole} onChange={(event) => setWhole(event.currentTarget.checked)} />
+        <input
+          type="checkbox"
+          checked={whole}
+          onChange={(event) => tell({ is: 'fill in', whole: event.currentTarget.checked })}
+        />
         {say('Whole cells only')}
       </label>
       <p role="status">
@@ -121,9 +126,7 @@ export function FindReplace({
                   type="checkbox"
                   checked={problem === undefined && !left.has(key)}
                   disabled={problem !== undefined}
-                  onChange={(event) =>
-                    leave(new Set(event.currentTarget.checked ? [...left].filter((id) => id !== key) : [...left, key]))
-                  }
+                  onChange={(event) => tell({ is: 'tick', key, on: event.currentTarget.checked })}
                 />
                 <span className="at-change">
                   <span className="ao-quiet">
@@ -142,7 +145,7 @@ export function FindReplace({
       {all.length <= count ? null : (
         <Press
           says={say('Show more ({count})', { count: all.length - count })}
-          onPress={() => setCount(count + atOnce)}
+          onPress={() => tell({ is: 'show more' })}
         />
       )}
     </Dialog>
