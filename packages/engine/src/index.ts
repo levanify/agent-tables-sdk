@@ -65,7 +65,16 @@ export { formulaShown } from './edits/tables.ts'
 export { fitting, templatesOf } from './edits/templates.ts'
 export { headerName, isEmailAddress } from './edits/workflows.ts'
 export { embedCode, heightKind } from './embedding.ts'
-export { readExcel, type Sheet, tablesFromSheets, writeBaseExcel, writeExcel } from './excel.ts'
+export {
+  excelIn,
+  excelOf,
+  excelOfBase,
+  readExcel,
+  type Sheet,
+  tablesFromSheets,
+  writeBaseExcel,
+  writeExcel,
+} from './excel.ts'
 export {
   aboutContent,
   cleanName,

@@ -12,7 +12,6 @@ import {
   textOf,
 } from '@agent-tables/engine'
 import { BaseEditor, type Extension, type ExtensionProps, MemoryBase } from '@agent-tables/react'
-import { RegistryProvider } from '@effect/atom-react'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
@@ -20,6 +19,7 @@ import { DashboardScreen } from '../../../packages/react/src/editor/screens/dash
 import { editorNow, startWith } from '../../../packages/react/src/editor/state.ts'
 import { CellActions, ExtensionsHere, ExtensionView, Guard } from '../../../packages/react/src/extensions/extension.tsx'
 import { ExtensionList } from '../../../packages/react/src/extensions/extension-list.tsx'
+import { OwnPage } from './a-page.ts'
 import { aboutFields } from './about-fields.ts'
 import { changesOf, cleanEdits, cleaned, splitEdits, splitOf, textFields } from './clean.ts'
 import { cleanText } from './clean-text.tsx'
@@ -104,7 +104,7 @@ const within = (list: readonly Extension[], element: ReactNode, chosen: readonly
       },
       element,
     )
-  return createElement(RegistryProvider, { initialValues: [[editorNow, start]] }, here)
+  return createElement(OwnPage, { initialValues: [[editorNow, start]] }, here)
 }
 
 test('a table is described with counts, blanks and the values that stand out', () => {

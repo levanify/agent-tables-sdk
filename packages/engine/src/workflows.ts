@@ -3,6 +3,7 @@ import { cell, nameOf, textOf } from './cells.ts'
 import { idsFrom, type RawEdit, request } from './change.ts'
 import type { Context } from './edits/edit.ts'
 import { isEmailAddress, isJson } from './edits/workflows.ts'
+import { jsonIn } from './json.ts'
 import { allSteps, fill, hasRecord, onlyPlace, type Place } from './mixed.ts'
 import {
   type AppName,
@@ -700,7 +701,7 @@ class Work {
         : step.body === undefined
           ? JSON.stringify(this.#whole(line))
           : isJson(headers)
-            ? JSON.stringify(this.#json(JSON.parse(step.body) as Json, at))
+            ? JSON.stringify(this.#json((jsonIn(step.body) ?? null) as Json, at))
             : fill(step.body, (place) => {
                 const text = this.#say(place, at)
                 return isForm ? encodeURIComponent(text.toWellFormed()) : text

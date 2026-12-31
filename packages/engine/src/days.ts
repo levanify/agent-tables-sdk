@@ -1,3 +1,4 @@
+import { timeNow } from './clock.ts'
 import { aheadOf } from './schedule.ts'
 
 /** The day a week starts on: 1 is Monday, 0 is Sunday. "This week" and its like in filters go by it. */
@@ -37,7 +38,7 @@ const known = new Map<string, Days | undefined>()
 export function daysOf(value: unknown, zone?: string): Days | undefined {
   if (typeof value !== 'string') return undefined
   // A filter asks the same for every record, so the answer is kept until the day is over.
-  const now = wallTime(zone, Date.now()),
+  const now = wallTime(zone, timeNow()),
     key = `${Math.floor(now / 86_400_000)} ${value}`
   if (known.size > 1_000) known.clear()
   if (!known.has(key)) known.set(key, daysMeant(value, new Date(now)))

@@ -1,4 +1,5 @@
 import { Result, Schema, SchemaTransformation } from 'effect'
+import { jsonIn } from './json.ts'
 import { fileId, type Value } from './model.ts'
 import { int, strictly, text } from './schema.ts'
 import type { Json } from './tree.ts'
@@ -48,11 +49,7 @@ export const packFile = ({ id, name, type, size, width, height }: HeldFile): str
 const start = '{"id":"x_'
 function unpacked(text: string): HeldFile | undefined {
   if (!text.startsWith(start)) return undefined
-  try {
-    return readFile(JSON.parse(text))
-  } catch {
-    return undefined
-  }
+  return readFile(jsonIn(text))
 }
 const known = new WeakMap<object, readonly HeldFile[]>()
 /** The files in a cell. */

@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
-import * as AtomRegistry from 'effect/reactivity/AtomRegistry'
 import { expect, test, vi } from 'vitest'
+import { newPage } from './a-registry.ts'
 import { program, type Update } from './program.ts'
 
 type Message = { readonly is: 'ask'; readonly what: string } | { readonly is: 'told'; readonly answer: string }
@@ -9,7 +9,7 @@ const update: Update<readonly string[], Message, Command> = (model, message) =>
   message.is === 'ask' ? [model, [{ do: 'look', what: message.what }]] : [[...model, message.answer], []]
 
 test('messages change the part, and what commands find comes back as messages', async () => {
-  const page = AtomRegistry.make(),
+  const page = newPage(),
     part = program<readonly string[], Message, Command>([], update, ({ what }, tell) =>
       Effect.sync(() => tell({ is: 'told', answer: `${what}!` })).pipe(Effect.delay(5)),
     )
@@ -21,7 +21,7 @@ test('messages change the part, and what commands find comes back as messages', 
   expect(seen).toEqual([['a!'], ['a!', 'b!']])
 })
 test('what runs beside a part ends when nobody shows it any more', async () => {
-  const page = AtomRegistry.make(),
+  const page = newPage(),
     ended = vi.fn(),
     part = program<readonly string[], Message, Command>([], update, () =>
       Effect.never.pipe(Effect.onInterrupt(() => Effect.sync(ended))),
@@ -35,7 +35,7 @@ test('what runs beside a part ends when nobody shows it any more', async () => {
 })
 test('a command that is alone ends the one before it', async () => {
   type Look = { readonly do: 'look'; readonly what: string; readonly alone: true }
-  const page = AtomRegistry.make(),
+  const page = newPage(),
     look: Update<readonly string[], Message, Look> = (model, message) =>
       message.is === 'ask'
         ? [model, [{ do: 'look', what: message.what, alone: true }]]
