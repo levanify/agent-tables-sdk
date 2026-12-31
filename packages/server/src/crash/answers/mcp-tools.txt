@@ -1,0 +1,4502 @@
+{
+ "result": {
+  "tools": [
+   {
+    "name": "list_bases",
+    "description": "The bases this person can open, newest change first. With a text, only those that have it in their title.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "text": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      }
+     },
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read",
+      "home": {
+       "search": "text"
+      }
+     }
+    }
+   },
+   {
+    "name": "create_base",
+    "description": "Make an empty base. Only this person can open it until they share it.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "title": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      }
+     },
+     "required": [
+      "title"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "write",
+      "retry": "reconcile"
+     }
+    }
+   },
+   {
+    "name": "rename_base",
+    "description": "Give a base another name. Everybody in it sees the new one.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "title": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      }
+     },
+     "required": [
+      "base",
+      "title"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "duplicate_base",
+    "description": "Make a copy of a base with its records and files. Only this person can open the copy. It has no comments, its forms are closed, its workflows are off and nothing fills its tables from elsewhere.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "title": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "description": "The name of the copy"
+      }
+     },
+     "required": [
+      "base",
+      "title"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "read_base",
+    "description": "The tables with their fields and views, and the forms, pages (as \"dashboards\") and workflows. Not the records. Pass revision on to edit_base.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     },
+     "ui": {
+      "resourceUri": "ui://agent-tables/a681c2423b38c4e9.html"
+     }
+    }
+   },
+   {
+    "name": "export_base",
+    "description": "The whole base as a file for import_base. Without comments, names of people and the addresses workflows send to.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "import_base",
+    "description": "Make a new base from a file of export_base. Its forms are closed and its workflows are off.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "file": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string"
+       },
+       "additionalProperties": {},
+       "description": "\"file\" of export_base"
+      },
+      "title": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      }
+     },
+     "required": [
+      "file"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "undo_change",
+    "description": "Take back one change of this person or their agents. It is refused if others have built on it.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "change": {
+       "type": "string",
+       "description": "The ID of a change, h_..."
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "change"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "write",
+      "retry": "reconcile"
+     }
+    }
+   },
+   {
+    "name": "restore_version",
+    "description": "Put the whole base back as it was at a revision, also what other people changed since. Ask the person first. To take back one change, use undo_change. This is one new change, so undo_change can take it back.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "revision": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991,
+       "description": "From base_history. What this change did stays"
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "revision"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "base_history",
+    "description": "Who changed what, newest first.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "before": {
+       "description": "Only changes before this revision",
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "read_trash",
+    "description": "Tables, records, fields and views that were deleted in the last 30 days, with who and when. Pass item on to bring_back.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "after": {
+       "default": 0,
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "limit": {
+       "default": 100,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "bring_back",
+    "description": "Put things from the trash back where they were, with their values and links. The reply says what is missing because it is gone itself.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "items": {
+       "minItems": 1,
+       "maxItems": 1000,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "maxLength": 200
+       },
+       "description": "From read_trash"
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "items"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "read_record",
+    "description": "Open a single visible record by stable table and record IDs. Use read_records to find them.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "minLength": 1
+      },
+      "record": {
+       "type": "string",
+       "minLength": 1
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "record"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read",
+      "reference": [
+       "base",
+       "table",
+       "record"
+      ]
+     }
+    }
+   },
+   {
+    "name": "read_records",
+    "description": "Records of a table, found by view, filter, search or ID. Blank fields are left out.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "description": "Only what this view shows, in its order",
+       "type": "string"
+      },
+      "filter": {
+       "type": "object",
+       "properties": {
+        "match": {
+         "default": "all",
+         "type": "string",
+         "enum": [
+          "all",
+          "any"
+         ]
+        },
+        "rules": {
+         "default": [],
+         "maxItems": 50,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The ID or name of a field"
+           },
+           "test": {
+            "type": "string",
+            "enum": [
+             "is",
+             "isNot",
+             "contains",
+             "containsNot",
+             "more",
+             "less",
+             "atLeast",
+             "atMost",
+             "anyOf",
+             "empty",
+             "filled",
+             "noneOf",
+             "allOf",
+             "startsWith",
+             "endsWith",
+             "between",
+             "hasPoint",
+             "noPoint",
+             "near"
+            ],
+            "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+           },
+           "value": {
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           },
+           "to": {
+            "description": "between: the other end. near: how many kilometres",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           }
+          },
+          "required": [
+           "field",
+           "test"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "groups": {
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+         "maxItems": 20,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "match": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+             "all",
+             "any"
+            ]
+           },
+           "rules": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "field": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300,
+               "description": "The ID or name of a field"
+              },
+              "test": {
+               "type": "string",
+               "enum": [
+                "is",
+                "isNot",
+                "contains",
+                "containsNot",
+                "more",
+                "less",
+                "atLeast",
+                "atMost",
+                "anyOf",
+                "empty",
+                "filled",
+                "noneOf",
+                "allOf",
+                "startsWith",
+                "endsWith",
+                "between",
+                "hasPoint",
+                "noPoint",
+                "near"
+               ],
+               "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+              },
+              "value": {
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              },
+              "to": {
+               "description": "between: the other end. near: how many kilometres",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              }
+             },
+             "required": [
+              "field",
+              "test"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "groups": {
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "match": {
+               "default": "all",
+               "type": "string",
+               "enum": [
+                "all",
+                "any"
+               ]
+              },
+              "rules": {
+               "default": [],
+               "maxItems": 50,
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "The ID or name of a field"
+                 },
+                 "test": {
+                  "type": "string",
+                  "enum": [
+                   "is",
+                   "isNot",
+                   "contains",
+                   "containsNot",
+                   "more",
+                   "less",
+                   "atLeast",
+                   "atMost",
+                   "anyOf",
+                   "empty",
+                   "filled",
+                   "noneOf",
+                   "allOf",
+                   "startsWith",
+                   "endsWith",
+                   "between",
+                   "hasPoint",
+                   "noPoint",
+                   "near"
+                  ],
+                  "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+                 },
+                 "value": {
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 },
+                 "to": {
+                  "description": "between: the other end. near: how many kilometres",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 }
+                },
+                "required": [
+                 "field",
+                 "test"
+                ],
+                "additionalProperties": false
+               }
+              }
+             },
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "search": {
+       "description": "Text to look for in any field",
+       "type": "string",
+       "maxLength": 200
+      },
+      "sorts": {
+       "maxItems": 10,
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "The ID or name of a field"
+         },
+         "down": {
+          "default": false,
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "field"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "ids": {
+       "maxItems": 1000,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "fields": {
+       "description": "Only these fields",
+       "maxItems": 200,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "after": {
+       "default": 0,
+       "description": "How many records to skip: \"next\" of the reply before",
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "limit": {
+       "default": 100,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000
+      }
+     },
+     "required": [
+      "base",
+      "table"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "summarize_records",
+    "description": "Count records or take the sum, average, min or max of a field, whole or split by another field.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "description": "Only what this view shows, in its order",
+       "type": "string"
+      },
+      "filter": {
+       "type": "object",
+       "properties": {
+        "match": {
+         "default": "all",
+         "type": "string",
+         "enum": [
+          "all",
+          "any"
+         ]
+        },
+        "rules": {
+         "default": [],
+         "maxItems": 50,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The ID or name of a field"
+           },
+           "test": {
+            "type": "string",
+            "enum": [
+             "is",
+             "isNot",
+             "contains",
+             "containsNot",
+             "more",
+             "less",
+             "atLeast",
+             "atMost",
+             "anyOf",
+             "empty",
+             "filled",
+             "noneOf",
+             "allOf",
+             "startsWith",
+             "endsWith",
+             "between",
+             "hasPoint",
+             "noPoint",
+             "near"
+            ],
+            "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+           },
+           "value": {
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           },
+           "to": {
+            "description": "between: the other end. near: how many kilometres",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           }
+          },
+          "required": [
+           "field",
+           "test"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "groups": {
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+         "maxItems": 20,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "match": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+             "all",
+             "any"
+            ]
+           },
+           "rules": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "field": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300,
+               "description": "The ID or name of a field"
+              },
+              "test": {
+               "type": "string",
+               "enum": [
+                "is",
+                "isNot",
+                "contains",
+                "containsNot",
+                "more",
+                "less",
+                "atLeast",
+                "atMost",
+                "anyOf",
+                "empty",
+                "filled",
+                "noneOf",
+                "allOf",
+                "startsWith",
+                "endsWith",
+                "between",
+                "hasPoint",
+                "noPoint",
+                "near"
+               ],
+               "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+              },
+              "value": {
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              },
+              "to": {
+               "description": "between: the other end. near: how many kilometres",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              }
+             },
+             "required": [
+              "field",
+              "test"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "groups": {
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "match": {
+               "default": "all",
+               "type": "string",
+               "enum": [
+                "all",
+                "any"
+               ]
+              },
+              "rules": {
+               "default": [],
+               "maxItems": 50,
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "The ID or name of a field"
+                 },
+                 "test": {
+                  "type": "string",
+                  "enum": [
+                   "is",
+                   "isNot",
+                   "contains",
+                   "containsNot",
+                   "more",
+                   "less",
+                   "atLeast",
+                   "atMost",
+                   "anyOf",
+                   "empty",
+                   "filled",
+                   "noneOf",
+                   "allOf",
+                   "startsWith",
+                   "endsWith",
+                   "between",
+                   "hasPoint",
+                   "noPoint",
+                   "near"
+                  ],
+                  "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+                 },
+                 "value": {
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 },
+                 "to": {
+                  "description": "between: the other end. near: how many kilometres",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 }
+                },
+                "required": [
+                 "field",
+                 "test"
+                ],
+                "additionalProperties": false
+               }
+              }
+             },
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "search": {
+       "description": "Text to look for in any field",
+       "type": "string",
+       "maxLength": 200
+      },
+      "by": {
+       "description": "The field to split by",
+       "type": "string"
+      },
+      "measure": {
+       "description": "Counts if left out",
+       "type": "object",
+       "properties": {
+        "how": {
+         "type": "string",
+         "enum": [
+          "count",
+          "sum",
+          "average",
+          "min",
+          "max"
+         ]
+        },
+        "field": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "how"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "base",
+      "table"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "record_history",
+    "description": "Who changed which field of one record, from what to what, newest first. For a link it gives what was taken out and what was put in.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "record": {
+       "type": "string",
+       "description": "The ID of a record, r_..."
+      },
+      "before": {
+       "description": "Only changes before this revision: \"next\" of the reply before",
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "limit": {
+       "default": 50,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "record"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "find_duplicates",
+    "description": "Groups of records with the same values in all of the fields you name. Make one of each group with the edit mergeRecords.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "description": "Only what this view shows, in its order",
+       "type": "string"
+      },
+      "filter": {
+       "type": "object",
+       "properties": {
+        "match": {
+         "default": "all",
+         "type": "string",
+         "enum": [
+          "all",
+          "any"
+         ]
+        },
+        "rules": {
+         "default": [],
+         "maxItems": 50,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The ID or name of a field"
+           },
+           "test": {
+            "type": "string",
+            "enum": [
+             "is",
+             "isNot",
+             "contains",
+             "containsNot",
+             "more",
+             "less",
+             "atLeast",
+             "atMost",
+             "anyOf",
+             "empty",
+             "filled",
+             "noneOf",
+             "allOf",
+             "startsWith",
+             "endsWith",
+             "between",
+             "hasPoint",
+             "noPoint",
+             "near"
+            ],
+            "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+           },
+           "value": {
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           },
+           "to": {
+            "description": "between: the other end. near: how many kilometres",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           }
+          },
+          "required": [
+           "field",
+           "test"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "groups": {
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+         "maxItems": 20,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "match": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+             "all",
+             "any"
+            ]
+           },
+           "rules": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "field": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300,
+               "description": "The ID or name of a field"
+              },
+              "test": {
+               "type": "string",
+               "enum": [
+                "is",
+                "isNot",
+                "contains",
+                "containsNot",
+                "more",
+                "less",
+                "atLeast",
+                "atMost",
+                "anyOf",
+                "empty",
+                "filled",
+                "noneOf",
+                "allOf",
+                "startsWith",
+                "endsWith",
+                "between",
+                "hasPoint",
+                "noPoint",
+                "near"
+               ],
+               "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+              },
+              "value": {
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              },
+              "to": {
+               "description": "between: the other end. near: how many kilometres",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              }
+             },
+             "required": [
+              "field",
+              "test"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "groups": {
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "match": {
+               "default": "all",
+               "type": "string",
+               "enum": [
+                "all",
+                "any"
+               ]
+              },
+              "rules": {
+               "default": [],
+               "maxItems": 50,
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "The ID or name of a field"
+                 },
+                 "test": {
+                  "type": "string",
+                  "enum": [
+                   "is",
+                   "isNot",
+                   "contains",
+                   "containsNot",
+                   "more",
+                   "less",
+                   "atLeast",
+                   "atMost",
+                   "anyOf",
+                   "empty",
+                   "filled",
+                   "noneOf",
+                   "allOf",
+                   "startsWith",
+                   "endsWith",
+                   "between",
+                   "hasPoint",
+                   "noPoint",
+                   "near"
+                  ],
+                  "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+                 },
+                 "value": {
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 },
+                 "to": {
+                  "description": "between: the other end. near: how many kilometres",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 }
+                },
+                "required": [
+                 "field",
+                 "test"
+                ],
+                "additionalProperties": false
+               }
+              }
+             },
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "search": {
+       "description": "Text to look for in any field",
+       "type": "string",
+       "maxLength": 200
+      },
+      "fields": {
+       "minItems": 1,
+       "maxItems": 10,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "loose": {
+       "default": false,
+       "description": "Leave out case and spaces",
+       "type": "boolean"
+      },
+      "after": {
+       "default": 0,
+       "description": "How many groups to skip: \"next\" of the reply before",
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "limit": {
+       "default": 50,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "fields"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "preview_replace",
+    "description": "What replace_text would change, without changing it. Cells with a problem would stay as they are.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "description": "Only what this view shows, in its order",
+       "type": "string"
+      },
+      "filter": {
+       "type": "object",
+       "properties": {
+        "match": {
+         "default": "all",
+         "type": "string",
+         "enum": [
+          "all",
+          "any"
+         ]
+        },
+        "rules": {
+         "default": [],
+         "maxItems": 50,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The ID or name of a field"
+           },
+           "test": {
+            "type": "string",
+            "enum": [
+             "is",
+             "isNot",
+             "contains",
+             "containsNot",
+             "more",
+             "less",
+             "atLeast",
+             "atMost",
+             "anyOf",
+             "empty",
+             "filled",
+             "noneOf",
+             "allOf",
+             "startsWith",
+             "endsWith",
+             "between",
+             "hasPoint",
+             "noPoint",
+             "near"
+            ],
+            "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+           },
+           "value": {
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           },
+           "to": {
+            "description": "between: the other end. near: how many kilometres",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           }
+          },
+          "required": [
+           "field",
+           "test"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "groups": {
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+         "maxItems": 20,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "match": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+             "all",
+             "any"
+            ]
+           },
+           "rules": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "field": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300,
+               "description": "The ID or name of a field"
+              },
+              "test": {
+               "type": "string",
+               "enum": [
+                "is",
+                "isNot",
+                "contains",
+                "containsNot",
+                "more",
+                "less",
+                "atLeast",
+                "atMost",
+                "anyOf",
+                "empty",
+                "filled",
+                "noneOf",
+                "allOf",
+                "startsWith",
+                "endsWith",
+                "between",
+                "hasPoint",
+                "noPoint",
+                "near"
+               ],
+               "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+              },
+              "value": {
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              },
+              "to": {
+               "description": "between: the other end. near: how many kilometres",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              }
+             },
+             "required": [
+              "field",
+              "test"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "groups": {
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "match": {
+               "default": "all",
+               "type": "string",
+               "enum": [
+                "all",
+                "any"
+               ]
+              },
+              "rules": {
+               "default": [],
+               "maxItems": 50,
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "The ID or name of a field"
+                 },
+                 "test": {
+                  "type": "string",
+                  "enum": [
+                   "is",
+                   "isNot",
+                   "contains",
+                   "containsNot",
+                   "more",
+                   "less",
+                   "atLeast",
+                   "atMost",
+                   "anyOf",
+                   "empty",
+                   "filled",
+                   "noneOf",
+                   "allOf",
+                   "startsWith",
+                   "endsWith",
+                   "between",
+                   "hasPoint",
+                   "noPoint",
+                   "near"
+                  ],
+                  "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+                 },
+                 "value": {
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 },
+                 "to": {
+                  "description": "between: the other end. near: how many kilometres",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 }
+                },
+                "required": [
+                 "field",
+                 "test"
+                ],
+                "additionalProperties": false
+               }
+              }
+             },
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "search": {
+       "description": "Text to look for in any field",
+       "type": "string",
+       "maxLength": 200
+      },
+      "fields": {
+       "description": "Only these. All text, numbers, dates and choices if left out",
+       "minItems": 1,
+       "maxItems": 200,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "find": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "replace": {
+       "type": "string",
+       "maxLength": 10000
+      },
+      "matchCase": {
+       "default": false,
+       "type": "boolean"
+      },
+      "whole": {
+       "default": false,
+       "description": "Only cells that hold nothing else",
+       "type": "boolean"
+      },
+      "after": {
+       "default": 0,
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "limit": {
+       "default": 100,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "find",
+      "replace"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "replace_text",
+    "description": "Find text in the records of a table, a view or a filter, and replace it. Look at preview_replace first.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "description": "Only what this view shows, in its order",
+       "type": "string"
+      },
+      "filter": {
+       "type": "object",
+       "properties": {
+        "match": {
+         "default": "all",
+         "type": "string",
+         "enum": [
+          "all",
+          "any"
+         ]
+        },
+        "rules": {
+         "default": [],
+         "maxItems": 50,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The ID or name of a field"
+           },
+           "test": {
+            "type": "string",
+            "enum": [
+             "is",
+             "isNot",
+             "contains",
+             "containsNot",
+             "more",
+             "less",
+             "atLeast",
+             "atMost",
+             "anyOf",
+             "empty",
+             "filled",
+             "noneOf",
+             "allOf",
+             "startsWith",
+             "endsWith",
+             "between",
+             "hasPoint",
+             "noPoint",
+             "near"
+            ],
+            "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+           },
+           "value": {
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           },
+           "to": {
+            "description": "between: the other end. near: how many kilometres",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           }
+          },
+          "required": [
+           "field",
+           "test"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "groups": {
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+         "maxItems": 20,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "match": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+             "all",
+             "any"
+            ]
+           },
+           "rules": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "field": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300,
+               "description": "The ID or name of a field"
+              },
+              "test": {
+               "type": "string",
+               "enum": [
+                "is",
+                "isNot",
+                "contains",
+                "containsNot",
+                "more",
+                "less",
+                "atLeast",
+                "atMost",
+                "anyOf",
+                "empty",
+                "filled",
+                "noneOf",
+                "allOf",
+                "startsWith",
+                "endsWith",
+                "between",
+                "hasPoint",
+                "noPoint",
+                "near"
+               ],
+               "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+              },
+              "value": {
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              },
+              "to": {
+               "description": "between: the other end. near: how many kilometres",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              }
+             },
+             "required": [
+              "field",
+              "test"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "groups": {
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "match": {
+               "default": "all",
+               "type": "string",
+               "enum": [
+                "all",
+                "any"
+               ]
+              },
+              "rules": {
+               "default": [],
+               "maxItems": 50,
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "The ID or name of a field"
+                 },
+                 "test": {
+                  "type": "string",
+                  "enum": [
+                   "is",
+                   "isNot",
+                   "contains",
+                   "containsNot",
+                   "more",
+                   "less",
+                   "atLeast",
+                   "atMost",
+                   "anyOf",
+                   "empty",
+                   "filled",
+                   "noneOf",
+                   "allOf",
+                   "startsWith",
+                   "endsWith",
+                   "between",
+                   "hasPoint",
+                   "noPoint",
+                   "near"
+                  ],
+                  "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+                 },
+                 "value": {
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 },
+                 "to": {
+                  "description": "between: the other end. near: how many kilometres",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 }
+                },
+                "required": [
+                 "field",
+                 "test"
+                ],
+                "additionalProperties": false
+               }
+              }
+             },
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "search": {
+       "description": "Text to look for in any field",
+       "type": "string",
+       "maxLength": 200
+      },
+      "fields": {
+       "description": "Only these. All text, numbers, dates and choices if left out",
+       "minItems": 1,
+       "maxItems": 200,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "find": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "replace": {
+       "type": "string",
+       "maxLength": 10000
+      },
+      "matchCase": {
+       "default": false,
+       "type": "boolean"
+      },
+      "whole": {
+       "default": false,
+       "description": "Only cells that hold nothing else",
+       "type": "boolean"
+      },
+      "revision": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991,
+       "description": "From preview_replace"
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "find",
+      "replace",
+      "revision"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "edit_base",
+    "description": "Make a batch of edits, completely or not at all. Each edit is an object with its name in edit and its input beside it, as list_edits shows: {\"edit\": \"addRecords\", \"table\": \"Orders\", \"records\": [{\"values\": {\"Name\": \"Tea\", \"Amount\": 12}}]}. Fields have a name and a kind. The reply has the new revision and the IDs that were made.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "revision": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991,
+       "description": "From read_base, read_records, create_base or your last edit_base"
+      },
+      "edits": {
+       "minItems": 1,
+       "maxItems": 1000,
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "edit": {
+          "type": "string",
+          "maxLength": 60
+         }
+        },
+        "required": [
+         "edit"
+        ],
+        "additionalProperties": {}
+       }
+      },
+      "says": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 300,
+       "description": "What you did, in a few words. People see it in the history"
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      },
+      "operationKey": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128,
+       "description": "One intent for this connection and base. Reuse only with identical inputs, including revision."
+      }
+     },
+     "required": [
+      "base",
+      "revision",
+      "edits",
+      "says"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "write",
+      "retry": "reconcile"
+     }
+    }
+   },
+   {
+    "name": "edit_outcome",
+    "description": "Check the outcome of your operationKey before retrying a lost edit_base reply.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "operationKey": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128,
+       "description": "One intent for this connection and base. Reuse only with identical inputs, including revision."
+      }
+     },
+     "required": [
+      "base",
+      "operationKey"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "list_edits",
+    "description": "What edit_base can do, each with an example. Name some to get their exact input as JSON Schema.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "names": {
+       "maxItems": 40,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "list_functions",
+    "description": "The functions a formula field can use, each with an example and what it gives. Fields go in braces: {Price}.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {},
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "import_csv",
+    "description": "Make a table from CSV text with headings in the first line. The kinds of the fields are guessed. To add rows to a table that is there, use addRecords in edit_base.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "name": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "description": "The name of the new table"
+      },
+      "csv": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 10000000
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "name",
+      "csv"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "write",
+      "retry": "reconcile"
+     }
+    }
+   },
+   {
+    "name": "export_csv",
+    "description": "A table as CSV text, whole or as one view shows it.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "description": "Only what this view shows, in its order",
+       "type": "string"
+      }
+     },
+     "required": [
+      "base",
+      "table"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "import_excel",
+    "description": "Make a table from each sheet of an .xlsx file, with headings in the first row. Formulas come in as their last result.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "excel": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 11000000,
+       "description": "An .xlsx file, its bytes in base64"
+      },
+      "sheet": {
+       "description": "Only the sheet with this name",
+       "type": "string"
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "excel"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "import_records",
+    "description": "Bring rows of CSV or Excel into a table that is there already: add them, or change the records that match. Look first with preview.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "csv": {
+       "description": "Text with headings in the first line",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 10000000
+      },
+      "excel": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 11000000,
+       "description": "An .xlsx file, its bytes in base64"
+      },
+      "sheet": {
+       "description": "The sheet to take, if the Excel file has several",
+       "type": "string"
+      },
+      "columns": {
+       "description": "Headings and the field each goes to. Null leaves one out. The others go to the field of the same name",
+       "type": "object",
+       "propertyNames": {
+        "type": "string"
+       },
+       "additionalProperties": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "match": {
+       "description": "A field. A row whose value in it is in the table already changes that record, and blanks leave it as it is",
+       "type": "string"
+      },
+      "preview": {
+       "default": false,
+       "description": "Say what would happen, and change nothing",
+       "type": "boolean"
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "table"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "export_excel",
+    "description": "An .xlsx file, its bytes in base64: one table as a view shows it, a whole table, or every table with a sheet for each.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "description": "Only what this view shows, in its order",
+       "type": "string"
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "add_file",
+    "description": "Add a file to a files field of a record, after the files it has. To rename, reorder, copy or remove files, write the list of a field with edit_base, each file as read_records gave it.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "record": {
+       "type": "string",
+       "description": "The ID of a record, r_..."
+      },
+      "field": {
+       "type": "string",
+       "description": "The ID or name of a files field"
+      },
+      "name": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 300,
+       "description": "What the file is called, such as contract.pdf"
+      },
+      "content": {
+       "type": "string",
+       "minLength": 1,
+       "description": "The content as base64, at most 8 MB of it"
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "record",
+      "field",
+      "name",
+      "content"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "write",
+      "retry": "reconcile"
+     }
+    }
+   },
+   {
+    "name": "read_file",
+    "description": "The content of a file that read_records shows: as text if it is text, else as base64.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "file": {
+       "type": "string",
+       "description": "The ID of a file, x_..."
+      }
+     },
+     "required": [
+      "base",
+      "file"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    },
+    "_meta": {
+     "kit": {
+      "v": 1,
+      "actionVersion": 1,
+      "scope": "read",
+      "retry": "read"
+     }
+    }
+   },
+   {
+    "name": "record_comments",
+    "description": "The comments on a record in threads, and the people of this base. In a comment, <@person> is a person who is mentioned. Write with the edits addComment, changeComment, reactToComment, setCommentDone and deleteComment, and with add_comment_file.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "record": {
+       "type": "string",
+       "description": "The ID of a record, r_..."
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "record"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "add_comment_file",
+    "description": "Comment on a record with a file, or add the file to a comment of this person. To rename or remove files, write their list with the edit changeComment. read_file reads one.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "record": {
+       "type": "string",
+       "description": "The ID of a record, r_..."
+      },
+      "comment": {
+       "description": "The comment to add it to, c_.... Makes a new one if left out",
+       "type": "string"
+      },
+      "text": {
+       "default": "",
+       "description": "What a new comment says. It can be blank",
+       "type": "string",
+       "maxLength": 10000
+      },
+      "replyTo": {
+       "description": "The comment that a new one answers",
+       "type": "string"
+      },
+      "name": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 300,
+       "description": "What the file is called, such as photo.png"
+      },
+      "content": {
+       "type": "string",
+       "minLength": 1,
+       "description": "The content as base64, at most 8 MB of it"
+      },
+      "changeId": {
+       "description": "Your own ID for this change. The same request sent twice with the same one happens once",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "record",
+      "name",
+      "content"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "try_workflow",
+    "description": "What a workflow would do, step by step, for one record or with some JSON. Nothing is saved or sent, but its scripts do run and show what they give. It can be off.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "workflow": {
+       "type": "string",
+       "description": "The ID or name of a workflow"
+      },
+      "record": {
+       "description": "The ID of a record, r_..., unless it runs on a schedule or webhook",
+       "type": "string"
+      },
+      "data": {
+       "description": "What a webhook would bring",
+       "$ref": "#/$defs/__schema0"
+      }
+     },
+     "required": [
+      "base",
+      "workflow"
+     ],
+     "additionalProperties": false,
+     "$defs": {
+      "__schema0": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        },
+        {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/__schema0"
+         }
+        },
+        {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {
+          "$ref": "#/$defs/__schema0"
+         }
+        }
+       ]
+      }
+     }
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "run_workflow",
+    "description": "Run a workflow with \"when\": \"pressed\" on some records, as a person does with a button. One that has nothing to do with a record runs once without any. The reply says what each step did.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "workflow": {
+       "type": "string",
+       "description": "The ID or name of a workflow"
+      },
+      "records": {
+       "default": [],
+       "description": "IDs of records, r_...",
+       "maxItems": 1000,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "base",
+      "workflow"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "workflow_runs",
+    "description": "What workflows did lately, newest first: each step, how long it took in milliseconds, what went wrong and what still waits to be sent.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "workflow": {
+       "type": "string",
+       "description": "The ID or name of a workflow"
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "make_webhook",
+    "description": "A new address that sets off a workflow with \"when\": \"webhook\". Other programs POST JSON to it. It holds a secret and is shown this once; the one before stops working.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "workflow": {
+       "type": "string",
+       "description": "The ID or name of a workflow"
+      }
+     },
+     "required": [
+      "base",
+      "workflow"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "set_secret_header",
+    "description": "Keep a header with a key or password, such as Authorization, for everything the workflows of this base send to one host. Nobody can read it again.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "host": {
+       "type": "string",
+       "maxLength": 300,
+       "description": "With its port if the address has one, such as hooks.example.com"
+      },
+      "name": {
+       "type": "string",
+       "maxLength": 100,
+       "description": "The name of the header"
+      },
+      "value": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 4000
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Null takes it away"
+      }
+     },
+     "required": [
+      "base",
+      "host",
+      "name",
+      "value"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "list_connections",
+    "description": "What the steps \"app\", \"email\" and \"send\" of workflows can reach here: the services with their fields and what a connection to each needs, the connections of this base, the hosts this server sends to, and whether it can send email.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "set_connection",
+    "description": "Keep a connection to Slack, Teams, Discord, Google Chat, Jira, GitHub, Linear or Notion under a name, for the workflow step \"app\". It replaces one of the same name. Nobody can read its address or token again. list_connections says what each needs.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "name": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100,
+       "description": "What steps call it, such as \"Sales channel\""
+      },
+      "app": {
+       "type": "string",
+       "enum": [
+        "slack",
+        "teams",
+        "discord",
+        "googleChat",
+        "jira",
+        "github",
+        "linear",
+        "notion"
+       ]
+      },
+      "address": {
+       "description": "The webhook URL, or the address of the site",
+       "type": "string",
+       "maxLength": 2000
+      },
+      "account": {
+       "description": "jira: the email address of the account",
+       "type": "string",
+       "maxLength": 300
+      },
+      "token": {
+       "description": "jira, github, linear, notion: the token or key",
+       "type": "string",
+       "maxLength": 4000
+      }
+     },
+     "required": [
+      "base",
+      "name",
+      "app"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "remove_connection",
+    "description": "Take a connection away. Steps that use it send nothing until there is one of this name again.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "name": {
+       "type": "string",
+       "description": "From list_connections"
+      }
+     },
+     "required": [
+      "base",
+      "name"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "add_change_webhook",
+    "description": "Have every change of a base sent to an address, as it happens and in order: which records were added, changed or deleted, which fields changed with their new values, and new comments. The host has to be allowed by this server. The reply has a secret, shown this once. Each report is signed with it as standardwebhooks.com says: webhook-signature is \"v1,\" and the base64 of the HMAC with SHA-256 of \"{webhook-id}.{webhook-timestamp}.{body}\", and the key is the base64 after \"whsec_\".",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "address": {
+       "type": "string",
+       "maxLength": 2000,
+       "format": "uri",
+       "description": "Where reports are sent, with POST"
+      },
+      "table": {
+       "description": "The ID or name of a table. All tables without it",
+       "type": "string"
+      },
+      "kinds": {
+       "description": "All of them without it",
+       "minItems": 1,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "added",
+         "changed",
+         "deleted",
+         "commented"
+        ]
+       }
+      }
+     },
+     "required": [
+      "base",
+      "address"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "list_change_webhooks",
+    "description": "Who hears about changes of a base, how many reports still wait, what went wrong, and why one stopped. One that stopped has to be removed and added again.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "remove_change_webhook",
+    "description": "Stop sending changes to an address. Reports that still wait are dropped.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "hook": {
+       "type": "string",
+       "description": "From list_change_webhooks, l_..."
+      }
+     },
+     "required": [
+      "base",
+      "hook"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "run_ai_field",
+    "description": "Have AI write an AI field, for the blank records unless you say otherwise. It runs in the background: ai_waiting shows how far it is.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "description": "Only what this view shows, in its order",
+       "type": "string"
+      },
+      "filter": {
+       "type": "object",
+       "properties": {
+        "match": {
+         "default": "all",
+         "type": "string",
+         "enum": [
+          "all",
+          "any"
+         ]
+        },
+        "rules": {
+         "default": [],
+         "maxItems": 50,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The ID or name of a field"
+           },
+           "test": {
+            "type": "string",
+            "enum": [
+             "is",
+             "isNot",
+             "contains",
+             "containsNot",
+             "more",
+             "less",
+             "atLeast",
+             "atMost",
+             "anyOf",
+             "empty",
+             "filled",
+             "noneOf",
+             "allOf",
+             "startsWith",
+             "endsWith",
+             "between",
+             "hasPoint",
+             "noPoint",
+             "near"
+            ],
+            "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+           },
+           "value": {
+            "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           },
+           "to": {
+            "description": "between: the other end. near: how many kilometres",
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "boolean"
+             },
+             {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            ]
+           }
+          },
+          "required": [
+           "field",
+           "test"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "groups": {
+         "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+         "maxItems": 20,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "match": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+             "all",
+             "any"
+            ]
+           },
+           "rules": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "field": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300,
+               "description": "The ID or name of a field"
+              },
+              "test": {
+               "type": "string",
+               "enum": [
+                "is",
+                "isNot",
+                "contains",
+                "containsNot",
+                "more",
+                "less",
+                "atLeast",
+                "atMost",
+                "anyOf",
+                "empty",
+                "filled",
+                "noneOf",
+                "allOf",
+                "startsWith",
+                "endsWith",
+                "between",
+                "hasPoint",
+                "noPoint",
+                "near"
+               ],
+               "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+              },
+              "value": {
+               "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              },
+              "to": {
+               "description": "between: the other end. near: how many kilometres",
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "number"
+                },
+                {
+                 "type": "boolean"
+                },
+                {
+                 "readOnly": true,
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                }
+               ]
+              }
+             },
+             "required": [
+              "field",
+              "test"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "groups": {
+            "description": "Groups of rules, each with its own all or any. A group can have groups, up to three levels in all",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "match": {
+               "default": "all",
+               "type": "string",
+               "enum": [
+                "all",
+                "any"
+               ]
+              },
+              "rules": {
+               "default": [],
+               "maxItems": 50,
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "The ID or name of a field"
+                 },
+                 "test": {
+                  "type": "string",
+                  "enum": [
+                   "is",
+                   "isNot",
+                   "contains",
+                   "containsNot",
+                   "more",
+                   "less",
+                   "atLeast",
+                   "atMost",
+                   "anyOf",
+                   "empty",
+                   "filled",
+                   "noneOf",
+                   "allOf",
+                   "startsWith",
+                   "endsWith",
+                   "between",
+                   "hasPoint",
+                   "noPoint",
+                   "near"
+                  ],
+                  "description": "anyOf, noneOf and allOf take a list. between takes value and to, and both ends count. A date can be in a period: is \"this week\", between \"last month\" and \"today\". hasPoint, noPoint and near are for locations. near takes a point as value, such as \"1.3521, 103.8198\", and kilometres as to"
+                 },
+                 "value": {
+                  "description": "Dates can be 2026-01-31, \"today\", \"tomorrow\", \"yesterday\", \"today+7\", \"today-30\", \"this week\", \"last month\", \"next year\", \"past 7 days\" or \"next 7 days\". Weeks start on Monday, days are those of the time zone of the base, and past and next days count today",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 },
+                 "to": {
+                  "description": "between: the other end. near: how many kilometres",
+                  "anyOf": [
+                   {
+                    "type": "string"
+                   },
+                   {
+                    "type": "number"
+                   },
+                   {
+                    "type": "boolean"
+                   },
+                   {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                     "type": "string"
+                    }
+                   }
+                  ]
+                 }
+                },
+                "required": [
+                 "field",
+                 "test"
+                ],
+                "additionalProperties": false
+               }
+              }
+             },
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "search": {
+       "description": "Text to look for in any field",
+       "type": "string",
+       "maxLength": 200
+      },
+      "field": {
+       "type": "string",
+       "description": "The ID or name of a field that has \"ai\""
+      },
+      "records": {
+       "description": "Only these, by ID",
+       "minItems": 1,
+       "maxItems": 20000,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "all": {
+       "default": false,
+       "description": "Also those that have a value, also where a person wrote it",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "field"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "ai_waiting",
+    "description": "Which records wait for AI, what went wrong in others, and how much of the limit for today is used.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "cancel_ai",
+    "description": "Take back what still waits for AI in one field, and clear its problems.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "field": {
+       "type": "string",
+       "description": "The ID or name of a field that has \"ai\""
+      },
+      "records": {
+       "description": "Only these, by ID",
+       "minItems": 1,
+       "maxItems": 20000,
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "field"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "read_notifications",
+    "description": "What this person was told, newest first: comments that mention them, answers to them, comments on records they watch or made, records they were put in and changes of records they watch. Reading them here does not mark them as read.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "unread": {
+       "default": true,
+       "description": "Only what the person has not read yet",
+       "type": "boolean"
+      },
+      "after": {
+       "default": 0,
+       "description": "How many to skip: \"next\" of the reply before",
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "limit": {
+       "default": 50,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200
+      }
+     },
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "mark_notifications_read",
+    "description": "Mark what this person was told as read. They no longer see it as new, so do it only when they ask.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "ids": {
+       "description": "From read_notifications",
+       "minItems": 1,
+       "maxItems": 1000,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "maxLength": 100
+       }
+      },
+      "all": {
+       "description": "Everything, instead of ids",
+       "type": "boolean",
+       "const": true
+      }
+     },
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "notification_settings",
+    "description": "What this person does not want to be told about, and whether they get emails about the rest.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {},
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "set_notification_settings",
+    "description": "Change what this person is told about, in all of their bases. What you leave out stays. Do it only when they ask.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "off": {
+       "description": "All the kinds they do not want",
+       "readOnly": true,
+       "maxItems": 5,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "mention",
+         "reply",
+         "comment",
+         "assigned",
+         "change"
+        ]
+       }
+      },
+      "email": {
+       "description": "Whether they get emails",
+       "type": "boolean"
+      }
+     },
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "watch_record",
+    "description": "Watch a record for this person, or stop. They are told when others change it or comment on it. What you do yourself is not told, except where you mention them.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "record": {
+       "type": "string",
+       "description": "The ID of a record, r_..."
+      },
+      "on": {
+       "default": true,
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "record"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "list_view_links",
+    "description": "The links that show a view of this base to anybody who has them, without an account.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "share_view",
+    "description": "Make a link that shows one view to anybody who has it, without an account. They see its records and visible fields and can change nothing. A link to a chart view shows only the chart, but the values it is drawn from can be read too, without the names of the records. Ask the person first, because this lets data out of the base. The reply has the address, and one for showing the view inside another site.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "type": "string",
+       "description": "The ID or name of a view"
+      },
+      "password": {
+       "description": "Visitors need it. Null takes it away",
+       "anyOf": [
+        {
+         "type": "string",
+         "minLength": 6,
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "ends": {
+       "description": "When it stops working, such as 2027-01-31T17:00:00Z",
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time",
+         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "csv": {
+       "description": "Whether visitors may download what they see as CSV. They may not if left out. A chart has none",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "base",
+      "table",
+      "view"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "change_view_link",
+    "description": "Change the password, the end or the CSV download of a link. A new address makes the old one stop at once.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "link": {
+       "type": "string",
+       "description": "The ID of a link, l_..."
+      },
+      "password": {
+       "description": "Visitors need it. Null takes it away",
+       "anyOf": [
+        {
+         "type": "string",
+         "minLength": 6,
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "ends": {
+       "description": "When it stops working, such as 2027-01-31T17:00:00Z",
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time",
+         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "csv": {
+       "description": "Whether visitors may download what they see as CSV. They may not if left out. A chart has none",
+       "type": "boolean"
+      },
+      "newAddress": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "base",
+      "link"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "remove_view_link",
+    "description": "Remove a link to a view. It stops at once.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "link": {
+       "type": "string",
+       "description": "The ID of a link, l_..."
+      }
+     },
+     "required": [
+      "base",
+      "link"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "list_synced_tables",
+    "description": "The tables of a base that are filled from elsewhere, with their last update and last problem.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      }
+     },
+     "required": [
+      "base"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "add_synced_table",
+    "description": "Add a table that is filled from a view of another base, or from a CSV address, and that follows it. Its records and synced fields change only there. Fields added next to them can be edited. The edit stopSync turns it into a table like any other.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "name": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "description": "The name of the new table"
+      },
+      "view": {
+       "type": "object",
+       "properties": {
+        "base": {
+         "type": "string",
+         "description": "The ID of another base that this person can open"
+        },
+        "table": {
+         "type": "string",
+         "description": "The ID or name of its table"
+        },
+        "view": {
+         "type": "string",
+         "description": "The ID or name of the view. What it hides and filters out stays there"
+        }
+       },
+       "required": [
+        "base",
+        "table",
+        "view"
+       ],
+       "additionalProperties": false,
+       "description": "Fill the table from a view of another base"
+      },
+      "csv": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "maxLength": 2000,
+         "format": "uri",
+         "description": "An address that gives CSV with headings in the first line. SEND_TO has to allow its host"
+        },
+        "match": {
+         "description": "The column that tells the records apart. The first one if left out",
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200
+        },
+        "minutes": {
+         "description": "How often it is read, from 15 minutes to 1440, which is a day. 60 if left out",
+         "type": "integer",
+         "minimum": 15,
+         "maximum": 1440
+        }
+       },
+       "required": [
+        "url"
+       ],
+       "additionalProperties": false,
+       "description": "Fill the table from a CSV address"
+      },
+      "keeps": {
+       "description": "Keep records here that are gone there. They are deleted if left out",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "base",
+      "name"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "change_synced_table",
+    "description": "Change where a synced table is filled from, or how, and update it. Send only what changes.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      },
+      "view": {
+       "type": "object",
+       "properties": {
+        "base": {
+         "type": "string",
+         "description": "The ID of another base that this person can open"
+        },
+        "table": {
+         "type": "string",
+         "description": "The ID or name of its table"
+        },
+        "view": {
+         "type": "string",
+         "description": "The ID or name of the view. What it hides and filters out stays there"
+        }
+       },
+       "required": [
+        "base",
+        "table",
+        "view"
+       ],
+       "additionalProperties": false,
+       "description": "Fill the table from a view of another base"
+      },
+      "csv": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "maxLength": 2000,
+         "format": "uri",
+         "description": "An address that gives CSV with headings in the first line. SEND_TO has to allow its host"
+        },
+        "match": {
+         "description": "The column that tells the records apart. The first one if left out",
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200
+        },
+        "minutes": {
+         "description": "How often it is read, from 15 minutes to 1440, which is a day. 60 if left out",
+         "type": "integer",
+         "minimum": 15,
+         "maximum": 1440
+        }
+       },
+       "additionalProperties": false
+      },
+      "keeps": {
+       "description": "Keep records here that are gone there. They are deleted if left out",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "base",
+      "table"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "update_synced_table",
+    "description": "Bring a synced table up to its source now, without waiting for its next time.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "table": {
+       "type": "string",
+       "description": "The ID or name of a table"
+      }
+     },
+     "required": [
+      "base",
+      "table"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   },
+   {
+    "name": "set_form_password",
+    "description": "Ask for a password before a form shows its questions, or take the password away. Nobody can read it again, so tell the person what you set. read_base says which forms have one.",
+    "inputSchema": {
+     "type": "object",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "base": {
+       "type": "string",
+       "description": "The ID of a base, a_..."
+      },
+      "form": {
+       "type": "string",
+       "description": "The ID or name of a form"
+      },
+      "password": {
+       "anyOf": [
+        {
+         "type": "string",
+         "minLength": 6,
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Null takes it away"
+      }
+     },
+     "required": [
+      "base",
+      "form",
+      "password"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "openWorldHint": false,
+     "destructiveHint": false
+    }
+   }
+  ]
+ },
+ "jsonrpc": "2.0",
+ "id": 1
+}
