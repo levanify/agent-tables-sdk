@@ -1,6 +1,7 @@
-import { z } from 'zod'
+import { Result, Schema } from 'effect'
 import type { Base, Table } from '../model.ts'
 import { isRefusal, type Refusal, type Role, refuse } from '../refusal.ts'
+import { type Fields, inputOf, strictly, text, wrongWith } from '../schema.ts'
 import { apply, type Json, type Put, same, valueAt } from '../tree.ts'
 import { find } from '../values.ts'
 
@@ -19,29 +20,26 @@ export interface Edit {
   readonly name: string
   readonly says: string
   readonly role: Role
-  readonly input: z.ZodObject
+  readonly input: Schema.Codec<object, unknown>
   readonly example: object
   readonly run: Run
 }
-export function edit<Shape extends z.ZodRawShape>(
+export function edit<Shape extends Fields>(
   about: Pick<Edit, 'name' | 'says' | 'example'> & { readonly role?: Role },
   shape: Shape,
-  run: (
-    puts: Puts,
-    input: z.output<z.ZodObject<Shape, z.core.$strict>>,
-    context: Context,
-  ) => Refusal | undefined | readonly Put[],
+  run: (puts: Puts, input: Schema.Struct.Type<Shape>, context: Context) => Refusal | undefined | readonly Put[],
 ): Edit {
-  const input = z.strictObject(shape)
+  const input = inputOf(shape),
+    read = strictly(input)
   return {
     role: 'editor',
     ...about,
     input,
     run: (base, given, context) => {
-      const read = input.safeParse(given)
-      if (!read.success) return refuse('invalid', `${about.name}: ${z.prettifyError(read.error)}`)
+      const asked = read(given)
+      if (Result.isFailure(asked)) return refuse('invalid', `${about.name}: ${wrongWith(asked.failure)}`)
       const puts = new Puts(base),
-        result = run(puts, read.data, context)
+        result = run(puts, asked.success, context)
       return isRefusal(result) ? result : (result ?? puts.done())
     },
   }
@@ -96,22 +94,23 @@ export function each<From, To>(list: readonly From[], turn: (one: From) => To | 
   return done
 }
 export const tableIn = (base: Base, key: string): Table | Refusal => find('table', base.tables, key)
-export const key = z.string().min(1).max(300)
-export const tableKey = key.describe('The ID or name of a table')
-export const fieldKey = key.describe('The ID or name of a field')
-export const values = z
-  .record(z.string(), z.json())
-  .describe('Field names or IDs, each with its value. Null makes it blank')
-export const ownId = z
-  .string()
-  .max(62)
-  .optional()
-  .describe('Your own ID for it, so a later edit in the same batch can use it')
-export const before = key.nullable().optional().describe('Put it before this one. Null puts it last')
+export const key = text(300, 1)
+export const tableKey = key.annotate({ description: 'The ID or name of a table' })
+export const fieldKey = key.annotate({ description: 'The ID or name of a field' })
+export const values = Schema.Record(Schema.String, Schema.Json).annotate({
+  description: 'Field names or IDs, each with its value. Null makes it blank',
+})
+export const ownId = Schema.optional(text(62)).annotate({
+  description: 'Your own ID for it, so a later edit in the same batch can use it',
+})
+export const beforeOne = Schema.NullOr(key)
+export const before = Schema.optional(beforeOne).annotate({
+  description: 'Put it before this one. Null puts it last',
+})
 
 export function idFor(
   given: string | undefined,
-  schema: z.ZodType<string>,
+  schema: Schema.Codec<string>,
   prefix: string,
   taken: Readonly<Record<string, unknown>>,
   context: Context,
@@ -122,7 +121,7 @@ export function idFor(
       if (!Object.hasOwn(taken, id)) return id
     }
   }
-  if (!schema.safeParse(given).success)
+  if (!Schema.is(schema)(given))
     return refuse('invalid', `"${given}" cannot be an ID here. Use ${prefix} and then 1 to 60 letters or digits`)
   return Object.hasOwn(taken, given) ? refuse('invalid', `${given} is taken already`) : given
 }

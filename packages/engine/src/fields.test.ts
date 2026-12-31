@@ -8,6 +8,7 @@ import { asked, openForm } from './forms.ts'
 import { type Base, base as baseShape, fieldsOf, kinds, recordsOf } from './model.ts'
 import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
+import { stored } from './schema.ts'
 import { ann, attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 import { meet } from './tree.ts'
 
@@ -398,7 +399,7 @@ describe('changing the kind', () => {
           }),
         )
         expect(fieldNamed(base, 'People', 'Any').kind).toBe(to)
-        expect(() => baseShape.parse(base)).not.toThrow()
+        expect(() => stored(baseShape)(base)).not.toThrow()
         expect(() => read(base)).not.toThrow()
       }
   })
@@ -434,7 +435,7 @@ test('bases, records and changes from before all this still open', () => {
       ]),
     ),
   }
-  const base = baseShape.parse(JSON.parse(JSON.stringify(old)))
+  const base = stored(baseShape)(JSON.parse(JSON.stringify(old)))
   const next = made(base, add({ name: 'At', kind: 'changedAt' }), add({ name: 'By', kind: 'changedBy' }))
   expect(shown(next, 'People', 'r_ada', 'At')).toBe('2026-01-05 10:00')
   expect(shown(next, 'People', 'r_ada', 'By')).toBe('Ann')
@@ -453,7 +454,7 @@ test('bases, records and changes from before all this still open', () => {
   expect(undoOf(base, change)).toMatchObject({ refused: 'changed_since' })
 })
 test('a saved base holds no names of people', () => {
-  expect(baseShape.parse(JSON.parse(JSON.stringify(known)))).not.toHaveProperty('people')
+  expect(stored(baseShape)(JSON.parse(JSON.stringify(known)))).not.toHaveProperty('people')
 })
 test('every edit still has an example', () => {
   for (const one of edits) expect(one.example).toBeDefined()

@@ -19,6 +19,8 @@ export interface Shape {
   readonly drops: true
   /** The field that tells the members of a union apart. */
   readonly tag: string
+  /** Says itself what is wrong with an input. */
+  readonly tell: (input: unknown) => string
   /** The check that a number is whole. */
   readonly whole: true
   /** What a text has to be, such as "email address". */
@@ -75,17 +77,18 @@ export const isoDateTimeOffset = formatted(
 )
 
 /** An address, without white space around it. `protocol` is tried on what stands before the colon, such as /^https$/. */
-export const urlOf = (protocol?: RegExp): Schema.decodeTo<Schema.String, Schema.String> => {
+export const urlOf = (protocol?: RegExp, message?: string): Schema.decodeTo<Schema.String, Schema.String> => {
   const isAddress = (text: string) => {
     if (protocol?.source === /^https?$/.source && !/^https?:\/\//i.test(text)) return false
     if (!URL.canParse(text)) return false
     return protocol === undefined || new RegExp(protocol).test(new URL(text).protocol.slice(0, -1))
   }
-  return Schema.String.pipe(
+  const address = Schema.String.pipe(
     Schema.decodeTo(
       Schema.String.annotate(shape({ sameText: true })).check(
         Schema.makeFilter<string>(isAddress, {
           expected: 'an address',
+          ...(message === undefined ? {} : { message }),
           ...shape({ format: { name: 'uri', says: 'URL' } }),
         }),
       ),
@@ -95,6 +98,7 @@ export const urlOf = (protocol?: RegExp): Schema.decodeTo<Schema.String, Schema.
       }),
     ),
   )
+  return message === undefined ? address : address.annotate(shape({ tell: () => message }))
 }
 export const url = urlOf()
 
@@ -134,6 +138,11 @@ export const nothing = Schema.Record(Schema.String, Schema.Never)
 export const record = <K extends Schema.Codec<string>, V extends Schema.Top>(names: K, values: V) =>
   Schema.Record(Schema.String, values).check(Schema.isPropertyNames(names))
 
+/** Says in its own words what is wrong with an input that is none of its members. */
+export const telling =
+  (tell: (input: unknown) => string) =>
+  <S extends Schema.Top>(schema: S): S['Rebuild'] =>
+    schema.annotate(shape({ tell }))
 /** Members that one field tells apart, so that a problem is about the member that was meant. */
 export const oneOf = <const Members extends readonly Schema.Top[]>(tag: string, members: Members) =>
   Schema.Union(members).annotate(shape({ tag }))

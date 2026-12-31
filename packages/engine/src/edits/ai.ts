@@ -1,32 +1,29 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { aiOf, printOf, promptIn } from '../ai.ts'
 import { type AiSetting, aiWhens, type Field, type Table } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { trimmedText, withDefault } from '../schema.ts'
 import { type Json, same } from '../tree.ts'
 import type { Puts } from './edit.ts'
 import { fieldTakes } from './field-options.ts'
 
 const mostPrompt = 4_000
-export const aiInput = z
-  .strictObject({
-    prompt: z
-      .string()
-      .trim()
-      .min(1)
-      .max(20_000)
-      .describe('What to write, with the fields to read in braces, such as "Sum up {Notes} in one sentence"'),
-    when: z
-      .enum(aiWhens)
-      .default('hand')
-      .describe(
-        'hand: when somebody runs it. changed: also by itself, when a field in the prompt changes. What a person wrote over it stays',
-      ),
-  })
-  .nullable()
-  .optional()
-  .describe(
+export const aiInput = Schema.optional(
+  Schema.NullOr(
+    Schema.Struct({
+      prompt: trimmedText(20_000, 1).annotate({
+        description: 'What to write, with the fields to read in braces, such as "Sum up {Notes} in one sentence"',
+      }),
+      when: Schema.Literals(aiWhens).pipe(withDefault('hand')).annotate({
+        description:
+          'hand: when somebody runs it. changed: also by itself, when a field in the prompt changes. What a person wrote over it stays',
+      }),
+    }),
+  ),
+).annotate({
+  description:
     'text, long, choice, choices, number, checkbox and date: a language model writes the value from other fields of the record. Null takes that away. run_ai_field runs it',
-  )
+})
 /** Adds what AI should write, with names turned into IDs. A new kind that takes no AI loses the old prompt. */
 export function withAi(
   table: Table,

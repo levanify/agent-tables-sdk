@@ -1,5 +1,5 @@
+import { Schema } from 'effect'
 import { describe, expect, test } from 'vitest'
-import { z } from 'zod'
 import { chartOf, dotsOf, figureOf, rowsOf } from './charts.ts'
 import { describeBase } from './describe.ts'
 import { mended } from './edits/forms.ts'
@@ -15,6 +15,7 @@ import {
   type Place,
 } from './model.ts'
 import { isRefusal } from './refusal.ts'
+import { stored } from './schema.ts'
 import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 
 const id = (name: string, base = crm) => fieldNamed(base, 'People', name).id
@@ -437,11 +438,11 @@ describe('dashboards', () => {
         },
       },
     }
-    const base = baseShape.parse(old)
+    const base = stored(baseShape)(old)
     expect(base).toEqual(old)
     expect(asked(opened(base), { [id('Name')]: 'A' }).questions).toHaveLength(2)
     expect(placesOf((base.dashboards.d_1 as Dashboard).widgets)).toHaveLength(2)
-    expect(z.json().safeParse(describeBase(base)).success).toBe(true)
+    expect(Schema.is(Schema.Json)(describeBase(base))).toBe(true)
   })
 })
 

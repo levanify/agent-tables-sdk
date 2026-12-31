@@ -11,6 +11,7 @@ import { type Base, base as baseShape, emptyBase, fieldsOf, recordsOf, view } fr
 import { type Outlined, outlineOf } from './outline.ts'
 import { planOf, wouldLoop } from './plan.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
+import { stored } from './schema.ts'
 import { attempt, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { readZip, writeZip } from './zip.ts'
 
@@ -255,7 +256,7 @@ test('a field that is deleted or changes its kind does not break the views that 
 })
 test('a view saved before these settings were there still opens', () => {
   const old = { id: 'v_1', name: 'Old', order: 1, kind: 'timeline', sorts: [], hidden: [], widths: {}, start: 'f_1' }
-  expect(view.parse(old)).toEqual(old)
+  expect(stored(view)(old)).toEqual(old)
 })
 
 const stock = made(emptyBase, {
@@ -505,7 +506,7 @@ test('a base goes out as JSON without people or secrets, and comes back whole', 
   for (const secret of ['Ann', 'u_ann', 'Between us', 'hush', 'token', 'abc']) expect(text).not.toContain(secret)
   const { title, base } = good(baseFromFile(JSON.parse(text), 'Ben'))
   expect(title).toBe('Sales')
-  expect(baseShape.parse(base)).toEqual(base)
+  expect(stored(baseShape)(base)).toEqual(base)
   const without = (rows: readonly Record<string, string>[]) => rows.map(({ 'Made by': _, ...rest }) => rest)
   expect(without(shown(base, 'People'))).toEqual(without(shown(full, 'People')))
   expect(shown(base, 'People')[0]?.['Made by']).toBe('Ben')

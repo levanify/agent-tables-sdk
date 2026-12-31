@@ -8,6 +8,7 @@ import { openForm } from './forms.ts'
 import { type Base, base as baseShape, emptyBase } from './model.ts'
 import { query } from './query.ts'
 import { isRefusal } from './refusal.ts'
+import { stored } from './schema.ts'
 import { ann, attempt, fieldNamed, made, tableNamed } from './testing.ts'
 import type { Json } from './tree.ts'
 import { carryOut } from './workflows.ts'
@@ -52,7 +53,7 @@ const set = (value: unknown) => ({
 test('a cell keeps files small, in order and once, and gives them back as they were written', () => {
   expect(papers(people)).toEqual([photo, contract])
   // The base is still what it was before there were files: texts in lists.
-  expect(baseShape.parse(JSON.parse(JSON.stringify(people)))).toEqual(people)
+  expect(stored(baseShape)(JSON.parse(JSON.stringify(people)))).toEqual(people)
   const read = describeRecords(people, { table: 'People', ids: ['r_ada'] }, 0, 10)
   if (isRefusal(read)) throw new Error(read.message)
   expect(read.records[0]?.values).toMatchObject({ Papers: [photo, contract] })

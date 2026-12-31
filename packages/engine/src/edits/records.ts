@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { linked } from '../cells.ts'
 import { packedFiles } from '../files.ts'
 import {
@@ -16,11 +16,13 @@ import {
 } from '../model.ts'
 import { makerOf } from '../people.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { list, trimmedText, withDefault } from '../schema.ts'
 import { type Json, type Put, same } from '../tree.ts'
 import { find, type NewOption, valueIn } from '../values.ts'
 import { noteAi } from './ai.ts'
 import {
   before,
+  beforeOne,
   type Context,
   edit,
   idFor,
@@ -36,21 +38,18 @@ import {
 import { noteChange, startsOf } from './keeping.ts'
 
 export const mostRecords = 50_000
-const newOptions = z.boolean().optional().describe('Make the options of a choice that are not there yet')
-export const recordKey = key.describe('The ID of a record, r_...')
+const newOptions = Schema.optional(Schema.Boolean).annotate({
+  description: 'Make the options of a choice that are not there yet',
+})
+export const recordKey = key.annotate({ description: 'The ID of a record, r_...' })
 
-export const commentText = z
-  .string()
-  .trim()
-  .max(10_000)
-  .describe(
+export const commentText = trimmedText(10_000).annotate({
+  description:
     'Write <@ID> with the ID of a person to mention them. record_comments lists them. Can be left out if there are files',
-  )
-export const commentFiles = z
-  .array(z.json())
-  .max(mostInComment)
-  .optional()
-  .describe('All files of the comment, each as record_comments gives it. add_comment_file adds a new one')
+})
+export const commentFiles = Schema.optional(list(Schema.Json, mostInComment)).annotate({
+  description: 'All files of the comment, each as record_comments gives it. add_comment_file adds a new one',
+})
 /** The files of a comment as it keeps them. Undefined for none. */
 export function filesOfComment(
   text: string,
@@ -148,10 +147,7 @@ export const recordEdits = [
     },
     {
       table: tableKey,
-      records: z
-        .array(z.strictObject({ id: ownId, values }))
-        .min(1)
-        .max(5_000),
+      records: list(Schema.Struct({ id: ownId, values }), 5_000, 1),
       newOptions,
       before,
     },
@@ -213,10 +209,7 @@ export const recordEdits = [
     },
     {
       table: tableKey,
-      records: z
-        .array(z.strictObject({ id: recordKey, values }))
-        .min(1)
-        .max(5_000),
+      records: list(Schema.Struct({ id: recordKey, values }), 5_000, 1),
       newOptions,
     },
     (puts, input, context) => {
@@ -238,7 +231,7 @@ export const recordEdits = [
       says: 'Put records before another one, or last',
       example: { table: 'People', records: ['r_2'], before: 'r_1' },
     },
-    { table: tableKey, records: z.array(recordKey).min(1).max(1_000), before: before.unwrap() },
+    { table: tableKey, records: list(recordKey, 1_000, 1), before: beforeOne },
     (puts, input) => {
       const table = tableIn(puts.base, input.table)
       if (isRefusal(table)) return table
@@ -252,7 +245,7 @@ export const recordEdits = [
   ),
   edit(
     { name: 'deleteRecords', says: 'Delete records', example: { table: 'People', records: ['r_1'] } },
-    { table: tableKey, records: z.array(recordKey).min(1).max(5_000) },
+    { table: tableKey, records: list(recordKey, 5_000, 1) },
     (puts, input) => {
       const { base } = puts,
         table = tableIn(base, input.table)
@@ -277,9 +270,9 @@ export const recordEdits = [
     {
       table: tableKey,
       record: recordKey,
-      text: commentText.default(''),
+      text: commentText.pipe(withDefault('')),
       files: commentFiles,
-      replyTo: key.optional().describe('A comment to answer'),
+      replyTo: Schema.optional(key).annotate({ description: 'A comment to answer' }),
     },
     (puts, input, context) => {
       const table = tableIn(puts.base, input.table)
@@ -316,7 +309,7 @@ export const recordEdits = [
       role: 'commenter',
       example: { comment: 'c_1', done: true },
     },
-    { comment: key, done: z.boolean() },
+    { comment: key, done: Schema.Boolean },
     (puts, { comment, done }) => {
       if (puts.base.comments[comment] === undefined) return refuse('not_there', 'There is no such comment')
       puts.set(`comments/${comment}/done`, done)

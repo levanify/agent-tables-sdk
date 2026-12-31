@@ -7,6 +7,7 @@ import { duplicates } from './matches.ts'
 import { type Base, base as baseShape, fieldsOf, inOrder, recordsOf } from './model.ts'
 import { isRefusal } from './refusal.ts'
 import { replaced } from './replace.ts'
+import { stored } from './schema.ts'
 import { attempt, changeFrom, crm, fieldNamed, made, tableNamed } from './testing.ts'
 import { recordChange, touchedIn } from './trail.ts'
 import { broughtBack, goneIn, trashName } from './trash.ts'
@@ -68,7 +69,7 @@ describe('all of these edits', () => {
   ])('$edit can be undone completely, and saved', (edit) => {
     const { base, puts } = done(start, edit)
     expect(base).not.toEqual(start)
-    expect(baseShape.parse(JSON.parse(JSON.stringify(base)))).toEqual(base)
+    expect(stored(baseShape)(JSON.parse(JSON.stringify(base)))).toEqual(base)
     const undone = undoOf(base, { puts })
     if (isRefusal(undone)) throw new Error(undone.message)
     expect(undone.base).toEqual(start)
@@ -87,7 +88,7 @@ describe('all of these edits', () => {
   test('a base from before templates, answers and reactions opens as it was', () => {
     const old = JSON.parse(JSON.stringify(commented))
     expect(old.tables.t_people).not.toHaveProperty('templates')
-    expect(baseShape.parse(old)).toEqual(old)
+    expect(stored(baseShape)(old)).toEqual(old)
     expect(describeBase(commented).tables[1]).not.toHaveProperty('templates')
   })
 })

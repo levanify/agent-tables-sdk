@@ -1,3 +1,4 @@
+import { Result } from 'effect'
 import { describe, expect, test } from 'vitest'
 import { cell, nameOf, textOf } from './cells.ts'
 import { idsFrom, request, undoOf } from './change.ts'
@@ -9,6 +10,7 @@ import { LocalCopy } from './local-copy.ts'
 import { type Base, base as baseShape, emptyBase, fieldsOf, recordsOf } from './model.ts'
 import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
+import { stored, strictly } from './schema.ts'
 import { ann, attempt, changeFrom, crm, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { meet } from './tree.ts'
 import { carryOut, due } from './workflows.ts'
@@ -219,14 +221,14 @@ describe('changes', () => {
       const start = made(crm, { edit: 'addComment', table: 'People', record: 'r_ada', text: 'First' }),
         done = attempt(start, one)
       if (isRefusal(done)) throw new Error(done.message)
-      expect(baseShape.parse(JSON.parse(JSON.stringify(done.base)))).toEqual(done.base)
+      expect(stored(baseShape)(JSON.parse(JSON.stringify(done.base)))).toEqual(done.base)
       const back = undoOf(done.base, done)
       if (isRefusal(back)) throw new Error(back.message)
       expect(back.base).toEqual(start)
     },
   )
   test('every edit has an example with an input that fits', () => {
-    for (const { name, input, example } of edits) expect(input.safeParse(example).error, name).toBeUndefined()
+    for (const { name, input, example } of edits) expect(Result.isSuccess(strictly(input)(example)), name).toBe(true)
     expect(new Set(edits.map(({ name }) => name)).size).toBe(edits.length)
   })
   test('a batch happens completely or not at all, and says which edit is wrong', () => {

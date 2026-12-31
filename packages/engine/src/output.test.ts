@@ -5,6 +5,7 @@ import { idsFrom, type RawEdit, request, undoOf } from './change.ts'
 import { describeBase, describeRecords } from './describe.ts'
 import { type Base, emptyBase, base as shape } from './model.ts'
 import { isRefusal } from './refusal.ts'
+import { stored } from './schema.ts'
 import { ann, attempt, fieldNamed, made, tableNamed, worked } from './testing.ts'
 
 /** The 5th of January 2026 is a Monday. */
@@ -271,12 +272,12 @@ test('a saved plan survives a file, a copy of the table and an undo, and what it
   made(gone, setView({ scale: 'week' }))
   const without = made(base, { edit: 'deleteField', table: 'Tasks', field: 'Ends' })
   expect(planView(without)).not.toHaveProperty('baseline')
-  expect(shape.safeParse(JSON.parse(JSON.stringify(without))).error).toBeUndefined()
+  expect(stored(shape)(JSON.parse(JSON.stringify(without)))).toEqual(without)
   made(without, setView({ scale: 'week' }), { edit: 'deleteRecords', table: 'Tasks', records: ['r_plan'] })
 })
 test('a base saved before saved plans still opens, and keeps nothing new', () => {
   const old = JSON.parse(JSON.stringify(project)),
-    read = shape.parse(old)
+    read = stored(shape)(old)
   expect(read).toEqual(old)
   expect(JSON.stringify(read)).not.toMatch(/baselines|"push"|"critical"/)
 })

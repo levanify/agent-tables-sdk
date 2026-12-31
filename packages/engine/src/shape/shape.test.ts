@@ -104,6 +104,32 @@ const pairs: Record<string, readonly [S.Codec<unknown, unknown>, z.ZodType]> = {
       j: z.array(z.string()).default([]),
     }),
   ],
+  checked: [
+    S.Struct({ a: S.optional(S.String), b: S.Array(S.String).pipe(f.withDefault([])) }).check(
+      S.makeFilter(({ b }) => b.length > 0, { message: 'Needs one' }, true),
+    ),
+    z
+      .strictObject({ a: z.string().optional(), b: z.array(z.string()).default([]) })
+      .refine(({ b }) => b.length > 0, { error: 'Needs one', abort: true }),
+  ],
+  'kinds with several names': [
+    f.oneOf('kind', [
+      S.Struct({ kind: S.Literals(['a', 'b']), x: S.Finite }),
+      S.Struct({ kind: S.Literal('c'), y: S.optional(text(1, 2)) }),
+    ]),
+    z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.enum(['a', 'b']), x: z.number() }),
+      z.strictObject({ kind: z.literal('c'), y: z.string().min(1).max(2).optional() }),
+    ]),
+  ],
+  'records in records': [
+    f.record(
+      S.String.check(S.isPattern(id)),
+      S.Struct({ a: S.String, b: f.record(S.String.check(S.isPattern(id)), S.Finite) }),
+    ),
+    z.record(z.string().regex(id), z.strictObject({ a: z.string(), b: z.record(z.string().regex(id), z.number()) })),
+  ],
+  'url with words': [f.urlOf(/^https$/, 'Give an address'), z.url({ protocol: /^https$/, error: 'Give an address' })],
   kinds: [
     f.oneOf('kind', [
       S.Struct({ kind: S.Literal('a'), x: S.Finite }),
@@ -151,6 +177,9 @@ const pieces = [
   { kind: 'a', x: 1 },
   { kind: 'b', y: 'abc' },
   { kind: 'z' },
+  { kind: 'c', y: 'abc' },
+  { f_a: { a: 1, b: { f_a: 'x', g: 1 } } },
+  { f_a: { a: 'x', b: { f_a: 1 } } },
   { f_a: 1 },
   { f_a: 'x', g: 1 },
   { edit: 'x', more: [1] },

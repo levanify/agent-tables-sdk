@@ -1,44 +1,52 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { addsUp } from '../charts.ts'
-import { type ChartWidget, chartKinds, how, period, sortedBy, type Table, type ViewChart } from '../model.ts'
+import { type ChartWidget, chartKinds, hows, period, sortedBy, type Table, type ViewChart } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { whole, without } from '../schema.ts'
 import { find } from '../values.ts'
 import { each, fieldKey } from './edit.ts'
 
-const measure = z.strictObject({ how: how.exclude(['list']), field: fieldKey.nullable().optional() })
+const measure = Schema.Struct({
+  how: Schema.Literals(without(hows, ['list'])),
+  field: Schema.optional(Schema.NullOr(fieldKey)),
+})
 /** The settings of a chart, on a page and in a view. */
 export const chartParts = {
-  by: fieldKey.nullable().optional().describe('The field whose values make the bars, points, slices or rows'),
-  split: fieldKey
-    .nullable()
-    .optional()
-    .describe(
+  by: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description: 'The field whose values make the bars, points, slices or rows',
+  }),
+  split: Schema.optional(Schema.NullOr(fieldKey)).annotate({
+    description:
       'A second field that splits each bar, line or area, makes the columns of a pivot or heatmap, colours a scatter, or is where a sankey leads to',
-    ),
-  stacked: z.boolean().optional().describe('bars and columns with a split: on top of each other, not side by side'),
-  every: period.nullable().optional().describe('Takes dates together: a point for each month and so on'),
-  sort: sortedBy.nullable().optional().describe('given keeps the order of the options or dates'),
-  top: z
-    .int()
-    .min(1)
-    .max(200)
-    .nullable()
-    .optional()
-    .describe('Only the first ones. pie, donut, treemap, sankey and waterfall add up the rest'),
-  measure: measure.optional().describe('What is added up. The number of records without it'),
-  line: measure.nullable().optional().describe('combined: a second measure, drawn as a line with the columns'),
-  x: fieldKey.nullable().optional().describe('scatter: a number or date field'),
-  y: fieldKey.nullable().optional().describe('scatter: a number field'),
-  target: z.number().nullable().optional().describe('number and gauge: what it should reach'),
-  compare: z
-    .strictObject({ field: fieldKey, every: period })
-    .nullable()
-    .optional()
-    .describe('number: counts only the current period of this date field, and shows the change from the one before'),
+  }),
+  stacked: Schema.optional(Schema.Boolean).annotate({
+    description: 'bars and columns with a split: on top of each other, not side by side',
+  }),
+  every: Schema.optional(Schema.NullOr(period)).annotate({
+    description: 'Takes dates together: a point for each month and so on',
+  }),
+  sort: Schema.optional(Schema.NullOr(sortedBy)).annotate({
+    description: 'given keeps the order of the options or dates',
+  }),
+  top: Schema.optional(Schema.NullOr(whole(1, 200))).annotate({
+    description: 'Only the first ones. pie, donut, treemap, sankey and waterfall add up the rest',
+  }),
+  measure: Schema.optional(measure).annotate({ description: 'What is added up. The number of records without it' }),
+  line: Schema.optional(Schema.NullOr(measure)).annotate({
+    description: 'combined: a second measure, drawn as a line with the columns',
+  }),
+  x: Schema.optional(Schema.NullOr(fieldKey)).annotate({ description: 'scatter: a number or date field' }),
+  y: Schema.optional(Schema.NullOr(fieldKey)).annotate({ description: 'scatter: a number field' }),
+  target: Schema.optional(Schema.NullOr(Schema.Finite)).annotate({
+    description: 'number and gauge: what it should reach',
+  }),
+  compare: Schema.optional(Schema.NullOr(Schema.Struct({ field: fieldKey, every: period }))).annotate({
+    description: 'number: counts only the current period of this date field, and shows the change from the one before',
+  }),
 }
 export const chartSays =
   'bars lie on their side, columns stand up. pivot is a table of by against split, and heatmap is the same in shades. funnel shows how much is left at each stage, waterfall how each part adds to the total, sankey what goes from by to split, treemap parts as areas, radar several values around a point, gauge one number against its target, and combined columns with a line'
-type Input = { readonly [Part in keyof typeof chartParts]?: z.output<(typeof chartParts)[Part]> | undefined }
+type Input = { readonly [Part in keyof typeof chartParts]?: (typeof chartParts)[Part]['Type'] | undefined }
 type Part = Exclude<keyof Input, 'measure'>
 const split = ['by', 'split', 'stacked', 'every', 'sort', 'top'] as const
 /** What can be set for each kind of chart, besides its measure. */
@@ -126,11 +134,11 @@ export function strangePart(
   )
   return strange === undefined ? undefined : refuse('invalid', `${said} is a ${kind}, which has no "${strange}"`)
 }
-export const viewChartInput = z.strictObject({
-  kind: z.enum(chartKinds).exclude(['list']).describe(chartSays),
+export const viewChartInput = Schema.Struct({
+  kind: Schema.Literals(without(chartKinds, ['list'])).annotate({ description: chartSays }),
   ...chartParts,
 })
-export function viewChartIn(table: Table, { kind, ...input }: z.output<typeof viewChartInput>): ViewChart | Refusal {
+export function viewChartIn(table: Table, { kind, ...input }: typeof viewChartInput.Type): ViewChart | Refusal {
   const { measure: _measure, ...parts } = input,
     chart = strangePart('The chart', kind, partsOfChart[kind], parts) ?? chartIn(table, kind, input, 'The chart')
   return isRefusal(chart) ? chart : { kind, ...chart }

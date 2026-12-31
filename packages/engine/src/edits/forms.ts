@@ -1,5 +1,5 @@
 /** Forms, and what they ask. */
-import { z } from 'zod'
+import { Result, Schema } from 'effect'
 import { asFilter, keepRules, rulesIn } from '../filters.ts'
 import { hasOptions, isAsked, isSection } from '../forms.ts'
 import {
@@ -18,83 +18,102 @@ import {
   type Rule,
 } from '../model.ts'
 import { isRefusal, type Refusal, refuse } from '../refusal.ts'
+import { isoDateTimeOffset, list, strictly, telling, text, urlOf, whole, withDefault } from '../schema.ts'
+import { explain } from '../shape/explain.ts'
 import { find } from '../values.ts'
 import { deleting } from './deleting.ts'
 import { each, edit, fieldKey, idFor, key, last, ownId, tableIn, tableKey } from './edit.ts'
 import { filterIn, filterInput, type Held, heldBy, ruleInput } from './rules.ts'
 
 /** One of two shapes. What is wrong is said for the shape that was meant. */
-const either = <One extends z.ZodType, Other extends z.ZodType>(one: One, other: Other, ...marks: readonly string[]) =>
-  z.union([one, other], {
-    error: ({ input, errors }) =>
-      errors[typeof input === 'object' && input !== null && marks.some((mark) => mark in input) ? 1 : 0]
-        ?.map(({ path, message }) => (path.length === 0 ? message : `${message} at ${path.join('.')}`))
-        .join('. '),
-  })
-const whenInput = either(
-  ruleInput,
-  filterInput.refine((filter) => rulesIn(filter).length > 0, { error: 'Needs a rule', abort: true }),
-  'rules',
-  'groups',
-).optional()
-const questionInput = z.strictObject({
-  field: fieldKey,
-  label: z.string().max(300).optional(),
-  help: z.string().max(1_000).optional(),
-  required: z.boolean().default(false),
-  when: whenInput.describe('Ask only when earlier answers pass this: one rule, or {"match": "all", "rules": [...]}'),
-  hidden: z
-    .boolean()
-    .optional()
-    .describe('Never shown. Filled only from the address: ?prefill_Source=ad, by the name or ID of the field'),
-  options: z.array(key).max(500).optional().describe('choice and choices: the only options to offer. All without it'),
-  look: z.enum(['list', 'buttons']).optional().describe('choice and choices: how the options are shown'),
-  takes: z.enum(fileKinds).optional().describe('files: what people outside can send. Any kind without it'),
-  most: z.int().min(1).max(mostAsked).optional().describe(`files: how many in one answer. ${mostAsked} without it`),
-  names: z
-    .boolean()
-    .optional()
-    .describe(
-      'link: true lets anyone with the link to the form search the names of the records that the field offers. A link is asked only with it',
-    ),
-})
-const sectionInput = z.strictObject({
-  heading: z.string().max(300),
-  text: z.string().max(5_000).default(''),
-  page: z.boolean().default(false).describe('Starts a new page'),
-  when: whenInput.describe(
-    'Show it and its questions only when earlier answers pass this. With "page", the whole page',
+const either = <One extends Schema.Codec<unknown, unknown>, Other extends Schema.Codec<unknown, unknown>>(
+  one: One,
+  other: Other,
+  ...marks: readonly string[]
+) => {
+  const read = [strictly(one), strictly(other)] as const
+  return Schema.Union([one, other]).pipe(
+    telling((input) => {
+      const isOther = typeof input === 'object' && input !== null && marks.some((mark) => mark in input),
+        made = read[isOther ? 1 : 0](input)
+      if (Result.isSuccess(made)) return 'Invalid input'
+      return explain(made.failure)
+        .map(({ path, message }) => (path.length === 0 ? message : `${message} at ${path.join('.')}`))
+        .join('. ')
+    }),
+  )
+}
+const whenInput = Schema.optional(
+  either(
+    ruleInput,
+    filterInput.check(Schema.makeFilter((filter) => rulesIn(filter).length > 0, { message: 'Needs a rule' }, true)),
+    'rules',
+    'groups',
   ),
+)
+const questionInput = Schema.Struct({
+  field: fieldKey,
+  label: Schema.optional(text(300)),
+  help: Schema.optional(text(1_000)),
+  required: Schema.Boolean.pipe(withDefault(false)),
+  when: whenInput.annotate({
+    description: 'Ask only when earlier answers pass this: one rule, or {"match": "all", "rules": [...]}',
+  }),
+  hidden: Schema.optional(Schema.Boolean).annotate({
+    description: 'Never shown. Filled only from the address: ?prefill_Source=ad, by the name or ID of the field',
+  }),
+  options: Schema.optional(list(key, 500)).annotate({
+    description: 'choice and choices: the only options to offer. All without it',
+  }),
+  look: Schema.optional(Schema.Literals(['list', 'buttons'])).annotate({
+    description: 'choice and choices: how the options are shown',
+  }),
+  takes: Schema.optional(Schema.Literals(fileKinds)).annotate({
+    description: 'files: what people outside can send. Any kind without it',
+  }),
+  most: Schema.optional(whole(1, mostAsked)).annotate({
+    description: `files: how many in one answer. ${mostAsked} without it`,
+  }),
+  names: Schema.optional(Schema.Boolean).annotate({
+    description:
+      'link: true lets anyone with the link to the form search the names of the records that the field offers. A link is asked only with it',
+  }),
+})
+const sectionInput = Schema.Struct({
+  heading: text(300),
+  text: text(5_000).pipe(withDefault('')),
+  page: Schema.Boolean.pipe(withDefault(false)).annotate({ description: 'Starts a new page' }),
+  when: whenInput.annotate({
+    description: 'Show it and its questions only when earlier answers pass this. With "page", the whole page',
+  }),
 })
 const formParts = {
-  name: name.optional(),
-  intro: z.string().max(5_000).optional(),
-  thanks: z.string().max(1_000).optional(),
-  open: z.boolean().optional().describe('Whether anyone with the link can send it'),
-  questions: z
-    .array(either(questionInput, sectionInput, 'heading'))
-    .max(200)
-    .optional()
-    .describe(
+  name: Schema.optional(name),
+  intro: Schema.optional(text(5_000)),
+  thanks: Schema.optional(text(1_000)),
+  open: Schema.optional(Schema.Boolean).annotate({ description: 'Whether anyone with the link can send it' }),
+  questions: Schema.optional(list(either(questionInput, sectionInput, 'heading'), 200)).annotate({
+    description:
       'Questions and the headings between them, in order. Without it, every field is asked but links and files',
-    ),
-  cover: color.nullable().optional().describe('The colour of the top of the form'),
-  next: z
-    .url({ protocol: /^https$/, error: 'Give an address that starts with https://' })
-    .max(2_000)
-    .nullable()
-    .optional()
-    .describe('Where people go after sending, https only'),
-  again: z.boolean().optional().describe('Whether to offer sending another answer. It does if left out'),
-  limit: z.int().min(1).max(1_000_000).nullable().optional().describe('How many answers it takes in all'),
-  closes: z.iso
-    .datetime({ offset: true })
-    .nullable()
-    .optional()
-    .describe('When it stops taking answers, such as 2026-01-31T18:00:00Z'),
-  keeps: z.boolean().optional().describe('Offers people to keep unfinished answers in their own browser'),
+  }),
+  cover: Schema.optional(Schema.NullOr(color)).annotate({ description: 'The colour of the top of the form' }),
+  next: Schema.optional(
+    Schema.NullOr(urlOf(/^https$/, 'Give an address that starts with https://').check(Schema.isMaxCodePoints(2_000))),
+  ).annotate({ description: 'Where people go after sending, https only' }),
+  again: Schema.optional(Schema.Boolean).annotate({
+    description: 'Whether to offer sending another answer. It does if left out',
+  }),
+  limit: Schema.optional(Schema.NullOr(whole(1, 1_000_000))).annotate({
+    description: 'How many answers it takes in all',
+  }),
+  closes: Schema.optional(Schema.NullOr(isoDateTimeOffset)).annotate({
+    description: 'When it stops taking answers, such as 2026-01-31T18:00:00Z',
+  }),
+  keeps: Schema.optional(Schema.Boolean).annotate({
+    description: 'Offers people to keep unfinished answers in their own browser',
+  }),
 }
-type FormParts = { readonly [Part in keyof typeof formParts]?: z.output<(typeof formParts)[Part]> }
+type FormParts = { readonly [Part in keyof typeof formParts]?: (typeof formParts)[Part]['Type'] }
 function formIn(
   base: Base,
   about: Pick<Form, 'id' | 'order' | 'table' | 'name'>,
@@ -112,7 +131,7 @@ function formIn(
   const seen: string[] = [],
     links: string[] = []
   /** Conditions see only what was asked before them. */
-  const conditionIn = (what: string, when: z.input<typeof whenInput>): Pick<Question, 'when'> | Refusal => {
+  const conditionIn = (what: string, when: typeof whenInput.Type): Pick<Question, 'when'> | Refusal => {
     const rules = when === undefined ? undefined : filterIn(base, table, asFilter(when as Rule | Filter), held)
     if (isRefusal(rules)) return rules
     const all = rulesIn(rules)
@@ -122,7 +141,7 @@ function formIn(
       ? refuse('invalid', `${what} can only depend on a question before it`)
       : whenOf(rules)
   }
-  const questions = each<z.input<typeof questionInput> | z.input<typeof sectionInput>, Item>(asked, (item) => {
+  const questions = each<typeof questionInput.Type | typeof sectionInput.Type, Item>(asked, (item) => {
     if ('heading' in item) {
       const condition = conditionIn(item.heading || 'The section', item.when)
       return isRefusal(condition)

@@ -1,6 +1,7 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { reactions } from '../model.ts'
 import { isRefusal, refuse } from '../refusal.ts'
+import { withDefault } from '../schema.ts'
 import { edit, key } from './edit.ts'
 import { commentFiles, commentText, filesOfComment } from './records.ts'
 
@@ -13,7 +14,7 @@ export const commentEdits = [
       role: 'commenter',
       example: { comment: 'c_1', text: 'Called today, wants two quotes' },
     },
-    { comment: key, text: commentText.optional(), files: commentFiles },
+    { comment: key, text: Schema.optional(commentText), files: commentFiles },
     (puts, { comment, text, files }, context) => {
       const found = puts.base.comments[comment]
       if (found === undefined) return notThere()
@@ -34,7 +35,7 @@ export const commentEdits = [
       role: 'commenter',
       example: { comment: 'c_1', with: 'yes' },
     },
-    { comment: key, with: z.enum(reactions), on: z.boolean().default(true) },
+    { comment: key, with: Schema.Literals(reactions), on: Schema.Boolean.pipe(withDefault(true)) },
     (puts, { comment, with: word, on }, { by, byName }) => {
       const found = puts.base.comments[comment]
       if (found === undefined) return notThere()

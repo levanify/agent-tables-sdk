@@ -1,5 +1,6 @@
-import { z } from 'zod'
+import { Result, Schema, SchemaTransformation } from 'effect'
 import { fileId, type Value } from './model.ts'
+import { int, strictly, text } from './schema.ts'
 import type { Json } from './tree.ts'
 
 export const mostInCell = 100
@@ -22,19 +23,21 @@ export function cleanName(text: string): string {
   return (clean.slice(0, longestName - ending.length) + ending).toWellFormed()
 }
 
-const pixels = z.int().positive()
+const pixels = int.check(Schema.isGreaterThan(0))
 /** A file of a record. The content is kept elsewhere, under this ID. Only the name is for people to change. */
-export const heldFile = z
-  .strictObject({
-    id: fileId,
-    name: z.string().transform(cleanName),
-    type: z.string().max(100),
-    size: z.int().nonnegative(),
-    width: pixels.optional(),
-    height: pixels.optional(),
-  })
-  .readonly()
-export type HeldFile = z.output<typeof heldFile>
+export const heldFile = Schema.Struct({
+  id: fileId,
+  name: Schema.String.pipe(
+    Schema.decodeTo(Schema.String, SchemaTransformation.transform({ decode: cleanName, encode: (name) => name })),
+  ),
+  type: text(100),
+  size: int.check(Schema.isGreaterThanOrEqualTo(0)),
+  width: Schema.optional(pixels),
+  height: Schema.optional(pixels),
+})
+export type HeldFile = typeof heldFile.Type
+const heldIn = strictly(heldFile)
+const readFile = (input: unknown): HeldFile | undefined => Result.getOrUndefined(heldIn(input))
 
 /**
  * A cell keeps each file as one text, so a cell stays a list of texts like any other. The parts are always
@@ -46,7 +49,7 @@ const start = '{"id":"x_'
 function unpacked(text: string): HeldFile | undefined {
   if (!text.startsWith(start)) return undefined
   try {
-    return heldFile.safeParse(JSON.parse(text)).data
+    return readFile(JSON.parse(text))
   } catch {
     return undefined
   }
@@ -67,7 +70,7 @@ export function packedFiles(input: Json): readonly string[] | undefined {
   if (!Array.isArray(input)) return undefined
   const files = new Map<string, string>()
   for (const one of input as readonly Json[]) {
-    const file = typeof one === 'string' ? unpacked(one) : heldFile.safeParse(one).data
+    const file = typeof one === 'string' ? unpacked(one) : readFile(one)
     if (file === undefined) return undefined
     files.set(file.id, packFile(file))
   }
@@ -120,7 +123,7 @@ export function aboutContent(bytes: Uint8Array, name: string): About {
     short = (at: number, isLittle = false) => (at + 2 <= bytes.length ? view.getUint16(at, isLittle) : 0),
     long = (at: number, isLittle = false) => (at + 4 <= bytes.length ? view.getUint32(at, isLittle) : 0)
   const picture = (type: (typeof pictureTypes)[number], width = 0, height = 0): About =>
-    pixels.safeParse(width).success && pixels.safeParse(height).success ? { type, width, height } : { type }
+    Schema.is(pixels)(width) && Schema.is(pixels)(height) ? { type, width, height } : { type }
   if (text(0, 8) === '\x89PNG\r\n\x1A\n') return picture('image/png', long(16), long(20))
   if (/^GIF8[79]a$/.test(text(0, 6))) return picture('image/gif', short(6, true), short(8, true))
   if (text(0, 3) === '\xFF\xD8\xFF') {

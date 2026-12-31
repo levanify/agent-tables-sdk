@@ -10,6 +10,7 @@ import { type Base, base as baseShape, emptyBase, fieldsOf, recordsOf } from './
 import { pointOf } from './places.ts'
 import { groups, query } from './query.ts'
 import { isRefusal } from './refusal.ts'
+import { stored } from './schema.ts'
 import { inkOf, packInk } from './signatures.ts'
 import { attempt, fieldNamed, made, tableNamed, worked } from './testing.ts'
 import { valueIn } from './values.ts'
@@ -605,7 +606,7 @@ describe('maps', () => {
   })
   test('what was saved before any of this still opens, and what is saved now opens again', () => {
     const base = made(shops, map(), set('r_sg', { Signed: 'typed:Ann' }))
-    expect(baseShape.parse(JSON.parse(JSON.stringify(base)))).toEqual(JSON.parse(JSON.stringify(base)))
+    expect(stored(baseShape)(JSON.parse(JSON.stringify(base)))).toEqual(JSON.parse(JSON.stringify(base)))
     const table = tableNamed(base, 'Shops')
     expect(query(base, table, {})).toHaveLength(5)
   })

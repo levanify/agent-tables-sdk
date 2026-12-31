@@ -1,3 +1,4 @@
+import { Schema } from 'effect'
 import type { RawEdit } from './change.ts'
 import { filesIn, isPicture } from './files.ts'
 import { asFilter } from './filters.ts'
@@ -130,7 +131,7 @@ function answerIn(
   if (field.kind === 'link') {
     // Which records there are is not known out here. Whoever has them checks that these are among those offered.
     if (given === null) return null
-    if (!Array.isArray(given) || !given.every((id) => recordId.safeParse(id).success)) return no('Choose from the list')
+    if (!Array.isArray(given) || !given.every((id) => Schema.is(recordId)(id))) return no('Choose from the list')
     const ids = [...new Set(given as readonly string[])]
     if (ids.length > 1 && field.single === true) return no('Choose only one')
     return ids.length > mostLinked ? no(`Choose at most ${mostLinked}`) : ids.length === 0 ? null : ids

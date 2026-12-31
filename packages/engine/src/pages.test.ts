@@ -25,6 +25,7 @@ import {
   writable,
 } from './pages.ts'
 import { isRefusal } from './refusal.ts'
+import { stored } from './schema.ts'
 import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 
 const day = { place: { x: 0, y: 0, w: 4, h: 4 }, wide: false }
@@ -485,7 +486,7 @@ describe('what is stored', () => {
         },
       },
     }
-    const base = baseShape.parse(old)
+    const base = stored(baseShape)(old)
     expect(base).toEqual(old)
     expect(pagesFor(base, 'viewer')).toHaveLength(1)
     expect(opensAsApp(base, 'viewer')).toBe(false)

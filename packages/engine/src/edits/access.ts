@@ -1,6 +1,7 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { type Access, type Field, nameField, type Table } from '../model.ts'
 import { atLeast, isRefusal, type Refusal, type Role, refuse, roles } from '../refusal.ts'
+import { list, text } from '../schema.ts'
 import { type Put, valueAt } from '../tree.ts'
 import { find } from '../values.ts'
 import { edit, type Puts, tableIn, tableKey } from './edit.ts'
@@ -70,7 +71,7 @@ export function copyRule(puts: Puts, from: readonly [string, string], to: readon
   if (rule !== undefined) setRules(puts, to[0], { ...now, fields: { ...now.fields, [to[1]]: rule } })
 }
 
-const lowest = z.enum(roles).nullable().optional()
+const lowest = Schema.optional(Schema.NullOr(Schema.Literals(roles)))
 /** A role that lets everybody in says nothing. */
 const above = (role: Role | null | undefined, least: Role): Role | undefined =>
   role === null || role === undefined || atLeast(least, role) ? undefined : role
@@ -110,33 +111,32 @@ export const accessEdits = [
     },
     {
       table: tableKey,
-      see: lowest.describe('The lowest role that sees the table. Null is everybody who has the base'),
-      records: z
-        .strictObject({
-          below: z.enum(roles).describe('People below this role see only some records'),
-          by: z
-            .array(z.string().min(1).max(300))
-            .min(1)
-            .max(21)
-            .describe('Which ones: person fields that name them, and "maker" for records they made'),
-        })
-        .nullable()
-        .optional()
-        .describe('Null lets everybody who sees the table see all its records'),
-      fields: z
-        .record(
-          z.string(),
-          z
-            .strictObject({
-              see: lowest.describe(
-                'The lowest role that sees the field and what is worked out from it. Null is everybody',
-              ),
-              change: lowest.describe('The lowest role that changes it. Null is every editor'),
-            })
-            .nullable(),
-        )
-        .optional()
-        .describe('Field names or IDs, each with its rules. Null takes them away, and other fields keep theirs'),
+      see: lowest.annotate({ description: 'The lowest role that sees the table. Null is everybody who has the base' }),
+      records: Schema.optional(
+        Schema.NullOr(
+          Schema.Struct({
+            below: Schema.Literals(roles).annotate({ description: 'People below this role see only some records' }),
+            by: list(text(300, 1), 21, 1).annotate({
+              description: 'Which ones: person fields that name them, and "maker" for records they made',
+            }),
+          }),
+        ),
+      ).annotate({ description: 'Null lets everybody who sees the table see all its records' }),
+      fields: Schema.optional(
+        Schema.Record(
+          Schema.String,
+          Schema.NullOr(
+            Schema.Struct({
+              see: lowest.annotate({
+                description: 'The lowest role that sees the field and what is worked out from it. Null is everybody',
+              }),
+              change: lowest.annotate({ description: 'The lowest role that changes it. Null is every editor' }),
+            }),
+          ),
+        ),
+      ).annotate({
+        description: 'Field names or IDs, each with its rules. Null takes them away, and other fields keep theirs',
+      }),
     },
     (puts, input) => {
       const table = tableIn(puts.base, input.table)

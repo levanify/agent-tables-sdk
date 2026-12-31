@@ -12,6 +12,7 @@ import {
   undoOf,
   wroteIn,
 } from './index.ts'
+import { stored } from './schema.ts'
 import { attempt, crm, fieldNamed, made } from './testing.ts'
 
 const file = (id: string, name = `${id}.png`) => ({ id: `x_${id}`, name, type: 'image/png', size: 10 })
@@ -58,7 +59,7 @@ test('comments from before there were files open and change as they did', () => 
     ...{ text: 'Hello', done: false },
   }
   const { people: _people, ...saved } = crm,
-    base = baseShape.parse(JSON.parse(JSON.stringify({ ...saved, comments: { c_old: comment } })))
+    base = stored(baseShape)(JSON.parse(JSON.stringify({ ...saved, comments: { c_old: comment } })))
   expect(base.comments.c_old).toEqual(comment)
   const next = made(base, { edit: 'changeComment', comment: 'c_old', text: 'Hi' })
   expect(next.comments.c_old).toEqual({ ...comment, text: 'Hi', edited: expect.any(String) })

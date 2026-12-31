@@ -1,3 +1,4 @@
+import { Result } from 'effect'
 import { describe, expect, test } from 'vitest'
 import { baseFromFile, fileOfBase } from './base-file.ts'
 import { baselineIn } from './baselines.ts'
@@ -23,6 +24,7 @@ import { lostInChart } from './pages.ts'
 import { planOf } from './plan.ts'
 import { query } from './query.ts'
 import { isRefusal, type Refusal } from './refusal.ts'
+import { loosely, stored } from './schema.ts'
 import { broughtIn, type Incoming, incomingCsv, tableFrom } from './syncing.ts'
 import { attempt, crm, fieldNamed, made, tableNamed } from './testing.ts'
 import { broughtBack } from './trash.ts'
@@ -153,7 +155,7 @@ describe('what a visitor gets of a view', () => {
     expect(shown.filter).toBeUndefined()
     expect(Object.keys(flat.tables)).toHaveLength(1)
     // It is a base like any other, so the same page shows it.
-    expect(baseShape.parse(JSON.parse(text))).toEqual(JSON.parse(text))
+    expect(stored(baseShape)(JSON.parse(text))).toEqual(JSON.parse(text))
   })
   test('keeps what a rollup and a lookup show', () => {
     const base = made(people, { edit: 'addView', table: 'Companies', name: 'Shared', kind: 'grid' }),
@@ -289,7 +291,7 @@ describe('what a visitor gets of a view', () => {
     expect(world.view.place).toBe(fieldNamed(base, 'People', 'Office').id)
     expect(world.text).toMatch(/1\.3521, 103\.8198/)
     expect(world.text).not.toMatch(/Quiet Lane/)
-    expect(baseShape.safeParse(world.flat).success).toBe(true)
+    expect(Result.isSuccess(loosely(baseShape)(world.flat))).toBe(true)
   })
   test('has the days of the saved plan that a gantt compares with, and not what it is called', () => {
     const base = made(
@@ -317,7 +319,7 @@ describe('what a visitor gets of a view', () => {
     expect(view.critical).toBe(true)
     expect(Object.keys(table.baselines ?? {})).toHaveLength(1)
     expect(text).not.toMatch(/crisis|r_bob/)
-    expect(baseShape.safeParse(flat).success).toBe(true)
+    expect(Result.isSuccess(loosely(baseShape)(flat))).toBe(true)
   })
   test('has no hidden field that this kind of view does not draw with', () => {
     const base = made(people, view('grid', { hidden: ['Next call', 'Soon'] })),
@@ -434,7 +436,7 @@ describe('what a visitor gets of a chart', () => {
     ).toEqual(brings)
     if (!brings.includes('Name')) expect(text).not.toMatch(/Ada|Bob|"Cy"/)
     expect(text).not.toMatch(/Secret|hush|Between us|u_ann|u_ben|r_acme|t_companies/)
-    expect(baseShape.parse(JSON.parse(text))).toEqual(JSON.parse(text))
+    expect(stored(baseShape)(JSON.parse(text))).toEqual(JSON.parse(text))
   })
   test('has a use for every field that a chart can be set up with', () => {
     // The parts come from the list of the engine, so a new kind of chart or a new part shows up here.
@@ -629,7 +631,7 @@ describe('a table that is filled from elsewhere', () => {
     })
     expect(table?.fields[3]).not.toHaveProperty('synced')
     expect(describeBase(crm).tables[0]).not.toHaveProperty('filledFrom')
-    expect(baseShape.parse(JSON.parse(JSON.stringify(crm)))).toEqual(crm)
+    expect(stored(baseShape)(JSON.parse(JSON.stringify(crm)))).toEqual(crm)
   })
   test('can be filled from a view, with the IDs it has there', () => {
     const base = made(withOwner, view('grid', { hidden: ['Secret'] })),

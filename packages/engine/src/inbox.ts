@@ -1,5 +1,6 @@
-import { z } from 'zod'
+import { Schema } from 'effect'
 import type { Base } from './model.ts'
+import { int, list } from './schema.ts'
 import { type Json, type Put, valueAt } from './tree.ts'
 
 /**
@@ -8,42 +9,40 @@ import { type Json, type Put, valueAt } from './tree.ts'
  * watch was changed. When a comment is several of these, the first one counts.
  */
 export const inboxKinds = ['mention', 'reply', 'comment', 'assigned', 'change'] as const
-export const inboxKind = z.enum(inboxKinds)
-export type InboxKind = z.output<typeof inboxKind>
+export const inboxKind = Schema.Literals(inboxKinds)
+export type InboxKind = typeof inboxKind.Type
 
 /** One line of what somebody is told, with the names that everything has now. */
-export const inboxItem = z
-  .object({
-    id: z.string(),
-    kind: inboxKind,
-    at: z.string(),
-    read: z.boolean(),
-    /** The names of whoever did it. */
-    who: z.array(z.string()).readonly(),
-    base: z.string(),
-    title: z.string(),
-    table: z.string(),
-    tableName: z.string(),
-    record: z.string(),
-    recordName: z.string(),
-    /** assigned, change: the names of the fields. */
-    fields: z.array(z.string()).readonly(),
-    /** mention, reply, comment: the start of what was written, or the names of its files. */
-    text: z.string().optional(),
-    /** How many more records the same change was about. */
-    more: z.int(),
-  })
-  .readonly()
-export type InboxItem = z.output<typeof inboxItem>
-export const inbox = z.object({ unread: z.int(), items: z.array(inboxItem), next: z.int().optional() })
-export type Inbox = z.output<typeof inbox>
-
-export const inboxSettings = z.object({
-  /** What the person is not told about. */
-  off: z.array(inboxKind).max(inboxKinds.length).readonly(),
-  email: z.boolean(),
+export const inboxItem = Schema.Struct({
+  id: Schema.String,
+  kind: inboxKind,
+  at: Schema.String,
+  read: Schema.Boolean,
+  /** The names of whoever did it. */
+  who: Schema.Array(Schema.String),
+  base: Schema.String,
+  title: Schema.String,
+  table: Schema.String,
+  tableName: Schema.String,
+  record: Schema.String,
+  recordName: Schema.String,
+  /** assigned, change: the names of the fields. */
+  fields: Schema.Array(Schema.String),
+  /** mention, reply, comment: the start of what was written, or the names of its files. */
+  text: Schema.optional(Schema.String),
+  /** How many more records the same change was about. */
+  more: int,
 })
-export type InboxSettings = z.output<typeof inboxSettings>
+export type InboxItem = typeof inboxItem.Type
+export const inbox = Schema.Struct({ unread: int, items: Schema.Array(inboxItem), next: Schema.optional(int) })
+export type Inbox = typeof inbox.Type
+
+export const inboxSettings = Schema.Struct({
+  /** What the person is not told about. */
+  off: list(inboxKind, inboxKinds.length),
+  email: Schema.Boolean,
+})
+export type InboxSettings = typeof inboxSettings.Type
 
 const mostNamed = 3
 const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })

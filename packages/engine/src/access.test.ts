@@ -6,6 +6,7 @@ import { limitedRequest, limitedUndo } from './limited.ts'
 import { LocalCopy } from './local-copy.ts'
 import { type Base, base as baseShape, emptyBase, recordsOf } from './model.ts'
 import { isRefusal, type Role } from './refusal.ts'
+import { stored } from './schema.ts'
 import { Sight, seenBy, seenChange, seenInHistory } from './sight.ts'
 import { attempt, changeFrom, fieldNamed, made, tableNamed } from './testing.ts'
 import { recordChange } from './trail.ts'
@@ -427,8 +428,8 @@ test('a page keeps edits that wait when it loads the base anew', () => {
 
 test('bases from before there were rules still open', () => {
   const { people: _people, ...old } = JSON.parse(JSON.stringify(start)) as Base
-  expect(baseShape.parse(old)).toEqual(old)
-  expect(Object.values(baseShape.parse(base).tables).map(({ access }) => access)).toEqual(
+  expect(stored(baseShape)(old)).toEqual(old)
+  expect(Object.values(stored(baseShape)(base).tables).map(({ access }) => access)).toEqual(
     Object.values(base.tables).map(({ access }) => access),
   )
 })

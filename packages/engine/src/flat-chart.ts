@@ -1,3 +1,4 @@
+import { Schema } from 'effect'
 import { sortOf } from './charts.ts'
 import { partsOfChart } from './edits/chart-parts.ts'
 import { type Field, fieldId, type Measure, type Table, type ViewChart } from './model.ts'
@@ -13,7 +14,7 @@ const uses: Readonly<Partial<Record<string, Use>>> = { by: 'group', split: 'grou
 export function chartWith(table: Table, chart: ViewChart, fieldFor: (field: Field, use: Use) => string): ViewChart {
   const swap = (part: unknown, use: Use): unknown => {
     if (typeof part === 'string') {
-      const field = fieldId.safeParse(part).success ? table.fields[part] : undefined
+      const field = Schema.is(fieldId)(part) ? table.fields[part] : undefined
       return field === undefined ? part : fieldFor(field, use)
     }
     if (typeof part !== 'object' || part === null) return part
