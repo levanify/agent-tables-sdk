@@ -33,3 +33,19 @@ test('what runs beside a part ends when nobody shows it any more', async () => {
   leave()
   await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce())
 })
+test('a command that is alone ends the one before it', async () => {
+  type Look = { readonly do: 'look'; readonly what: string; readonly alone: true }
+  const page = AtomRegistry.make(),
+    look: Update<readonly string[], Message, Look> = (model, message) =>
+      message.is === 'ask'
+        ? [model, [{ do: 'look', what: message.what, alone: true }]]
+        : [[...model, message.answer], []],
+    part = program<readonly string[], Message, Look>([], look, ({ what }, tell) =>
+      Effect.sync(() => tell({ is: 'told', answer: what })).pipe(Effect.delay(20)),
+    )
+  page.subscribe(part, () => undefined)
+  for (const what of ['a', 'ab', 'abc']) page.set(part, { is: 'ask', what })
+  await vi.waitFor(() => expect(page.get(part)).toEqual(['abc']))
+  await new Promise((done) => setTimeout(done, 40))
+  expect(page.get(part)).toEqual(['abc'])
+})

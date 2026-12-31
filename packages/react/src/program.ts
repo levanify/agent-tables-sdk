@@ -3,6 +3,11 @@ import { Effect, Fiber } from 'effect'
 import * as Atom from 'effect/reactivity/Atom'
 import { useState } from 'react'
 
+/** Something to do beside the page. One that is `alone` ends an earlier one of its kind that still runs. */
+interface AnyCommand {
+  readonly do: string
+  readonly alone?: true
+}
 export type Update<Model, Message, Command = never> = (
   model: Model,
   message: Message,
@@ -14,25 +19,27 @@ export type CarryOut<Message, Command> = (command: Command, tell: (message: Mess
  * A part of the page: what it knows, and messages that change it. Commands run beside it, and end when nobody shows
  * the part any more. What must not end then, such as an edit, has to go on by itself, as every promise does.
  */
-export function program<Model, Message, Command = never>(
+export function program<Model, Message, Command extends AnyCommand = never>(
   start: Model,
   update: Update<Model, Message, Command>,
   carryOut: CarryOut<Message, Command> = () => Effect.void,
 ): Atom.Writable<Model, Message> {
-  const running = new Set<Fiber.Fiber<void>>()
+  const running = new Map<Fiber.Fiber<void>, string>()
+  const end = (kind?: string) => {
+    for (const [fiber, its] of running) if (kind === undefined || kind === its) Effect.runFork(Fiber.interrupt(fiber))
+  }
   const part: Atom.Writable<Model, Message> = Atom.writable(
     (get) => {
-      get.addFinalizer(() => {
-        for (const fiber of running) Effect.runFork(Fiber.interrupt(fiber))
-      })
+      get.addFinalizer(() => end())
       return start
     },
     (now, message) => {
       const [model, commands] = update(now.get(part), message)
       now.setSelf(model)
       for (const command of commands) {
+        if (command.alone === true) end(command.do)
         const fiber = Effect.runFork(carryOut(command, (next) => now.set(part, next)))
-        running.add(fiber)
+        running.set(fiber, command.do)
         fiber.addObserver(() => running.delete(fiber))
       }
     },
