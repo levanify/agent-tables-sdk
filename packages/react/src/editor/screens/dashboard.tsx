@@ -11,7 +11,6 @@ import {
   type Placed,
   placesOf,
   type Reviewed,
-  type Row,
   reviewed,
   reviewedName,
   reviewFor,
@@ -20,34 +19,26 @@ import {
   type Widget,
   withPlace,
 } from '@agent-tables/engine'
-import { type CSSProperties, type PointerEvent, type ReactNode, useContext, useState } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useContext } from 'react'
 import { mayBuildIn } from '../../cells/base-now.ts'
 import { Markdown } from '../../cells/rich.tsx'
 import { MenuItem, PopupPress } from '../../controls/popup.tsx'
 import { Press } from '../../controls/press.tsx'
 import { ExtensionsHere, ExtensionWidget } from '../../extensions/extension.tsx'
+import { program, useProgram } from '../../program.ts'
 import { language, say } from '../../words/say.ts'
 import { Rules } from '../dialogs/rules.tsx'
 import { Printing } from '../print/printing.tsx'
 import { Chart } from './chart.tsx'
+import { start, update, type Way } from './dashboard-state.ts'
 import { kindNames } from './names.ts'
 import { ButtonShow, FormShow, HeaderShow, type OnPage } from './page-widgets.tsx'
 import type { OpenRows } from './reader.tsx'
 import { RecordList, RecordsDialog } from './record-list.tsx'
 import { ReviewShow } from './review.tsx'
 import { WidgetDialog } from './widget-dialog.tsx'
-import { type Draft, draftOf, type FinishedWidget, finished } from './widget-draft.ts'
+import { draftOf, type FinishedWidget, finished } from './widget-draft.ts'
 
-type Way = 'move' | 'size'
-interface Drag {
-  readonly id: string
-  readonly way: Way
-  readonly from: { readonly x: number; readonly y: number }
-  /** Pixels for one column and one row. */
-  readonly unit: { readonly x: number; readonly y: number }
-  readonly start: Place
-  readonly place: Place
-}
 const gap = 14
 const rowHeight = 52
 const styleOf = ({ x, y, w, h }: Place) =>
@@ -75,14 +66,9 @@ export function DashboardScreen({
   readonly isApp?: boolean
 }): ReactNode {
   const { base } = view
-  const [choices, setChoices] = useState<Readonly<Record<string, Choice>>>({}),
-    [editing, edit] = useState<Draft>(),
-    [asNumbers, showNumbers] = useState<readonly string[]>([]),
-    [drag, setDrag] = useState<Drag>(),
-    [own, filterForMe] = useState<Dashboard['filters']>(),
-    [shown, show] = useState<{ readonly title: string; readonly table: string; readonly rows: readonly Row[] }>(),
-    [told, tell] = useState(''),
-    [isPrinting, setPrinting] = useState(false)
+  const [{ choices, editing, asNumbers, drag, own, shown, told, isPrinting }, tell] = useProgram(() =>
+    program(start, update),
+  )
   const extensions = useContext(ExtensionsHere)?.list.filter(({ widget }) => widget !== undefined) ?? [],
     mayBuild = !isApp && mayBuildIn(view),
     { widgets } = dashboard,
@@ -106,28 +92,17 @@ export function DashboardScreen({
   }
   const grab = (id: string, way: Way) => (event: PointerEvent<HTMLElement>) => {
     const grid = event.currentTarget.closest('.at-dashboard'),
-      start = placeOf.get(id)
-    if (grid === null || start === undefined || event.button !== 0) return
+      place = placeOf.get(id)
+    if (grid === null || place === undefined || event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
     // The grid has the same room on both sides as between its columns.
     const unit = { x: (grid.clientWidth - gap) / 12, y: rowHeight + gap }
-    setDrag({ id, way, from: { x: event.clientX, y: event.clientY }, unit, start, place: start })
+    tell({ is: 'grab', id, way, from: { x: event.clientX, y: event.clientY }, unit, start: place })
   }
-  const pull = (event: PointerEvent<HTMLElement>) => {
-    if (drag === undefined) return
-    const { way, from, unit, start } = drag,
-      across = Math.round((event.clientX - from.x) / unit.x),
-      down = Math.round((event.clientY - from.y) / unit.y)
-    const place =
-      way === 'move'
-        ? { ...start, x: Math.max(0, start.x + across), y: Math.max(0, start.y + down) }
-        : { ...start, w: Math.max(2, Math.min(12 - start.x, start.w + across)), h: Math.max(2, start.h + down) }
-    if (Object.entries(place).some(([side, value]) => drag.place[side as keyof Place] !== value))
-      setDrag({ ...drag, place })
-  }
+  const pull = (event: PointerEvent<HTMLElement>) => tell({ is: 'pull', to: { x: event.clientX, y: event.clientY } })
   const drop = () => {
     if (drag !== undefined && drag.place !== drag.start) settle(now)
-    setDrag(undefined)
+    tell({ is: 'let go' })
   }
   const handle = (widget: Widget, way: Way) => {
     const name = widgetSaid(widget)
@@ -145,10 +120,10 @@ export function DashboardScreen({
         onPointerDown={grab(widget.id, way)}
         onPointerMove={pull}
         onPointerUp={drop}
-        onPointerCancel={() => setDrag(undefined)}
+        onPointerCancel={() => tell({ is: 'let go' })}
         onKeyDown={(event) => {
           const step = steps[event.key]
-          if (event.key === 'Escape') setDrag(undefined)
+          if (event.key === 'Escape') tell({ is: 'let go' })
           if (step === undefined) return
           event.preventDefault()
           const [across, down] = step,
@@ -156,15 +131,17 @@ export function DashboardScreen({
             place = next.find(({ id }) => id === widget.id)?.place
           if (next !== placed) settle(next)
           if (place !== undefined)
-            tell(
-              way === 'move'
-                ? say('{name}: column {column}, row {row}', { name, column: place.x + 1, row: place.y + 1 })
-                : say('{name}: {width} columns wide, {height} rows high', {
-                    name,
-                    width: place.w,
-                    height: place.h,
-                  }),
-            )
+            tell({
+              is: 'tell',
+              text:
+                way === 'move'
+                  ? say('{name}: column {column}, row {row}', { name, column: place.x + 1, row: place.y + 1 })
+                  : say('{name}: {width} columns wide, {height} rows high', {
+                      name,
+                      width: place.w,
+                      height: place.h,
+                    }),
+            })
         }}
       />
     )
@@ -183,9 +160,7 @@ export function DashboardScreen({
               <MenuItem
                 icon={isNumbers ? 'chart' : 'table'}
                 says={isNumbers ? say('Show the chart') : say('Show the numbers')}
-                onPress={run(() =>
-                  showNumbers(isNumbers ? asNumbers.filter((id) => id !== widget.id) : [...asNumbers, widget.id]),
-                )}
+                onPress={run(() => tell({ is: 'numbers or chart', widget: widget.id }))}
               />
             )}
             {!mayBuild ? null : (
@@ -193,7 +168,7 @@ export function DashboardScreen({
                 <MenuItem
                   icon="settings"
                   says={say('Change')}
-                  onPress={run(() => edit(draftOf(base, dashboard, widget)))}
+                  onPress={run(() => tell({ is: 'edit', widget: draftOf(base, dashboard, widget) }))}
                 />
                 <MenuItem
                   icon="duplicate"
@@ -231,14 +206,14 @@ export function DashboardScreen({
         dashboard={dashboard}
         filters={filters}
         isOwn={own !== undefined}
-        change={filterForMe}
-        print={widgets.some(isOnPaper) ? () => setPrinting(true) : undefined}
+        change={(filters) => tell({ is: 'filter for me', filters })}
+        print={widgets.some(isOnPaper) ? () => tell({ is: 'print', on: true }) : undefined}
         save={
           mayBuild
             ? () => {
                 const next = filters?.filter((one) => base.tables[one.table] !== undefined) ?? []
                 if (act([{ edit: 'changeDashboard', dashboard: dashboard.id, filters: next }], 'Filter a page'))
-                  filterForMe(undefined)
+                  tell({ is: 'filter for me', filters: undefined })
               }
             : undefined
         }
@@ -281,9 +256,9 @@ export function DashboardScreen({
                     mayBuild={mayBuild}
                     filters={filters}
                     seen={seen}
-                    choose={(choice) => setChoices({ ...choices, [id]: choice })}
+                    choose={(choice) => tell({ is: 'choose', widget: id, choice })}
                     asNumbers={asNumbers.includes(id)}
-                    openRows={(title, rows) => show({ title, table: tableOf(widget), rows })}
+                    openRows={(title, rows) => tell({ is: 'show rows', rows: { title, table: tableOf(widget), rows } })}
                   />
                 </div>
                 {mayBuild ? handle(widget, 'size') : null}
@@ -296,11 +271,13 @@ export function DashboardScreen({
             type="button"
             className="ao-drop-files at-new-widget"
             onClick={() =>
-              edit(
-                table === undefined
-                  ? { title: '', kind: 'text', measure: { how: 'count' } }
-                  : { title: table.name, kind: 'number', table: table.id, measure: { how: 'count' } },
-              )
+              tell({
+                is: 'edit',
+                widget:
+                  table === undefined
+                    ? { title: '', kind: 'text', measure: { how: 'count' } }
+                    : { title: table.name, kind: 'number', table: table.id, measure: { how: 'count' } },
+              })
             }
           >
             <b>{say('Add a chart, records to go through, a button, a form or text')}</b>
@@ -333,7 +310,7 @@ export function DashboardScreen({
           title={dashboard.name}
           about={new Date().toLocaleDateString(language(), { dateStyle: 'long' })}
           start="landscape"
-          close={() => setPrinting(false)}
+          close={() => tell({ is: 'print', on: false })}
         >
           {() => <PrintedPage {...onPage} filters={filters} seen={seen} asNumbers={asNumbers} />}
         </Printing>
@@ -343,7 +320,7 @@ export function DashboardScreen({
           base={base}
           page={dashboard}
           start={editing}
-          close={() => edit(undefined)}
+          close={() => tell({ is: 'edit', widget: undefined })}
           save={(next) =>
             save(
               next.id === undefined ? [...widgets, next] : widgets.map((one) => (one.id === next.id ? next : one)),
@@ -353,7 +330,13 @@ export function DashboardScreen({
         />
       )}
       {shown === undefined || of === undefined ? null : (
-        <RecordsDialog {...shown} base={base} table={of} open={open} close={() => show(undefined)} />
+        <RecordsDialog
+          {...shown}
+          base={base}
+          table={of}
+          open={open}
+          close={() => tell({ is: 'show rows', rows: undefined })}
+        />
       )}
     </>
   )

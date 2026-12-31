@@ -14,7 +14,9 @@ import type { Act } from '../../cells/input.tsx'
 import { Dialog } from '../../controls/dialog.tsx'
 import { IconPress, Press } from '../../controls/press.tsx'
 import { newId } from '../../host.ts'
+import { program, useProgram } from '../../program.ts'
 import { say } from '../../words/say.ts'
+import { update } from './template-state.ts'
 
 /** The templates of a table: make, change and delete them. */
 export function Templates({
@@ -65,11 +67,6 @@ export function Templates({
     </Dialog>
   )
 }
-interface LinkedDraft {
-  readonly key: string
-  readonly field: string
-  readonly values: Draft
-}
 const draftOf = (base: Base, table: Table, values: Template['values']): Draft =>
   Object.fromEntries(
     fitting(base, table, values).map(([field, value]) => [field.id, drafted(field as Field, value as Draft[string])]),
@@ -92,17 +89,22 @@ function TemplateDialog({
     const field = links.find(({ id }) => id === link)
     return field === undefined ? undefined : base.tables[field.table]
   }
-  const [name, setName] = useState(template?.name ?? ''),
-    [values, setValues] = useState<Draft>(() => (template === undefined ? {} : draftOf(base, table, template.values))),
-    [linked, setLinked] = useState<readonly LinkedDraft[]>(() =>
-      (template?.linked ?? []).flatMap(({ field, values }) => {
-        const target = targetOf(field)
-        return target === undefined ? [] : [{ key: newId(), field, values: draftOf(base, target, values) }]
-      }),
+  const [{ name, values, linked, problem }, tell] = useProgram(() =>
+    program(
+      {
+        name: template?.name ?? '',
+        values: template === undefined ? {} : draftOf(base, table, template.values),
+        linked: (template?.linked ?? []).flatMap(({ field, values }) => {
+          const target = targetOf(field)
+          return target === undefined ? [] : [{ key: newId(), field, values: draftOf(base, target, values) }]
+        }),
+        problem: undefined,
+      },
+      update,
     ),
-    [problem, setProblem] = useState<string>()
+  )
   const save = () => {
-    if (name.trim() === '') return setProblem(say('Give the template a name'))
+    if (name.trim() === '') return tell({ is: 'refused', problem: say('Give the template a name') })
     const parts = {
       table: table.id,
       name: name.trim(),
@@ -113,7 +115,7 @@ function TemplateDialog({
       template === undefined
         ? act([{ edit: 'addTemplate', ...parts }], `Add the template ${name}`)
         : act([{ edit: 'changeTemplate', template: template.id, ...parts }], `Change the template ${name}`)
-    if (done) close()
+    return done ? close() : undefined
   }
   return (
     <Dialog
@@ -130,11 +132,11 @@ function TemplateDialog({
           autoFocus
           maxLength={200}
           value={name}
-          onChange={(event) => setName(event.currentTarget.value)}
+          onChange={(event) => tell({ is: 'name', name: event.currentTarget.value })}
         />
       </label>
       <h3 className="ao-panel-title">{say('A new record starts with')}</h3>
-      <DraftValues base={base} table={table} values={values} change={setValues} />
+      <DraftValues base={base} table={table} values={values} change={(next) => tell({ is: 'values', values: next })} />
       {linked.map(({ key, field, values }) => {
         const target = targetOf(field)
         return target === undefined ? null : (
@@ -149,14 +151,14 @@ function TemplateDialog({
               <IconPress
                 icon="close"
                 says={say('Leave this record out')}
-                onPress={() => setLinked(linked.filter((one) => one.key !== key))}
+                onPress={() => tell({ is: 'leave out', key })}
               />
             </div>
             <DraftValues
               base={base}
               table={target}
               values={values}
-              change={(next) => setLinked(linked.map((one) => (one.key === key ? { ...one, values: next } : one)))}
+              change={(next) => tell({ is: 'linked values', key, values: next })}
             />
           </section>
         )
@@ -166,7 +168,7 @@ function TemplateDialog({
           className="ao-input"
           aria-label={say('Also add a linked record')}
           value=""
-          onChange={(event) => setLinked([...linked, { key: newId(), field: event.currentTarget.value, values: {} }])}
+          onChange={(event) => tell({ is: 'add linked', key: newId(), field: event.currentTarget.value })}
         >
           <option value="">{say('Also add a linked record')}</option>
           {links.map(({ id, name }) => (
