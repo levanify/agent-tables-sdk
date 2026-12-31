@@ -1,6 +1,6 @@
 /** For actions.test.ts: what each action takes and gives in the tea shop of stock.ts. */
 import { expect } from 'vitest'
-import type { ActionName } from './actions.ts'
+import type { ActionName } from './actions/index.ts'
 import type { Answer, Stock } from './stock.ts'
 
 export interface Example {

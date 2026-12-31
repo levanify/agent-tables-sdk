@@ -1,7 +1,7 @@
 import type { Bucket } from '@agent-kit/database'
 import { Layer, References } from 'effect'
-import type { MapTiles } from '../maps.ts'
 import type { FileLimits } from '../rules/files.ts'
+import type { MapTiles } from '../rules/maps.ts'
 import { AiFields } from './ai.ts'
 import { coreLayer } from './core.ts'
 import { Forms } from './forms.ts'
