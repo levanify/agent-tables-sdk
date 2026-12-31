@@ -31,13 +31,12 @@ export function remember(database: PromiseDatabase): PromiseDatabase {
 const isUntouched = (given: GivenDatabase): boolean =>
   needed.every((name) => given[name] === opened.get(given)?.as[name])
 
-/** Says at once what is missing, and not when somebody opens a base. */
-export function checkDatabase(given: GivenDatabase | undefined): void {
+/** What is wrong with what a program handed in. */
+export function problemWith(given: GivenDatabase | undefined): string | undefined {
   const missing = needed.filter((name) => typeof given?.[name] !== 'function')
-  if (missing.length > 0)
-    throw new Error(
-      `The \`database\` for Agent Tables has no ${missing.join(', ')}. Give it what \`openStore\` gives, or an object with all of ${needed.join(', ')}.`,
-    )
+  return missing.length === 0
+    ? undefined
+    : `The \`database\` for Agent Tables has no ${missing.join(', ')}. Give it what \`openStore\` gives, or an object with all of ${needed.join(', ')}.`
 }
 
 /** The connection is gone, or there was none. */
@@ -90,7 +89,10 @@ interface Turn {
   readonly failed: (error: unknown) => void
 }
 let parts = 0
-const notAsked = 'Agent Tables does not ask this of a database that a program made.'
+const notAsked = new QueryFailed({
+  code: '',
+  message: 'Agent Tables does not ask this of a database that a program made.',
+})
 const reasonIn = (cause: Cause.Cause<unknown>): unknown => {
   const error: unknown = Cause.squash(cause)
   return typeof error === 'object' && error !== null ? (thrown.get(error) ?? error) : error
@@ -135,14 +137,14 @@ function through(given: GivenDatabase): DatabaseService {
         // How it ended is looked at below, and a rejection that nobody watches ends the program.
         over.catch(() => undefined)
         // More than once if the program tries it again.
-        for (let turn = yield* Effect.promise(() => next.promise); turn !== undefined; ) {
+        for (let turn = yield* asked(() => next.promise); turn !== undefined; ) {
           next = Promise.withResolvers()
           const later: Later[] = [],
             exit = yield* Effect.exit(restore(Effect.provideService(work, Within, { sql: turn.sql, later })))
           done = { exit, later }
           if (Exit.isSuccess(exit)) turn.saved()
           else turn.failed(reasonIn(exit.cause))
-          turn = yield* Effect.promise(() => next.promise)
+          turn = yield* asked(() => next.promise)
         }
         // It is over only once it is saved.
         if (done === undefined || Exit.isSuccess(done.exit)) yield* asked(() => over)
@@ -160,7 +162,7 @@ function through(given: GivenDatabase): DatabaseService {
     })
   const all = <T extends object>(text: string, values?: readonly Value[]) => ask((sql) => sql.all<T>(text, values))
   const one = <T extends object>(text: string, values?: readonly Value[]) => ask((sql) => sql.one<T>(text, values))
-  const unused = Effect.die(new Error(notAsked))
+  const unused = Effect.die(notAsked)
   return {
     ...{ all, one, lock },
     run: (text, values) => ask((sql) => sql.run(text, values)),
@@ -169,7 +171,7 @@ function through(given: GivenDatabase): DatabaseService {
     rows: (schema) => {
       // Without the reason, which has in it what somebody wrote.
       const read = (row: unknown) =>
-        Effect.catch(Schema.decodeUnknownEffect(schema)(row), () =>
+        Effect.catchTag(Schema.decodeUnknownEffect(schema)(row), 'SchemaError', () =>
           Effect.die(new QueryFailed({ code: '', message: 'A row does not have the shape that this expects.' })),
         )
       return {
@@ -198,7 +200,7 @@ function through(given: GivenDatabase): DatabaseService {
       query: <T extends object>(text: string, values?: readonly Value[]) =>
         given.all<T>(text, values).then((rows) => ({ rows, count: rows.length })),
       transaction: (work, options) => given.transaction(work, options),
-      copy: () => Promise.reject(new Error(notAsked)),
+      copy: () => Promise.reject(notAsked),
       close: () => given.close(),
     },
   }

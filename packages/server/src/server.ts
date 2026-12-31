@@ -13,7 +13,7 @@ import type { MapTiles } from './rules/maps.ts'
 import { newToken } from './rules/tokens.ts'
 import { allOfTables } from './services/all.ts'
 import { askClaude, type ClaudeSettings } from './services/claude.ts'
-import { checkDatabase, type GivenDatabase, layerOfGiven } from './services/given-database.ts'
+import { type GivenDatabase, layerOfGiven, problemWith } from './services/given-database.ts'
 import { Going } from './services/going.ts'
 import { plainLog } from './services/log.ts'
 import type { Mail } from './services/mail.ts'
@@ -105,7 +105,8 @@ export function tablesLayer(
   settings: Settings,
   database: Layer.Layer<DatabaseLayer> = layerOfGiven(settings.database),
 ) {
-  checkDatabase(settings.database)
+  const problem = problemWith(settings.database)
+  if (problem !== undefined) throw new Error(problem)
   const { bucket, people, checkEvery, sendTo = [], fileLimits, mail, proxies = 0, maps, clock } = settings,
     { ai, aiPerDay, aiCredits, secret = newToken() } = settings,
     origin = new URL(settings.origin).origin
