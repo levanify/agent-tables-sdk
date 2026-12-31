@@ -1,4 +1,4 @@
-import { Database } from '@agent-kit/database/effect'
+import { Database, type DatabaseError } from '@agent-kit/database/effect'
 import { makeLanes } from '@agent-kit/product/effect'
 import { carryOut, type Due, hasScripts, idsFrom, type Script } from '@agent-tables/engine'
 import { Clock, Context, Deferred, Effect, Exit, Layer, Result } from 'effect'
@@ -40,17 +40,23 @@ export interface Begun {
 export class Runner extends Context.Service<
   Runner,
   {
+    /**
+     * Notes a run in the transaction of the change that sets it off, and gives its ID for `run`. If the server stops
+     * before it ran, `goOn` takes it up.
+     */
+    readonly note: (base: string, one: Due) => Effect.Effect<string, DatabaseError>
     /** Takes up the runs that waited when the server stopped. */
     readonly goOn: (settled: Effect.Effect<void>) => Effect.Effect<void, Fails>
     /**
      * Runs a workflow and saves what it did, what it still has to send and that it ran in one step, so a restart in
      * between neither loses nor repeats any of it. One with scripts goes on after this: `finished` waits for it. The
-     * claim is made in the transaction that notes the run, also of one that is left out.
+     * claim is made in the transaction that notes what it did, also of one that is left out. One that `note` knows is
+     * claimed by its ID.
      */
     readonly run: (
       base: string,
       one: Due,
-      more: { readonly settled: Effect.Effect<void>; readonly claim?: Claim },
+      more: { readonly settled: Effect.Effect<void>; readonly claim?: Claim; readonly noted?: string },
     ) => Effect.Effect<Begun, Fails>
   }
 >()('tables/Runner') {
@@ -70,6 +76,12 @@ export class Runner extends Context.Service<
         // The runs with scripts of each base, one after another.
         lanes = makeLanes<string>()
       let isClosed = false
+      const put = Effect.fnUntraced(function* (base: string, id: string, one: Due, started: number) {
+        yield* db.run('INSERT INTO script_runs VALUES ($1, $2, $3, $4, 0)', [id, base, JSON.stringify(one), started])
+      })
+      /** Takes a run that waits in the database. Only one can, also of several servers. */
+      const taken = (id: string): Claim =>
+        Effect.map(db.run('DELETE FROM script_runs WHERE id = $1', [id]), (count) => count > 0)
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           isClosed = true
@@ -155,7 +167,7 @@ export class Runner extends Context.Service<
         const due = fromJson(String(row.due)) as Due,
           { workflow, records } = due,
           started = Number(row.started),
-          claim = Effect.map(db.run('DELETE FROM script_runs WHERE id = $1', [id]), (count) => count > 0)
+          claim = taken(id)
         if (Number(row.tries) > mostStarts)
           return yield* changes.alone(base, () =>
             Effect.gen(function* () {
@@ -174,9 +186,9 @@ export class Runner extends Context.Service<
         }
       })
       /**
-       * Runs with scripts wait in the database and take turns, one base at a time. The scripts run in a thread of
-       * their own while the server goes on, and then the run starts over with what they gave. It sees the base as it
-       * is then. Nobody has to wait for it.
+       * Runs with scripts, and those that the server did not come to, wait in the database and take turns, one base at
+       * a time. The scripts run in a thread of their own while the server goes on, and then the run starts over with
+       * what they gave. It sees the base as it is then. Nobody has to wait for it.
        */
       const afterOthers = Effect.fnUntraced(function* (base: string, id: string, settled: Effect.Effect<void>) {
         const over = Deferred.makeUnsafe<void>()
@@ -192,6 +204,11 @@ export class Runner extends Context.Service<
       })
 
       return Runner.of({
+        note: Effect.fn('Runner.note')(function* (base, one) {
+          const id = newId('n_')
+          yield* put(base, id, one, yield* time.now)
+          return id
+        }),
         goOn: Effect.fnUntraced(function* (settled) {
           for (const { id, base } of yield* db.all('SELECT id, base FROM script_runs ORDER BY nr'))
             yield* afterOthers(String(base), String(id), settled)
@@ -199,11 +216,11 @@ export class Runner extends Context.Service<
         run: Effect.fn('Runner.run')(function* (
           base,
           one,
-          { settled, claim = Effect.succeed(true) },
+          { settled, noted, claim = noted === undefined ? Effect.succeed(true) : taken(noted) },
         ): Effect.fn.Return<Begun, Fails> {
           const { workflow, records } = one,
             started = yield* time.now,
-            id = newId('n_')
+            id = noted ?? newId('n_')
           /** Gives the problem as a value: as a failure it would take back the claim and the note with it. */
           const leaveOut = Effect.fnUntraced(function* (problem: string, isNoted: boolean) {
             if ((yield* claim) && isNoted)
@@ -225,17 +242,20 @@ export class Runner extends Context.Service<
           const take = Effect.gen(function* (): Effect.gen.Return<Begun, Fails> {
             const problem = yield* changes.alone(base, () =>
               Effect.gen(function* () {
-                const row = yield* db.one('SELECT count(*) AS count FROM script_runs WHERE base = $1', [base]),
+                // Those that came before it, if it waits there itself.
+                const row = yield* db.one(
+                    `SELECT count(*) AS count FROM script_runs WHERE base = $1
+                     AND NOT EXISTS (SELECT 1 FROM script_runs mine WHERE mine.id = $2 AND mine.nr <= script_runs.nr)`,
+                    [base, id],
+                  ),
                   waiting = Number(row?.count)
                 if (waiting >= mostScriptRuns)
                   return yield* leaveOut(
                     `${waiting} runs with scripts are waiting already, so this one was left out`,
                     true,
                   )
-                if (yield* claim)
-                  yield* db.run('INSERT INTO script_runs VALUES ($1, $2, $3, $4, 0)', [
-                    ...[id, base, JSON.stringify(one), started],
-                  ])
+                // One that is noted keeps its place, and is claimed when it is over.
+                if (noted === undefined && (yield* claim)) yield* put(base, id, one, started)
                 return undefined
               }),
             )

@@ -77,6 +77,11 @@ export interface Secrets {
     readonly allowed: boolean
   }[]
 }
+/** A run that a change set off, and its ID in the database. */
+interface Noted {
+  readonly one: Due
+  readonly noted: string
+}
 type Tried = Exclude<ReturnType<typeof tryOut>, { readonly refused: unknown }>
 
 /** Runs workflows after changes, at set times, for webhooks and by hand, and takes in forms. */
@@ -197,6 +202,9 @@ export class Automation extends Context.Service<
 
       /** What was sent, or a run with scripts, can be followed by something that is due. */
       const settled: Effect.Effect<void> = Effect.suspend(() => alarm.start)
+      /** Runs it now. Whoever asked may leave: once it is saved, what it sends is on its way. */
+      const runNow = (base: string, one: Due) =>
+        Effect.uninterruptible(Effect.tap(runner.run(base, one, { settled }), () => settled))
       const runSchedule = Effect.fnUntraced(function* (base: string, id: string): Effect.fn.Return<void, Fails> {
         const { base: now } = yield* bases.whole(base),
           workflow = now.workflows[id]
@@ -229,18 +237,20 @@ export class Automation extends Context.Service<
         if (isPlanned) yield* schedules.follow(base, after)
         const isReported = yield* hooks.note(base, change, before, after)
         // What a workflow writes sets off nothing, so two of them cannot keep each other going.
-        const found = isQuiet(change) || change.undoes !== undefined ? [] : due(before, after, change)
+        const found: Noted[] = []
+        if (!isQuiet(change) && change.undoes === undefined)
+          for (const one of due(before, after, change)) found.push({ one, noted: yield* runner.note(base, one) })
         return isPlanned || isReported || found.length > 0 ? found : undefined
       })
-      const follow = Effect.fnUntraced(function* (base: string, found: readonly Due[]) {
+      const follow = Effect.fnUntraced(function* (base: string, found: readonly Noted[]) {
         // Whoever made the change hears nothing of a run that was left out.
-        for (const one of found) yield* Effect.catchIf(runner.run(base, one, { settled }), isRefused, () => Effect.void)
+        for (const { one, noted } of found)
+          yield* Effect.catchIf(runner.run(base, one, { settled, noted }), isRefused, () => Effect.void)
         yield* found.length > 0 ? alarm.start : alarm.soon
       })
       changes.watch((base, change, before, after) =>
         Effect.map(note(base, change, before, after), (found) =>
-          // The change is saved, so its runs happen, also when whoever made it is gone.
-          found === undefined ? undefined : Effect.uninterruptible(follow(base, found)),
+          found === undefined ? undefined : follow(base, found),
         ),
       )
       // What was missed or still waits from before the server stopped.
@@ -331,8 +341,7 @@ export class Automation extends Context.Service<
             if (!passesAll(now, table, row, workflow.filter))
               return yield* refuse('invalid', `The record ${id} does not pass the rules of ${workflow.name}`)
           }
-          const run = yield* runner.run(base, { workflow, records: chosen }, { settled })
-          yield* alarm.start
+          const run = yield* runNow(base, { workflow, records: chosen })
           yield* run.finished
           const did = (yield* runs.list(base)).find(({ id }) => id === run.id)
           return did === undefined ? {} : open.limited ? withoutSteps(did) : did
@@ -384,8 +393,7 @@ export class Automation extends Context.Service<
         call: Effect.fn('Automation.call')(function* (base, id, data): Effect.fn.Return<void, Fails> {
           const workflow = (yield* bases.wholeOpen(base))?.base.workflows[id]
           if (workflow?.when !== 'webhook' || !workflow.on) return yield* refuse('not_there', 'This workflow is off')
-          yield* runner.run(base, { workflow, records: [], data }, { settled })
-          yield* alarm.start
+          yield* runNow(base, { workflow, records: [], data })
         }),
         setSecret: (actor, base, host, name, value) =>
           build(
