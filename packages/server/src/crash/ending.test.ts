@@ -105,15 +105,15 @@ test('a page goes on where it was after the server ended or was killed', async (
   expect([...heard, ...end.revisions()]).toEqual(Array.from({ length: revision - before }, (_, at) => before + 1 + at))
 })
 
-test('today a request that waits for somebody else is cut off, and nothing of it is left', async () => {
+test('a request that waits for somebody else hears that the server stops, and nothing of it is left', async () => {
   const base = await newBase(page),
     revision = await base.revision()
-  const answer = outcome(
-    page('POST', `${base.path}/syncs`, { name: 'Stock', csv: { url: `http://${far.host}/stock.csv`, minutes: 60 } }),
-  )
+  const answer = page('POST', `${base.path}/syncs`, {
+    ...{ name: 'Stock', csv: { url: `http://${far.host}/stock.csv`, minutes: 60 } },
+  })
   await expect.poll(far.waiting).toBe(1)
   const { code, took } = await program.stop()
-  expect([await answer, code]).toEqual(['cut off', 0])
+  expect([await answer, code]).toMatchObject([{ status: 503 }, 0])
   expect(took).toBeLessThan(8 * second)
   await program.again()
   expect(await base.revision()).toBe(revision)

@@ -81,12 +81,7 @@
         "allowedUnstableApis": [],
         "overrides": [
           {
-            "include": [
-              "packages/server/src/store.ts",
-              "app/src/main.ts",
-              "app/src/kept.ts",
-              "app/src/page-files.ts"
-            ],
+            "include": ["packages/server/src/store.ts", "app/src/main.ts", "app/src/kept.ts", "app/src/page-files.ts"],
             "options": {
               "diagnosticSeverity": {
                 "strictEffectProvide": "off",
