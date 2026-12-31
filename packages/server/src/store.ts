@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { type Database, openDatabase } from '@agent-kit/database'
 import { firstOldStep, oldSteps } from './data/old-tables.ts'
 import { mostInPart, steps, tables } from './data/tables.ts'
+import { remember } from './services/given-database.ts'
 
 export type { Database } from '@agent-kit/database'
 
@@ -47,4 +48,4 @@ export const openStore = ({ url, pool, sqliteFile }: StoreSettings): Promise<Dat
   openDatabase({
     ...{ url, pool, name: 'tables', migrations: steps },
     sqlite: { upgrade, tables, file: sqliteFile },
-  })
+  }).then(remember)
