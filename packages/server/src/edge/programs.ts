@@ -89,7 +89,7 @@ export const makeTables = <const Actions extends readonly Action<unknown>[]>(all
 export const tables = makeTables(actions)
 
 /** Text stays text. Anything else in a query is JSON, such as filter={"rules":[{"field":"Stage","test":"is","value":"Lead"}]}. */
-const inJson = Schema.decodeUnknownResult(Schema.UnknownFromJsonString)
+const inJson = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Unknown))
 const valueIn = (text: string): unknown => Result.getOrElse(inJson(text), () => text)
 const textFields = new Set([
   ...['base', 'table', 'view', 'search', 'by', 'change', 'workflow', 'record', 'field', 'find', 'replace'],

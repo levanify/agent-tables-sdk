@@ -47,7 +47,7 @@ export const outward = <A, E extends { readonly _tag: string }, R>(
   work: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, Exclude<E, Outage> | Elsewhere | Broken, R> =>
   Effect.flatMap(Effect.exit(work), (exit): Effect.Effect<A, Exclude<E, Outage> | Elsewhere | Broken> => {
-    if (Exit.isSuccess(exit)) return exit
+    if (Exit.isSuccess(exit)) return Effect.succeed(exit.value)
     const { cause } = exit
     // Who asked went away, or the server stops.
     if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt

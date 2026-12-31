@@ -2,7 +2,7 @@
 import type { Respond as OfAccess } from '@agent-access/client/effect'
 import { type Ask, type Refusal, type Respond, type Route, route } from '@agent-kit/product/effect'
 import { explain, loosely, strictly } from '@agent-tables/engine/schema'
-import { Context, Effect, Result, type Schema, type SchemaIssue, Stream } from 'effect'
+import { Context, Effect, Result, Schema, type SchemaIssue, Stream } from 'effect'
 import { Asked, outward } from '../actions/action.ts'
 import { type Fails, Invalid, refuse, TooLarge } from '../data/refusals.ts'
 
@@ -71,7 +71,7 @@ export const checked = <T>(
   Result.isSuccess(read)
     ? Effect.succeed(read.success)
     : refuse('invalid', explain(read.failure)[0]?.message ?? 'Check what you sent')
-const inJson = Schema.decodeUnknownEffect(Schema.UnknownFromJsonString)
+const inJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
 export const parsed = (text: string): Effect.Effect<unknown, Invalid> => Effect.mapError(inJson(text), () => notJson)
 export const sentJson = Effect.flatMap(Sent, ({ text }) => parsed(text))
 /** Fields that are not known are left out. */

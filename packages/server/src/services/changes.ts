@@ -34,13 +34,13 @@ import {
   withSameRules,
 } from '../rules/changes.ts'
 import { notAdded } from '../rules/files.ts'
-import { moment } from '../rules/moments.ts'
 import { type Actor, connectionOf } from '../rules/people.ts'
 import { newId } from '../rules/tokens.ts'
 import { type News, newsOf, type Saved, seenBy } from '../rules/told.ts'
 import { Bases, mayNotPublish, notAll, type OpenBase } from './bases.ts'
 import { Crowd } from './crowd.ts'
 import { Files } from './files.ts'
+import { moment } from './moment.ts'
 import { changeIn, type Held, OpenBases } from './open-bases.ts'
 import { type Gone, type Reader, Trail } from './trail.ts'
 import { Turns } from './turns.ts'
@@ -230,25 +230,19 @@ export class Changes extends Context.Service<
         saved: Saved[],
       ) {
         const thens: Then[] = []
-        const done = yield* turns.take(
+        const tellAll = Effect.gen(function* () {
+          for (const one of saved) {
+            kept.keep(base, { base: one.after, revision: one.change.revision })
+            const news = newsOf((person, role) => bases.sight(base, person, role), one)
+            yield* tell(base, { kind: 'changed', news })
+          }
+        })
+        return yield* turns.follow(
           base,
-          Effect.gen(function* () {
-            const done = yield* turns.transaction(
-              base,
-              work({ write: (author, said, make) => save(base, author, said, make, saved, thens) }),
-            )
-            for (const one of saved) {
-              kept.keep(base, { base: one.after, revision: one.change.revision })
-              yield* tell(base, {
-                kind: 'changed',
-                news: newsOf((person, role) => bases.sight(base, person, role), one),
-              })
-            }
-            return done
-          }),
+          work({ write: (author, said, make) => save(base, author, said, make, saved, thens) }),
+          tellAll,
+          Effect.suspend(() => Effect.forEach(thens, (then) => then, { discard: true })),
         )
-        for (const then of thens) yield* then
-        return done
       })
       const alone = <A, E, R>(base: string, work: (turn: Turn) => Effect.Effect<A, E, R>) => turn(base, work, [])
 

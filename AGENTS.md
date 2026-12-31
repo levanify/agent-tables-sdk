@@ -11,7 +11,8 @@ FAST_CHECK_RUNS=5000 pnpm vitest run packages/engine/src/properties.test.ts  # m
 ```
 
 You need the Node version in `.node-version`. Three packages build on each other: `engine` is pure and runs everywhere,
-`react` is the editor, `server` keeps bases, people and agents in Postgres. `app` puts them together.
+`react` is the editor, `server` keeps bases, people and agents in Postgres. `app` puts them together. All of it is built
+with Effect 4: how, is in `docs/effect.md` and `standard/effect.md` of agent-kit, and `pnpm standard` names what does not fit.
 
 ## Where things go
 
@@ -68,17 +69,19 @@ You need the Node version in `.node-version`. Three packages build on each other
 | An edit | `packages/engine/src/edits`, listed in `packages/engine/src/edits/all.ts` |
 | A function for formulas | `packages/engine/src/functions` |
 | Something an agent or a program can do | `packages/server/src/actions/`, by what it is about. MCP, HTTP and OpenAPI are made from that list |
-| Something only a person can do in the browser | `packages/server/src/http.ts`, `form-routes.ts` for forms, `share-routes.ts` for links |
-| Who may do what | `bases.ts` with `people.ts` in the server. What of a base they see: `sight.ts` and `access.ts` in the engine |
-| Whether somebody may share or sync from a base | `packages/server/src/passing-on.ts` |
-| Something people are told about | `packages/engine/src/inbox.ts` and `packages/server/src/news.ts` |
-| What is stored | a new step at the end of `steps` in `packages/server/src/store.ts` |
-| The panel beside a chat | `packages/server/src/panel.ts` |
+| Something only a person can do in the browser | `packages/server/src/edge/page-routes.ts`, and `open-routes.ts` for forms and links without an account |
+| Who may do what | `services/bases.ts` with `rules/people.ts` in the server. What of a base they see: `sight.ts` and `access.ts` in the engine |
+| Whether somebody may share or sync from a base | `packages/server/src/services/passing-on.ts` |
+| Something people are told about | `packages/engine/src/inbox.ts` and `packages/server/src/rules/news.ts` |
+| What is stored | a new step at the end of `steps` in `packages/server/src/data/tables.ts` |
+| Work beside the requests, such as sends, schedules and syncs | `packages/server/src/services`, listed in `all.ts` in the order in which they start |
+| Why something is refused | `packages/server/src/data/refusals.ts`: each reason with its status |
+| The panel beside a chat | `packages/server/src/edge/panel.ts` |
 | A view | `packages/react/src/editor/views` |
 | A page | `app/src/page` |
 | A language | `packages/react/src/words`, with its name in `languages.ts`. The texts to translate are in `en.json` there |
 | An extension that comes with the app | `app/src/extensions`, with only what [docs/extensions.md](docs/extensions.md) names |
-| A setting | `app/src/main.ts`, `compose.yaml` and the README |
+| A setting | `app/src/settings.ts`, `compose.yaml` and the README |
 
 ## Rules
 
@@ -90,7 +93,7 @@ Tests named without a folder are in `packages/server/src`.
 | No `useEffect`. Load data through `app/src/page/resource.ts`, and act in the event that asks for it | lint |
 | Only `store.ts` opens the database, and each table is written in one file | lint, `store.test.ts` |
 | Everything stored belongs to a base, and a base to its organization. Strangers see and change nothing | `store.test.ts`, `actions.test.ts`, `endpoints.test.ts` |
-| A released step of `store.ts` never changes, `oldSteps` for SQLite included, and a file of 0.8 keeps everything. Add the hash of a new step | `store.test.ts` |
+| A released step of `data/tables.ts` never changes, those of `data/old-tables.ts` for SQLite included, and a file of 0.8 keeps everything. Add the hash of a new step | `store.test.ts` |
 | Every edit has an example that fits its input. The same edit gives the same base everywhere, IDs included, and undo gives back the base from before | `engine.test.ts` and `properties.test.ts` in the engine |
 | Every action has an example. It runs over MCP and HTTP, for each role, for strangers and twice | types, `actions.test.ts` |
 | Every other address has an example that runs for each role, for strangers and without signing in | `endpoints.test.ts` |
@@ -106,15 +109,24 @@ These need judgment:
 
 - A base is one tree that is never changed in place, and it changes only through edits. A change is a list of places with
   their new values. That makes undo, history and clashes work for every edit without code of its own.
-- A refusal is a value (`Refusal`) with a reason that a person can act on. Exceptions are for bugs, and nobody outside sees
-  their text.
+- A refusal has a reason that a person can act on. In the engine it is a value (`Refusal`), because the page needs it at
+  once. In the server it is an error of `data/refusals.ts`, and `orRefuse` makes one of the other. Whatever is a mistake of
+  ours is a defect, and nobody outside sees its text.
+- **A failure takes back the whole transaction.** What has to stay although the request is refused, such as a counted try,
+  the note of a run that failed or that this person was here, is written after it (`services/turn-for.ts`), or the refusal
+  stays a value until the transaction is over (`data/as-values.ts`).
 - What is written because of what was read, such as a limit, a revision or the last owner, is one turn of its base:
-  `bases.alone`, or `turns.save` below it. In it, use only the `sql` it gives, and do not wait for AI, a person or another
-  server. What a turn sets off runs after it, and `Going` waits for that when the server stops.
+  `changes.alone`, or `turns.save` below it. Every query inside is part of it by itself. Do not wait there for AI, a person
+  or another server. What a turn sets off runs after it, and `Going` waits for that when the server stops.
 - Only one server works on a database. Open bases, live pages, limits on tries and what is on its way are in its memory.
 - `bases.open` gives a base as its person sees it. Read the whole base only for work that nobody gets to see.
-- Who somebody is comes from `People` of `@agent-access/client`, and nothing here has accounts. `crowd.ts` keeps what was
+- Who somebody is comes from `People` of `@agent-access/client`, and nothing here has accounts. `services/crowd.ts` keeps what was
   last heard of everybody else, for what runs when nobody asks. Hiding a button is not a check.
+- Shared state of the editor is a model with a pure `update` in `packages/react/src`, run by `program.ts`. Edits that the server
+  does not have yet are in `live-state.ts`, and `live-base.ts` sends them. Read their tests before you change either.
+- The engine reads the clock in one place, `packages/engine/src/clock.ts`, because NOW() and "today" are needed deep inside what
+  about 300 places call. That is not work left over. New code gets the time as a value where it can. `excel.ts` and `zip.ts`
+  are effects among plain functions, because browsers unpack only in streams.
 - What a person can do on the page, an agent can do too. Only giving people access, deleting a base, signing in and
   connecting agents stay on the page. An agent acts as its person, never with more rights, and its changes carry its name.
 - A public form shows and takes only its own questions, and a public link shows what `flatView` gives. Workflows and change

@@ -1247,7 +1247,7 @@
       "packages/server/src/files.test.ts: files go to a bucket if one is set, and edits do not"
     ],
     "@agent-tables/server claude": [
-      "packages/server/src/ai.test.ts: asks once, for JSON of the given shape and without tools"
+      "packages/server/src/claude.test.ts: asks once, for JSON of the given shape and without tools"
     ],
     "@agent-tables/server createTables": [
       "packages/server/src/guard.test.ts: a large body is not taken in from somebody unknown"

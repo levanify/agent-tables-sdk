@@ -51,7 +51,8 @@ test('every tool, address, panel, function and command is in the catalogue', asy
 test('every package has the version that the changelog begins with', () => {
   const root = resolve(import.meta.dirname, '../..'),
     read = (path: string) => readFileSync(join(root, path), 'utf8')
-  const [, version] = /^# (\d+\.\d+\.\d+)\n/.exec(read('CHANGELOG.md')) ?? []
+  // What is not released yet stands above it.
+  const [, version] = /^(?:# Unreleased\n(?:(?!# ).*\n)*)?# (\d+\.\d+\.\d+)\n/.exec(read('CHANGELOG.md')) ?? []
   for (const path of ['.', 'app', 'packages/engine', 'packages/react', 'packages/server'])
     expect([path, JSON.parse(read(join(path, 'package.json'))).version]).toEqual([path, version])
 })

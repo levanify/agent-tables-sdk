@@ -1,7 +1,7 @@
 /** What is noted of a run. */
 import type { Ran } from '@agent-tables/engine'
-import type { Noted } from '../data/work.ts'
 import { momentOf } from './moments.ts'
+import type { Noted } from './work.ts'
 
 /** `sends` has the place of a step once for each message of it. */
 export const notesOf = (steps: readonly Ran[], sends: readonly number[]): readonly Noted[] =>

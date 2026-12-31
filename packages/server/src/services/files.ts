@@ -23,8 +23,9 @@ import { Clock, Context, Effect, Layer } from 'effect'
 import { orRefuse, type Refused, refuse, type TooLarge } from '../data/refusals.ts'
 import { fromJson } from '../data/stored.ts'
 import { type FileLimits, type Kept, notAdded, usualLimits } from '../rules/files.ts'
-import { moment, momentOf } from '../rules/moments.ts'
+import { momentOf } from '../rules/moments.ts'
 import { newId } from '../rules/tokens.ts'
+import { moment } from './moment.ts'
 import { Turns } from './turns.ts'
 
 /** How long a file may wait to be put in a record or a comment. After that nobody can have it any more. */

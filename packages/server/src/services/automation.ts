@@ -27,13 +27,14 @@ import {
 } from '@agent-tables/engine'
 import { explain, strictly } from '@agent-tables/engine/schema'
 import { Clock, Context, Effect, Layer, Result } from 'effect'
-import { type Fails, isRefused, orRefuse, type Refused, refuse } from '../data/refusals.ts'
-import type { ConnectionInput, HookInput } from '../data/work.ts'
+import { orNo, unlessNo } from '../data/as-values.ts'
+import { type Fails, isRefused, orRefuse, refuse } from '../data/refusals.ts'
 import { momentOf } from '../rules/moments.ts'
 import type { Actor } from '../rules/people.ts'
 import { isQuiet } from '../rules/quiet.ts'
 import { notAllowed } from '../rules/sending.ts'
 import { newId } from '../rules/tokens.ts'
+import type { ConnectionInput, HookInput } from '../rules/work.ts'
 import { type Alarm, makeAlarm } from './alarm.ts'
 import { Bases, notAll, type OpenBase } from './bases.ts'
 import { ChangeHooks, type ListedHook } from './change-hooks.ts'
@@ -238,7 +239,8 @@ export class Automation extends Context.Service<
       })
       changes.watch((base, change, before, after) =>
         Effect.map(note(base, change, before, after), (found) =>
-          found === undefined ? undefined : follow(base, found),
+          // The change is saved, so its runs happen, also when whoever made it is gone.
+          found === undefined ? undefined : Effect.uninterruptible(follow(base, found)),
         ),
       )
       // What was missed or still waits from before the server stopped.
@@ -280,14 +282,7 @@ export class Automation extends Context.Service<
        * as a value, because a failure would also take back what was noted of who asked.
        */
       const build = <A>(actor: Actor, base: string, change: (open: OpenBase) => Effect.Effect<A, Fails>) =>
-        changes
-          .alone(base, () =>
-            Effect.flatMap(openToBuild(actor, base), change).pipe(
-              Effect.map((done): Result.Result<A, Refused> => Result.succeed(done)),
-              Effect.catchIf(isRefused, (no) => Effect.succeed(Result.fail(no))),
-            ),
-          )
-          .pipe(Effect.flatMap(Effect.fromResult))
+        changes.alone(base, () => orNo(Effect.flatMap(openToBuild(actor, base), change))).pipe(Effect.flatMap(unlessNo))
       const secrets = Effect.fn('Automation.secrets')(function* (
         actor: Actor,
         base: string,
