@@ -1,3 +1,6 @@
+import { Effect, Fiber, Layer } from 'effect'
+import { Time } from './services/time.ts'
+
 /** The time, and a way to be woken later. Tests bring one of their own. */
 export interface Clock {
   readonly now: () => number
@@ -18,3 +21,22 @@ export const realClock: Clock = {
     return () => clearTimeout(timer)
   },
 }
+/** The time by a clock that tests bring. What it wakes ends with the server at the latest. */
+export const timeBy = ({ now, lookEvery, after }: Clock) =>
+  Layer.effect(
+    Time,
+    Effect.gen(function* () {
+      const scope = yield* Effect.scope,
+        run = Effect.runPromiseWith(yield* Effect.context<never>())
+      return Time.of({
+        ...{ now: Effect.sync(now), lookEvery },
+        after: (milliseconds, work) =>
+          Effect.sync(() => {
+            const callOff = after(milliseconds, () =>
+              run(Effect.asVoid(Effect.flatMap(Effect.forkIn(work, scope), Fiber.await))),
+            )
+            return Effect.sync(callOff)
+          }),
+      })
+    }),
+  )

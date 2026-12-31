@@ -5,11 +5,13 @@
  */
 import { AccessError } from '@agent-access/client'
 import { AccessRefused, AccessUnreachable } from '@agent-access/client/effect'
-import type { LiveEvent, Refusal } from '@agent-tables/engine'
-import { Context, Effect, Layer, type ManagedRuntime, Queue, type Scope, Stream } from 'effect'
+import type { Transaction } from '@agent-kit/database'
+import { Database } from '@agent-kit/database/effect'
+import { type Answers as FormAnswers, type LiveEvent, type OpenForm, type Refusal, refuse } from '@agent-tables/engine'
+import { Context, Effect, Layer, Queue, Result, type Scope, Stream } from 'effect'
 import type { AiFields as OldAiFields } from './ai.ts'
 import type { Automation as OldAutomation } from './automation.ts'
-import { type Fails, orRefuse } from './data/refusals.ts'
+import { type Fails, isRefused, orRefuse } from './data/refusals.ts'
 import type { Door, Forms as OldForms } from './forms.ts'
 import type { Inbox as OldInbox } from './inbox.ts'
 import type { Rooms as OldRooms } from './live.ts'
@@ -40,7 +42,17 @@ export class Automation extends Context.Service<
       )
     | ('setSecret' | 'secrets' | 'reach' | 'setConnection' | 'removeConnection')
     | ('addChangeHook' | 'changeHooks' | 'removeChangeHook')
-  >
+  > & {
+    /** The form for people without an account, unless it is closed. */
+    readonly form: (base: string, id: string) => Effect.Effect<OpenForm, Fails>
+    /** `refuses` is asked in the transaction that saves the answer, once it is sure that the form is still open. */
+    readonly submit: (
+      base: string,
+      id: string,
+      answers: FormAnswers,
+      refuses: (open: OpenForm) => Effect.Effect<void, Fails>,
+    ) => Effect.Effect<void, Fails>
+  }
 >()('tables/Automation') {}
 export class Inbox extends Context.Service<
   Inbox,
@@ -100,69 +112,86 @@ const asked = <A>(work: () => Promise<A>): Effect.Effect<A, Fails> =>
             : new AccessRefused({ code: error.code, message: error.message }),
         ),
   )
-interface Old {
-  readonly automation: OldAutomation
-  readonly inbox: OldInbox
-  readonly forms: OldForms
-  readonly syncs: OldSyncs
-  readonly links: OldViewLinks
-  readonly aiFields: OldAiFields
-  readonly rooms: OldRooms
-}
-/** Lets the edges use the old classes as services. `runtime` is for the one callback that goes the other way. */
-export function fromOld<R>(old: Old, runtime: ManagedRuntime.ManagedRuntime<R, never>) {
-  const effects = <S extends object>(one: object): S =>
-    new Proxy(one, {
-      get: (target, name) => {
-        const part = Reflect.get(target, name, target)
-        return typeof part !== 'function'
-          ? part
-          : (...given: readonly unknown[]) =>
-              Effect.flatMap(
-                asked(async () => part.apply(target, given)),
-                (done) => orRefuse(done),
-              )
-      },
-    }) as S
-  const pick = ({ open, unlock, setPassword, passwords, search, addFile, submit, mostInFile }: Forms['Service']) => ({
-    ...{ open, unlock, setPassword, passwords, search, addFile, submit, mostInFile },
-  })
-  return Layer.mergeAll(
-    Layer.succeed(Automation, effects<Automation['Service']>(old.automation)),
-    Layer.succeed(Inbox, effects<Inbox['Service']>(old.inbox)),
-    Layer.succeed(Syncs, effects<Syncs['Service']>(old.syncs)),
-    Layer.succeed(ViewLinks, effects<ViewLinks['Service']>(old.links)),
-    Layer.succeed(AiFields, effects<AiFields['Service']>(old.aiFields)),
-    Layer.succeed(Forms, {
-      ...pick(effects<Forms['Service']>(old.forms)),
-      ...{
-        startUpload: (door: Door, field: string, length: number | undefined, visitor: string) =>
-          Effect.acquireRelease(
+const effects = <S extends object>(one: object): S =>
+  new Proxy(one, {
+    get: (target, name) => {
+      const part = Reflect.get(target, name, target)
+      return typeof part !== 'function'
+        ? part
+        : (...given: readonly unknown[]) =>
             Effect.flatMap(
-              asked(() => old.forms.startUpload(door, field, length, visitor)),
+              asked(async () => part.apply(target, given)),
               (done) => orRefuse(done),
+            )
+    },
+  }) as S
+/** Work that calls back gets a database that promises share, so that both are in one transaction. */
+export const automationFrom = (old: OldAutomation) =>
+  Layer.effect(
+    Automation,
+    Effect.map(Database, (db) => {
+      const { form, ...rest } = pick(effects<Automation['Service']>(old))
+      return {
+        ...rest,
+        form,
+        submit: (base, id, answers, refuses) =>
+          Effect.flatMap(
+            asked(() =>
+              old.submit(base, id, answers, async (sql, open) => {
+                const no = await Effect.runPromise(Effect.result(db.join(sql as Transaction, refuses(open))))
+                if (Result.isSuccess(no)) return undefined
+                if (isRefused(no.failure)) return refuse(no.failure.code as Refusal['refused'], no.failure.message)
+                throw no.failure
+              }),
             ),
-            (done) => Effect.sync(done),
-          ).pipe(Effect.asVoid),
-      },
-    }),
-    Layer.succeed(Rooms, {
-      signedOut: (session) => Effect.sync(() => old.rooms.signedOut(session)),
-      join: (who, actor, base, after) =>
-        Stream.callback<LiveEvent>((queue) =>
-          Effect.acquireRelease(
-            Effect.promise(() =>
-              old.rooms.join(
-                { session: who.session, now: () => runtime.runPromise(who.now) },
-                ...([actor as never, base, after] as const),
-                (event) => {
-                  Queue.offerUnsafe(queue, event)
-                },
-              ),
-            ),
-            (leave) => Effect.sync(leave),
+            (done) => (done === undefined ? Effect.void : Effect.asVoid(orRefuse(done))),
           ),
-        ).pipe(Stream.takeUntil(({ kind }) => kind === 'closed')),
+      }
     }),
   )
+/** A proxy cannot be spread, so each part is named. */
+const pick = (one: Automation['Service']): Omit<Automation['Service'], 'submit'> => ({
+  ...{ sendTo: one.sendTo, canMail: one.canMail, readFrom: one.readFrom, runs: one.runs, press: one.press },
+  ...{ tryOut: one.tryOut, runScripts: one.runScripts, makeWebhook: one.makeWebhook, opens: one.opens },
+  ...{ call: one.call, setSecret: one.setSecret, secrets: one.secrets, reach: one.reach },
+  ...{ setConnection: one.setConnection, removeConnection: one.removeConnection, form: one.form },
+  ...{ addChangeHook: one.addChangeHook, changeHooks: one.changeHooks, removeChangeHook: one.removeChangeHook },
+})
+export const inboxFrom = (old: OldInbox) => Layer.succeed(Inbox, effects<Inbox['Service']>(old))
+export const syncsFrom = (old: OldSyncs) => Layer.succeed(Syncs, effects<Syncs['Service']>(old))
+export const viewLinksFrom = (old: OldViewLinks) => Layer.succeed(ViewLinks, effects<ViewLinks['Service']>(old))
+export const aiFieldsFrom = (old: OldAiFields) => Layer.succeed(AiFields, effects<AiFields['Service']>(old))
+export function formsFrom(old: OldForms) {
+  const one = effects<Forms['Service']>(old)
+  return Layer.succeed(Forms, {
+    ...{ open: one.open, unlock: one.unlock, setPassword: one.setPassword, passwords: one.passwords },
+    ...{ search: one.search, addFile: one.addFile, submit: one.submit, mostInFile: old.mostInFile },
+    startUpload: (door, field, length, visitor) =>
+      Effect.acquireRelease(
+        Effect.flatMap(
+          asked(() => old.startUpload(door, field, length, visitor)),
+          (done) => orRefuse(done),
+        ),
+        (done) => Effect.sync(done),
+      ).pipe(Effect.asVoid),
+  })
 }
+export const roomsFrom = (old: OldRooms) =>
+  Layer.succeed(Rooms, {
+    signedOut: (session) => Effect.sync(() => old.signedOut(session)),
+    join: (who, actor, base, after) =>
+      Stream.callback<LiveEvent, Fails>((queue) =>
+        Effect.acquireRelease(
+          asked(() =>
+            old.join(
+              { session: who.session, now: () => Effect.runPromise(who.now) },
+              ...([actor, base, after] as const),
+              (event) => {
+                Queue.offerUnsafe(queue, event)
+              },
+            ),
+          ),
+          (leave) => Effect.sync(leave),
+        ),
+      ).pipe(Stream.takeUntil(({ kind }) => kind === 'closed')),
+  })

@@ -6,7 +6,7 @@ import { Layer, ManagedRuntime } from 'effect'
 import { AiFields } from './ai.ts'
 import type { Ai } from './asks.ts'
 import { Automation } from './automation.ts'
-import { type Clock, realClock } from './clock.ts'
+import { type Clock, realClock, timeBy } from './clock.ts'
 import type { FileLimits } from './files.ts'
 import { Forms } from './forms.ts'
 import { Going } from './going.ts'
@@ -18,6 +18,8 @@ import type { MapTiles } from './maps.ts'
 import { oldCore } from './old-core.ts'
 import { newToken } from './rules/tokens.ts'
 import { coreLayer } from './services/core.ts'
+import { Going as GoingOn } from './services/going.ts'
+import { Time } from './services/time.ts'
 import { Syncs } from './syncs.ts'
 import { ViewLinks } from './view-links.ts'
 
@@ -96,7 +98,12 @@ export function tablesOn(database: Layer.Layer<DatabaseLayer>, settings: Setting
     clock = realClock,
   } = settings
   const runtime = ManagedRuntime.make(
-    coreLayer({ bucket, limits: fileLimits }).pipe(Layer.provideMerge(Layer.mergeAll(database, layerFrom(people)))),
+    coreLayer({ bucket, limits: fileLimits }).pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(database, layerFrom(people), settings.clock === undefined ? Time.layer : timeBy(settings.clock)),
+      ),
+      Layer.provideMerge(GoingOn.layer),
+    ),
   )
   const { turns, crowd, files, bases } = oldCore(runtime, fileLimits)
   const going = new Going(),
