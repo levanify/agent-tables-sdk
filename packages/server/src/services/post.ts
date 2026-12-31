@@ -13,7 +13,7 @@ const longestSend = '10 seconds',
 class NoAnswer extends Schema.TaggedError<NoAnswer, { readonly brand: unique symbol }>()('NoAnswer', {}) {}
 /** Nobody reads what else is in it, and whether that can be said does not matter. */
 const letGo = (cancel: () => Promise<void> | undefined) =>
-  Effect.tryPromise({ try: async () => cancel(), catch: () => new NoAnswer() }).pipe(
+  Effect.tryPromise({ try: () => cancel() ?? Promise.resolve(), catch: () => new NoAnswer() }).pipe(
     Effect.catchTag('NoAnswer', () => Effect.void),
   )
 /** Reads part after part, until `goesOn` says that it is enough or the answer ends. */
