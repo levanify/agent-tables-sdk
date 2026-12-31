@@ -1,6 +1,6 @@
 import { inOrder } from '@agent-tables/engine'
 import { describe, expect, test } from 'vitest'
-import { minute, type Server, second, setUp } from './share-setup.ts'
+import { minute, type Server, second, setUp } from './share-setup.testing.ts'
 import { deal, report, status } from './syncs.testing.ts'
 
 describe('what a synced table sets off', () => {

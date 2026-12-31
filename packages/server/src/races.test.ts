@@ -1,7 +1,7 @@
 /** Things that happen at the same moment. On a Postgres server they really do, over several connections. */
 import type { RawEdit } from '@agent-tables/engine'
 import { expect, test } from 'vitest'
-import { setUp } from './share-setup.ts'
+import { setUp } from './share-setup.testing.ts'
 
 const json = { 'Content-Type': 'application/json' }
 const add = (Name: string): RawEdit => ({ edit: 'addRecords', table: 'People', records: [{ values: { Name } }] })

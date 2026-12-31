@@ -2,7 +2,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { recordsOf } from '@agent-tables/engine'
 import { describe, expect, test } from 'vitest'
-import { minute, setUp } from './share-setup.ts'
+import { minute, setUp } from './share-setup.testing.ts'
 import { status } from './syncs.testing.ts'
 import { closing } from './test-server.ts'
 

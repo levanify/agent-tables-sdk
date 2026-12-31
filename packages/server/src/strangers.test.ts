@@ -1,6 +1,6 @@
 import type { RawEdit } from '@agent-tables/engine'
 import { expect, test } from 'vitest'
-import { type Server, setUp } from './share-setup.ts'
+import { type Server, setUp } from './share-setup.testing.ts'
 
 const table = 'People'
 /** People has a view with a public link that shows Ada and not Bob, and an open form with a password. */

@@ -27,20 +27,26 @@ with Effect 4: how, is in `docs/effect.md` and `standard/effect.md` of agent-kit
 | `packages/server/src/rules/` | rules | who asks, what a file is, what may be in a change |
 | `packages/server/src/services/` | services | bases with their changes, people and files, and the work that goes on beside them |
 | `packages/server/src/actions/` | actions | what people and agents can do |
-| `packages/server/src/index.ts` | runtime | the published server with promises |
+| `packages/server/src/index.ts` | index | what others use of the server, with promises |
+| `packages/server/src/effect.ts` | index | the same for programs with Effect |
+| `packages/server/src/server.ts` | runtime | the whole server: its services in one runtime |
 | `packages/server/src/store.ts` | start | opens the database |
 | `packages/server/src/crash/` | tests | what survives a stop in the middle |
 | `packages/server/src/stock.ts` | tests | what the tests share |
 | `packages/server/src/crew.ts` | tests | what the tests share |
 | `packages/server/src/test-server.ts` | tests | what the tests share |
 | `packages/server/src/action-examples.ts` | tests | what the tests share |
-| `packages/server/src/` | edge | the actions over HTTP and MCP, the live connection and the pages for people without an account |
+| `packages/server/src/edge/` | edge | the actions over HTTP and MCP, the live connection and the pages for people without an account |
 | `packages/server/panel/` | pages | the small page inside a chat |
 | `packages/react/src/index.ts` | index | what others use of the editor |
 | `packages/react/src/` | pages | the editor of a base, and its live connection |
 | `packages/react/scripts/` | script | words in other languages, and the map of the world |
+| `app/src/running.ts` | tests | the app as a program of its own, for tests |
+| `app/src/settings.ts` | settings | all settings, from the environment |
 | `app/src/main.ts` | start | the server of its own |
-| `app/src/running.ts` | start | listening, and the end |
+| `app/src/kept.ts` | start | the keys that it makes for itself once |
+| `app/src/last-answers.ts` | start | what becomes of requests when it stops |
+| `app/src/page-files.ts` | start | the page as it was built |
 | `app/src/page/` | pages | the page of the app |
 | `app/src/extensions/` | pages | what an extension brings |
 | `app/vite.config.ts` | script | how the page is built |
@@ -60,6 +66,7 @@ with Effect 4: how, is in `docs/effect.md` and `standard/effect.md` of agent-kit
 | edge | MCP, HTTP and commands: takes a call and gives it to an action | edge, actions, data, settings, views, client |
 | pages | what runs in a browser | pages, client, rules, data |
 | script | tools for the people and agents who work here | everything |
+| settings | what the program is told from outside, read once with Config | settings, data |
 
 <!-- /map -->
 
