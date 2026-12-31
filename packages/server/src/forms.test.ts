@@ -1,19 +1,14 @@
 import type { RawEdit } from '@agent-tables/engine'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import { serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
 /** Ann's base with an open form, and the ways to edit it and to send the form without an account. */
 async function asking(form: object) {
   const team = crew(origin),
     { cookie } = team.join('Ann'),
-    { app, close } = createTables({ people: team.people, database: ':memory:', origin })
-  closing.push(close)
+    { app } = await serve({ people: team.people, origin })
   let turn = 0
   const send = async (method: string, path: string, body?: unknown, as = '') => {
     const response = await app.request(path, {

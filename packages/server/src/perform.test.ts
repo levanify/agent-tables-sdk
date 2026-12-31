@@ -1,5 +1,5 @@
 /** What Agent Access hears of the calls that do not work, and what the caller hears. */
-import { afterAll, beforeAll, expect, test, vi } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 import { perform } from './action.ts'
 import { actions } from './actions.ts'
 import { crew } from './crew.ts'
@@ -12,7 +12,6 @@ let room: Awaited<ReturnType<typeof stockroom>>
 beforeAll(async () => {
   room = await stockroom()
 })
-afterAll(() => room.end())
 
 test('Agent Access hears of a call that was refused, with its trace and nothing that somebody wrote', async () => {
   const { stock, team } = room,
@@ -113,14 +112,14 @@ test('an old revision cannot write over what somebody else did since', async () 
     here = await room.copy(),
     edits = [{ edit: 'setValues', table: 'Teas', records: [{ id: 'r_sencha', values: { Left: 9 } }] }],
     asked = { base: stock.base, revision: 1, says: 'Count', edits }
-  const before = here.contents()
+  const before = await here.contents()
   // Ben counted since revision 1. Not even he may, because another chat of his may have done it.
   for (const token of [team.agent(ann), here.agent])
     expect(await here.tool(token, 'edit_base', asked)).toMatchObject({
       isError: true,
       structuredContent: { refused: 'changed_since' },
     })
-  expect(here.contents()).toEqual(before)
+  expect(await here.contents()).toEqual(before)
   const other = [{ edit: 'setValues', table: 'Teas', records: [{ id: 'r_assam', values: { Left: 9 } }] }]
   expect(await here.tool(here.agent, 'edit_base', { ...asked, edits: other })).toMatchObject({
     structuredContent: { revision: stock.revision + 1 },

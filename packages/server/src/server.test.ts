@@ -1,26 +1,24 @@
-import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import type { LiveEvent, RawEdit } from '@agent-tables/engine'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import type { Database } from './store.ts'
+import { closing, newStore, serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
-function start(database = ':memory:', sendTo: readonly string[] = [], team = crew(origin)) {
-  const tables = createTables({ people: team.people, database, origin, sendTo })
-  closing.push(tables.close)
+interface Start {
+  readonly database?: Database
+  readonly sendTo?: readonly string[]
+  readonly team?: ReturnType<typeof crew>
+}
+async function start({ database, sendTo = [], team = crew(origin) }: Start = {}) {
+  const tables = await serve({ people: team.people, origin, sendTo, ...(database && { database }) })
   return { app: tables.app, team }
 }
-type App = ReturnType<typeof start>['app']
+type App = Awaited<ReturnType<typeof start>>['app']
 /** What the server says is whatever it is, and the tests look at it. */
 type Answer = ReturnType<typeof JSON.parse>
 type Reply = { readonly status: number; readonly body: Answer }
@@ -101,7 +99,7 @@ const set = (id: string, values: object): RawEdit => ({ edit: 'setValues', table
 
 /** Ann owns a base with one record, and has given Ben a role in it. */
 async function shared(role = 'editor', sendTo: readonly string[] = []) {
-  const { app, team } = start(':memory:', sendTo)
+  const { app, team } = await start({ sendTo })
   const them = team.join('ben'),
     ann = new Browser(app, team.join('ann')),
     ben = new Browser(app, them)
@@ -164,18 +162,16 @@ test('people undo their own changes, and an older version comes back in one step
   expect((await records()).r_ada.values.f_deal).toBeUndefined()
 })
 test('everything is there after a restart, also past a snapshot', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
-  closing.push(() => rmSync(folder, { recursive: true }))
-  const file = join(folder, 'test.db'),
-    team = crew(origin),
-    first = createTables({ people: team.people, database: file, origin }),
+  const database = await newStore()
+  const team = crew(origin),
+    first = await serve({ people: team.people, database, origin }),
     ann = new Browser(first.app, team.join('ann'))
   const base = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
   await ann.edit(base, 0, people)
   for (let at = 0; at < 60; at++) await ann.edit(base, at + 1, add(`r_${at}`, { Name: `P${at}` }))
   const before = (await ann.send('GET', `/api/bases/${base}`)).body
   await first.close()
-  const again = new Browser(start(file, [], team).app, ann.who)
+  const again = new Browser((await start({ database, team })).app, ann.who)
   expect((await again.send('GET', `/api/bases/${base}`)).body).toEqual(before)
   expect(Object.keys(before.base.tables.t_people.records)).toHaveLength(60)
 })
@@ -432,7 +428,7 @@ test('a keyed operation commits once across HTTP and MCP and only the same conne
       ...(data ? { body: JSON.stringify(data) } : {}),
     })
   const body = { operationKey: '1234', revision: 1, says: 'Add one', edits: [add('r_liz', { Name: 'Liz' })] }
-  const [a, b] = await Promise.all([request(pass, '/edits', body), request(pass, '/edits', body)])
+  const [a, b] = await Promise.all([await request(pass, '/edits', body), await request(pass, '/edits', body)])
   const result = await a.json()
   expect(result).toMatchObject({ revision: 2, made: ['r_liz'] })
   expect(await b.json()).toEqual(result)

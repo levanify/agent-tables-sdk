@@ -60,7 +60,11 @@
           "level": "error",
           "options": {
             "paths": {
-              "node:sqlite": "Only store.ts opens the database. Take a Store and use all, one, run and together.",
+              "node:sqlite": "Only store.ts knows SQLite, to take over files from before 0.10. Take a Database and use all, one, run and transaction.",
+              "@agent-kit/database": {
+                "importNames": ["openDatabase"],
+                "message": "Only store.ts opens the database. Take the Database that openStore gives."
+              },
               "react": {
                 "importNames": ["useEffect", "useLayoutEffect", "useInsertionEffect"],
                 "message": "Load data through app/src/page/resource.ts, and act in the event that asks for it."

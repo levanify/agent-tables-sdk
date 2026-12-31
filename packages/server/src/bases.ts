@@ -1,22 +1,24 @@
 import { AccessError, type Principal, type Share } from '@agent-access/client'
+import type { Sql, Transaction } from '@agent-kit/database'
 import {
   apply,
   atLeast,
   type Base,
   type Both,
   baseFromFile,
-  base as baseShape,
   broughtBack,
   type Change,
   type Done,
   emptyBase,
   filesNamed,
   find,
+  type HeldFile,
   idsFrom,
   inverse,
   isAboutOthersViews,
   isLimited,
   isRefusal,
+  type Json,
   type KnownPerson,
   type LiveEvent,
   limitedRequest,
@@ -28,7 +30,6 @@ import {
   type RecordChange,
   type Refusal,
   type Role,
-  readChange,
   recordChange,
   refuse,
   request,
@@ -47,16 +48,14 @@ import {
 import { z } from 'zod'
 import type { Crowd } from './crowd.ts'
 import { type Files, hasFile, notAdded } from './files.ts'
+import { changeIn, type Held, OpenBases } from './open-bases.ts'
 import { type Actor, connectionOf, mayOnlyRead } from './people.ts'
-import type { Store } from './store.ts'
+import type { Database } from './store.ts'
 import { mayNotPublish, mayShow } from './strangers.ts'
 import { newId } from './tokens.ts'
-import { Trail } from './trail.ts'
+import { type Gone, type Reader, Trail } from './trail.ts'
+import type { Turns } from './turns.ts'
 
-interface Held {
-  readonly base: Base
-  readonly revision: number
-}
 /** A base as one person gets it, with only what they may see. */
 export interface OpenBase extends Held {
   readonly role: Role
@@ -90,46 +89,63 @@ export interface RecordAsked {
   readonly before?: number | undefined
   readonly limit?: number | undefined
 }
+/** Throws if whoever asks may not share, going by the shares as they are at that moment. */
+type Check = (shares: readonly Share[]) => void
 /** What a change looks like depends on who looks. */
 type News = (person: string, role: Role) => LiveEvent
 /** What happened to a base. Who has it open is told what that means for them. */
 export type Happened =
   { readonly kind: 'changed'; readonly news: News } | { readonly kind: 'renamed' | 'shared' | 'deleted' }
-type Listener = (base: string, happened: Happened) => void
+/** Hears of everything in the order in which it happened, so what comes next in this base waits for it. */
+type Listener = (base: string, happened: Happened) => Promise<void>
 /** Where a new base belongs: in an organization, or where another base of this person is. */
 export interface Place {
   readonly organization?: string | undefined
   readonly beside?: string | undefined
 }
-/** Told after a change is saved, with the base before and after it. */
-type Watcher = (base: string, change: Change, before: Base, after: Base) => void
+/** What is left to do once a change is saved. Whoever made the change waits for it. */
+type Then = () => Promise<unknown>
+/**
+ * Notes what follows from a change, in the same transaction, so that neither is ever there without the other. Gets the
+ * base before and after it.
+ */
+type Watcher = (sql: Sql, base: string, change: Change, before: Base, after: Base) => Promise<Then | undefined>
+/** Why there is no change, or the steps of one. */
+type Made = Done | Refusal
+/** Works out a change of the base as it is now. */
+type Make = (held: Held, sql: Transaction) => Made | Promise<Made>
+/** One turn with a base, in which nobody else changes it. All of it happens or nothing. */
+export interface Turn {
+  readonly sql: Transaction
+  /** Saves one change. The same changeId from the same author happens once. */
+  readonly write: (author: Author, said: Said, make: Make) => Promise<Change | Refusal>
+}
 
-/** Changes between two saved snapshots. Opening a base plays at most this many again. */
-const snapshotEvery = 50
-const openAtOnce = 50,
-  sightsAtOnce = 1_000
+const sightsAtOnce = 1_000
 const mostRecords = 100_000
 const role = z.enum(roles)
 const notThere = () => refuse('not_there', 'There is no such base, or you have no access to it')
 const notAll = (what: string) => refuse('not_allowed', `Not all of this base is open to you, so ${what}`)
-/** People are looked up each time, so their names are not saved with the base. */
-const bytesOf = ({ people: _people, ...base }: Base): Uint8Array => new TextEncoder().encode(JSON.stringify(base))
-
 export class Bases {
-  readonly #store: Store
+  readonly #db: Database
+  readonly #turns: Turns
   readonly #files: Files
   readonly #crowd: Crowd
   readonly #trail: Trail
-  readonly #open = new Map<string, Held>()
+  readonly #open: OpenBases
   readonly #sights = new Map<string, Sight>()
   readonly #hidden = new Map<string, { readonly upTo: number; readonly until: number }>()
   readonly #listeners = new Set<Listener>()
   readonly #watchers = new Set<Watcher>()
-  constructor(store: Store, files: Files, crowd: Crowd) {
-    this.#store = store
+  constructor(db: Database, turns: Turns, files: Files, crowd: Crowd) {
+    this.#db = db
+    this.#turns = turns
     this.#crowd = crowd
     this.#files = files
-    this.#trail = new Trail(store)
+    this.#trail = new Trail(db)
+    this.#open = new OpenBases(db, (base) => {
+      for (const key of this.#sights.keys()) if (key.startsWith(`${base} `)) this.#sights.delete(key)
+    })
   }
   readonly listen = (listener: Listener): void => {
     this.#listeners.add(listener)
@@ -137,59 +153,69 @@ export class Bases {
   readonly watch = (watcher: Watcher): void => {
     this.#watchers.add(watcher)
   }
-  #tell(base: string, happened: Happened): void {
-    for (const listener of this.#listeners) listener(base, happened)
+  async #tell(base: string, happened: Happened): Promise<void> {
+    for (const listener of this.#listeners)
+      await listener(base, happened).catch((error: unknown) =>
+        console.error(`Not everybody heard what happened to base ${base}:`, error),
+      )
+  }
+  /** Something else that has to happen between two changes. */
+  between<T>(base: string, work: () => Promise<T>): Promise<T> {
+    return this.#turns.take(base, work)
   }
 
   /**
-   * What was last heard of somebody's role, for work that nobody asks for at the moment. What somebody asks for
-   * themselves goes through `access`.
+   * What was last heard of the roles of these people, for work that nobody asks for at the moment. What somebody asks
+   * for themselves goes through `access`.
    */
-  roleOf(base: string, person: string): Role | undefined {
-    return this.#isThere(base) ? this.#crowd.roleOf(base, person) : undefined
+  rolesOf(base: string, people: readonly string[], sql: Sql = this.#db): Promise<ReadonlyMap<string, Role>> {
+    return this.#crowd.rolesOf(base, people, sql)
   }
-  #isThere(base: string): boolean {
-    return this.#store.one('SELECT 1 FROM bases WHERE id = ? AND deleted IS NULL', base) !== undefined
+  /** The base as each of these people sees it now, without them asking: for what they are told. */
+  async seen(base: string, people: readonly string[], sql: Sql = this.#db): Promise<ReadonlyMap<string, OpenBase>> {
+    const roles = await this.#crowd.rolesOf(base, people, sql)
+    if (roles.size === 0) return new Map()
+    const whole = await this.whole(base, sql)
+    return new Map([...roles].map(([person, role]) => [person, this.#seenAs(base, whole, person, role)]))
   }
-  /** The base as somebody sees it now, without them asking: for what they are told. */
-  seen(base: string, person: string): OpenBase | undefined {
-    const role = this.roleOf(base, person)
-    return role === undefined ? undefined : this.#seenAs(base, person, role)
-  }
-  #seenAs(base: string, person: string, role: Role): OpenBase {
-    const { base: whole, revision } = this.whole(base)
+  #seenAs(base: string, { base: whole, revision }: Held, person: string, role: Role): OpenBase {
     return { base: this.#sight(base, person, role).of(whole), revision, role, limited: isLimited(whole, role) }
   }
   /** What the actor may do here, or why they may not. */
-  access(actor: Actor, base: string, needs: Role = 'viewer'): Role | Refusal {
-    const has = this.#isThere(base) ? this.#crowd.roleFrom(base, actor.identity) : undefined
+  async access(actor: Actor, base: string, needs: Role = 'viewer', sql: Sql = this.#db): Promise<Role | Refusal> {
+    const has = await this.#crowd.enter(base, actor.identity, sql)
     if (has === undefined) return notThere()
-    this.#crowd.meet(base, actor.identity, has)
     if (!atLeast(has, needs)) return refuse('not_allowed', `You are ${has} of this base, and this needs ${needs}`)
     if (needs !== 'viewer' && !actor.mayEdit) return refuse('not_allowed', mayOnlyRead)
     return has
   }
   /** Whether the actor may open something of this base to people without an account. */
-  mayPublish(actor: Actor, base: string): Refusal | undefined {
+  async mayPublish(actor: Actor, base: string, sql: Sql = this.#db): Promise<Refusal | undefined> {
     if (!actor.mayPublish) return mayNotPublish()
-    return this.mayBePublic(base)
+    return (await this.mayBePublic(base, sql))
       ? undefined
       : refuse('not_allowed', 'Your organization does not allow opening things to the internet. Ask an admin')
   }
   /** Asked again each time a form or a link is opened, as an admin can close them all. */
-  mayBePublic(base: string): boolean {
-    return this.#crowd.mayBePublic(base)
+  mayBePublic(base: string, sql: Sql = this.#db): Promise<boolean> {
+    return this.#crowd.mayBePublic(base, sql)
   }
 
   /** The base as this person may see it. Everything that answers a person or an agent reads it here. */
-  open(actor: Actor, base: string, needs: Role = 'viewer'): OpenBase | Refusal {
-    const role = this.access(actor, base, needs)
+  async open(actor: Actor, base: string, needs: Role = 'viewer', sql: Sql = this.#db): Promise<OpenBase | Refusal> {
+    const role = await this.access(actor, base, needs, sql)
     if (isRefusal(role)) return role
-    return this.#seenAs(base, actor.person.id, role)
+    return this.#seenAs(base, await this.whole(base, sql), actor.person.id, role)
   }
   /** The base for something that needs all of it: how it is built, its history or a copy. */
-  openAll(actor: Actor, base: string, needs: Role, what: string): OpenBase | Refusal {
-    const now = this.open(actor, base, needs)
+  async openAll(
+    actor: Actor,
+    base: string,
+    needs: Role,
+    what: string,
+    sql: Sql = this.#db,
+  ): Promise<OpenBase | Refusal> {
+    const now = await this.open(actor, base, needs, sql)
     return !isRefusal(now) && now.limited ? notAll(what) : now
   }
   /** Remembers what it worked out for this person last, so the next time only the changes are. */
@@ -209,19 +235,16 @@ export class Bases {
    * The revision until which something was hidden from this role. What was said and deleted up to there can be
    * about that, also when the rule has gone since, for example with its table.
    */
-  #hiddenUntil(base: string, role: Role): number {
+  async #hiddenUntil(base: string, { role, revision: now }: OpenBase, sql: Sql = this.#db): Promise<number> {
     if (role === 'owner') return 0
     const key = `${base} ${role}`,
-      { upTo, until: known } = this.#hidden.get(key) ?? { upTo: 0, until: 0 },
-      now = Number(this.#store.one('SELECT revision FROM bases WHERE id = ?', base)?.revision)
+      { upTo, until: known } = this.#hidden.get(key) ?? { upTo: 0, until: 0 }
     let until = known
     for (let before = now + 1; before > upTo; ) {
-      const row = this.#store.one(
-        `SELECT content FROM changes WHERE base = ? AND revision > ? AND revision < ? AND content LIKE '%access"%'
+      const row = await sql.one(
+        `SELECT content FROM changes WHERE base = $1 AND revision > $2 AND revision < $3 AND content LIKE '%access"%'
          ORDER BY revision DESC LIMIT 1`,
-        base,
-        upTo,
-        before,
+        [base, upTo, before],
       )
       if (row === undefined) break
       const { revision, puts } = changeIn(row)
@@ -235,20 +258,19 @@ export class Bases {
     return until
   }
 
-  list(actor: Actor) {
-    const all = this.#store
-      .all(
-        `SELECT b.id, b.title, b.updated, b.revision, s.role FROM bases b JOIN shares s ON s.base = b.id
-         WHERE s.principal IN (SELECT value FROM json_each(?)) AND b.deleted IS NULL ORDER BY b.updated DESC`,
-        JSON.stringify(actor.identity.principals),
-      )
-      .map((row) => ({
-        id: String(row.id),
-        title: String(row.title),
-        updated: String(row.updated),
-        revision: Number(row.revision),
-        role: role.parse(row.role),
-      }))
+  async list(actor: Actor) {
+    const rows = await this.#db.all(
+      `SELECT b.id, b.title, b.updated, b.revision, s.role FROM bases b JOIN shares s ON s.base = b.id
+       WHERE s.principal = ANY($1) AND b.deleted IS NULL ORDER BY b.updated DESC, b.id`,
+      [actor.identity.principals],
+    )
+    const all = rows.map((row) => ({
+      id: String(row.id),
+      title: String(row.title),
+      updated: String(row.updated),
+      revision: Number(row.revision),
+      role: role.parse(row.role),
+    }))
     // Somebody can have a base in more than one way. The best one counts.
     const mine = new Map<string, (typeof all)[number]>()
     for (const base of all) {
@@ -258,11 +280,11 @@ export class Bases {
     return [...mine.values()]
   }
   /** Where a new base of this actor belongs: what they asked for, or their only organization, or nowhere but to them. */
-  #home({ identity }: Actor, { organization: asked, beside }: Place): string | null | Refusal {
+  async #home({ identity }: Actor, { organization: asked, beside }: Place, sql: Sql): Promise<string | null | Refusal> {
     const { organizations } = identity,
       [first] = organizations
     if (beside !== undefined) {
-      const there = this.organization(beside)
+      const there = await this.organization(beside, sql)
       return organizations.some(({ id }) => id === there) ? there : (first?.id ?? null)
     }
     if (asked === undefined && organizations.length > 1)
@@ -275,47 +297,48 @@ export class Bases {
       ? asked
       : refuse('not_allowed', 'You are not in that organization')
   }
-  create(
+  /** `also` is part of the same transaction. */
+  async create(
     actor: Actor,
     title: string,
-    { start = emptyBase, ...place }: Place & { readonly start?: Base } = {},
-  ): string | Refusal {
+    {
+      start = emptyBase,
+      also,
+      ...place
+    }: Place & { readonly start?: Base; readonly also?: (sql: Sql, id: string) => Promise<void> } = {},
+  ): Promise<string | Refusal> {
     if (!actor.mayEdit) return refuse('not_allowed', mayOnlyRead)
-    const organization = this.#home(actor, place)
+    const organization = await this.#home(actor, place, this.#db)
     if (isRefusal(organization)) return organization
     const id = newId('a_'),
       now = new Date().toISOString()
-    this.#store.together(() => {
-      this.#store.run(
-        `INSERT INTO bases (id, organization, title, revision, snapshot, snapshot_at, created, updated)
-         VALUES (?, ?, ?, 0, ?, 0, ?, ?)`,
-        id,
-        organization,
-        title,
-        bytesOf(start),
-        now,
-        now,
+    await this.#db.transaction(async (sql) => {
+      await sql.run(
+        'INSERT INTO bases (id, organization, title, revision, created, updated) VALUES ($1, $2, $3, 0, $4, $4)',
+        [id, organization, title, now],
       )
+      await this.#open.snapshotIfTime(id, { base: start, revision: 0 }, sql)
       // As part of the organization, so that a base stays with it when this person leaves.
       const owner: Principal =
         organization === null ? `person:${actor.person.id}` : `member:${organization}:${actor.person.id}`
-      this.#store.run("INSERT INTO shares VALUES (?, ?, 'owner')", id, owner)
+      await sql.run("INSERT INTO shares VALUES ($1, $2, 'owner')", [id, owner])
+      await also?.(sql, id)
     })
     return id
   }
   /** Makes a base from a file that some server exported. */
-  createFrom(
+  async createFrom(
     actor: Actor,
     file: unknown,
     { title, ...place }: Place & { readonly title?: string | undefined } = {},
-  ): string | Refusal {
+  ): Promise<string | Refusal> {
     const { id, name } = actor.person,
       read = baseFromFile(file, actor.shownAs === name ? id : actor.shownAs)
     return isRefusal(read) ? read : this.create(actor, title ?? read.title, { ...place, start: read.base })
   }
   /** A copy starts quiet: its forms are closed, its workflows are off, nothing fills it and nobody has commented. */
-  duplicate(actor: Actor, base: string, title: string): string | Refusal {
-    const now = this.openAll(actor, base, 'viewer', 'you cannot copy it. Ask an owner')
+  async duplicate(actor: Actor, base: string, title: string): Promise<string | Refusal> {
+    const now = await this.openAll(actor, base, 'viewer', 'you cannot copy it. Ask an owner')
     if (isRefusal(now)) return now
     const from = now.base
     const start: Base = {
@@ -325,206 +348,176 @@ export class Bases {
       forms: Object.fromEntries(Object.entries(from.forms).map(([id, form]) => [id, { ...form, open: false }])),
       workflows: Object.fromEntries(Object.entries(from.workflows).map(([id, one]) => [id, { ...one, on: false }])),
     }
-    return this.#store.together(() => {
-      const copy = this.create(actor, title, { beside: base, start })
-      if (isRefusal(copy)) return copy
-      this.#files.share(base, copy, start)
-      // Its records can still name them.
-      this.#store.run(
-        'INSERT INTO crowd SELECT ?, person, name, NULL FROM crowd WHERE base = ? AND person <> ?',
-        copy,
-        base,
-        actor.person.id,
-      )
-      return copy
+    return this.create(actor, title, {
+      ...{ beside: base, start },
+      also: async (sql, copy) => {
+        await this.#files.share(sql, base, copy, start as unknown as Json)
+        // Its records can still name them.
+        await sql.run('INSERT INTO crowd SELECT $1, person, name, NULL FROM crowd WHERE base = $2 AND person <> $3', [
+          copy,
+          base,
+          actor.person.id,
+        ])
+      },
     })
   }
-  rename(actor: Actor, base: string, title: string): Refusal | undefined {
-    const may = this.openAll(actor, base, 'editor', 'you cannot rename it. Ask an owner')
-    if (isRefusal(may)) return may
-    this.#store.run('UPDATE bases SET title = ? WHERE id = ?', title, base)
-    this.#tell(base, { kind: 'renamed' })
-    return undefined
+  /** Changes something about a base that is not in it, and tells everybody. */
+  #change<T>(base: string, kind: 'renamed' | 'shared' | 'deleted', change: (sql: Sql) => Promise<T>): Promise<T> {
+    return this.#turns.take(base, async () => {
+      const done = await this.#turns.transaction(base, change)
+      if (isRefusal(done)) return done
+      if (kind === 'deleted') this.#open.close(base)
+      await this.#tell(base, { kind })
+      return done
+    })
   }
-  delete(actor: Actor, base: string): Refusal | undefined {
-    const may = this.access(actor, base, 'owner')
-    if (isRefusal(may)) return may
-    this.#store.run('UPDATE bases SET deleted = ? WHERE id = ?', new Date().toISOString(), base)
-    this.#close(base)
-    this.#tell(base, { kind: 'deleted' })
-    return undefined
+  rename(actor: Actor, base: string, title: string): Promise<Refusal | undefined> {
+    return this.#change(base, 'renamed', async (sql) => {
+      const may = await this.openAll(actor, base, 'editor', 'you cannot rename it. Ask an owner', sql)
+      if (isRefusal(may)) return may
+      await sql.run('UPDATE bases SET title = $1 WHERE id = $2', [title, base])
+      return undefined
+    })
   }
-  deleted(actor: Actor) {
-    return this.#store
-      .all(
-        `SELECT DISTINCT b.id, b.title, b.deleted FROM bases b JOIN shares s ON s.base = b.id
-         WHERE s.principal IN (SELECT value FROM json_each(?)) AND s.role = 'owner' AND b.deleted IS NOT NULL
-         ORDER BY b.deleted DESC`,
-        JSON.stringify(actor.identity.principals),
-      )
-      .map((row) => ({ id: String(row.id), title: String(row.title), deleted: String(row.deleted) }))
+  delete(actor: Actor, base: string): Promise<Refusal | undefined> {
+    return this.#change(base, 'deleted', async (sql) => {
+      const may = await this.access(actor, base, 'owner', sql)
+      if (isRefusal(may)) return may
+      await sql.run('UPDATE bases SET deleted = $1 WHERE id = $2', [new Date().toISOString(), base])
+      return undefined
+    })
   }
-  bringBack(actor: Actor, base: string): Refusal | undefined {
-    if (!this.deleted(actor).some(({ id }) => id === base)) return notThere()
-    this.#store.run('UPDATE bases SET deleted = NULL WHERE id = ?', base)
-    this.#tell(base, { kind: 'renamed' })
-    return undefined
+  async deleted(actor: Actor, sql: Sql = this.#db) {
+    const rows = await sql.all(
+      `SELECT DISTINCT b.id, b.title, b.deleted FROM bases b JOIN shares s ON s.base = b.id
+       WHERE s.principal = ANY($1) AND s.role = 'owner' AND b.deleted IS NOT NULL ORDER BY b.deleted DESC, b.id`,
+      [actor.identity.principals],
+    )
+    return rows.map((row) => ({ id: String(row.id), title: String(row.title), deleted: String(row.deleted) }))
+  }
+  bringBack(actor: Actor, base: string): Promise<Refusal | undefined> {
+    return this.#change(base, 'renamed', async (sql) => {
+      if (!(await this.deleted(actor, sql)).some(({ id }) => id === base)) return notThere()
+      await sql.run('UPDATE bases SET deleted = NULL WHERE id = $1', [base])
+      return undefined
+    })
   }
 
   /** Everybody this base can name. The editor, the edits and the agents all get people from here. */
-  people(base: string): readonly KnownPerson[] {
+  people(base: string): Promise<readonly KnownPerson[]> {
     return this.#crowd.people(base)
   }
-  shares(base: string): Share[] {
+  shares(base: string): Promise<Share[]> {
     return this.#crowd.shares(base)
   }
-  /** Callers have checked that an owner asks. Two owners can do this at once, so the last one is counted here. */
-  share(base: string, { principal, role }: Share): void {
-    this.#keepingAnOwner(base, () =>
-      this.#store.run('INSERT OR REPLACE INTO shares VALUES (?, ?, ?)', base, principal, role),
+  share(base: string, { principal, role }: Share, check: Check): Promise<void> {
+    return this.#keepingAnOwner(base, check, (sql) =>
+      sql.run(
+        'INSERT INTO shares VALUES ($1, $2, $3) ON CONFLICT (base, principal) DO UPDATE SET role = excluded.role',
+        [base, principal, role],
+      ),
     )
   }
-  unshare(base: string, principal: Principal): void {
-    this.#keepingAnOwner(base, () =>
-      this.#store.run('DELETE FROM shares WHERE base = ? AND principal = ?', base, principal),
+  unshare(base: string, principal: Principal, check: Check): Promise<void> {
+    return this.#keepingAnOwner(base, check, (sql) =>
+      sql.run('DELETE FROM shares WHERE base = $1 AND principal = $2', [base, principal]),
     )
   }
-  #keepingAnOwner(base: string, change: () => void): void {
-    this.#store.together(() => {
-      change()
-      if (!this.shares(base).some(({ role }) => role === 'owner'))
+  #keepingAnOwner(base: string, check: Check, change: (sql: Sql) => Promise<unknown>): Promise<void> {
+    return this.#change(base, 'shared', async (sql) => {
+      check(await this.#crowd.shares(base, sql))
+      await change(sql)
+      if (!(await this.#crowd.shares(base, sql)).some(({ role }) => role === 'owner'))
         throw new AccessError('conflict', 'Somebody has to own it. Make another person owner first.')
     })
-    this.#tell(base, { kind: 'shared' })
   }
   /** Null if the base belongs to one person alone. */
-  organization(base: string): string | null {
-    const id = this.#store.one('SELECT organization FROM bases WHERE id = ?', base)?.organization
+  async organization(base: string, sql: Sql = this.#db): Promise<string | null> {
+    const id = (await sql.one('SELECT organization FROM bases WHERE id = $1', [base]))?.organization
     return typeof id === 'string' ? id : null
   }
-  title(base: string): string {
-    return String(this.#store.one('SELECT title FROM bases WHERE id = ?', base)?.title)
+  async title(base: string): Promise<string> {
+    return String((await this.#db.one('SELECT title FROM bases WHERE id = $1', [base]))?.title)
   }
 
   /** What a page is told first about a base, and again when that is different. */
-  about(base: string, role: Role): LiveEvent {
-    return { kind: 'base', title: this.title(base), role, limited: isLimited(this.whole(base).base, role) }
+  async about(base: string): Promise<(role: Role) => LiveEvent> {
+    const title = await this.title(base),
+      whole = await this.whole(base)
+    return (role) => ({ kind: 'base', title, role, limited: isLimited(whole.base, role) })
   }
 
   /** Keeps a file for this base. A change can then put it in a comment or, if an editor makes it, in a record. */
-  addFile(actor: Actor, base: string, name: string, content: Uint8Array) {
-    const may = this.access(actor, base, 'commenter')
+  async addFile(actor: Actor, base: string, name: string, content: Uint8Array): Promise<HeldFile | Refusal> {
+    const may = await this.access(actor, base, 'commenter')
     return isRefusal(may) ? may : this.#files.add(base, actor.person.id, name, content)
   }
   /** A file belongs to one base, and only people who can open that base, and see where the file is in it, get it. */
-  readFile(actor: Actor, base: string, id: string) {
-    const now = this.open(actor, base)
+  async readFile(actor: Actor, base: string, id: string) {
+    const now = await this.open(actor, base)
     if (isRefusal(now)) return now
-    const kept = this.#files.find(base, id)
-    if (kept === undefined || !this.#seesFile(actor, base, now, id))
+    const kept = await this.#files.find(base, id)
+    if (kept === undefined || !(await this.#seesFile(actor, base, now, id, this.#db)))
       return refuse('not_there', 'There is no such file in this base')
     return { ...kept, content: () => this.#files.content(kept) }
   }
-
-  #seesFile(actor: Actor, base: string, { base: seen, limited }: OpenBase, id: string): boolean {
-    return !limited || hasFile(seen, id) || this.#files.isNewOf(base, id, actor.person.id)
+  async #seesFile(actor: Actor, base: string, { base: seen, limited }: OpenBase, id: string, sql: Sql) {
+    return !limited || hasFile(seen, id) || (await this.#files.isNewOf(base, id, actor.person.id, sql))
   }
 
   /**
    * All of a base, also what not everybody may see. Only for forms, workflows and storage, which act for nobody.
    * What answers somebody uses open.
    */
-  whole(base: string): Held {
-    const held = this.#held(base),
-      people = Object.fromEntries(this.people(base).map((person) => [person.id, person]))
-    // The same base as long as nothing changes, because what is worked out from it is kept by base.
-    return JSON.stringify(held.base.people) === JSON.stringify(people)
-      ? held
-      : this.#keep(base, { ...held, base: { ...held.base, people } })
-  }
-  #held(base: string): Held {
-    const known = this.#open.get(base)
-    if (known !== undefined) return this.#keep(base, known)
-    const row = this.#store.one('SELECT snapshot, snapshot_at FROM bases WHERE id = ?', base)
-    if (!(row?.snapshot instanceof Uint8Array)) throw new Error('This base has no snapshot')
-    let now: Base = baseShape.parse(JSON.parse(new TextDecoder().decode(row.snapshot))),
-      revision = Number(row.snapshot_at)
-    for (const change of this.#changesAfter(base, revision)) {
-      const next = apply(now, change.puts)
-      if (isRefusal(next)) throw new Error(`Change ${change.id} does not fit its base`)
-      now = next
-      revision = change.revision
-    }
-    return this.#keep(base, { base: now, revision })
-  }
-  /** Keeps the ones used last. */
-  #keep(base: string, held: Held): Held {
-    this.#open.delete(base)
-    this.#open.set(base, held)
-    for (const [oldest] of this.#open) {
-      if (this.#open.size <= openAtOnce) break
-      this.#close(oldest)
-    }
+  async whole(base: string, sql: Sql = this.#db): Promise<Held> {
+    const held = await this.#open.read(base, sql, 'any')
+    if (held === undefined) throw new Error('This base is not there')
     return held
   }
-  #close(base: string): void {
-    this.#open.delete(base)
-    for (const key of this.#sights.keys()) if (key.startsWith(`${base} `)) this.#sights.delete(key)
-  }
   /** A base that is not deleted, for forms, which need no account. */
-  wholeOpen(base: string): Held | undefined {
-    return this.#store.one('SELECT 1 FROM bases WHERE id = ? AND deleted IS NULL', base) === undefined
-      ? undefined
-      : this.whole(base)
+  wholeOpen(base: string, sql: Sql = this.#db): Promise<Held | undefined> {
+    return this.#open.read(base, sql, 'not deleted')
   }
   /** What somebody's page has to hear when it has the base at this revision. */
-  missed(actor: Actor, base: string, revision: number): readonly LiveEvent[] {
-    const now = this.open(actor, base)
+  async missed(actor: Actor, base: string, revision: number): Promise<readonly LiveEvent[]> {
+    const now = await this.open(actor, base)
     if (isRefusal(now) || now.revision <= revision) return []
-    const missed = this.#changesAfter(base, revision),
-      { base: whole } = this.whole(base)
+    const missed = await this.#open.changesAfter(base, revision, this.#db, now.revision),
+      { base: whole } = await this.whole(base)
     // What the changes in between looked like to them is not known any more.
     const isUnsure =
       now.limited ||
-      this.#hiddenUntil(base, now.role) > revision ||
+      (await this.#hiddenUntil(base, now)) > revision ||
       missed.some(({ puts }) => isAboutOthersViews(puts, actor.person.id, whole))
     return isUnsure ? [{ kind: 'anew', revision: now.revision }] : missed.map((change) => ({ kind: 'changed', change }))
   }
-  #changesAfter(base: string, revision: number): readonly Change[] {
-    return this.#store
-      .all('SELECT content FROM changes WHERE base = ? AND revision > ? ORDER BY revision', base, revision)
-      .map(changeIn)
-  }
-  history(actor: Actor, base: string, before = Number.MAX_SAFE_INTEGER, limit = 50) {
-    const now = this.openAll(actor, base, 'viewer', 'you cannot read its history. The history of a record is there')
+  async history(actor: Actor, base: string, before = Number.MAX_SAFE_INTEGER, limit = 50) {
+    const now = await this.openAll(
+      ...([actor, base, 'viewer', 'you cannot read its history. The history of a record is there'] as const),
+    )
     if (isRefusal(now)) return now
-    return this.#store
-      .all(
-        'SELECT content FROM changes WHERE base = ? AND revision < ? AND revision > ? ORDER BY revision DESC LIMIT ?',
-        base,
-        before,
-        this.#hiddenUntil(base, now.role),
-        limit,
-      )
-      .map((row) => {
-        const { puts, session: _session, changeId: _changeId, ...said } = changeIn(row)
-        const isPersonal =
-          puts.every(({ at }) => /^tables\/[^/]+\/views\//.test(at)) &&
-          isAboutOthersViews(puts, actor.person.id, now.base, this.whole(base).base)
-        return isPersonal ? { ...said, says: 'Changed a personal view' } : said
-      })
+    const { base: whole } = await this.whole(base)
+    const rows = await this.#db.all(
+      'SELECT content FROM changes WHERE base = $1 AND revision < $2 AND revision > $3 ORDER BY revision DESC LIMIT $4',
+      [base, Math.min(before, now.revision + 1), await this.#hiddenUntil(base, now), limit],
+    )
+    return rows.map((row) => {
+      const { puts, session: _session, changeId: _changeId, ...said } = changeIn(row)
+      const isPersonal =
+        puts.every(({ at }) => /^tables\/[^/]+\/views\//.test(at)) &&
+        isAboutOthersViews(puts, actor.person.id, now.base, whole)
+      return isPersonal ? { ...said, says: 'Changed a personal view' } : said
+    })
   }
 
   /** Named edits, from a page or an agent. They are refused where they meet a change that the author had not seen. */
-  outcome(actor: Actor, base: string, intent: string) {
-    const allowed = this.access(actor, base, 'commenter')
+  async outcome(actor: Actor, base: string, intent: string) {
+    const allowed = await this.access(actor, base, 'commenter')
     if (isRefusal(allowed)) return allowed
-    const row = this.#store.one(
-      'SELECT c.id, c.revision FROM edit_receipts r JOIN changes c ON c.base=r.base AND c.revision=r.revision WHERE r.base=? AND r.actor=? AND r.connection=? AND r.intent=?',
-      base,
-      actor.person.id,
-      connectionOf(actor),
-      intent,
+    const row = await this.#db.one(
+      `SELECT c.id, c.revision FROM edit_receipts r JOIN changes c ON c.base = r.base AND c.revision = r.revision
+       WHERE r.base = $1 AND r.actor = $2 AND r.connection = $3 AND r.intent = $4`,
+      [base, actor.person.id, connectionOf(actor), intent],
     )
     if (!row) return refuse('not_there', 'No visible outcome for this operation')
     return { change: String(row.id), revision: Number(row.revision), status: 'committed' }
@@ -541,8 +534,8 @@ export class Bases {
       baseRevision: number
       operation?: Operation
     },
-  ): Change | Refusal {
-    return this.#as(actor, base, sent, (whole, now) => {
+  ): Promise<Change | Refusal> {
+    return this.#as(actor, base, sent, async (whole, now, sql) => {
       const { role: may, limited } = now
       const context = () => ({
         id: idsFrom(sent.changeId),
@@ -562,15 +555,12 @@ export class Bases {
           : asked
       const done = asked.whole ?? asked.seen,
         // Whoever names a file that they cannot see gets the same answer as for one that is not there.
-        file = limited
-          ? filesNamed(asked.seen.puts.map(({ after }) => after)).find(
-              ({ id }) => !this.#seesFile(actor, base, now, id),
-            )
-          : undefined
-      if (file !== undefined) return notAdded(file.name)
-      const nobody = this.#strangers(base, now.base, asked.seen)
+        named = limited ? filesNamed(asked.seen.puts.map(({ after }) => after)) : []
+      for (const { id, name } of named) if (!(await this.#seesFile(actor, base, now, id, sql))) return notAdded(name)
+      const nobody = await this.#strangers(sql, base, now.base, asked.seen)
       if (nobody !== undefined) return refuse('not_there', `There is no ${nobody} in this base to mention`)
-      const met = this.#changesAfter(base, sent.baseRevision).find(
+      const since = await this.#open.changesAfter(base, sent.baseRevision, sql, now.revision)
+      const met = since.find(
         (change) => (actor.via === 'agent' || change.session !== sent.session) && meet(done.puts, change.puts),
       )
       return met === undefined
@@ -581,10 +571,10 @@ export class Bases {
           )
     })
   }
-  undo(actor: Actor, base: string, sent: { changeId: string; session: string; undoes: string }): Change | Refusal {
-    return this.#as(actor, base, { ...sent, says: 'Undo' }, (whole, { base: seen, role: may, limited }) => {
+  undo(actor: Actor, base: string, sent: { changeId: string; session: string; undoes: string }) {
+    return this.#as(actor, base, { ...sent, says: 'Undo' }, async (whole, { base: seen, role: may, limited }, sql) => {
       if (!atLeast(may, 'commenter')) return refuse('not_allowed', 'You can only look at this base')
-      const row = this.#store.one('SELECT content FROM changes WHERE base = ? AND id = ?', base, sent.undoes),
+      const row = await sql.one('SELECT content FROM changes WHERE base = $1 AND id = $2', [base, sent.undoes]),
         change = row === undefined ? undefined : changeIn(row)
       if (change === undefined) return refuse('not_there', 'There is no such change')
       if (change.by !== actor.person.id && limited)
@@ -602,30 +592,31 @@ export class Bases {
     })
   }
   /** Somebody mentioned in a new or changed comment who is not a member. Those who have left may stay in old text. */
-  #strangers(base: string, before: Base, { base: after, puts }: Done): string | undefined {
+  async #strangers(sql: Sql, base: string, before: Base, { base: after, puts }: Done): Promise<string | undefined> {
     const comments = new Set(puts.flatMap(({ at }) => (at.startsWith('comments/') ? [at.split('/')[1] ?? ''] : [])))
-    return [...comments]
-      .flatMap((id) => {
-        const old = mentionsIn(before.comments[id]?.text ?? '')
-        return mentionsIn(after.comments[id]?.text ?? '').filter((person) => !old.includes(person))
-      })
-      .find((person) => this.roleOf(base, person) === undefined)
+    const named = [...comments].flatMap((id) => {
+      const old = mentionsIn(before.comments[id]?.text ?? '')
+      return mentionsIn(after.comments[id]?.text ?? '').filter((person) => !old.includes(person))
+    })
+    if (named.length === 0) return undefined
+    const roles = await this.#crowd.rolesOf(base, named, sql)
+    return named.find((person) => !roles.has(person))
   }
   /** What changed in one record, newest first. `next` is for the changes before these. */
-  recordHistory(
+  async recordHistory(
     actor: Actor,
     base: string,
     { table: name, record, before, limit = 50 }: RecordAsked,
-  ): { readonly changes: readonly RecordChange[]; readonly next?: number } | Refusal {
-    const open = this.open(actor, base)
+  ): Promise<{ readonly changes: readonly RecordChange[]; readonly next?: number } | Refusal> {
+    const open = await this.open(actor, base)
     if (isRefusal(open)) return open
-    const { base: now, revision, role, limited } = open,
+    const { base: now, revision, limited } = open,
       table = find('table', now.tables, name)
     if (isRefusal(table)) return table
-    const until = this.#hiddenUntil(base, role)
+    const until = await this.#hiddenUntil(base, open)
     if ((limited || until > 0) && table.records[record] === undefined)
       return refuse('not_there', `There is no record ${record} in ${table.name}`)
-    const found = this.#trail.changesOf(base, revision, table.id, record, before, limit),
+    const found = await this.#trail.changesOf(base, revision, table.id, record, before, limit),
       changes = found.flatMap((change) => {
         const isOpen = !limited && change.revision > until
         return (
@@ -646,57 +637,60 @@ export class Bases {
     }
   }
   /** What was deleted in the last 30 days and is still gone, newest first. */
-  trash(actor: Actor, base: string, after = 0, limit = 100) {
-    const open = this.openAll(actor, base, 'viewer', 'you cannot look into its trash. Ask an owner')
+  async trash(actor: Actor, base: string, after = 0, limit = 100) {
+    const open = await this.openAll(actor, base, 'viewer', 'you cannot look into its trash. Ask an owner')
     if (isRefusal(open)) return open
     const { base: now } = open,
-      read = this.#trail.reader(base),
-      all = this.#gone(actor, base, open, read).filter(({ place }) => isGone(now, place))
-    const items = all.slice(after, after + limit).map(({ place, revision, at }) => {
-      const { byName, puts } = read(revision),
-        home = place.split('/').slice(0, 2).join('/'),
-        table = all.find((one) => one.place === home && one.place !== place)
+      reader = this.#trail.reader(base),
+      all = (await this.#gone(actor, base, open, reader)).filter(({ place }) => isGone(now, place)),
+      shown = all.slice(after, after + limit).map((one) => {
+        const home = one.place.split('/').slice(0, 2).join('/')
+        return { ...one, home, table: all.find(({ place }) => place === home && place !== one.place) }
+      })
+    await reader.load(shown.flatMap(({ revision, table }) => [revision, ...(table ? [table.revision] : [])]))
+    const items = shown.map(({ place, revision, at, home, table }) => {
+      const { byName, puts } = reader.change(revision)
       const of =
         table === undefined
           ? undefined
-          : ((wasAt(read(table.revision).puts, home) as unknown as Table | null) ?? undefined)
+          : ((wasAt(reader.change(table.revision).puts, home) as unknown as Table | null) ?? undefined)
       return { item: place, ...trashName(now, { place, puts }, of), byName, at }
     })
     return { items, count: all.length, ...(after + limit < all.length ? { next: after + limit } : {}) }
   }
   /** What was deleted since everything was open to this person, without the personal views of others. */
-  #gone(actor: Actor, base: string, { revision, role }: OpenBase, read: ReturnType<Trail['reader']>) {
-    const until = this.#hiddenUntil(base, role)
-    return this.#trail
-      .gone(base, revision)
-      .filter(
-        (one) =>
-          one.revision > until &&
-          (!one.place.includes('/views/') || !isTheirs(wasAt(read(one.revision).puts, one.place), actor.person.id)),
-      )
+  async #gone(actor: Actor, base: string, open: OpenBase, reader: Reader, sql?: Transaction): Promise<readonly Gone[]> {
+    const until = await this.#hiddenUntil(base, open, sql),
+      gone = (await this.#trail.gone(base, open.revision, sql)).filter(({ revision }) => revision > until),
+      isView = ({ place }: Gone) => place.includes('/views/')
+    await reader.load(gone.filter(isView).map(({ revision }) => revision))
+    return gone.filter(
+      (one) => !isView(one) || !isTheirs(wasAt(reader.change(one.revision).puts, one.place), actor.person.id),
+    )
   }
   /** Puts things from the trash back, as one new change that can be undone. It sets off no workflows. */
-  bringBackFromTrash(
+  async bringBackFromTrash(
     actor: Actor,
     base: string,
     { items, changeId, session }: { items: readonly string[]; changeId: string; session: string },
-  ): { readonly change: Change; readonly missing: readonly string[] } | Refusal {
+  ): Promise<{ readonly change: Change; readonly missing: readonly string[] } | Refusal> {
     let missing: readonly string[] = []
-    const change = this.#as(
+    const change = await this.#as(
       actor,
       base,
       { changeId, session, says: 'Bring back from the trash', undoes: 'trash' },
-      (now, open) => {
+      async (now, open, sql) => {
         if (!atLeast(open.role, 'editor')) return refuse('not_allowed', 'Only editors can bring things back')
         if (open.limited) return notAll('you cannot bring things back. Ask an owner')
         const wanted = new Set(items),
-          read = this.#trail.reader(base)
-        const found = this.#gone(actor, base, open, read).filter(({ place }) => wanted.has(place))
+          reader = this.#trail.reader(base, sql)
+        const found = (await this.#gone(actor, base, open, reader, sql)).filter(({ place }) => wanted.has(place))
         if (found.length < wanted.size)
           return refuse('not_there', 'That is not in the trash. It keeps things for 30 days')
+        await reader.load(found.map(({ revision }) => revision))
         const done = broughtBack(
           now,
-          found.map(({ place, revision }) => ({ place, puts: read(revision).puts })),
+          found.map(({ place, revision }) => ({ place, puts: reader.change(revision).puts })),
         )
         if (!isRefusal(done)) missing = done.missing
         return done
@@ -705,15 +699,16 @@ export class Bases {
     return isRefusal(change) ? change : { change, missing }
   }
   /** Puts the base back as it was, as one new change that can be undone. */
-  restore(actor: Actor, base: string, revision: number, changeId: string): Change | Refusal {
+  restore(actor: Actor, base: string, revision: number, changeId: string): Promise<Change | Refusal> {
     const sent = { changeId, session: 'restore', says: `Restore version ${revision}`, undoes: `revision ${revision}` }
-    return this.#as(actor, base, sent, (now, { role: may, limited }) => {
+    return this.#as(actor, base, sent, async (now, open, sql) => {
+      const { role: may, limited } = open
       if (!atLeast(may, 'editor')) return refuse('not_allowed', 'Only editors can restore an earlier version')
-      if (limited || revision < this.#hiddenUntil(base, may))
+      if (limited || revision < (await this.#hiddenUntil(base, open, sql)))
         return notAll('you cannot restore this version. Ask an owner')
       const puts: Put[] = []
       let back = now
-      for (const change of [...this.#changesAfter(base, revision)].reverse()) {
+      for (const change of (await this.#open.changesAfter(base, revision, sql, open.revision)).toReversed()) {
         const done = takenBack(back, change)
         if (isRefusal(done)) return done
         puts.push(...done.puts)
@@ -725,32 +720,38 @@ export class Bases {
     })
   }
 
-  #as(
+  async #as(
     actor: Actor,
     base: string,
     said: Said & { readonly session: string },
     /** Gets all of the base, and the base as the person sees it. Gives the steps for all of it. */
-    make: (whole: Base, now: OpenBase) => Done | Refusal,
-  ): Change | Refusal {
-    const may = this.access(actor, base, 'commenter')
+    make: (whole: Base, now: OpenBase, sql: Transaction) => Made | Promise<Made>,
+  ): Promise<Change | Refusal> {
+    const may = await this.access(actor, base, 'commenter')
     if (isRefusal(may)) return may
     const { id } = actor.person,
-      author = { by: id, byName: actor.shownAs, via: actor.via, session: said.session }
-    const saved = this.#save(author, base, { ...said, connection: connectionOf(actor) }, ({ base: whole }) => {
-      const now = this.open(actor, base)
-      if (isRefusal(now)) return now
-      const done = make(whole, now)
-      return isRefusal(done)
-        ? done
-        : (mayShow({ store: this.#store, bases: this }, actor, base, whole, done.base) ?? done)
-    })
-    if (isRefusal(saved)) return saved
-    const { change } = saved
-    if (saved.after !== undefined) return this.#seenBy(this.#sight(base, id, may), saved)
+      author = { by: id, byName: actor.shownAs, via: actor.via, session: said.session },
+      changes: Saved[] = []
+    const done = await this.alone(
+      base,
+      ({ write }) =>
+        write(author, { ...said, connection: connectionOf(actor) }, async ({ base: whole }, sql) => {
+          const now = await this.open(actor, base, 'viewer', sql)
+          if (isRefusal(now)) return now
+          const done = await make(whole, now, sql)
+          return isRefusal(done) ? done : ((await mayShow({ sql, bases: this }, actor, base, whole, done.base)) ?? done)
+        }),
+      changes,
+    )
+    if (isRefusal(done)) return done
+    const [saved] = changes
+    if (saved !== undefined) return this.#seenBy(this.#sight(base, id, may), saved)
     // It was made before, and is asked for again.
-    let after = this.whole(base).base
-    for (const later of [...this.#changesAfter(base, change.revision)].reverse()) after = before(after, later)
-    return this.#seenBy(new Sight(id, may), { change, before: before(after, change), after })
+    const now = await this.whole(base)
+    let after = now.base
+    for (const later of (await this.#open.changesAfter(base, done.revision, this.#db, now.revision)).toReversed())
+      after = before(after, later)
+    return this.#seenBy(new Sight(id, may), { change: done, before: before(after, done), after })
   }
   #seenBy(sight: Sight, { change, before, after }: Saved): Change {
     const both = (whole: Base): Both => ({ whole, seen: sight.of(whole) })
@@ -766,99 +767,93 @@ export class Bases {
     return { kind: 'changed', change: this.#seenBy(this.#sight(base, person, role), saved) }
   }
   /** Saves one change and tells everybody. The same changeId from the same author happens once. */
-  write(author: Author, base: string, said: Said, make: (held: Held) => Done | Refusal): Change | Refusal {
-    const saved = this.#save(author, base, said, make)
-    return isRefusal(saved) ? saved : saved.change
+  write(author: Author, base: string, said: Said, make: Make): Promise<Change | Refusal> {
+    return this.alone(base, ({ write }) => write(author, said, make))
   }
-  #save(
-    author: Author,
-    base: string,
-    { changeId, says, undoes, operation, connection = '' }: Said,
-    make: (held: Held) => Done | Refusal,
-  ): Saved | { readonly change: Change; readonly after?: undefined } | Refusal {
-    const done = this.#store.together(() => {
-      if (operation) {
-        const receipt = this.#store.one(
-          'SELECT r.fingerprint,c.content FROM edit_receipts r JOIN changes c ON c.base=r.base AND c.revision=r.revision WHERE r.base=? AND r.actor=? AND r.connection=? AND r.intent=?',
-          base,
-          author.by,
-          connection,
-          operation.intent,
-        )
-        if (receipt) {
-          if (receipt.fingerprint !== operation.fingerprint)
-            return refuse('changed_since', 'Operation key already used with different input')
-          return { change: changeIn(receipt) }
-        }
-      }
-      const earlier = this.#store.one(
-        'SELECT content FROM changes WHERE base = ? AND by = ? AND change_id = ?',
-        base,
-        author.by,
-        changeId,
+  /**
+   * Takes a turn with the base. Whatever is saved in it is told once all of it is certain, and before the next turn.
+   * Then follows what a change sets off, which takes turns of its own. `saved` gets the changes.
+   */
+  async alone<T>(base: string, work: (turn: Turn) => Promise<T>, saved: Saved[] = []): Promise<T> {
+    const thens: Then[] = []
+    const done = await this.#turns.take(base, async () => {
+      const done = await this.#turns.transaction(base, (sql) =>
+        work({ sql, write: (author, said, make) => this.#save(sql, base, { ...said, author }, make, saved, thens) }),
       )
-      if (earlier !== undefined) return { change: changeIn(earlier) }
-      const held = this.whole(base),
-        made = make(held)
-      if (isRefusal(made)) return made
-      const count = Object.values(made.base.tables).reduce((sum, table) => sum + Object.keys(table.records).length, 0)
-      if (count > mostRecords) return refuse('too_large', `A base holds at most ${mostRecords} records`)
-      const wrong = this.#files.allow(base, made.puts)
-      if (wrong !== undefined) return wrong
-      const change: Change = {
-        id: newId('h_'),
-        revision: held.revision + 1,
-        changeId,
-        ...author,
-        at: new Date().toISOString(),
-        ...(undoes === undefined ? {} : { undoes }),
-        says,
-        puts: made.puts,
+      for (const one of saved) {
+        this.#open.keep(base, { base: one.after, revision: one.change.revision })
+        await this.#tell(base, { kind: 'changed', news: this.#newsOf(base, one) })
       }
-      const { id, revision, at } = change
-      this.#store.run(
-        'INSERT INTO changes VALUES (?, ?, ?, ?, ?, ?)',
-        base,
-        revision,
-        id,
-        changeId,
-        author.by,
-        JSON.stringify(change),
-      )
-      if (operation)
-        this.#store.run(
-          'INSERT INTO edit_receipts VALUES(?,?,?,?,?,?)',
-          base,
-          author.by,
-          connection,
-          operation.intent,
-          operation.fingerprint,
-          revision,
-        )
-      this.#store.run('UPDATE bases SET revision = ?, updated = ? WHERE id = ?', revision, at, base)
-      if (revision % snapshotEvery === 0)
-        this.#store.run(
-          'UPDATE bases SET snapshot = ?, snapshot_at = ? WHERE id = ?',
-          bytesOf(made.base),
-          revision,
-          base,
-        )
-      return { change, before: held.base, after: made.base }
+      return done
     })
-    if (isRefusal(done)) return done
-    if (done.after !== undefined) {
-      this.#keep(base, { base: done.after, revision: done.change.revision })
-      const told = new Map<string, LiveEvent>()
-      const news: News = (person, role) => {
-        const key = `${person} ${role}`,
-          event = told.get(key) ?? this.#news(base, person, role, done)
-        told.set(key, event)
-        return event
-      }
-      this.#tell(base, { kind: 'changed', news })
-      for (const watcher of this.#watchers) watcher(base, done.change, done.before, done.after)
-    }
+    for (const then of thens) await then()
     return done
+  }
+  #newsOf(base: string, saved: Saved): News {
+    const told = new Map<string, LiveEvent>()
+    return (person, role) => {
+      const key = `${person} ${role}`,
+        event = told.get(key) ?? this.#news(base, person, role, saved)
+      told.set(key, event)
+      return event
+    }
+  }
+  async #save(
+    sql: Transaction,
+    base: string,
+    { author, changeId, says, undoes, operation, connection = '' }: Said & { readonly author: Author },
+    make: Make,
+    saved: Saved[],
+    thens: Then[],
+  ): Promise<Change | Refusal> {
+    if (operation) {
+      const receipt = await sql.one(
+        `SELECT r.fingerprint, c.content FROM edit_receipts r JOIN changes c ON c.base = r.base AND c.revision = r.revision
+         WHERE r.base = $1 AND r.actor = $2 AND r.connection = $3 AND r.intent = $4`,
+        [base, author.by, connection, operation.intent],
+      )
+      if (receipt)
+        return receipt.fingerprint === operation.fingerprint
+          ? changeIn(receipt)
+          : refuse('changed_since', 'Operation key already used with different input')
+    }
+    const earlier = await sql.one('SELECT content FROM changes WHERE base = $1 AND by = $2 AND change_id = $3', [
+      ...[base, author.by, changeId],
+    ])
+    if (earlier !== undefined) return changeIn(earlier)
+    const held = await this.whole(base, sql),
+      made = await make(held, sql)
+    if (isRefusal(made)) return made
+    const count = Object.values(made.base.tables).reduce((sum, table) => sum + Object.keys(table.records).length, 0)
+    if (count > mostRecords) return refuse('too_large', `A base holds at most ${mostRecords} records`)
+    const wrong = await this.#files.allow(sql, base, made.puts)
+    if (wrong !== undefined) return wrong
+    const change: Change = {
+      id: newId('h_'),
+      revision: held.revision + 1,
+      changeId,
+      ...author,
+      at: new Date().toISOString(),
+      ...(undoes === undefined ? {} : { undoes }),
+      says,
+      puts: made.puts,
+    }
+    const { id, revision, at } = change
+    await sql.run('INSERT INTO changes VALUES ($1, $2, $3, $4, $5, $6)', [
+      ...[base, revision, id, changeId, author.by, JSON.stringify(change)],
+    ])
+    if (operation)
+      await sql.run('INSERT INTO edit_receipts VALUES ($1, $2, $3, $4, $5, $6)', [
+        ...[base, author.by, connection, operation.intent, operation.fingerprint, revision],
+      ])
+    await sql.run('UPDATE bases SET revision = $1, updated = $2 WHERE id = $3', [revision, at, base])
+    await this.#open.snapshotIfTime(base, { base: made.base, revision }, sql)
+    for (const watcher of this.#watchers) {
+      const then = await watcher(sql, base, change, held.base, made.base)
+      if (then !== undefined) thens.push(then)
+    }
+    saved.push({ change, before: held.base, after: made.base })
+    return change
   }
 }
 interface Saved {
@@ -916,4 +911,3 @@ const isGone = (base: Base, place: string): boolean => {
     now = base.tables[table]
   return (part === undefined ? now : now?.[part as 'records' | 'fields' | 'views'][id]) === undefined
 }
-const changeIn = (row: Readonly<Record<string, unknown>>): Change => readChange(JSON.parse(String(row.content)))

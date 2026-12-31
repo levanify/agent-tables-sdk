@@ -2,22 +2,19 @@ import type { RawEdit } from '@agent-tables/engine'
 import { Hono } from 'hono'
 import { afterEach, expect, test, vi } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import { serve } from './test-server.ts'
 import { visitorOf } from './visitors.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const close of closing.splice(0)) close()
 })
 type Answer = ReturnType<typeof JSON.parse>
 let turn = 0
 
-function start() {
+async function start() {
   const team = crew(origin),
-    { app, close } = createTables({ people: team.people, database: ':memory:', origin, proxies: 1 })
-  closing.push(close)
+    { app } = await serve({ people: team.people, origin, proxies: 1 })
   /** Somebody at a page, who comes from an address. */
   const visitor = (from: string, name: string) => {
     const who = team.join(name),
@@ -35,7 +32,7 @@ function start() {
   return { team, app, visitor }
 }
 async function shared() {
-  const { team, app, visitor } = start(),
+  const { team, app, visitor } = await start(),
     ann = visitor('10.0.0.1', 'ann'),
     ben = visitor('10.0.0.2', 'ben')
   const base: string = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
@@ -53,7 +50,7 @@ async function shared() {
 }
 
 test('a large body is not taken in from somebody unknown', async () => {
-  const { app, visitor } = start()
+  const { app, visitor } = await start()
   const large = JSON.stringify({ title: 'x'.repeat(1024 * 1024) })
   for (const path of ['/api/bases/import', '/access/signout', '/v1/bases', '/mcp']) {
     let taken = 0
@@ -96,7 +93,7 @@ test('the name of a hidden workflow stays hidden after it is renamed or deleted'
     { edit: 'setAccess', table: 'Pay', see: 'owner' },
   )
   await change({ edit: 'addRecords', table: 'Pay', records: [{ values: { Name: 'One' } }] })
-  await vi.waitFor(async () => expect(JSON.stringify((await read()).base.tables.t_open.records)).toContain('Zebra'))
+  await expect.poll(async () => JSON.stringify((await read()).base.tables.t_open.records)).toContain('Zebra')
   await change({ edit: 'addRecords', table: 'Open', records: [{ values: { Name: 'By hand' } }] })
   const makers = async (who = ben) =>
     Object.values((await read(who)).base.tables.t_open.records as Record<string, { by: string }>).map(({ by }) => by)
@@ -121,7 +118,7 @@ test('a page hears nothing more once its person has signed out', async () => {
       heard += new TextDecoder().decode(value)
     }
   })()
-  await vi.waitFor(() => expect(heard).not.toBe(''))
+  await expect.poll(() => heard).not.toBe('')
   await app.request('/access/signout', { method: 'POST', headers: { Origin: origin, Cookie: ben.who.cookie } })
   await change({ edit: 'addTable', name: 'After', fields: [{ name: 'Name', kind: 'text' }] })
   await done

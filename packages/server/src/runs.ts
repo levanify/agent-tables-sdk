@@ -1,7 +1,8 @@
+import type { Sql } from '@agent-kit/database'
 import type { Ran } from '@agent-tables/engine'
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
-import type { Store } from './store.ts'
+import type { Database } from './store.ts'
 
 const kept = 200
 /** What a step did. The last four are there for one that sends. */
@@ -25,41 +26,44 @@ export interface Run {
 
 /** What workflows did, for people to look back on. */
 export class Runs {
-  readonly #store: Store
+  readonly #db: Database
   readonly #clock: Clock
-  constructor(store: Store, clock: Clock) {
-    this.#store = store
+  constructor(db: Database, clock: Clock) {
+    this.#db = db
     this.#clock = clock
   }
-  add(base: string, { id, workflow, records, problem, steps }: Run, started: number, sends: readonly number[] = []) {
+  async add(
+    sql: Sql,
+    base: string,
+    { id, workflow, records, problem, steps }: Run,
+    started: number,
+    sends: readonly number[] = [],
+  ): Promise<void> {
     const notes: Noted[] = steps.map(({ step, says }, at) => {
       const waiting = sends.filter((one) => one === at).length
       return { step, says, ...(waiting === 0 ? {} : { waiting, sent: 0 }) }
     })
-    this.#store.run(
-      'INSERT INTO runs (base, at, workflow, records, problem, id, took, steps) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      base,
-      new Date(started).toISOString(),
-      workflow,
-      records,
-      problem ?? null,
-      id,
-      this.#clock.now() - started,
-      JSON.stringify(notes),
+    await sql.run(
+      `INSERT INTO runs (base, at, workflow, records, problem, id, took, steps)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        ...[base, new Date(started).toISOString(), workflow, records, problem ?? null, id],
+        ...[this.#clock.now() - started, JSON.stringify(notes)],
+      ],
     )
-    this.#store.run(
-      'DELETE FROM runs WHERE base = ? AND rowid NOT IN (SELECT rowid FROM runs WHERE base = ? ORDER BY rowid DESC LIMIT ?)',
-      base,
-      base,
-      kept,
+    await sql.run(
+      `DELETE FROM runs WHERE base = $1 AND nr <=
+       (SELECT nr FROM runs WHERE base = $1 ORDER BY nr DESC OFFSET $2 LIMIT 1)`,
+      [base, kept],
     )
   }
-  fail(id: string, problem: string): void {
-    this.#store.run('UPDATE runs SET problem = ? WHERE id = ?', problem, id)
+  async fail(sql: Sql, id: string, problem: string): Promise<void> {
+    await sql.run('UPDATE runs SET problem = $1 WHERE id = $2', [problem, id])
   }
   /** Notes how a send went. `again` says when a failed one is tried again. */
-  sent(id: string, at: number, problem: string | undefined, again: number | undefined): void {
-    const row = this.#store.one('SELECT at, steps, problem FROM runs WHERE id = ?', id)
+  async sent(sql: Sql, id: string, at: number, problem: string | undefined, again: number | undefined): Promise<void> {
+    // The sends of one run finish in any order.
+    const row = await sql.one('SELECT at, steps, problem FROM runs WHERE id = $1 FOR UPDATE', [id])
     if (row === undefined) return
     const steps = stepsIn(row.steps).map((step, index): Noted => {
       if (index !== at) return step
@@ -74,33 +78,32 @@ export class Runs {
     })
     // The first thing that went wrong for good is what the run says.
     const wrong = row.problem ?? (again === undefined ? problem : undefined) ?? null
-    this.#store.run(
-      'UPDATE runs SET steps = ?, problem = ?, took = ? WHERE id = ?',
-      JSON.stringify(steps),
-      wrong,
-      this.#clock.now() - Date.parse(String(row.at)),
-      id,
-    )
+    await sql.run('UPDATE runs SET steps = $1, problem = $2, took = $3 WHERE id = $4', [
+      ...[JSON.stringify(steps), wrong === null ? null : String(wrong)],
+      ...[this.#clock.now() - Date.parse(String(row.at)), id],
+    ])
   }
   /** Newest first. */
-  list(base: string) {
-    return this.#store
-      .all('SELECT id, at, workflow, records, problem, took, steps FROM runs WHERE base = ? ORDER BY rowid DESC', base)
-      .map((row) => {
-        const steps = stepsIn(row.steps)
-        return {
-          id: row.id === null ? null : String(row.id),
-          at: String(row.at),
-          workflow: String(row.workflow),
-          records: Number(row.records),
-          problem: row.problem === null ? null : String(row.problem),
-          /** In milliseconds, waiting for other servers included. */
-          took: row.took === null ? null : Number(row.took),
-          /** How many sends are still to go. */
-          waiting: steps.reduce((sum, { waiting = 0 }) => sum + waiting, 0),
-          steps,
-        }
-      })
+  async list(base: string) {
+    const rows = await this.#db.all(
+      'SELECT id, at, workflow, records, problem, took, steps FROM runs WHERE base = $1 ORDER BY nr DESC',
+      [base],
+    )
+    return rows.map((row) => {
+      const steps = stepsIn(row.steps)
+      return {
+        id: row.id === null ? null : String(row.id),
+        at: String(row.at),
+        workflow: String(row.workflow),
+        records: Number(row.records),
+        problem: row.problem === null ? null : String(row.problem),
+        /** In milliseconds, waiting for other servers included. */
+        took: row.took === null ? null : Number(row.took),
+        /** How many sends are still to go. */
+        waiting: steps.reduce((sum, { waiting = 0 }) => sum + waiting, 0),
+        steps,
+      }
+    })
   }
 }
 const stepsIn = (stored: unknown): readonly Noted[] =>

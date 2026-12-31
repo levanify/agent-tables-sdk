@@ -10,7 +10,7 @@ export const sessionOf = (actor: Actor) => `agent ${actor.person.id} ${actor.sho
 
 const mostMade = 500
 /** What an agent hears of an edit. The same changeId again gives the first change, so `how` gets that one. */
-export function save(
+export async function save(
   bases: Parts['bases'],
   actor: Actor,
   base: string,
@@ -20,8 +20,8 @@ export function save(
   changeId = newId(''),
   operation?: { intent: string; fingerprint: string },
   how?: (change: Change) => object,
-): Result {
-  const change = bases.edit(actor, base, {
+): Promise<Result> {
+  const change = await bases.edit(actor, base, {
     changeId,
     says,
     edits,
@@ -41,7 +41,7 @@ export function save(
     made = (records > mostMade ? news.filter((one) => !isRecord(one)) : news).map(
       ({ at }) => at.split('/').at(-1) ?? '',
     )
-  const now = bases.open(actor, base),
+  const now = await bases.open(actor, base),
     isPart = !isRefusal(now) && now.limited && pushesOthers(now.base, edits)
   return {
     revision: change.revision,

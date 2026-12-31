@@ -1,48 +1,16 @@
-import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import type { Base, RawEdit } from '@agent-tables/engine'
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { z } from 'zod'
-import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
-import { type Ai, type Answer, type Ask, claude, createTables } from './index.ts'
+import { type Ai, type Answer, type Ask, claude } from './index.ts'
+import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
   second = 1_000,
   minute = 60 * second
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0).reverse()) close()
-})
-/** Time that stands still until a test moves it. */
-class TestClock implements Clock {
-  #now = Date.parse('2026-01-05T10:00:00Z')
-  readonly #waiting = new Set<{ readonly at: number; readonly wake: () => void }>()
-  readonly now = () => this.#now
-  readonly after = (milliseconds: number, wake: () => void) => {
-    const one = { at: this.#now + milliseconds, wake }
-    this.#waiting.add(one)
-    return () => void this.#waiting.delete(one)
-  }
-  /** Moves on, and lets answers arrive in between. */
-  async pass(milliseconds: number): Promise<void> {
-    const end = this.#now + milliseconds
-    for (;;) {
-      await settled()
-      const [next] = [...this.#waiting].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)
-      if (next === undefined) break
-      this.#waiting.delete(next)
-      this.#now = Math.max(this.#now, next.at)
-      next.wake()
-    }
-    this.#now = end
-  }
-}
-const settled = () => new Promise<void>((done) => setImmediate(() => setImmediate(done)))
 const said = z.looseObject({ message: z.string().optional() })
 const stateShape = z.object({
   isOn: z.boolean(),
@@ -68,9 +36,8 @@ class FakeAi {
     return this.say(ask)
   }
 }
-async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
-  const place = folder === '' ? mkdtempSync(join(tmpdir(), 'agent-tables-')) : folder
-  closing.push(() => rmSync(place, { recursive: true, force: true }))
+async function setUp({ aiPerDay = 1_000, hasAi = true } = {}) {
+  const database = await newStore()
   const team = crew(origin),
     there: Record<string, Pretender> = {}
   const enter = (name: string) => (there[name] ??= team.join(name)),
@@ -79,17 +46,16 @@ async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
   const clock = new TestClock(),
     fake = new FakeAi(),
     open = () =>
-      createTables({
+      serve({
         people: team.people,
-        database: join(place, 'test.db'),
+        database,
         origin,
         clock,
         aiPerDay,
         ai: hasAi ? fake.ai : undefined,
       })
-  let tables = open(),
+  let tables = await open(),
     turn = 0
-  closing.push(() => tables.close())
   const send = async (method: string, path: string, body?: unknown, who = 'ann') => {
     const response = await tables.app.request(path, {
       method,
@@ -163,9 +129,9 @@ async function setUp({ aiPerDay = 1_000, hasAi = true, folder = '' } = {}) {
         }
       }
     },
-    restart: () => {
-      void tables.close()
-      tables = open()
+    restart: async () => {
+      await tables.close()
+      tables = await open()
     },
     agent: async (method: string, address: string, body?: unknown) => {
       const response = await tables.app.request(`/v1/bases/${id}${address}`, {
@@ -403,7 +369,7 @@ describe('many records', () => {
     fake.say = () => new Promise(() => undefined)
     await run(all)
     await clock.pass(second)
-    restart()
+    await restart()
     expect((await state()).fields).toMatchObject([{ waiting: all }])
     await send('POST', `${path}/ai/cancel`, { table: 'Requests', field: 'Summary', records: ['r_2'] })
     fake.say = () => ({ json: { value: 'After' } })

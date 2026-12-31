@@ -2,7 +2,7 @@
  * Every action, tried as everybody who could call it. A new action does not compile until it has an example in action-examples.ts, and
  * the example is then run over MCP and HTTP, as each role, by an agent that only reads, and twice.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import type { Action } from './action.ts'
 import { examples } from './action-examples.ts'
 import { actions } from './actions.ts'
@@ -12,7 +12,6 @@ let room: Awaited<ReturnType<typeof stockroom>>
 beforeAll(async () => {
   room = await stockroom()
 })
-afterAll(() => room.end())
 type Copy = Awaited<ReturnType<typeof room.copy>>
 
 const statusFor = { ok: 200, not_allowed: 403, not_there: 404 }
@@ -79,17 +78,17 @@ describe.each(actions.filter(({ name }) => name !== 'edit_outcome'))('$name', (a
     let here = await room.copy()
     for (const role of everybody.toReversed()) {
       const { agent, reader } = await here.as(role),
-        before = here.contents(),
+        before = await here.contents(),
         heard = team.people.actions.length
       const enough = least === 'anyone' || (!isWithout(role) && everybody.indexOf(role) <= everybody.indexOf(least))
       const status = async (token: string) => (await overHttp(here, token, action, input(stock))).status
       if (!reads) {
         expect([role, await status(reader)], 'A connection that may only read').toEqual([role, 403])
-        expect(here.contents()).toEqual(before)
+        expect(await here.contents()).toEqual(before)
       }
       const outcome = enough ? 'ok' : isWithout(role) ? 'not_there' : 'not_allowed'
       expect([role, await status(agent)]).toEqual([role, statusFor[outcome]])
-      if (!enough) expect(here.contents()).toEqual(before)
+      if (!enough) expect(await here.contents()).toEqual(before)
       expect(team.people.actions.slice(heard).map((done) => done.outcome)).toEqual([
         ...(reads ? [] : ['refused']),
         enough ? 'ok' : 'refused',
@@ -106,12 +105,12 @@ describe.each(actions.filter(({ name }) => name !== 'edit_outcome'))('$name', (a
     const { stock } = room,
       here = await room.copy(),
       token = here.agent,
-      before = here.contents()
+      before = await here.contents()
     const asked = input(stock),
       first = await here.tool(token, name, asked),
-      once = here.contents(),
+      once = await here.contents(),
       second = await here.tool(token, name, asked),
-      twice = here.contents()
+      twice = await here.contents()
     expect(first.isError).toBeUndefined()
     if (reads) expect(once, 'A read changed something').toEqual(before)
     else expect(once, 'Nothing was saved').not.toEqual(before)

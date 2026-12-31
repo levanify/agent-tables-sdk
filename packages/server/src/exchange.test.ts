@@ -1,13 +1,9 @@
 import type { Base } from '@agent-tables/engine'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import { serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
 type Loose = ReturnType<typeof JSON.parse>
 type Reply = { readonly status: number; readonly body: Loose }
 
@@ -15,8 +11,7 @@ type Reply = { readonly status: number; readonly body: Loose }
 async function start() {
   const team = crew(origin),
     ann = team.join('ann'),
-    { app, close } = createTables({ people: team.people, database: ':memory:', origin, sendTo: [] })
-  closing.push(close)
+    { app } = await serve({ people: team.people, origin, sendTo: [] })
   const page = async (method: string, path: string, body?: unknown): Promise<Reply> => {
     const response = await app.request(path, {
       method,

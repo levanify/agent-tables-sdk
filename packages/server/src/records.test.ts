@@ -1,27 +1,20 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { worked } from '../../engine/src/testing.ts'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import type { createTables } from './index.ts'
+import type { Database } from './store.ts'
+import { newStore, serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
 type App = ReturnType<typeof createTables>['app']
 type Reply = { readonly status: number; readonly body: ReturnType<typeof JSON.parse> }
 let turn = 0
 
-function start(database = ':memory:') {
+async function start(database?: Database) {
   const team = crew(origin),
-    { app, close } = createTables({ people: team.people, database, origin })
-  closing.push(close)
+    { app } = await serve({ people: team.people, origin, ...(database && { database }) })
   return { team, app }
 }
 class Person {
@@ -73,7 +66,8 @@ const set = (id: string, values: object): RawEdit => ({ edit: 'setValues', table
 const remove = (...records: readonly string[]): RawEdit => ({ edit: 'deleteRecords', table: 'People', records })
 
 /** Ann owns a base with Ada and Bob in it, and has given Ben a role. */
-async function shared(role = 'editor', { team, app } = start()) {
+async function shared(role = 'editor', database?: Database) {
+  const { team, app } = await start(database)
   const person = (name: string) => {
     const who = team.join(name)
     return { who, page: new Person(app, who, team.agent(who)) }
@@ -186,15 +180,14 @@ test('an agent reads the trash and brings a table back, and a person can undo th
   expect((await ann.send('GET', `/api/bases/${base}/trash`)).body.items).toMatchObject([{ kind: 'table' }])
 })
 test('the trash forgets after 30 days', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
-  closing.push(() => rmSync(folder, { recursive: true }))
-  const file = join(folder, 'test.db')
-  const { ann, base } = await shared('editor', start(file))
+  const database = await newStore()
+  const { ann, base } = await shared('editor', database)
   await ann.edit(base, 1, remove('r_ada'))
   const old = new Date(Date.now() - 31 * 86_400_000).toISOString()
-  const db = new DatabaseSync(file)
-  db.prepare("UPDATE changes SET content = json_set(content, '$.at', ?) WHERE base = ? AND revision = 2").run(old, base)
-  db.close()
+  await database.run(
+    "UPDATE changes SET content = jsonb_set(content::jsonb, '{at}', to_jsonb($1::text))::text WHERE base = $2 AND revision = 2",
+    [old, base],
+  )
   expect((await ann.send('GET', `/api/bases/${base}/trash`)).body.count).toBe(0)
   expect((await ann.bringBack(base, ['tables/t_people/records/r_ada'])).status).toBe(404)
 })

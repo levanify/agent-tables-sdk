@@ -1,44 +1,15 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import { type Base, fieldsOf, type RawEdit, recordsOf } from '@agent-tables/engine'
-import { afterEach, expect } from 'vitest'
+import { expect } from 'vitest'
 import { z } from 'zod'
-import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
-import { type Ai, createTables, type MapTiles } from './index.ts'
+import type { Ai, MapTiles } from './index.ts'
+import { newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
 export const second = 1_000,
   minute = 60 * second,
   hour = 60 * minute
-export const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0).reverse()) close()
-})
-/** Time that stands still until a test moves it. */
-class TestClock implements Clock {
-  #now = Date.parse('2026-01-05T10:00:00Z')
-  readonly #waiting = new Set<{ readonly at: number; readonly wake: () => void }>()
-  readonly now = () => this.#now
-  readonly after = (milliseconds: number, wake: () => void) => {
-    const one = { at: this.#now + milliseconds, wake }
-    this.#waiting.add(one)
-    return () => void this.#waiting.delete(one)
-  }
-  pass(milliseconds: number): void {
-    const end = this.#now + milliseconds
-    for (;;) {
-      const [next] = [...this.#waiting].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)
-      if (next === undefined) break
-      this.#waiting.delete(next)
-      this.#now = Math.max(this.#now, next.at)
-      next.wake()
-    }
-    this.#now = end
-  }
-}
 export const said = z.looseObject({ message: z.string().optional() })
 export type Said = z.output<typeof said>
 
@@ -54,8 +25,7 @@ export async function setUp({
   readonly maps?: MapTiles
   readonly proxies?: number
 } = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
-  closing.push(() => rmSync(folder, { recursive: true }))
+  const database = await newStore()
   const team = crew(origin),
     there: Record<string, Pretender> = {}
   const enter = (name: string) => (there[name] ??= team.join(name)),
@@ -63,9 +33,9 @@ export async function setUp({
   enter('ann')
   const clock = new TestClock(),
     open = (secret = 'a secret for tests') =>
-      createTables({
+      serve({
         people: team.people,
-        database: join(folder, 'test.db'),
+        database,
         origin,
         sendTo,
         ai,
@@ -74,9 +44,8 @@ export async function setUp({
         clock,
         secret,
       })
-  let tables = open(),
+  let tables = await open(),
     turn = 0
-  closing.push(() => tables.close())
   const raw = (method: string, path: string, headers: Record<string, string> = {}, body?: BodyInit) =>
     tables.app.request(path, {
       method,
@@ -164,10 +133,12 @@ export async function setUp({
           .join('|'),
       )
     },
-    restart: (secret?: string) => {
-      void tables.close()
-      tables = open(secret)
+    restart: async (secret?: string) => {
+      await tables.close()
+      tables = await open(secret)
     },
+    /** Another server on the same database, as while a new version takes over. */
+    beside: open,
     team,
     cookieOf,
     invite: async (name: string, role: string | null, base = sales, by = 'ann') => {

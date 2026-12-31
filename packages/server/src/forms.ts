@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import type { Sql } from '@agent-kit/database'
 import {
   type Answers,
   areOffered,
@@ -22,9 +23,10 @@ import type { Automation } from './automation.ts'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
 import type { Files } from './files.ts'
+import type { Going } from './going.ts'
 import { Limits } from './limits.ts'
 import type { Actor } from './people.ts'
-import type { Store } from './store.ts'
+import type { Database } from './store.ts'
 import { mayNotPublish } from './strangers.ts'
 import { hashPassword, passwordMatches, printOf } from './tokens.ts'
 
@@ -61,11 +63,12 @@ export interface Door {
 
 /** What people without an account do with a form: open it, with a password if it has one, and add files to an answer. */
 export class Forms {
-  readonly #store: Store
+  readonly #db: Database
   readonly #bases: Bases
   readonly #files: Files
   readonly #automation: Automation
   readonly #clock: Clock
+  readonly #going: Going
   readonly #tries: { readonly visitor: Limits; readonly form: Limits }
   readonly #uploads: { readonly visitor: Limits; readonly form: Limits }
   /** In bytes. */
@@ -75,12 +78,13 @@ export class Forms {
   #callOff = (): void => undefined
   /** In bytes. */
   readonly mostInFile: number
-  constructor(store: Store, bases: Bases, files: Files, automation: Automation, clock: Clock) {
-    this.#store = store
+  constructor(db: Database, bases: Bases, files: Files, automation: Automation, clock: Clock, going: Going) {
+    this.#db = db
     this.#bases = bases
     this.#files = files
     this.#automation = automation
     this.#clock = clock
+    this.#going = going
     // Kept apart, so that many visitors cannot push out what is counted for a form.
     const both = (lasts: number) => ({ visitor: new Limits(clock, lasts), form: new Limits(clock, lasts) })
     this.#tries = both(15 * minute)
@@ -95,27 +99,23 @@ export class Forms {
   }
   /** Files that nobody sent go after a day, also when nobody adds another one. */
   #tidy(): void {
-    this.#callOff = this.#clock.after(hour, () => {
-      try {
-        this.#files.forgetUnused()
-      } catch (error) {
-        console.error('Files that were not used could not be deleted:', error)
-      }
+    this.#callOff = this.#clock.after(hour, async () => {
       this.#tidy()
+      await this.#going.watch(this.#files.tidy())
     })
   }
 
-  open({ base, form, pass }: Door): OpenForm | Refusal {
-    const open = this.#automation.form(base, form)
+  async open({ base, form, pass }: Door): Promise<OpenForm | Refusal> {
+    const open = await this.#automation.form(base, form)
     if (isRefusal(open)) return open
-    const hash = this.#hashOf(base, form)
+    const hash = await this.#hashOf(this.#db, base, form)
     return hash === undefined || this.#passes(base, form, hash, pass)
       ? open
       : refuse('needs_password', 'This form needs a password')
   }
 
-  #hashOf(base: string, form: string): string | undefined {
-    const row = this.#store.one('SELECT hash FROM form_passwords WHERE base = ? AND form = ?', base, form)
+  async #hashOf(sql: Sql, base: string, form: string): Promise<string | undefined> {
+    const row = await sql.one('SELECT hash FROM form_passwords WHERE base = $1 AND form = $2', [base, form])
     return row === undefined ? undefined : String(row.hash)
   }
   /** Signed with the hash of the password, so a new password ends the passes of the one before. */
@@ -129,8 +129,8 @@ export class Forms {
   }
   /** Gives a pass for the right password. */
   async unlock(base: string, form: string, password: string, visitor: string): Promise<{ pass: string } | Refusal> {
-    const open = this.#automation.form(base, form),
-      hash = this.#hashOf(base, form)
+    const open = await this.#automation.form(base, form),
+      hash = await this.#hashOf(this.#db, base, form)
     if (isRefusal(open)) return open
     if (hash === undefined) return { pass: '' }
     const place = `${base}/${form}`,
@@ -145,39 +145,46 @@ export class Forms {
   }
   /** Only its hash is kept, beside the base: a base goes to the browser of everybody who has it. */
   async setPassword(actor: Actor, base: string, key: string, password: string | null) {
-    const open = this.#bases.open(actor, base, 'editor')
-    if (isRefusal(open)) return open
-    if (open.limited)
-      return refuse('not_allowed', 'Not all of this base is open to you, so you cannot set up its forms. Ask an owner')
-    const form = find('form', open.base.forms, key)
-    if (isRefusal(form)) return form
-    // Whoever knows the new one could tell it to anybody, so it opens the form as much as no password does.
-    if (!actor.mayPublish && this.#hashOf(base, form.id) !== undefined) return mayNotPublish()
-    if (password === null) this.#store.run('DELETE FROM form_passwords WHERE base = ? AND form = ?', base, form.id)
-    else
-      this.#store.run(
-        'INSERT OR REPLACE INTO form_passwords VALUES (?, ?, ?, ?)',
-        base,
-        form.id,
-        await hashPassword(password),
-        new Date(this.#clock.now()).toISOString(),
-      )
-    return { form: form.id, hasPassword: password !== null }
+    const hash = password === null ? null : await hashPassword(password)
+    return this.#bases.alone(base, async ({ sql }) => {
+      const open = await this.#bases.open(actor, base, 'editor', sql)
+      if (isRefusal(open)) return open
+      if (open.limited)
+        return refuse(
+          'not_allowed',
+          'Not all of this base is open to you, so you cannot set up its forms. Ask an owner',
+        )
+      const form = find('form', open.base.forms, key)
+      if (isRefusal(form)) return form
+      // Whoever knows the new one could tell it to anybody, so it opens the form as much as no password does.
+      if (!actor.mayPublish && (await this.#hashOf(sql, base, form.id)) !== undefined) return mayNotPublish()
+      if (hash === null) await sql.run('DELETE FROM form_passwords WHERE base = $1 AND form = $2', [base, form.id])
+      else
+        await sql.run(
+          `INSERT INTO form_passwords VALUES ($1, $2, $3, $4)
+           ON CONFLICT (base, form) DO UPDATE SET hash = excluded.hash, changed = excluded.changed`,
+          [base, form.id, hash, new Date(this.#clock.now()).toISOString()],
+        )
+      return { form: form.id, hasPassword: hash !== null }
+    })
   }
   /** The forms that this person sees and that have a password, and since when. */
-  passwords(actor: Actor, base: string): readonly { readonly form: string; readonly changed: string }[] | Refusal {
-    const open = this.#bases.open(actor, base)
+  async passwords(
+    actor: Actor,
+    base: string,
+  ): Promise<readonly { readonly form: string; readonly changed: string }[] | Refusal> {
+    const open = await this.#bases.open(actor, base)
     if (isRefusal(open)) return open
-    return this.#store
-      .all('SELECT form, changed FROM form_passwords WHERE base = ?', base)
+    const rows = await this.#db.all('SELECT form, changed FROM form_passwords WHERE base = $1 ORDER BY form', [base])
+    return rows
       .map(({ form, changed }) => ({ form: String(form), changed: String(changed) }))
       .filter(({ form }) => open.base.forms[form] !== undefined)
   }
 
   /** The records that a link question offers, by name. */
-  search(door: Door, field: string, words: string, visitor: string): Found | Refusal {
-    const open = this.open(door),
-      held = this.#bases.wholeOpen(door.base),
+  async search(door: Door, field: string, words: string, visitor: string): Promise<Found | Refusal> {
+    const open = await this.open(door),
+      held = await this.#bases.wholeOpen(door.base),
       form = held?.base.forms[door.form]
     if (isRefusal(open)) return open
     if (held === undefined || form === undefined) return refuse('not_there', 'This form is closed')
@@ -195,11 +202,11 @@ export class Forms {
       : undefined
   }
   /** Files from forms may take half of what a base has room for, and a quarter of that before they are sent. */
-  #room(base: string, size: number): Refusal | undefined {
-    const row = this.#store.one(
-        `SELECT total(f.size) AS held, total(CASE WHEN f.used = 0 THEN f.size END) AS waiting
-         FROM form_files g JOIN files f ON f.base = g.base AND f.id = g.file WHERE g.base = ?`,
-        base,
+  async #room(sql: Sql, base: string, size: number): Promise<Refusal | undefined> {
+    const row = await sql.one(
+        `SELECT sum(f.size) AS held, sum(f.size) FILTER (WHERE NOT f.used) AS waiting
+         FROM form_files g JOIN base_files f ON f.base = g.base AND f.id = g.file WHERE g.base = $1`,
+        [base],
       ),
       most = this.#files.limits.base / 2
     return Number(row?.held ?? 0) + size > most || Number(row?.waiting ?? 0) + size > most / 4
@@ -210,15 +217,21 @@ export class Forms {
    * Whether a file may come in, asked before any of it is read. `size` is what the sender says, if anything.
    * Gives a function to call when it is here or has failed.
    */
-  startUpload(door: Door, field: string, size: number | undefined, visitor: string): (() => void) | Refusal {
-    const open = this.open(door)
+  async startUpload(
+    door: Door,
+    field: string,
+    size: number | undefined,
+    visitor: string,
+  ): Promise<(() => void) | Refusal> {
+    const open = await this.open(door)
     if (isRefusal(open)) return open
     if (this.#fileQuestion(open, field) === undefined)
       return refuse('not_there', 'This form does not ask for a file there')
     if (size !== undefined && size > this.mostInFile)
       return refuse('too_large', `A file takes at most ${sizeText(this.mostInFile)}`)
-    const full = this.#room(door.base, size ?? this.mostInFile)
+    const full = await this.#room(this.#db, door.base, size ?? this.mostInFile)
     if (full !== undefined) return full
+    // From here on nothing waits, so that uploads that start at the same time all count.
     const own = this.#sending.get(visitor) ?? 0,
       all = [...this.#sending.values()].reduce((sum, count) => sum + count, 0)
     if (own >= atOnce.visitor || all >= atOnce.all)
@@ -238,44 +251,43 @@ export class Forms {
     }
   }
   /** Keeps a file for an answer to this form. Nobody can read it back without access to the base. */
-  addFile(door: Door, field: string, name: string, content: Uint8Array): HeldFile | Refusal {
-    const open = this.open(door)
+  async addFile(door: Door, field: string, name: string, content: Uint8Array): Promise<HeldFile | Refusal> {
+    const open = await this.open(door)
     if (isRefusal(open)) return open
     const question = this.#fileQuestion(open, field)
     if (question === undefined) return refuse('not_there', 'This form does not ask for a file there')
     if (content.length > this.mostInFile)
       return refuse('too_large', `A file takes at most ${sizeText(this.mostInFile)}`)
-    return this.#store.together(() => {
-      const full = this.#room(door.base, content.length)
-      if (full !== undefined) return full
-      const about = this.#files.about(name, content),
-        isPdf = about.type === 'application/pdf' && Buffer.from(content.subarray(0, 1024)).includes('%PDF-')
-      if (question.takes === 'pictures' && !isPicture(about))
-        return refuse(
-          'invalid',
-          `${about.name} is not a picture that can be shown. Send a PNG, JPEG, GIF, WebP or AVIF`,
-        )
-      if (question.takes === 'pdf' && !isPdf) return refuse('invalid', `${about.name} is not a PDF`)
-      const file = this.#files.add(door.base, `form ${door.form}`, name, content)
-      if (!isRefusal(file))
-        this.#store.run('INSERT INTO form_files VALUES (?, ?, ?, ?)', door.base, file.id, door.form, field)
-      return file
+    const about = this.#files.about(name, content),
+      isPdf = about.type === 'application/pdf' && Buffer.from(content.subarray(0, 1024)).includes('%PDF-')
+    if (question.takes === 'pictures' && !isPicture(about))
+      return refuse('invalid', `${about.name} is not a picture that can be shown. Send a PNG, JPEG, GIF, WebP or AVIF`)
+    if (question.takes === 'pdf' && !isPdf) return refuse('invalid', `${about.name} is not a PDF`)
+    return this.#files.add(door.base, `form ${door.form}`, name, content, {
+      refuses: (sql) => this.#room(sql, door.base, content.length),
+      note: (sql, file) =>
+        sql.run('INSERT INTO form_files VALUES ($1, $2, $3, $4)', [door.base, file, door.form, field]),
     })
   }
 
-  submit(door: Door, answers: Answers): Refusal | undefined {
-    const open = this.open(door)
+  async submit(door: Door, answers: Answers): Promise<Refusal | undefined> {
+    const open = await this.open(door)
     if (isRefusal(open)) return open
-    const { values, wrong } = asked(open, answers)
-    if (Object.keys(wrong).length === 0) {
-      const no = this.#strange(door, open, values)
-      if (no !== undefined) return no
+    // Asked once more with the answer, because a file can be used once.
+    const refuses = async (sql: Sql, open: OpenForm) => {
+      const { values, wrong } = asked(open, answers)
+      return Object.keys(wrong).length === 0 ? this.#strange(sql, door, open, values) : undefined
     }
-    return this.#automation.submit(door.base, door.form, answers)
+    return (await refuses(this.#db, open)) ?? this.#automation.submit(door.base, door.form, answers, refuses)
   }
   /** Refuses files that were not sent through this question, or were used before, and records that it does not offer. */
-  #strange(door: Door, { table }: OpenForm, values: ReturnType<typeof asked>['values']): Refusal | undefined {
-    const held = this.#bases.wholeOpen(door.base),
+  async #strange(
+    sql: Sql,
+    door: Door,
+    { table }: OpenForm,
+    values: ReturnType<typeof asked>['values'],
+  ): Promise<Refusal | undefined> {
+    const held = await this.#bases.wholeOpen(door.base, sql),
       form = held?.base.forms[door.form]
     let size = 0
     for (const [id, value] of Object.entries(values)) {
@@ -286,13 +298,10 @@ export class Forms {
       if (field?.kind !== 'files') continue
       for (const file of filesIn(value)) {
         size += file.size
-        const own = this.#store.one(
-          `SELECT 1 FROM form_files g JOIN files f ON f.base = g.base AND f.id = g.file
-           WHERE g.base = ? AND g.file = ? AND g.form = ? AND g.field = ? AND f.used = 0`,
-          door.base,
-          file.id,
-          door.form,
-          id,
+        const own = await sql.one(
+          `SELECT 1 FROM form_files g JOIN base_files f ON f.base = g.base AND f.id = g.file
+           WHERE g.base = $1 AND g.file = $2 AND g.form = $3 AND g.field = $4 AND NOT f.used`,
+          [door.base, file.id, door.form, id],
         )
         if (own === undefined) return refuse('invalid', `${file.name} is no longer here. Take it out and add it again`)
       }

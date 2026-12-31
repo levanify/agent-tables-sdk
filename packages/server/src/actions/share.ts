@@ -2,7 +2,7 @@ import { isRefusal } from '@agent-tables/engine'
 import { z } from 'zod'
 import { action } from '../action.ts'
 import { formPassword } from '../forms.ts'
-import { syncAsked, syncChanged } from '../syncs.ts'
+import { syncAsked, syncChanged } from '../sync-input.ts'
 import { linkSettings } from '../view-links.ts'
 import { ask, base } from './inputs.ts'
 
@@ -53,7 +53,7 @@ export const shareActions = [
       path: '/bases/:base/links/:link/remove',
     },
     { base, link },
-    ({ links }, actor, { base, link }) => links.remove(actor, base, link) ?? { removed: link },
+    async ({ links }, actor, { base, link }) => (await links.remove(actor, base, link)) ?? { removed: link },
   ),
   action(
     {

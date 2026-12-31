@@ -1,7 +1,7 @@
+import type { Sql } from '@agent-kit/database'
 import { type Base, type LinkedView, type Refusal, refuse, showsMore } from '@agent-tables/engine'
 import type { Bases } from './bases.ts'
 import type { Actor } from './people.ts'
-import type { Store } from './store.ts'
 
 /**
  * The one rule about people without an account: whatever shows them more needs `publish`. That is a public link, an
@@ -14,23 +14,25 @@ export const mayNotPublish = (): Refusal =>
   )
 
 /** Why this change may not be made, if strangers would see more after it. Undo and an earlier version can do that too. */
-export function mayShow(
-  { store, bases }: { readonly store: Store; readonly bases: Bases },
+export async function mayShow(
+  { sql, bases }: { readonly sql: Sql; readonly bases: Bases },
   actor: Actor,
   base: string,
   before: Base,
   after: Base,
-): Refusal | undefined {
+): Promise<Refusal | undefined> {
   if (Object.values(after.forms).some(({ id, open }) => open && !before.forms[id]?.open))
-    return bases.mayPublish(actor, base)
+    return bases.mayPublish(actor, base, sql)
   if (actor.mayPublish) return undefined
-  // A link that has ended counts as well, because it can get a new end.
-  const links = store.all('SELECT DISTINCT in_table, view, person FROM view_links WHERE base = ?', base).map(
-    ({ in_table, view, person }): LinkedView => ({
-      table: String(in_table),
-      view: String(view),
-      role: bases.roleOf(base, String(person)) ?? 'viewer',
-    }),
+  // A link that has ended counts as well, because it can get a new end. Whoever made it and is gone still sees nothing
+  // more than a viewer.
+  const links = await sql.all(
+    `SELECT DISTINCT l.in_table, l.view, coalesce(c.role, 'viewer') AS role FROM view_links l
+     LEFT JOIN crowd c ON c.base = l.base AND c.person = l.person WHERE l.base = $1`,
+    [base],
   )
-  return showsMore(before, after, links) ? mayNotPublish() : undefined
+  const shown = links.map(
+    ({ in_table, view, role }) => ({ table: String(in_table), view: String(view), role }) as LinkedView,
+  )
+  return showsMore(before, after, shown) ? mayNotPublish() : undefined
 }

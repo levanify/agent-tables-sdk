@@ -1,50 +1,19 @@
-import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { type AddressInfo, createServer as createSocket } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { z } from 'zod'
 import { signatureOf } from './change-hooks.ts'
-import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
 import { type Mail, smtpMail } from './mail.ts'
 import { Answers, Scripts } from './scripts.ts'
+import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
   minute = 60_000,
   hour = 60 * minute
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0).reverse()) close()
-})
-/** Time that stands still until a test moves it. */
-class TestClock implements Clock {
-  #now = Date.parse('2026-01-05T10:00:00Z')
-  readonly #waiting = new Set<{ readonly at: number; readonly wake: () => void }>()
-  readonly now = () => this.#now
-  readonly after = (milliseconds: number, wake: () => void) => {
-    const one = { at: this.#now + milliseconds, wake }
-    this.#waiting.add(one)
-    return () => void this.#waiting.delete(one)
-  }
-  pass(milliseconds: number): void {
-    const end = this.#now + milliseconds
-    for (;;) {
-      const [next] = [...this.#waiting].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)
-      if (next === undefined) break
-      this.#waiting.delete(next)
-      this.#now = Math.max(this.#now, next.at)
-      next.wake()
-    }
-    this.#now = end
-  }
-}
 /** Until it is so. A busy machine takes its time. */
-const soon = <T>(read: () => T) => expect.poll(read, { timeout: 15_000 })
 const said = z.record(z.string(), z.json())
 type Said = z.output<typeof said>
 const base = (steps: readonly object[], parts: object = {}): RawEdit => ({
@@ -57,19 +26,17 @@ const base = (steps: readonly object[], parts: object = {}): RawEdit => ({
   ...parts,
 })
 async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: readonly string[]; mail?: Mail } = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
-  closing.push(() => rmSync(folder, { recursive: true }))
+  const database = await newStore()
   const team = crew(origin),
     there: Record<string, Pretender> = {}
   const enter = (name: string) => (there[name] ??= team.join(name)),
     cookieOf = (name: string) => there[name]?.cookie ?? ''
   enter('ann')
   const clock = new TestClock(),
-    open = () => createTables({ people: team.people, database: join(folder, 'test.db'), origin, sendTo, clock, mail })
-  let tables = open(),
+    open = () => serve({ people: team.people, database, origin, sendTo, clock, mail })
+  let tables = await open(),
     turn = 0
   const stop = () => tables.close()
-  closing.push(stop)
   const send = async (method: string, path: string, body?: unknown, who = 'ann') => {
     const response = await tables.app.request(path, {
       method,
@@ -121,8 +88,9 @@ async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: read
     edit,
     stop,
     runs,
-    restart: () => {
-      tables = open()
+    restart: async () => {
+      await tables.close()
+      tables = await open()
     },
     press: async () => (await send('POST', `${path}/press`, { workflow: 'W', records: ['r_ada'] })).body,
     attempt: async (who = key) =>
@@ -204,19 +172,21 @@ test('an email goes to a field and to a person, is tried again, and only shown w
   })
   expect(sent).toEqual([])
   await server.press()
-  await soon(async () => (await server.runs())[0]).toMatchObject({ waiting: 1 })
+  await expect.poll(async () => (await server.runs())[0]).toMatchObject({ waiting: 1 })
   expect(JSON.stringify(await server.runs())).not.toContain('hunter2')
-  server.clock.pass(10_000)
-  await soon(() => sent.map(({ to }) => to).toSorted()).toEqual(['ada@example.com', 'ben@example.com'])
+  await server.clock.pass(10_000)
+  await expect.poll(() => sent.map(({ to }) => to).toSorted()).toEqual(['ada@example.com', 'ben@example.com'])
   expect(sent[0]).toMatchObject({ subject: 'About Ada', text: 'Deal: 5' })
 })
 test('without mail everything else works and the run says why, and somebody who left gets nothing', async () => {
   const server = await setUp()
   await server.edit(base([email, { kind: 'add', table: 'Log', values: { Text: 'Ran' } }]))
   await server.press()
-  await soon(async () => (await server.runs())[0]).toMatchObject({
-    steps: [{ problem: 'This server has no mail set up. Its owner can do that with SMTP_URL and MAIL_FROM' }, {}],
-  })
+  await expect
+    .poll(async () => (await server.runs())[0])
+    .toMatchObject({
+      steps: [{ problem: 'This server has no mail set up. Its owner can do that with SMTP_URL and MAIL_FROM' }, {}],
+    })
   expect(await server.log()).toEqual(['Ran'])
   expect((await server.send('GET', '/api/me')).body).toMatchObject({ canMail: false })
 })
@@ -229,8 +199,8 @@ test('a base sends only so many emails a day', async () => {
   expect(await server.press()).toMatchObject({
     problem: 'A base sends at most 500 emails a day, and today there were 500. Nothing was done',
   })
-  await soon(() => sent.length).toBe(500)
-  server.clock.pass(24 * hour)
+  await expect.poll(() => sent.length, { timeout: 45_000 }).toBe(500)
+  await server.clock.pass(24 * hour)
   expect(await server.press()).toMatchObject({ problem: null })
 })
 test('SMTP gets one address and one line of subject, whatever is in them', async () => {
@@ -313,7 +283,7 @@ test('each service gets its request over a connection that nobody can read again
   expect(await server.attempt()).toMatchObject({ steps: { length: 8 } })
   expect(got).toEqual([])
   await server.press()
-  await soon(() => got.length).toBe(8)
+  await expect.poll(() => got.length).toBe(8)
   const sent = Object.fromEntries(got.map(({ url, headers, body }) => [url, { headers, body: JSON.parse(body) }]))
   expect(sent).toMatchObject({
     '/services/very-secret': { body: { text: 'New: Ada' } },
@@ -371,14 +341,16 @@ test('a connection that is missing, for another service or not allowed says so w
     ]),
   )
   await server.press()
-  await soon(async () => (await server.runs())[0]).toMatchObject({
-    steps: [
-      { problem: 'There is no connection called Nope in this base' },
-      { problem: 'The connection Lin is for Linear, not Slack' },
-      { problem: 'This server does not send to hooks.example.com. Its owner can allow that with SEND_TO' },
-      { problem: `${host}: No such team` },
-    ],
-  })
+  await expect
+    .poll(async () => (await server.runs())[0])
+    .toMatchObject({
+      steps: [
+        { problem: 'There is no connection called Nope in this base' },
+        { problem: 'The connection Lin is for Linear, not Slack' },
+        { problem: 'This server does not send to hooks.example.com. Its owner can allow that with SEND_TO' },
+        { problem: `${host}: No such team` },
+      ],
+    })
   await server.invite('ben', 'commenter')
   const mine = { name: 'Mine', app: 'slack', address: 'https://x.example.com' }
   expect((await server.send('POST', `${server.path}/connections`, mine, 'ben')).status).toBe(403)
@@ -429,13 +401,15 @@ test('runs with scripts go one after another, and one that the server did not fi
   })
   await server.edit({ edit: 'deleteRecords', table: 'People', records: ['r_Gone'] })
   await server.stop()
-  server.restart()
-  server.clock.pass(0)
-  await soon(server.log).toEqual(['Hi Bo', 'Hi Cy'])
-  await soon(async () => (await server.runs())[0]).toMatchObject({ problem: 'The records were deleted before it ran' })
+  await server.restart()
+  await server.clock.pass(0)
+  await expect.poll(server.log).toEqual(['Hi Bo', 'Hi Cy'])
+  await expect
+    .poll(async () => (await server.runs())[0])
+    .toMatchObject({ problem: 'The records were deleted before it ran' })
   await server.stop()
-  server.restart()
-  server.clock.pass(0)
+  await server.restart()
+  await server.clock.pass(0)
   expect(await server.runs()).toHaveLength(3)
   expect(await server.log()).toHaveLength(2)
 })
@@ -506,8 +480,8 @@ test('a program hears what changed, signed, in order and again after a failure',
   expect(secret).toMatch(/^whsec_/)
   await server.edit(setDeal(6))
   await server.edit(setDeal(7))
-  server.clock.pass(0)
-  await soon(async () => (await hooks()).at(0)).toMatchObject({ waiting: 2, problem: `${host} answered 500` })
+  await server.clock.pass(0)
+  await expect.poll(async () => (await hooks()).at(0)).toMatchObject({ waiting: 2, problem: `${host} answered 500` })
   expect(got).toHaveLength(1)
   async function hooks() {
     return (await server.send('GET', `${server.v1}/change-webhooks`, undefined, server.key)).body
@@ -515,9 +489,9 @@ test('a program hears what changed, signed, in order and again after a failure',
   }
   expect(JSON.stringify(await hooks())).not.toMatch(/very-secret|whsec_/)
   await server.stop()
-  server.restart()
-  server.clock.pass(10_000)
-  await soon(() => got.length).toBe(3)
+  await server.restart()
+  await server.clock.pass(10_000)
+  await expect.poll(() => got.length).toBe(3)
   const bodies = got.map(({ body }) => JSON.parse(body))
   expect(bodies[1]).toMatchObject({
     base: server.id,
@@ -534,7 +508,7 @@ test('a program hears what changed, signed, in order and again after a failure',
     expect(headers['webhook-signature']).toBe(
       signatureOf(secret, String(headers['webhook-id']), String(headers['webhook-timestamp']), body),
     )
-  await soon(async () => (await hooks()).at(0)).toMatchObject({ waiting: 0 })
+  await expect.poll(async () => (await hooks()).at(0)).toMatchObject({ waiting: 0 })
 })
 test('the signature is the one of the standard', () => {
   // From https://github.com/standard-webhooks/standard-webhooks, the test of its libraries.
@@ -561,16 +535,16 @@ test('only editors have changes sent out, to hosts that are allowed, of the tabl
   const { hook } = (await add({ address, table: 'Log', kinds: ['added'] }, server.agent('ben'))).body
   await server.edit(setDeal(6))
   await server.edit({ edit: 'addRecords', table: 'Log', records: [{ values: { Text: 'One' } }] })
-  server.clock.pass(0)
-  await soon(() => got.length).toBe(1)
+  await server.clock.pass(0)
+  await expect.poll(() => got.length).toBe(1)
   expect(JSON.parse(got[0]?.body ?? '')).toMatchObject({ changes: [{ kind: 'added', values: { Text: 'One' } }] })
 
   await server.invite('ben', null)
   await server.edit({ edit: 'addRecords', table: 'Log', records: [{ values: { Text: 'Two' } }] })
-  server.clock.pass(0)
-  await soon(async () => (await server.send('GET', `${server.path}/change-hooks`)).body.hooks).toMatchObject([
-    { hook, stopped: 'Whoever added this may no longer have the changes of this base' },
-  ])
+  await server.clock.pass(0)
+  await expect
+    .poll(async () => (await server.send('GET', `${server.path}/change-hooks`)).body.hooks)
+    .toMatchObject([{ hook, stopped: 'Whoever added this may no longer have the changes of this base' }])
   expect(got).toHaveLength(1)
   expect((await server.send('POST', `${server.path}/change-hooks/remove`, { hook })).status).toBe(200)
   expect((await server.send('GET', `${server.path}/change-hooks`)).body).toEqual({ hooks: [] })
@@ -583,20 +557,22 @@ test('a program that fails for long, or wants no more, is left alone', async () 
     ((await server.send('GET', `${server.path}/change-hooks`)).body.hooks as readonly Said[]).map((one) => one.stopped)
   await add()
   await server.edit(setDeal(6))
-  server.clock.pass(0)
-  await soon(stopped).toEqual([`${host} answered 410`])
+  await server.clock.pass(0)
+  await expect.poll(stopped).toEqual([`${host} answered 410`])
   await add()
   await server.edit(setDeal(7))
-  for (let tries = 1; tries <= 7; tries++) {
-    server.clock.pass(24 * hour)
-    await soon(() => got.length).toBe(1 + tries)
-    await soon(async () => {
-      const [, hook] = (await server.send('GET', `${server.path}/change-hooks`)).body.hooks as readonly Said[]
-      return hook?.again === undefined ? hook?.stopped : Date.parse(String(hook.again)) > server.clock.now()
-    }).toBeTruthy()
+  for (const [tries, wait] of [0, minute / 6, minute, 10 * minute, hour, 6 * hour, 16 * hour].entries()) {
+    await server.clock.pass(wait)
+    await expect.poll(() => got.length).toBe(2 + tries)
+    await expect
+      .poll(async () => {
+        const [, hook] = (await server.send('GET', `${server.path}/change-hooks`)).body.hooks as readonly Said[]
+        return hook?.again === undefined ? hook?.stopped : Date.parse(String(hook.again)) > server.clock.now()
+      })
+      .toBeTruthy()
   }
   expect((await stopped())[1]).toBe(`${host} answered 503, 7 times in a row`)
   await server.edit(setDeal(8))
-  server.clock.pass(24 * hour)
+  await server.clock.pass(24 * hour)
   expect(got).toHaveLength(8)
 })

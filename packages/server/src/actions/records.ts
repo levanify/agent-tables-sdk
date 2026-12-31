@@ -74,8 +74,8 @@ export const recordActions = [
       path: '/bases/:base/records/:table/:record',
     },
     { base, table: z.string().min(1), record: z.string().min(1) },
-    ({ bases }, actor, { base, table, record }) => {
-      const now = bases.open(actor, base)
+    async ({ bases }, actor, { base, table, record }) => {
+      const now = await bases.open(actor, base)
       if (isRefusal(now)) return now
       if (!Object.hasOwn(now.base.tables, table)) return refuse('not_there', 'Record unavailable')
       const found = describeRecords(now.base, { table, ids: [record] }, 0, 1)
@@ -100,8 +100,8 @@ export const recordActions = [
       after: z.int().nonnegative().default(0).describe('How many records to skip: "next" of the reply before'),
       limit: z.int().min(1).max(1_000).default(100),
     },
-    ({ bases }, actor, { base, after, limit, ...asked }) => {
-      const now = bases.open(actor, base)
+    async ({ bases }, actor, { base, after, limit, ...asked }) => {
+      const now = await bases.open(actor, base)
       if (isRefusal(now)) return now
       const found = describeRecords(now.base, asked, after, limit)
       return isRefusal(found) ? found : { revision: now.revision, ...found }
@@ -124,8 +124,8 @@ export const recordActions = [
         .optional()
         .describe('Counts if left out'),
     },
-    ({ bases }, actor, { base, ...asked }) => {
-      const now = bases.open(actor, base)
+    async ({ bases }, actor, { base, ...asked }) => {
+      const now = await bases.open(actor, base)
       return isRefusal(now) ? now : summary(now.base, asked as Parameters<typeof summary>[1])
     },
   ),
@@ -163,8 +163,8 @@ export const recordActions = [
       after: z.int().nonnegative().default(0).describe('How many groups to skip: "next" of the reply before'),
       limit: z.int().min(1).max(500).default(50),
     },
-    ({ bases }, actor, { base, fields: names, loose, after, limit, ...asked }) => {
-      const now = bases.open(actor, base)
+    async ({ bases }, actor, { base, fields: names, loose, after, limit, ...asked }) => {
+      const now = await bases.open(actor, base)
       if (isRefusal(now)) return now
       const found = findRecords(now.base, asked)
       if (isRefusal(found)) return found
@@ -188,8 +188,8 @@ export const recordActions = [
       path: '/bases/:base/replace',
     },
     { ...replacing, after: z.int().nonnegative().default(0), limit: z.int().min(1).max(1_000).default(100) },
-    ({ bases }, actor, { after, limit, ...asked }) => {
-      const now = bases.open(actor, asked.base)
+    async ({ bases }, actor, { after, limit, ...asked }) => {
+      const now = await bases.open(actor, asked.base)
       if (isRefusal(now)) return now
       const found = wouldReplace(now, asked)
       if (isRefusal(found)) return found
@@ -213,15 +213,15 @@ export const recordActions = [
       path: '/bases/:base/replace',
     },
     { ...replacing, revision: revision.describe('From preview_replace'), changeId },
-    ({ bases }, actor, { revision, changeId, ...asked }) => {
-      const now = bases.open(actor, asked.base, 'editor')
+    async ({ bases }, actor, { revision, changeId, ...asked }) => {
+      const now = await bases.open(actor, asked.base, 'editor')
       if (isRefusal(now)) return now
       const found = wouldReplace(now, asked)
       if (isRefusal(found)) return found
       const edits = replacingEdits(found.table.id, found.all)
       const says = `Replace "${asked.find.slice(0, 80)}" with "${asked.replace.slice(0, 80)}"`
       // Text that was replaced is not found again, so when this is sent twice, only the change tells what it did.
-      const done = save(bases, actor, asked.base, revision, edits, says, changeId, undefined, ({ puts }) => ({
+      const done = await save(bases, actor, asked.base, revision, edits, says, changeId, undefined, ({ puts }) => ({
         replaced: puts.filter(({ at }) => at.split('/')[4] === 'values').length,
         left: found.all.filter(({ problem }) => problem !== undefined).length,
       }))

@@ -21,8 +21,8 @@ export const aiActions = [
       records: z.array(z.string()).min(1).max(20_000).optional().describe('Only these, by ID'),
       all: z.boolean().default(false).describe('Also those that have a value, also where a person wrote it'),
     },
-    ({ bases, aiFields }, actor, { base, field: name, records, all, ...asked }) => {
-      const now = bases.open(actor, base, 'editor')
+    async ({ bases, aiFields }, actor, { base, field: name, records, all, ...asked }) => {
+      const now = await bases.open(actor, base, 'editor')
       if (isRefusal(now)) return now
       const found = findRecords(now.base, { ...asked, ids: records })
       if (isRefusal(found)) return found
@@ -34,7 +34,7 @@ export const aiActions = [
             'invalid',
             `${field.name} is blank in none of these ${found.rows.length} records. Send all to write it again`,
           )
-        : aiFields.run(actor, base, { table: found.table.id, field: field.id, records: wanted })
+        : await aiFields.run(actor, base, { table: found.table.id, field: field.id, records: wanted })
     },
   ),
   action(

@@ -1,7 +1,7 @@
 {
   "name": "@agent-tables/server",
-  "version": "0.9.0",
-  "description": "Keeps boards, people and agents in one SQLite file, and tells everybody about changes.",
+  "version": "0.10.0",
+  "description": "Keeps bases, people and agents in Postgres, and tells everybody about changes.",
   "type": "module",
   "private": true,
   "license": "Apache-2.0",
@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@agent-access/client": "file:../../vendor/agent-access-client-0.3.0.tgz",
+    "@agent-kit/database": "file:../../vendor/agent-kit-database-0.1.0.tgz",
     "@agent-kit/product": "file:../../vendor/agent-kit-product-0.1.0.tgz",
     "@agent-tables/engine": "workspace:*",
     "@anthropic-ai/sdk": "1.25.0",

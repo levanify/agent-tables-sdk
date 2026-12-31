@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto'
+import type { Sql } from '@agent-kit/database'
 import {
   type Base,
   type Change,
@@ -11,10 +12,12 @@ import {
 } from '@agent-tables/engine'
 import { z } from 'zod'
 import type { Clock } from './clock.ts'
+import type { Going } from './going.ts'
 import type { Actor } from './people.ts'
 import { notAllowed, post } from './post.ts'
-import type { Store } from './store.ts'
+import type { Database } from './store.ts'
 import { newId } from './tokens.ts'
+import type { Turns } from './turns.ts'
 
 /** How long to wait before each new try: a report gets about a day. Then the hook stops. */
 const waits = [10_000, 60_000, 10 * 60_000, 60 * 60_000, 6 * 60 * 60_000, 16 * 60 * 60_000]
@@ -40,21 +43,38 @@ const wanted = z.object({ table: z.string().optional(), kinds: z.array(z.enum(re
  * "whsec_" in the secret, read as base64.
  */
 export class ChangeHooks {
-  readonly #store: Store
+  readonly #db: Database
   readonly #clock: Clock
   readonly #sendTo: readonly string[]
   readonly #mayHear: (base: string, person: string) => Promise<Refusal | undefined>
   readonly #settled: () => void
-  readonly #going = new Set<string>()
+  readonly #turns: Turns
+  readonly #going: Going
+  /** The hooks that a report is on its way to. */
+  readonly #sending = new Set<string>()
   readonly #stop = new AbortController()
   constructor(
-    { store, clock, sendTo }: { readonly store: Store; readonly clock: Clock; readonly sendTo: readonly string[] },
+    {
+      db,
+      turns,
+      clock,
+      going,
+      sendTo,
+    }: {
+      readonly db: Database
+      readonly turns: Turns
+      readonly clock: Clock
+      readonly going: Going
+      readonly sendTo: readonly string[]
+    },
     /** Whether somebody may have all changes of a base sent out. Asked before each report. */
     mayHear: (base: string, person: string) => Promise<Refusal | undefined>,
     settled: () => void,
   ) {
-    this.#store = store
+    this.#db = db
+    this.#turns = turns
     this.#clock = clock
+    this.#going = going
     this.#sendTo = sendTo
     this.#mayHear = mayHear
     this.#settled = settled
@@ -63,46 +83,49 @@ export class ChangeHooks {
     this.#stop.abort()
   }
 
-  /** The caller has checked that all of the base is open to the actor. The secret is shown this once. */
-  add(actor: Actor, id: string, base: Base, asked: z.output<z.ZodObject<typeof hookInput>>) {
+  /**
+   * In a turn with the base. The caller has checked that all of it is open to the actor. The secret is shown this once.
+   */
+  async add(sql: Sql, actor: Actor, id: string, base: Base, asked: z.output<z.ZodObject<typeof hookInput>>) {
     const { host, username, password } = new URL(asked.address),
       table = asked.table === undefined ? undefined : find('table', base.tables, asked.table)
     if (isRefusal(table)) return table
     if (!this.#sendTo.includes(host)) return refuse('invalid', notAllowed(host))
     if (username !== '' || password !== '') return refuse('invalid', 'Leave the password out of the address')
-    if (this.#rows(id).length >= mostHooks) return refuse('too_large', `A base has at most ${mostHooks} of these`)
+    if ((await this.#rows(sql, id)).length >= mostHooks)
+      return refuse('too_large', `A base has at most ${mostHooks} of these`)
     const hook = newId('l_'),
       secret = `whsec_${randomBytes(32).toString('base64')}`,
       about = { ...(table === undefined ? {} : { table: table.id }), kinds: [...new Set(asked.kinds ?? reportKinds)] }
-    this.#store.run(
-      'INSERT INTO change_hooks VALUES (?, ?, ?, ?, ?, ?, ?, NULL)',
-      hook,
-      id,
-      asked.address,
-      JSON.stringify(about),
-      secret,
-      actor.person.id,
+    await sql.run('INSERT INTO change_hooks VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)', [
+      ...[hook, id, asked.address, JSON.stringify(about), secret, actor.person.id],
       new Date(this.#clock.now()).toISOString(),
-    )
+    ])
     return { hook, secret }
   }
-  remove(base: string, hook: string): Refusal | undefined {
-    return this.#store.run('DELETE FROM change_hooks WHERE base = ? AND id = ?', base, hook) === 0
+  async remove(sql: Sql, base: string, hook: string): Promise<Refusal | undefined> {
+    return (await sql.run('DELETE FROM change_hooks WHERE base = $1 AND id = $2', [base, hook])) === 0
       ? refuse('not_there', `There is no ${hook} in this base`)
       : undefined
   }
-  #rows(base: string) {
-    return this.#store.all('SELECT * FROM change_hooks WHERE base = ? ORDER BY rowid', base)
+  #rows(sql: Sql, base: string) {
+    return sql.all(
+      `SELECT h.*, (SELECT count(*) FROM reports WHERE hook = h.id) AS waiting FROM change_hooks h WHERE base = $1
+       ORDER BY nr`,
+      [base],
+    )
   }
   /** Without the secret, and only the host of the address, as its path can be a secret too. */
-  list(id: string, base: Base) {
-    return this.#rows(id).map((row) => {
+  async list(id: string, base: Base) {
+    const rows = await this.#rows(this.#db, id)
+    const firsts = await this.#db.all(
+        'SELECT DISTINCT ON (hook) hook, problem, next FROM reports WHERE hook = ANY($1) ORDER BY hook, turn',
+        [rows.map((row) => String(row.id))],
+      ),
+      firstOf = new Map(firsts.map((first) => [String(first.hook), first]))
+    return rows.map((row) => {
       const { table, kinds } = wanted.parse(JSON.parse(String(row.wanted))),
-        [first] = this.#store.all(
-          'SELECT problem, next FROM reports WHERE hook = ? ORDER BY turn LIMIT 1',
-          String(row.id),
-        )
-      const waiting = this.#store.one('SELECT count(*) AS count FROM reports WHERE hook = ?', String(row.id))?.count
+        first = firstOf.get(String(row.id))
       return {
         hook: String(row.id),
         host: new URL(String(row.address)).host,
@@ -111,7 +134,7 @@ export class ChangeHooks {
         addedBy: base.people?.[String(row.person)]?.name ?? 'Unknown person',
         created: String(row.created),
         /** Reports that are still to go. */
-        waiting: Number(waiting ?? 0),
+        waiting: Number(row.waiting),
         ...(typeof first?.problem === 'string'
           ? { problem: first.problem, again: new Date(Number(first.next)).toISOString() }
           : {}),
@@ -121,64 +144,64 @@ export class ChangeHooks {
     })
   }
 
-  /** Notes a change for every hook that wants to hear of it. Says whether there is something to send. */
-  note(
+  /**
+   * Notes a change for every hook that wants to hear of it, in the turn that made it. Says whether there is something
+   * to send.
+   */
+  async note(
+    sql: Sql,
     id: string,
     { id: change, revision, at, by, byName, via, says, puts }: Change,
     before: Base,
     after: Base,
-  ): boolean {
+  ): Promise<boolean> {
     let isNoted = false
-    for (const row of this.#rows(id)) {
+    for (const row of await this.#rows(sql, id)) {
       if (row.stopped !== null) continue
       const hook = String(row.id),
         { changes, more } = reportOf(before, after, puts, wanted.parse(JSON.parse(String(row.wanted))))
       if (changes.length === 0) continue
-      const last = this.#store.one('SELECT count(*) AS count, max(turn) AS turn FROM reports WHERE hook = ?', hook)
-      if (Number(last?.count ?? 0) >= mostWaiting) {
-        this.#stopHook(hook, `More than ${mostWaiting} reports were waiting`)
+      if (Number(row.waiting) >= mostWaiting) {
+        await stopHook(sql, hook, `More than ${mostWaiting} reports were waiting`)
         continue
       }
       const body = { hook, base: id, change, revision, at, by: { id: by, name: byName }, via, says, changes }
-      this.#store.run(
-        'INSERT INTO reports VALUES (?, ?, ?, ?, 0, ?, NULL)',
-        newId('p_'),
-        hook,
-        Number(last?.turn ?? 0) + 1,
-        JSON.stringify({ ...body, ...(more === 0 ? {} : { more }) }),
-        this.#clock.now(),
+      await sql.run(
+        `INSERT INTO reports SELECT $1, $2, coalesce(max(turn), 0) + 1, $3, 0, $4, NULL FROM reports WHERE hook = $2`,
+        [newId('p_'), hook, JSON.stringify({ ...body, ...(more === 0 ? {} : { more }) }), this.#clock.now()],
       )
       isNoted = true
     }
     return isNoted
   }
-  #stopHook(hook: string, why: string): void {
-    this.#store.together(() => {
-      this.#store.run('UPDATE change_hooks SET stopped = ? WHERE id = ?', why, hook)
-      this.#store.run('DELETE FROM reports WHERE hook = ?', hook)
-    })
-  }
-  next(): number | undefined {
-    const next = this.#store.one(
-      `SELECT min(next) AS next FROM reports r WHERE next > ? AND turn = (SELECT min(turn) FROM reports WHERE hook = r.hook)`,
-      this.#clock.now(),
-    )?.next
-    return typeof next === 'number' ? next : undefined
+  async next(): Promise<number | undefined> {
+    const row = await this.#db.one(
+      `SELECT min(next) AS next FROM reports r WHERE next > $1
+       AND turn = (SELECT min(turn) FROM reports WHERE hook = r.hook)`,
+      [this.#clock.now()],
+    )
+    return typeof row?.next === 'number' ? row.next : undefined
   }
   /** Sends the first report of each hook, if it is due. */
-  start(): void {
-    const due = this.#store.all(
+  async start(): Promise<void> {
+    // One that arrives while we read is still among what we read.
+    const before = new Set(this.#sending)
+    const due = await this.#db.all(
       `SELECT r.*, h.base, h.address, h.secret, h.person FROM reports r
        JOIN change_hooks h ON h.id = r.hook JOIN bases b ON b.id = h.base
-       WHERE r.next <= ? AND b.deleted IS NULL AND r.turn = (SELECT min(turn) FROM reports WHERE hook = r.hook)
-       ORDER BY r.next`,
-      this.#clock.now(),
+       WHERE r.next <= $1 AND b.deleted IS NULL AND r.turn = (SELECT min(turn) FROM reports WHERE hook = r.hook)
+       ORDER BY r.next, h.nr`,
+      [this.#clock.now()],
     )
-    for (const row of due) if (this.#going.size < atOnce && !this.#going.has(String(row.hook))) void this.#send(row)
+    for (const row of due) {
+      const hook = String(row.hook)
+      if (this.#sending.size >= atOnce || before.has(hook)) continue
+      this.#sending.add(hook)
+      this.#going.start('A report', this.#send(row))
+    }
   }
   async #send(row: Readonly<Record<string, unknown>>): Promise<void> {
     const [id, hook, body, tries] = [String(row.id), String(row.hook), String(row.body), Number(row.tries)]
-    this.#going.add(hook)
     try {
       const no = await this.#mayHear(String(row.base), String(row.person)),
         time = String(Math.floor(this.#clock.now() / 1_000))
@@ -202,25 +225,27 @@ export class ChangeHooks {
             )
       if (this.#stop.signal.aborted) return
       const wait = waits[tries]
-      if (problem === undefined) this.#store.run('DELETE FROM reports WHERE id = ?', id)
+      if (problem === undefined) await this.#db.run('DELETE FROM reports WHERE id = $1', [id])
       // 410 is how a receiver says that it wants no more.
       else if (wait === undefined || status === 410)
-        this.#stopHook(hook, wait === undefined ? `${problem}, ${tries + 1} times in a row` : problem)
-      else
-        this.#store.run(
-          'UPDATE reports SET tries = ?, next = ?, problem = ? WHERE id = ?',
-          tries + 1,
-          this.#clock.now() + wait,
-          problem,
-          id,
+        await this.#turns.save(String(row.base), (sql) =>
+          stopHook(sql, hook, wait === undefined ? `${problem}, ${tries + 1} times in a row` : problem),
         )
+      else
+        await this.#db.run('UPDATE reports SET tries = $1, next = $2, problem = $3 WHERE id = $4', [
+          ...[tries + 1, this.#clock.now() + wait, problem, id],
+        ])
     } catch (error) {
       console.error(`Report ${id} could not be noted:`, error)
       return
     }
-    this.#going.delete(hook)
+    this.#sending.delete(hook)
     this.#settled()
   }
+}
+async function stopHook(sql: Sql, hook: string, why: string): Promise<void> {
+  await sql.run('UPDATE change_hooks SET stopped = $1 WHERE id = $2', [why, hook])
+  await sql.run('DELETE FROM reports WHERE hook = $1', [hook])
 }
 export const signatureOf = (secret: string, id: string, time: string, body: string): string =>
   `v1,${createHmac('sha256', Buffer.from(secret.replace(/^whsec_/, ''), 'base64'))

@@ -1,48 +1,15 @@
-import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import type { Base, RawEdit } from '@agent-tables/engine'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { z } from 'zod'
-import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
   minute = 60_000,
   day = 24 * 60 * minute
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0).reverse()) close()
-})
-/** Time that stands still until a test moves it. */
-class TestClock implements Clock {
-  #now: number
-  readonly #waiting = new Set<{ readonly at: number; readonly wake: () => void }>()
-  constructor(start: string) {
-    this.#now = Date.parse(start)
-  }
-  readonly now = () => this.#now
-  readonly after = (milliseconds: number, wake: () => void) => {
-    const one = { at: this.#now + milliseconds, wake }
-    this.#waiting.add(one)
-    return () => void this.#waiting.delete(one)
-  }
-  pass(milliseconds: number): void {
-    const end = this.#now + milliseconds
-    for (;;) {
-      const [next] = [...this.#waiting].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)
-      if (next === undefined) break
-      this.#waiting.delete(next)
-      this.#now = Math.max(this.#now, next.at)
-      next.wake()
-    }
-    this.#now = end
-  }
-}
 const said = z.looseObject({ message: z.string().optional() })
 const ranShape = z.object({
   runs: z.array(
@@ -60,20 +27,17 @@ const ranShape = z.object({
 
 /** A server that can be stopped and started again on the same file, with one base in it. */
 async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly string[] } = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-'))
-  closing.push(() => rmSync(folder, { recursive: true }))
-  const database = join(folder, 'test.db'),
+  const database = await newStore(),
     clock = new TestClock(start)
   const team = crew(origin),
     there: Record<string, Pretender> = {}
   const enter = (name: string) => (there[name] ??= team.join(name)),
     cookieOf = (name: string) => there[name]?.cookie ?? ''
   enter('ann')
-  const open = () => createTables({ people: team.people, database, origin, sendTo, clock })
-  let tables = open(),
+  const open = () => serve({ people: team.people, database, origin, sendTo, clock })
+  let tables = await open(),
     turn = 0
   const stop = () => tables.close()
-  closing.push(stop)
   const send = async (method: string, path: string, body?: unknown, who = 'ann') => {
     const response = await tables.app.request(path, {
       method,
@@ -110,8 +74,9 @@ async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly s
     send,
     edit,
     stop,
-    restart: () => {
-      tables = open()
+    restart: async () => {
+      await tables.close()
+      tables = await open()
     },
     app: () => tables.app,
     base: async () => (await send('GET', path)).body.base as Base,
@@ -174,32 +139,32 @@ test('a schedule runs on time, once if it was missed, and not at all while it is
   const server = await setUp()
   const schedule = { every: 'day', at: '09:00', zone: 'Asia/Singapore' }
   await server.edit(addWorkflow({ when: 'schedule', schedule, steps: [writeLog()] }))
-  server.clock.pass(14 * 60 * minute + 59 * minute)
+  await server.clock.pass(14 * 60 * minute + 59 * minute)
   expect(await server.log()).toEqual([])
-  server.clock.pass(minute)
+  await server.clock.pass(minute)
   expect(await server.log()).toEqual(['Ran'])
-  server.clock.pass(day)
+  await server.clock.pass(day)
   expect(await server.log()).toHaveLength(2)
 
   await server.stop()
-  server.clock.pass(3 * day)
-  server.restart()
-  server.clock.pass(0)
+  await server.clock.pass(3 * day)
+  await server.restart()
+  await server.clock.pass(0)
   expect(await server.log()).toHaveLength(3)
   await server.stop()
-  server.restart()
-  server.clock.pass(minute)
+  await server.restart()
+  await server.clock.pass(minute)
   expect(await server.log()).toHaveLength(3)
-  server.clock.pass(day)
+  await server.clock.pass(day)
   expect(await server.log()).toHaveLength(4)
 
   await server.edit({ edit: 'changeWorkflow', workflow: 'W', on: false })
-  server.clock.pass(3 * day)
+  await server.clock.pass(day)
   await server.edit({ edit: 'changeWorkflow', workflow: 'W', on: true })
-  server.clock.pass(minute)
+  await server.clock.pass(minute)
   expect(await server.log()).toHaveLength(4)
   await server.send('DELETE', server.path)
-  server.clock.pass(3 * day)
+  await server.clock.pass(day)
   await server.send('POST', `${server.path}/bring-back`)
   expect(await server.log()).toHaveLength(4)
 })
@@ -216,11 +181,11 @@ test('a schedule runs once a day while the clocks change, and one single time ru
       steps: [writeLog('Once')],
     }),
   )
-  server.clock.pass(day)
+  await server.clock.pass(day)
   expect((await server.log()).toSorted()).toEqual(['Daily', 'Once'])
   await server.stop()
-  server.restart()
-  server.clock.pass(day)
+  await server.restart()
+  await server.clock.pass(day)
   expect((await server.log()).toSorted()).toEqual(['Daily', 'Daily', 'Once'])
 })
 test('what a workflow writes sets off no other workflow, and a person who changes a record does', async () => {
@@ -281,7 +246,7 @@ test('a webhook takes only so many calls a minute', async () => {
   const statuses: number[] = []
   for (let count = 0; count < 61; count++) statuses.push((await callHook(server, address, '')).status)
   expect([statuses.at(-2), statuses.at(-1)]).toEqual([200, 429])
-  server.clock.pass(2 * minute)
+  await server.clock.pass(2 * minute)
   expect((await callHook(server, address, '')).status).toBe(200)
 })
 
@@ -299,14 +264,14 @@ test('a send that fails is tried again with growing waits, also after a restart,
       problem: `${host} answered 503`,
       again: '2026-01-05T10:00:10.000Z',
     })
-  server.clock.pass(9_000)
+  await server.clock.pass(9_000)
   expect(got).toHaveLength(1)
   await server.stop()
-  server.restart()
-  server.clock.pass(1_000)
+  await server.restart()
+  await server.clock.pass(1_000)
   await expect.poll(async () => (await server.runs())[0]?.steps[0]?.again).toBe('2026-01-05T10:01:10.000Z')
   expect(got).toHaveLength(2)
-  server.clock.pass(minute)
+  await server.clock.pass(minute)
   await expect
     .poll(async () => (await server.runs())[0])
     .toMatchObject({
@@ -316,8 +281,8 @@ test('a send that fails is tried again with growing waits, also after a restart,
       steps: [{ says: `Send 1 message to ${host}`, sent: 1 }],
     })
   await server.stop()
-  server.restart()
-  server.clock.pass(day)
+  await server.restart()
+  await server.clock.pass(day)
   expect((await server.runs())[0]?.waiting).toBe(0)
   expect(got.map(({ body }) => body)).toEqual(['"Ada"', '"Ada"', '"Ada"'])
   expect(new Set(got.map(({ headers }) => headers['idempotency-key'])).size).toBe(1)
@@ -328,15 +293,15 @@ test('sending gives up after a few tries, at once if trying again cannot help, a
   await server.edit(addWorkflow({ when: 'pressed', steps: [{ kind: 'send', url: `http://${host}/x` }] }))
   const press = () => server.send('POST', `${server.path}/press`, { workflow: 'W', records: ['r_ada'] })
   await press()
-  for (let tries = 1; tries <= 5; tries++) {
-    await expect.poll(() => got.length).toBe(tries)
+  for (const [tries, wait] of [0, minute / 6, minute, 10 * minute, 60 * minute].entries()) {
+    await server.clock.pass(wait)
+    await expect.poll(() => got.length).toBe(tries + 1)
     await expect
       .poll(async () => {
         const [run] = await server.runs()
         return run?.problem !== null || run.steps[0]?.again !== undefined
       })
       .toBe(true)
-    server.clock.pass(60 * minute)
   }
   expect((await server.runs())[0]).toMatchObject({ waiting: 0, problem: `${host} answered 500` })
   for (const problem of [`${host} answered 404`, `${host} wants this sent somewhere else, which is not done`]) {
@@ -346,7 +311,7 @@ test('sending gives up after a few tries, at once if trying again cannot help, a
   await press()
   await expect.poll(async () => (await server.runs())[0]?.steps[0]?.again).toBeDefined()
   await server.edit({ edit: 'changeWorkflow', workflow: 'W', on: false })
-  server.clock.pass(minute)
+  await server.clock.pass(minute)
   await expect.poll(async () => (await server.runs())[0]?.problem).toContain('turned off')
   expect(got).toHaveLength(8)
 })
@@ -427,7 +392,7 @@ test('a run that fails saves and sends nothing, and says what went wrong', async
     steps: [{ says: 'Add 1 record to Log' }, { says: `Send 1 message to ${host}` }],
   })
   expect(await server.log()).toEqual([])
-  server.clock.pass(day)
+  await server.clock.pass(day)
   expect(got).toEqual([])
 })
 test('one base cannot flood the server with runs or messages', async () => {
@@ -443,7 +408,7 @@ test('one base cannot flood the server with runs or messages', async () => {
   expect(await server.log()).toHaveLength(300)
   expect((await server.runs())[0]?.problem).toContain('at most 300 times a minute')
   expect((await server.runs())[1]?.problem).toBeNull()
-  server.clock.pass(2 * minute)
+  await server.clock.pass(2 * minute)
   await server.edit({ edit: 'changeWorkflow', workflow: 'W', steps: [{ kind: 'send', url: `http://${host}/` }] })
   await server.edit(add(1_001))
   expect((await server.runs())[0]).toMatchObject({

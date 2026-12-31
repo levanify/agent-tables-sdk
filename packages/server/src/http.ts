@@ -27,6 +27,7 @@ import { headersFor } from './files.ts'
 import { formRoutes } from './form-routes.ts'
 import { type Forms, formPassword } from './forms.ts'
 import { mayBeFramed } from './framing.ts'
+import type { Going } from './going.ts'
 import type { Inbox } from './inbox.ts'
 import type { Rooms } from './live.ts'
 import type { MapTiles } from './maps.ts'
@@ -41,6 +42,7 @@ export interface Parts {
   readonly people: People
   readonly crowd: Crowd
   readonly bases: Bases
+  readonly going: Going
   readonly rooms: Rooms
   readonly automation: Automation
   readonly inbox: Inbox
@@ -78,7 +80,7 @@ const isForAgents = (path: string) => path === '/mcp' || path.startsWith('/v1/')
 const isOpen = (path: string) => /^\/(api\/(forms|views)\/|v1\/(hooks\/|openapi\.json$))/.test(path)
 
 export function createApp(parts: Parts): Hono<Env> {
-  const { people, crowd, bases, rooms, automation, inbox, forms, aiFields, mostInFile, maps, origin } = parts
+  const { people, crowd, bases, going, rooms, automation, inbox, forms, aiFields, mostInFile, maps, origin } = parts
   const app = new Hono<Env>()
   const secure = origin.startsWith('https:')
   const id = (c: Context<Env>) => c.req.param('id') ?? ''
@@ -93,6 +95,7 @@ export function createApp(parts: Parts): Hono<Env> {
     console.error(`${c.req.method} ${path} failed:`, error)
     return c.json({ refused: 'broken', message: 'Something went wrong here. Try again' }, 500)
   })
+  app.use((_c, next) => going.watch(next()))
   app.use(
     secureHeaders({
       xFrameOptions: false,
@@ -188,10 +191,13 @@ export function createApp(parts: Parts): Hono<Env> {
     async (c) => {
       const { base, workflow, secret } = c.req.param()
       const given = secret ?? /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1] ?? '',
-        no = automation.opens(base, workflow, given)
+        no = await automation.opens(base, workflow, given)
       if (no !== undefined) return answer(c, no)
       const text = await c.req.text()
-      return answer(c, automation.call(base, workflow, z.json().parse(text.trim() === '' ? {} : JSON.parse(text))))
+      return answer(
+        c,
+        await automation.call(base, workflow, z.json().parse(text.trim() === '' ? {} : JSON.parse(text))),
+      )
     },
   )
   app.route('/v1', apiFor(parts))
@@ -212,50 +218,54 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.get('/api/connecting', async (c) => c.json(await people.connecting(c.get('actor').identity)))
 
-  app.get('/api/inbox', (c) => c.json(inbox.list(c.get('actor'), { after: revision.parse(c.req.query('after') ?? 0) })))
+  app.get('/api/inbox', async (c) =>
+    c.json(await inbox.list(c.get('actor'), { after: revision.parse(c.req.query('after') ?? 0) })),
+  )
   app.post('/api/inbox/read', async (c) => {
     const { ids } = await body(c, z.object({ ids: z.array(z.string().max(100)).max(1_000).optional() }))
-    inbox.read(c.get('actor').person.id, ids)
+    await inbox.read(c.get('actor').person.id, ids)
     return c.json({})
   })
-  app.get('/api/inbox/settings', (c) =>
-    c.json({ ...inbox.settings(c.get('actor').person.id), sendsMail: inbox.sendsMail }),
+  app.get('/api/inbox/settings', async (c) =>
+    c.json({ ...(await inbox.settings(c.get('actor').person.id)), sendsMail: inbox.sendsMail }),
   )
   app.post('/api/inbox/settings', async (c) => {
-    inbox.change(c.get('actor').person.id, await body(c, inboxSettings))
+    await inbox.change(c.get('actor').person.id, await body(c, inboxSettings))
     return c.json({})
   })
 
-  app.get('/api/bases', (c) => c.json({ bases: bases.list(c.get('actor')), deleted: bases.deleted(c.get('actor')) }))
+  app.get('/api/bases', async (c) =>
+    c.json({ bases: await bases.list(c.get('actor')), deleted: await bases.deleted(c.get('actor')) }),
+  )
   app.post('/api/bases', async (c) => {
     const asked = await body(c, z.object({ title, organization }))
-    const made = bases.create(c.get('actor'), asked.title, { organization: asked.organization })
+    const made = await bases.create(c.get('actor'), asked.title, { organization: asked.organization })
     return answer(c, isRefusal(made) ? made : { id: made })
   })
   app.post('/api/bases/import', async (c) => {
-    const made = bases.createFrom(c.get('actor'), await c.req.json(), {
+    const made = await bases.createFrom(c.get('actor'), await c.req.json(), {
       organization: organization.parse(c.req.query('organization')),
     })
     return answer(c, isRefusal(made) ? made : { id: made })
   })
-  app.get('/api/bases/:id', (c) => {
-    const now = bases.open(c.get('actor'), id(c))
+  app.get('/api/bases/:id', async (c) => {
+    const now = await bases.open(c.get('actor'), id(c))
     if (isRefusal(now)) return answer(c, now)
     const { base, ...rest } = now,
       { people: _people, ...saved } = base
-    return c.json({ title: bases.title(id(c)), ...rest, base: saved })
+    return c.json({ title: await bases.title(id(c)), ...rest, base: saved })
   })
-  app.get('/api/bases/:id/people', (c) => {
-    const role = bases.access(c.get('actor'), id(c))
-    return answer(c, isRefusal(role) ? role : { people: bases.people(id(c)) })
+  app.get('/api/bases/:id/people', async (c) => {
+    const role = await bases.access(c.get('actor'), id(c))
+    return answer(c, isRefusal(role) ? role : { people: await bases.people(id(c)) })
   })
   app.patch('/api/bases/:id', async (c) =>
-    answer(c, bases.rename(c.get('actor'), id(c), (await body(c, z.object({ title }))).title)),
+    answer(c, await bases.rename(c.get('actor'), id(c), (await body(c, z.object({ title }))).title)),
   )
-  app.delete('/api/bases/:id', (c) => answer(c, bases.delete(c.get('actor'), id(c))))
-  app.post('/api/bases/:id/bring-back', (c) => answer(c, bases.bringBack(c.get('actor'), id(c))))
+  app.delete('/api/bases/:id', async (c) => answer(c, await bases.delete(c.get('actor'), id(c))))
+  app.post('/api/bases/:id/bring-back', async (c) => answer(c, await bases.bringBack(c.get('actor'), id(c))))
   app.post('/api/bases/:id/duplicate', async (c) => {
-    const made = bases.duplicate(c.get('actor'), id(c), (await body(c, z.object({ title }))).title)
+    const made = await bases.duplicate(c.get('actor'), id(c), (await body(c, z.object({ title }))).title)
     return answer(c, isRefusal(made) ? made : { id: made })
   })
 
@@ -264,60 +274,60 @@ export function createApp(parts: Parts): Hono<Env> {
     const sorry = (why: Refusal) => c.json({ error: { code: why.refused, message: why.message } }, statusOf(why)),
       actor = c.get('actor'),
       base = id(c),
-      role = bases.access(actor, base)
+      role = await bases.access(actor, base)
     if (isRefusal(role)) return sorry(role)
-    const inside = bases.organization(base)
+    const inside = await bases.organization(base)
     if (inside === null)
       return sorry(refuse('not_allowed', 'This base belongs to nobody but you. Copy it into an organization to share'))
     const reply = await answerSharing(people, c.req.raw, actor.identity, {
-      ...{ name: bases.title(base), url: `${origin}/#${base}`, organization: inside, publicly: false },
+      ...{ name: await bases.title(base), url: `${origin}/#${base}`, organization: inside, publicly: false },
       roles: role === 'owner' ? roles : [],
-      list: async () => bases.shares(base),
-      put: async (share) => bases.share(base, share),
-      remove: async (principal) => bases.unshare(base, principal),
+      list: () => bases.shares(base),
+      put: (share, check) => bases.share(base, share, check),
+      remove: (principal, check) => bases.unshare(base, principal, check),
     })
     if (c.req.method !== 'GET') await crowd.load(base)
     return reply
   })
 
   app.post('/api/bases/:id/changes', async (c) => {
-    const change = bases.edit(c.get('actor'), id(c), await body(c, sentChange))
+    const change = await bases.edit(c.get('actor'), id(c), await body(c, sentChange))
     return answer(c, isRefusal(change) ? change : { change })
   })
   app.post('/api/bases/:id/undo', async (c) => {
-    const change = bases.undo(c.get('actor'), id(c), await body(c, sentUndo))
+    const change = await bases.undo(c.get('actor'), id(c), await body(c, sentUndo))
     return answer(c, isRefusal(change) ? change : { change })
   })
-  app.get('/api/bases/:id/history', (c) => {
+  app.get('/api/bases/:id/history', async (c) => {
     const before = c.req.query('before'),
-      changes = bases.history(c.get('actor'), id(c), before === undefined ? undefined : revision.parse(before))
+      changes = await bases.history(c.get('actor'), id(c), before === undefined ? undefined : revision.parse(before))
     return answer(c, isRefusal(changes) ? changes : { changes })
   })
-  app.get('/api/bases/:id/tables/:table/records/:record/history', (c) => {
+  app.get('/api/bases/:id/tables/:table/records/:record/history', async (c) => {
     const before = c.req.query('before')
     return answer(
       c,
-      bases.recordHistory(c.get('actor'), id(c), {
+      await bases.recordHistory(c.get('actor'), id(c), {
         table: c.req.param('table'),
         record: c.req.param('record'),
         before: before === undefined ? undefined : revision.parse(before),
       }),
     )
   })
-  app.get('/api/bases/:id/trash', (c) =>
-    answer(c, bases.trash(c.get('actor'), id(c), revision.parse(c.req.query('after') ?? 0))),
+  app.get('/api/bases/:id/trash', async (c) =>
+    answer(c, await bases.trash(c.get('actor'), id(c), revision.parse(c.req.query('after') ?? 0))),
   )
   app.post('/api/bases/:id/trash', async (c) => {
     const sent = sentUndo.omit({ undoes: true }).extend({ items: trashItems })
-    return answer(c, bases.bringBackFromTrash(c.get('actor'), id(c), await body(c, sent)))
+    return answer(c, await bases.bringBackFromTrash(c.get('actor'), id(c), await body(c, sent)))
   })
   app.post('/api/bases/:id/restore', async (c) => {
     const asked = await body(c, z.object({ revision, changeId: z.string().min(8).max(100) }))
-    const change = bases.restore(c.get('actor'), id(c), asked.revision, asked.changeId)
+    const change = await bases.restore(c.get('actor'), id(c), asked.revision, asked.changeId)
     return answer(c, isRefusal(change) ? change : { change })
   })
-  app.get('/api/bases/:id/runs', (c) => {
-    const runs = automation.runs(c.get('actor'), id(c))
+  app.get('/api/bases/:id/runs', async (c) => {
+    const runs = await automation.runs(c.get('actor'), id(c))
     return answer(c, isRefusal(runs) ? runs : { runs })
   })
   app.post('/api/bases/:id/press', async (c) => {
@@ -326,47 +336,49 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.post('/api/bases/:id/watch', async (c) => {
     const asked = await body(c, z.object({ table: z.string(), record: z.string(), on: z.boolean() }))
-    return answer(c, inbox.watch(c.get('actor'), id(c), asked))
+    return answer(c, await inbox.watch(c.get('actor'), id(c), asked))
   })
-  app.get('/api/bases/:id/ai', (c) => answer(c, aiFields.state(c.get('actor'), id(c))))
-  app.post('/api/bases/:id/ai', async (c) => answer(c, aiFields.run(c.get('actor'), id(c), await body(c, aiAsked))))
+  app.get('/api/bases/:id/ai', async (c) => answer(c, await aiFields.state(c.get('actor'), id(c))))
+  app.post('/api/bases/:id/ai', async (c) =>
+    answer(c, await aiFields.run(c.get('actor'), id(c), await body(c, aiAsked))),
+  )
   app.post('/api/bases/:id/ai/cancel', async (c) =>
-    answer(c, aiFields.cancel(c.get('actor'), id(c), await body(c, aiAsked.partial({ records: true })))),
+    answer(c, await aiFields.cancel(c.get('actor'), id(c), await body(c, aiAsked.partial({ records: true })))),
   )
   app.post('/api/bases/:id/webhooks', async (c) => {
     const { workflow } = await body(c, z.object({ workflow: z.string() }))
-    return answer(c, automation.makeWebhook(c.get('actor'), id(c), workflow, origin))
+    return answer(c, await automation.makeWebhook(c.get('actor'), id(c), workflow, origin))
   })
-  app.get('/api/bases/:id/form-passwords', (c) => {
-    const locked = forms.passwords(c.get('actor'), id(c))
+  app.get('/api/bases/:id/form-passwords', async (c) => {
+    const locked = await forms.passwords(c.get('actor'), id(c))
     return answer(c, isRefusal(locked) ? locked : { forms: locked })
   })
   app.post('/api/bases/:id/form-passwords', async (c) => {
     const asked = await body(c, z.object({ form: z.string(), password: formPassword }))
     return answer(c, await forms.setPassword(c.get('actor'), id(c), asked.form, asked.password))
   })
-  app.get('/api/bases/:id/secrets', (c) => answer(c, automation.secrets(c.get('actor'), id(c))))
+  app.get('/api/bases/:id/secrets', async (c) => answer(c, await automation.secrets(c.get('actor'), id(c))))
   app.post('/api/bases/:id/secrets', async (c) => {
     const asked = await body(c, secretHeader)
-    return answer(c, automation.setSecret(c.get('actor'), id(c), asked.host, asked.name, asked.value))
+    return answer(c, await automation.setSecret(c.get('actor'), id(c), asked.host, asked.name, asked.value))
   })
   app.post('/api/bases/:id/connections', async (c) =>
-    answer(c, automation.setConnection(c.get('actor'), id(c), await body(c, connectionInput))),
+    answer(c, await automation.setConnection(c.get('actor'), id(c), await body(c, connectionInput))),
   )
   app.post('/api/bases/:id/connections/remove', async (c) => {
     const { name } = await body(c, z.object({ name: z.string() }))
-    return answer(c, automation.removeConnection(c.get('actor'), id(c), name))
+    return answer(c, await automation.removeConnection(c.get('actor'), id(c), name))
   })
   app.post('/api/bases/:id/scripts', async (c) =>
     answer(c, await automation.runScripts(c.get('actor'), id(c), (await body(c, scripts)).scripts)),
   )
-  app.get('/api/bases/:id/change-hooks', (c) => answer(c, automation.changeHooks(c.get('actor'), id(c))))
+  app.get('/api/bases/:id/change-hooks', async (c) => answer(c, await automation.changeHooks(c.get('actor'), id(c))))
   app.post('/api/bases/:id/change-hooks/remove', async (c) => {
     const { hook } = await body(c, z.object({ hook: z.string() }))
-    return answer(c, automation.removeChangeHook(c.get('actor'), id(c), hook))
+    return answer(c, await automation.removeChangeHook(c.get('actor'), id(c), hook))
   })
-  app.get('/api/bases/:id/tables/:table/csv', (c) => {
-    const now = bases.open(c.get('actor'), id(c))
+  app.get('/api/bases/:id/tables/:table/csv', async (c) => {
+    const now = await bases.open(c.get('actor'), id(c))
     if (isRefusal(now)) return answer(c, now)
     const csv = csvOf(now.base, c.req.param('table'), c.req.query('view'))
     if (isRefusal(csv)) return answer(c, csv)
@@ -378,20 +390,20 @@ export function createApp(parts: Parts): Hono<Env> {
   app.post(
     '/api/bases/:id/files',
     async (c, next) => {
-      const role = bases.access(c.get('actor'), id(c), 'commenter')
-      return isRefusal(role) ? answer(c, role) : next()
+      const role = await bases.access(c.get('actor'), id(c), 'commenter')
+      return isRefusal(role) ? answer(c, role) : await next()
     },
     bodyLimit({
       maxSize: mostInFile,
       onError: (c) => c.json({ refused: 'too_large', message: `A file takes at most ${sizeText(mostInFile)}` }, 413),
     }),
     async (c) => {
-      const file = bases.addFile(c.get('actor'), id(c), nameSent(c), new Uint8Array(await c.req.arrayBuffer()))
+      const file = await bases.addFile(c.get('actor'), id(c), nameSent(c), new Uint8Array(await c.req.arrayBuffer()))
       return answer(c, isRefusal(file) ? file : { file })
     },
   )
-  app.get('/api/bases/:id/files/:file', (c) => {
-    const kept = bases.readFile(c.get('actor'), id(c), c.req.param('file'))
+  app.get('/api/bases/:id/files/:file', async (c) => {
+    const kept = await bases.readFile(c.get('actor'), id(c), c.req.param('file'))
     if (isRefusal(kept)) return answer(c, kept)
     // A record may call the file something else than it was called when it was added.
     const headers = {
@@ -399,7 +411,7 @@ export function createApp(parts: Parts): Hono<Env> {
         ETag: `"${kept.hash}"`,
       },
       isKnown = c.req.header('If-None-Match')?.includes(headers.ETag) === true
-    return isKnown ? c.body(null, 304, headers) : c.body(kept.content(), 200, headers)
+    return isKnown ? c.body(null, 304, headers) : c.body(await kept.content(), 200, headers)
   })
   app.route('/api/bases/:id', linkRoutes(parts))
   app.get('/api/bases/:id/live', (c) => {
@@ -418,12 +430,13 @@ export function createApp(parts: Parts): Hono<Env> {
     return streamSSE(c, async (stream) => {
       const queue: LiveEvent[] = []
       let wake = (): void => undefined
-      const leave = rooms.join(who, actor, base, after, (event) => {
-        queue.push(event)
-        wake()
-      })
+      let leave = (): void => undefined
       stream.onAbort(() => {
         leave()
+        wake()
+      })
+      leave = await rooms.join(who, actor, base, after, (event) => {
+        queue.push(event)
         wake()
       })
       try {

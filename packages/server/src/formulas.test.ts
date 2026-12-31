@@ -1,17 +1,11 @@
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
-
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
+import { serve } from './test-server.ts'
 
 test('an agent reads the functions and uses one', async () => {
   const origin = 'http://localhost:4500',
     team = crew(origin),
-    { app, close } = createTables({ people: team.people, database: ':memory:', origin, sendTo: [] })
-  closing.push(close)
+    { app } = await serve({ people: team.people, origin, sendTo: [] })
   const key = team.agent(team.join('ann'))
   const send = async (method: string, path: string, body?: object) => {
     const response = await app.request(`/v1${path}`, {

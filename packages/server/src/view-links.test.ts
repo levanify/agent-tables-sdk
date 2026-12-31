@@ -77,9 +77,9 @@ describe('a link to a view', () => {
     expect((await visit(server, token, pass)).text).toMatch(/Ada/)
     expect((await visit(server, token, {}, `/csv?pass=${pass['X-View-Pass']}`)).text).toMatch(/Ada/)
     // The pass goes on after a restart, and ends after a while or with a new password.
-    server.restart()
+    await server.restart()
     expect((await visit(server, token, pass)).text).toMatch(/Ada/)
-    server.clock.pass(13 * hour)
+    await server.clock.pass(13 * hour)
     expect((await visit(server, token, pass)).text).toBe('{"locked":true}')
     const later = { 'X-View-Pass': String((await open('open sesame')).body.pass) }
     await server.ok('PATCH', `/api/bases/${server.sales}/links/${id}`, { password: 'another one' })
@@ -90,9 +90,9 @@ describe('a link to a view', () => {
     const tries = await Promise.all(Array.from({ length: 14 }, (_, at) => open(`guess number ${at}`)))
     expect(tries.filter(({ status }) => status === 429).length).toBeGreaterThanOrEqual(4)
     expect((await open('another one')).status).toBe(429)
-    server.clock.pass(16 * minute)
+    await server.clock.pass(16 * minute)
     expect((await open('another one')).status).toBe(200)
-  }, 20_000)
+  })
   test('counts the tries of each visitor apart', async () => {
     const server = await setUp({ proxies: 1 })
     const { token } = await share(server, { password: 'open sesame' })
@@ -137,7 +137,7 @@ describe('a link to a view', () => {
       removed = await share(server),
       renewed = await share(server)
     expect((await visit(server, soon.token)).status).toBe(200)
-    server.clock.pass(hour)
+    await server.clock.pass(hour)
     const ended = await visit(server, soon.token)
     expect(ended.status).toBe(404)
     expect((await links(server)).find(({ id }) => id === soon.id)).toMatchObject({ problem: 'This link has ended' })
@@ -180,9 +180,9 @@ describe('a link to a view', () => {
   test('can be copied again, also after a restart, though the database does not have it', async () => {
     const server = await setUp()
     const { token, link } = await share(server)
-    server.restart()
+    await server.restart()
     expect((await links(server))[0]?.address).toBe(link.address)
-    server.restart('another secret, as if the first was lost')
+    await server.restart('another secret, as if the first was lost')
     expect((await visit(server, token)).status).toBe(200)
     const [lost] = await links(server)
     expect(lost).not.toHaveProperty('address')

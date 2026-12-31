@@ -3,13 +3,12 @@ import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
 import { afterEach, expect, test, vi } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables, type Settings } from './index.ts'
+import type { Settings } from './index.ts'
+import { serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const close of closing.splice(0)) close()
 })
 type Answer = ReturnType<typeof JSON.parse>
 let turn = 0
@@ -20,8 +19,7 @@ async function setUp(more: Partial<Settings> = {}) {
     { people, home } = team,
     ann = team.join('ann'),
     ben = team.join('ben')
-  const { app, close } = createTables({ people, database: ':memory:', origin, ...more })
-  closing.push(close)
+  const { app } = await serve({ people, origin, ...more })
   const call = async (headers: Record<string, string>, method: string, path: string, body?: unknown) => {
     const response = await app.request(path, {
       method,
@@ -204,7 +202,7 @@ test('a page closes soon after its person has left, though nothing happens on th
       heard += new TextDecoder().decode(part.value)
     }
   })()
-  await vi.waitFor(() => expect(heard).not.toBe(''))
+  await expect.poll(() => heard).not.toBe('')
   people.leave(ben.id, home)
   await done
   expect(heard).toContain('no_access')
@@ -235,9 +233,8 @@ test('an answer of AI is paid by the organization of the base, and not asked for
   }
   const ann = team.join('ann')
   let asked = 0
-  const { app, close } = createTables({
+  const { app } = await serve({
     people: { ...team.people, credits },
-    database: ':memory:',
     origin,
     aiCredits: 1,
     ai: async () => {
@@ -245,7 +242,6 @@ test('an answer of AI is paid by the organization of the base, and not asked for
       return { json: { value: 'Short' } }
     },
   })
-  closing.push(close)
   const send = async (method: string, path: string, body?: object): Promise<Answer> =>
     (
       await app.request(path, {
@@ -273,10 +269,10 @@ test('an answer of AI is paid by the organization of the base, and not asked for
   const run = (record: string) =>
     send('POST', `/api/bases/${id}/ai`, { table: 'Requests', field: 'Sum', records: [record] })
   await run('r_1')
-  await vi.waitFor(() => expect(ledger).toEqual([`${team.home} ${ann.id} holds 1`, 'pays 1']))
+  await expect.poll(() => ledger).toEqual([`${team.home} ${ann.id} holds 1`, 'pays 1'])
   await run('r_2')
-  await vi.waitFor(async () =>
-    expect(JSON.stringify(await send('GET', `/api/bases/${id}/ai`))).toContain('Studio has no credits left'),
-  )
+  await expect
+    .poll(async () => JSON.stringify(await send('GET', `/api/bases/${id}/ai`)))
+    .toContain('Studio has no credits left')
   expect(asked).toBe(1)
 })

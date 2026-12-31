@@ -4,13 +4,14 @@
 pnpm install
 pnpm dev             # http://localhost:4500
 pnpm check           # standard, lint, types and tests: run this before you finish. CI runs the same
+TEST_DATABASE_URL=postgres://postgres:test@localhost:5432/postgres pnpm test  # on a server and not the built-in database
 pnpm test:browser    # the built page and the panel, in the Chrome of this computer or the browser in CHROMIUM
 pnpm vitest run packages/engine/src/forms.test.ts                            # one file
 FAST_CHECK_RUNS=5000 pnpm vitest run packages/engine/src/properties.test.ts  # more random work, as at night
 ```
 
 You need the Node version in `.node-version`. Three packages build on each other: `engine` is pure and runs everywhere,
-`react` is the editor, `server` keeps bases, people and agents in one SQLite file. `app` puts them together.
+`react` is the editor, `server` keeps bases, people and agents in Postgres. `app` puts them together.
 
 ## Where things go
 
@@ -41,7 +42,8 @@ Tests named without a folder are in `packages/server/src`.
 | The engine imports no page, no server and nothing of Node. A page knows the server only by its addresses | lint |
 | No `useEffect`. Load data through `app/src/page/resource.ts`, and act in the event that asks for it | lint |
 | Only `store.ts` opens the database, and each table is written in one file | lint, `store.test.ts` |
-| A released step of `store.ts` never changes, and a database of 0.8 keeps everything. Add the hash of a new step | `store.test.ts` |
+| Everything stored belongs to a base, and a base to its organization. Strangers see and change nothing | `store.test.ts`, `actions.test.ts`, `endpoints.test.ts` |
+| A released step of `store.ts` never changes, `oldSteps` for SQLite included, and a file of 0.8 keeps everything. Add the hash of a new step | `store.test.ts` |
 | Every edit has an example that fits its input. The same edit gives the same base everywhere, IDs included, and undo gives back the base from before | `engine.test.ts` and `properties.test.ts` in the engine |
 | Every action has an example. It runs over MCP and HTTP, for each role, for strangers and twice | types, `actions.test.ts` |
 | Every other address has an example that runs for each role, for strangers and without signing in | `endpoints.test.ts` |
@@ -59,6 +61,10 @@ These need judgment:
   their new values. That makes undo, history and clashes work for every edit without code of its own.
 - A refusal is a value (`Refusal`) with a reason that a person can act on. Exceptions are for bugs, and nobody outside sees
   their text.
+- What is written because of what was read, such as a limit, a revision or the last owner, is one turn of its base:
+  `bases.alone`, or `turns.save` below it. In it, use only the `sql` it gives, and do not wait for AI, a person or another
+  server. What a turn sets off runs after it, and `Going` waits for that when the server stops.
+- Only one server works on a database. Open bases, live pages, limits on tries and what is on its way are in its memory.
 - `bases.open` gives a base as its person sees it. Read the whole base only for work that nobody gets to see.
 - Who somebody is comes from `People` of `@agent-access/client`, and nothing here has accounts. `crowd.ts` keeps what was
   last heard of everybody else, for what runs when nobody asks. Hiding a button is not a check.
@@ -75,5 +81,5 @@ These need judgment:
   the check.
 - A bug fix starts with a test that fails without it. Commits read `type(scope): subject`.
 - Releases are plain numbers. Raise the version in every `package.json`, write what changed for users in `CHANGELOG.md`,
-  merge, and publish a release with the tag `v0.9.0`. The workflow attaches the app.
+  merge, and publish a release with the tag `v0.10.0`. The workflow attaches the app.
 - `scripts/standard.mjs` and `.github/workflows/guard.yml` are copies from agent-kit. Change them there.

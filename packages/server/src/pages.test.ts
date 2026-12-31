@@ -1,21 +1,16 @@
 import type { Pretender } from '@agent-access/client/testing'
 import { type Base, describeBase, type RawEdit } from '@agent-tables/engine'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import { serve } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
 /** A base with a page, an owner and a viewer, and an agent of the owner. */
 async function setUp() {
   const team = crew(origin),
     there: Record<string, Pretender> = { ann: team.join('ann'), vic: team.join('vic') },
     { ann, vic } = there as { ann: Pretender; vic: Pretender }
-  const tables = createTables({ people: team.people, database: ':memory:', origin })
-  closing.push(() => tables.close())
+  const tables = await serve({ people: team.people, origin })
   const send = async (who: string, method: string, path: string, body?: unknown, key?: string) => {
     const response = await tables.app.request(path, {
       method,

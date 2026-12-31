@@ -350,5 +350,4 @@ test.concurrent('it reads and changes a real base, for whoever may', async () =>
     expect(await frame.getByLabel('New value for Name').count()).toBe(0)
   })
   await here.close()
-  room.end()
 })

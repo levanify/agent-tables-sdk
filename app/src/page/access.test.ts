@@ -16,7 +16,7 @@ import {
   type Table,
 } from '@agent-tables/engine'
 import { BaseEditor, type BaseHost, type BaseView, LiveBase } from '@agent-tables/react'
-import { createTables, peopleOf } from '@agent-tables/server'
+import { peopleOf } from '@agent-tables/server'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -24,6 +24,7 @@ import { Access } from '../../../packages/react/src/editor/dialogs/access.tsx'
 import { startValues } from '../../../packages/react/src/editor/fields.ts'
 import { pasteEdits } from '../../../packages/react/src/editor/views/clipboard.ts'
 import { fillEdits } from '../../../packages/react/src/editor/views/fill.ts'
+import { closing, serve } from '../../../packages/server/src/test-server.ts'
 
 const said = vi.hoisted(() => ({ done: (): void => undefined }))
 vi.mock('../../../packages/react/src/controls/dialog.tsx', async (load) => {
@@ -38,9 +39,7 @@ vi.mock('../../../packages/react/src/controls/dialog.tsx', async (load) => {
   }
 })
 
-const closing: (() => void)[] = []
 afterEach(() => {
-  for (const close of closing.splice(0)) close()
   vi.unstubAllGlobals()
 })
 type Role = BaseView['role']
@@ -272,13 +271,12 @@ test('the dialog shows the rules, and saving it as it is changes nothing', () =>
 })
 
 /** A server with pages of several people. Each page calls the server by the name of its person. */
-function pages() {
+async function pages() {
   const origin = 'http://localhost:4500',
     people = pretendPeople(peopleOf(origin)),
     studio = people.organization('Studio'),
     there = { ann: people.person('ann', studio), ben: people.person('ben', studio) },
-    { app, close } = createTables({ people, database: ':memory:', origin })
-  closing.push(close)
+    { app } = await serve({ people, origin })
   const send = async (address: string, init: RequestInit = {}) => {
     const { hostname, pathname, search } = new URL(address),
       headers = {
@@ -331,7 +329,7 @@ function pages() {
   return { post, page, share }
 }
 test('a page that is open follows the rules at once, and keeps an edit that is on its way', async () => {
-  const { post, page, share } = pages()
+  const { post, page, share } = await pages()
   const { id } = await post('ann', '/api/bases', { title: 'Work' })
   await share(id, 'editor')
   const ann = await page('ann', id)
@@ -351,7 +349,7 @@ test('a page that is open follows the rules at once, and keeps an edit that is o
   expect([ben.view().limited, row(ben, 'r_1')]).toEqual([false, { f_name: 'Roof', f_pay: '7' }])
 
   // Ben writes while the rule is on its way to him.
-  const ruling = change({ edit: 'setAccess', table: 'Jobs', fields: { Pay: { see: 'owner' } } })
+  const ruling = await change({ edit: 'setAccess', table: 'Jobs', fields: { Pay: { see: 'owner' } } })
   ben.edit([{ edit: 'setValues', table: 'Jobs', records: [{ id: 'r_1', values: { Note: 'mine' } }] }], 'Note')
   await ruling
   await vi.waitFor(() => expect([ben.view().limited, ben.view().waiting]).toEqual([true, 0]))

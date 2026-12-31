@@ -14,18 +14,14 @@ import {
   seenBy,
 } from '@agent-tables/engine'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { z } from 'zod'
 import { actions } from './actions.ts'
-import type { Clock } from './clock.ts'
 import { crew } from './crew.ts'
-import { createTables } from './index.ts'
+import type { createTables } from './index.ts'
+import { closing, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
-afterEach(() => {
-  for (const close of closing.splice(0)) close()
-})
 type App = ReturnType<typeof createTables>['app']
 /** What the server says is whatever it is, and the tests look at it. */
 type Answer = ReturnType<typeof JSON.parse>
@@ -111,9 +107,8 @@ async function shared(
   // Nothing listens there. What AI is asked shows what it got to read.
   const asked: string[] = []
   const team = crew(origin)
-  const { app, close } = createTables({
+  const { app } = await serve({
     people: team.people,
-    database: ':memory:',
     origin,
     sendTo: ['127.0.0.1:1'],
     ai: async ({ prompt }) => {
@@ -122,7 +117,6 @@ async function shared(
     },
     ...more,
   })
-  closing.push(close)
   const ann = new Person(app, team.join('ann'))
   const base: string = (await ann.send('POST', '/api/bases', { title: 'Sales' })).body.id
   const give = async (one: Person, role: string | null) => {
@@ -681,7 +675,7 @@ test('no page of the app gets anything that is hidden', async () => {
   expect((await ben.edit(base, at(), [setDeal('r_one', { Papers: [own] })])).status).toBe(200)
   const { records: seen } = (await ben.send('GET', `/api/bases/${base}`)).body.base.tables.t_deals
   expect(Object.keys(seen).toSorted()).toEqual(['r_one', 'r_three'])
-})
+}, 120_000)
 
 test('hears of changes only what is theirs, with every revision, and loads anew when the rules are others', async () => {
   const { give, ann, ben, base, change, at, idOf, expectNothingHeard } = await withSecrets()
@@ -900,34 +894,11 @@ test.each([1, 2, 3])(
   60_000,
 )
 
-/** Time that a test moves on. What is due then has run when it is done. */
-class TestClock implements Clock {
-  #now = Date.now()
-  readonly #waiting = new Set<{ readonly at: number; readonly wake: () => void }>()
-  readonly now = () => this.#now
-  readonly after = (milliseconds: number, wake: () => void) => {
-    const one = { at: this.#now + milliseconds, wake }
-    this.#waiting.add(one)
-    return () => void this.#waiting.delete(one)
-  }
-  async pass(milliseconds: number): Promise<void> {
-    const end = this.#now + milliseconds
-    for (;;) {
-      const [next] = [...this.#waiting].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)
-      if (next === undefined) break
-      this.#waiting.delete(next)
-      this.#now = Math.max(this.#now, next.at)
-      next.wake()
-      await new Promise((done) => setTimeout(done))
-    }
-    this.#now = end
-  }
-}
 const minute = 60_000
 
 test('people are told only of what they see, when it is written and when it is shown, in the app and by mail', async () => {
   const mails: { to: string; subject: string; text: string }[] = [],
-    clock = new TestClock(),
+    clock = new TestClock(new Date().toISOString()),
     { ann, ben, base, change, catchUp } = await withSecrets({ clock, mail: async (one) => void mails.push(one) })
   const told = async (): Promise<Answer[]> => (await ben.send('GET', '/api/inbox')).body.items,
     watch = (table: string, record: string) => ben.send('POST', `/api/bases/${base}/watch`, { table, record, on: true })
@@ -964,7 +935,9 @@ test('people are told only of what they see, when it is written and when it is s
   await change([setDeal('r_zebraTwo', { Who: '@ann' })])
   expect((await told()).map(({ record }) => record)).not.toContain('r_zebraTwo')
   await clock.pass(90 * minute)
-  const [mail] = mails.filter(({ to }) => to === 'ben@example.com')
+  const bens = () => mails.filter(({ to }) => to === 'ben@example.com')
+  await expect.poll(bens).not.toEqual([])
+  const [mail] = bens()
   expect(mail?.text).toMatch(/Uno/)
   expect(leakIn(JSON.stringify(mail))).toBe('nothing')
 
@@ -989,7 +962,7 @@ test('people are told only of what they see, when it is written and when it is s
 })
 
 test('AI writes only where the person sees all it reads and may write, also when its turn comes later', async () => {
-  const clock = new TestClock(),
+  const clock = new TestClock(new Date().toISOString()),
     asked: string[] = []
   // Each question waits until the test has it answered.
   const answers: (() => void)[] = []
@@ -1053,7 +1026,7 @@ test('what sends the base somewhere is not for people who see a part of it, also
     service.close()
   })
   const host = `127.0.0.1:${(service.address() as AddressInfo).port}`,
-    clock = new TestClock(),
+    clock = new TestClock(new Date().toISOString()),
     { app, ben, base, change, key, ann } = await shared('editor', [tables, records], { clock, sendTo: [host] }),
     bens = await key(ben)
   const hook = async (method: string, headers = bens) => {

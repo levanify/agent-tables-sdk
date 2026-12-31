@@ -62,8 +62,8 @@ export const fileActions = [
         .describe(`The content as base64, at most ${sizeText(mostForAgents)} of it`),
       changeId,
     },
-    ({ bases }, actor, { base, table: tableName, record, field: fieldName, name, content, changeId }) => {
-      const now = bases.open(actor, base, 'editor')
+    async ({ bases }, actor, { base, table: tableName, record, field: fieldName, name, content, changeId }) => {
+      const now = await bases.open(actor, base, 'editor')
       if (isRefusal(now)) return now
       const table = find('table', now.base.tables, tableName)
       if (isRefusal(table)) return table
@@ -74,11 +74,11 @@ export const fileActions = [
       if (row === undefined) return refuse('not_there', `There is no record ${record} in ${table.name}`)
       const bytes = bytesIn(content)
       if (isRefusal(bytes)) return bytes
-      const file = bases.addFile(actor, base, name, bytes)
+      const file = await bases.addFile(actor, base, name, bytes)
       if (isRefusal(file)) return file
       const files = [...filesIn(row.values[field.id]), file].map(packFile),
         edits = [{ edit: 'setValues', table: table.id, records: [{ id: record, values: { [field.id]: files } }] }]
-      const change = bases.edit(actor, base, {
+      const change = await bases.edit(actor, base, {
         changeId: changeId ?? newId(''),
         says: `Add the file ${file.name}`.slice(0, 300),
         edits,
@@ -105,13 +105,13 @@ export const fileActions = [
       path: '/bases/:base/files/:file',
     },
     { base, file: z.string().describe('The ID of a file, x_...') },
-    ({ bases }, actor, { base, file: id }) => {
-      const kept = bases.readFile(actor, base, id)
+    async ({ bases }, actor, { base, file: id }) => {
+      const kept = await bases.readFile(actor, base, id)
       if (isRefusal(kept)) return kept
       const { file } = kept
       if (file.size > mostForAgents)
         return refuse('too_large', `${file.name} is larger than ${sizeText(mostForAgents)}. A person can download it`)
-      const content = kept.content(),
+      const content = await kept.content(),
         text = isPicture(file) ? undefined : textIn(content)
       return { file, ...(text === undefined ? { content: Buffer.from(content).toString('base64') } : { text }) }
     },
@@ -125,8 +125,8 @@ export const fileActions = [
       path: '/bases/:base/comments',
     },
     { base, table: ask.table, record },
-    ({ bases, inbox }, actor, { base, table: name, record }) => {
-      const open = bases.open(actor, base)
+    async ({ bases, inbox }, actor, { base, table: name, record }) => {
+      const open = await bases.open(actor, base)
       if (isRefusal(open)) return open
       const now = open.base,
         table = find('table', now.tables, name)
@@ -148,7 +148,7 @@ export const fileActions = [
           })),
         })),
         people: peopleHere(now).map(({ id, name }) => ({ id, name })),
-        watching: inbox.watched(actor, base).includes(placeOf(table.id, record)),
+        watching: (await inbox.watched(actor, base)).includes(placeOf(table.id, record)),
       }
     },
   ),
@@ -174,8 +174,8 @@ export const fileActions = [
         .describe(`The content as base64, at most ${sizeText(mostForAgents)} of it`),
       changeId,
     },
-    ({ bases }, actor, { base, table: tableName, record, comment, text, replyTo, name, content, changeId }) => {
-      const now = bases.open(actor, base, 'commenter')
+    async ({ bases }, actor, { base, table: tableName, record, comment, text, replyTo, name, content, changeId }) => {
+      const now = await bases.open(actor, base, 'commenter')
       if (isRefusal(now)) return now
       const table = find('table', now.base.tables, tableName)
       if (isRefusal(table)) return table
@@ -186,11 +186,11 @@ export const fileActions = [
         return refuse('not_there', `There is no record ${record} in ${table.name}`)
       const bytes = bytesIn(content)
       if (isRefusal(bytes)) return bytes
-      const file = bases.addFile(actor, base, name, bytes)
+      const file = await bases.addFile(actor, base, name, bytes)
       if (isRefusal(file)) return file
       const files = [...filesIn(found?.files), file].map(packFile),
         answers = replyTo === undefined ? {} : { replyTo }
-      const change = bases.edit(actor, base, {
+      const change = await bases.edit(actor, base, {
         changeId: changeId ?? newId(''),
         says: `Comment with the file ${file.name}`.slice(0, 300),
         edits: [

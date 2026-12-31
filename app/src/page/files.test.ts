@@ -1,7 +1,7 @@
 import { pretendPeople } from '@agent-access/client/testing'
 import { filesIn, type HeldFile, isRefusal } from '@agent-tables/engine'
 import { type BaseHost, LiveBase, MemoryBase } from '@agent-tables/react'
-import { createTables, peopleOf } from '@agent-tables/server'
+import { peopleOf } from '@agent-tables/server'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -9,12 +9,11 @@ import { FilesFrom, Viewer } from '../../../packages/react/src/cells/files.tsx'
 import { addFiles, FilesField, type FilesPlace } from '../../../packages/react/src/cells/files-input.tsx'
 import { actOn } from '../../../packages/react/src/cells/input.tsx'
 import { Card } from '../../../packages/react/src/editor/views/card.tsx'
+import { closing, serve } from '../../../packages/server/src/test-server.ts'
 
 const origin = 'http://localhost:4500'
-const closing: (() => void)[] = []
 afterEach(() => {
   vi.unstubAllGlobals()
-  for (const close of closing.splice(0)) close()
 })
 const png = Uint8Array.from('\x89PNG\r\n\x1A\n\0\0\0\rIHDR\0\0\0\x02\0\0\0\x03', (one) => one.charCodeAt(0))
 const photo = () => new File([png], 'photo.png', { type: 'image/png' }),
@@ -25,8 +24,7 @@ async function live(): Promise<LiveBase> {
   const people = pretendPeople(peopleOf(origin)),
     { cookie } = people.person('Ann', people.organization('Studio'))
   const limits = { file: 1_000, base: 10_000 },
-    { app, close } = createTables({ people, database: ':memory:', origin, fileLimits: limits })
-  closing.push(close)
+    { app } = await serve({ people, origin, fileLimits: limits })
   const send = async (path: string, init: RequestInit = {}) => {
     const headers = { ...(init.headers as Record<string, string>), Cookie: cookie, Origin: origin }
     const response = await app.request(path, { ...init, headers })

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { type Bucket, type Files as Contents, openFiles, type Sql, type Transaction } from '@agent-kit/database'
 import {
   aboutContent,
   type Base,
@@ -14,8 +15,9 @@ import {
   refuse,
   sizeText,
 } from '@agent-tables/engine'
-import type { Store } from './store.ts'
+import type { Database } from './store.ts'
 import { newId } from './tokens.ts'
+import type { Turns } from './turns.ts'
 
 /** In bytes. */
 export interface FileLimits {
@@ -65,10 +67,15 @@ export function hasFile(base: Base, id: string): boolean {
  * that never got into any goes after a day.
  */
 export class Files {
-  readonly #store: Store
+  readonly #db: Database
+  readonly #turns: Turns
+  /** In the database or in a bucket, by the print of the content. */
+  readonly #contents: Contents
   readonly limits: FileLimits
-  constructor(store: Store, limits: FileLimits = usualLimits) {
-    this.#store = store
+  constructor(db: Database, turns: Turns, bucket?: Bucket, limits: FileLimits = usualLimits) {
+    this.#db = db
+    this.#turns = turns
+    this.#contents = openFiles(db, bucket)
     this.limits = limits
   }
 
@@ -77,104 +84,148 @@ export class Files {
     const name = cleanName(givenName)
     return { name, ...aboutContent(content, name) }
   }
-  add(base: string, person: string, givenName: string, content: Uint8Array): HeldFile | Refusal {
+  /** `also` is part of the same transaction. It may refuse before anything is kept, and note more about the file. */
+  async add(
+    base: string,
+    person: string,
+    givenName: string,
+    content: Uint8Array,
+    also?: {
+      readonly refuses: (sql: Sql) => Promise<Refusal | undefined>
+      readonly note: (sql: Sql, id: string) => Promise<unknown>
+    },
+  ): Promise<HeldFile | Refusal> {
     const about = this.about(givenName, content),
-      { name } = about,
-      { file: most, base: mostInBase } = this.limits
+      { name } = about
     if (content.length === 0) return refuse('invalid', `${name} is empty`)
-    if (content.length > most) return refuse('too_large', `${name} is larger than ${sizeText(most)}`)
+    if (content.length > this.limits.file)
+      return refuse('too_large', `${name} is larger than ${sizeText(this.limits.file)}`)
     const file: HeldFile = { id: newId('x_'), size: content.length, ...about },
       hash = createHash('sha256').update(content).digest('hex')
-    return this.#store.together(() => {
-      this.forgetUnused(base)
-      const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', base)?.held ?? 0)
-      if (held + file.size > mostInBase)
-        return refuse(
-          'too_large',
-          `The files of a base take at most ${sizeText(mostInBase)}, with those that its history keeps. There is no room for ${name}`,
+    const refuses = async (sql: Sql) => (await also?.refuses(sql)) ?? (await this.#isFull(sql, base, file))
+    for (;;) {
+      // Sending the content can take a while, so that happens first, and not for a file that will be refused.
+      const no = await refuses(this.#db)
+      if (no !== undefined) return no
+      const upload = (await this.#has(this.#db, hash)) ? undefined : await this.#contents.upload(content)
+      const added = await this.#turns.save(base, async (sql) => {
+        await this.#forgetUnused(sql, base, hash)
+        const no = await refuses(sql)
+        if (no !== undefined) return no
+        if (!(await this.#has(sql, hash))) {
+          // It was there a moment ago, and the last base that had it let it go.
+          if (upload === undefined) return undefined
+          await upload.save(sql, hash)
+        }
+        await sql.run(
+          `INSERT INTO base_files (base, id, about, size, hash, added, used, person)
+           VALUES ($1, $2, $3, $4, $5, $6, false, $7)`,
+          [base, file.id, packFile(file), file.size, hash, new Date().toISOString(), person],
         )
-      this.#store.run('INSERT OR IGNORE INTO contents VALUES (?, ?)', hash, content)
-      this.#store.run(
-        'INSERT INTO files (base, id, about, size, hash, added, used, person) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
-        base,
-        file.id,
-        packFile(file),
-        file.size,
-        hash,
-        new Date().toISOString(),
-        person,
-      )
-      return file
-    })
+        await also?.note(sql, file.id)
+        return file
+      })
+      if (added !== undefined) return added
+    }
   }
-  /** Deletes the files that waited too long, of one base or of all. */
-  forgetUnused(only?: string): void {
+  async #has(sql: Sql, hash: string): Promise<boolean> {
+    return (await sql.one('SELECT 1 FROM files WHERE key = $1', [hash])) !== undefined
+  }
+  async #held(sql: Sql, base: string): Promise<number> {
     const before = new Date(Date.now() - waits).toISOString()
-    this.#store.together(() => {
-      for (const { base, id, hash } of this.#store.all(
-        'SELECT base, id, hash FROM files WHERE base = coalesce(?, base) AND used = 0 AND added < ?',
-        only ?? null,
-        before,
-      )) {
-        this.#store.run('DELETE FROM files WHERE base = ? AND id = ?', String(base), String(id))
-        this.#store.run(
-          'DELETE FROM contents WHERE hash = ? AND NOT EXISTS (SELECT 1 FROM files WHERE files.hash = contents.hash)',
-          String(hash),
+    const row = await sql.one('SELECT sum(size) AS held FROM base_files WHERE base = $1 AND (used OR added >= $2)', [
+      base,
+      before,
+    ])
+    return Number(row?.held ?? 0)
+  }
+  async #isFull(sql: Sql, base: string, { name, size }: HeldFile): Promise<Refusal | undefined> {
+    const most = this.limits.base
+    return (await this.#held(sql, base)) + size > most
+      ? refuse(
+          'too_large',
+          `The files of a base take at most ${sizeText(most)}, with those that its history keeps. There is no room for ${name}`,
         )
-      }
-    })
+      : undefined
+  }
+  /** Deletes the files that waited too long, of all bases, and what is left of uploads that failed. */
+  async tidy(): Promise<void> {
+    const before = new Date(Date.now() - waits).toISOString()
+    for (const { base } of await this.#db.all('SELECT DISTINCT base FROM base_files WHERE NOT used AND added < $1', [
+      before,
+    ]))
+      await this.#turns.save(String(base), (sql) => this.#forgetUnused(sql, String(base)))
+    await this.#contents.sweep()
+  }
+  /** Also locks `wanted`, the content that is to be added, so that nobody deletes or adds it at the same time. */
+  async #forgetUnused(sql: Transaction, base: string, wanted?: string): Promise<void> {
+    const before = new Date(Date.now() - waits).toISOString()
+    const gone = await sql.all('DELETE FROM base_files WHERE base = $1 AND NOT used AND added < $2 RETURNING hash', [
+      base,
+      before,
+    ])
+    const hashes = new Set([...gone.map(({ hash }) => String(hash)), ...(wanted === undefined ? [] : [wanted])])
+    // In the same order everywhere, so that two bases never wait for each other.
+    for (const hash of [...hashes].sort()) {
+      await sql.lock(`content:${hash}`)
+      if (hash !== wanted && (await sql.one('SELECT 1 FROM base_files WHERE hash = $1 LIMIT 1', [hash])) === undefined)
+        await this.#contents.remove(sql, hash)
+    }
   }
 
-  find(base: string, id: string): Kept | undefined {
-    const row = this.#store.one('SELECT about, hash FROM files WHERE base = ? AND id = ?', base, id)
+  async find(base: string, id: string): Promise<Kept | undefined> {
+    const row = await this.#db.one('SELECT about, hash FROM base_files WHERE base = $1 AND id = $2', [base, id])
     return row === undefined ? undefined : keptIn(row)
   }
   /** Whether this person just added it, and no record has it yet. */
-  isNewOf(base: string, id: string, person: string): boolean {
-    return (
-      this.#store.one('SELECT 1 FROM files WHERE base = ? AND id = ? AND used = 0 AND person = ?', base, id, person) !==
-      undefined
-    )
+  async isNewOf(base: string, id: string, person: string, sql: Sql = this.#db): Promise<boolean> {
+    const row = await sql.one('SELECT 1 FROM base_files WHERE base = $1 AND id = $2 AND NOT used AND person = $3', [
+      ...[base, id, person],
+    ])
+    return row !== undefined
   }
-  content({ hash }: Kept): Uint8Array<ArrayBuffer> {
-    const content = this.#store.one('SELECT content FROM contents WHERE hash = ?', hash)?.content
-    if (!(content instanceof Uint8Array)) throw new Error('This file has no content')
+  async content({ hash }: Kept): Promise<Uint8Array<ArrayBuffer>> {
+    const content = await this.#contents.read(this.#db, hash)
+    if (content === undefined) throw new Error('This file has no content')
     return content as Uint8Array<ArrayBuffer>
   }
 
   /** Refuses a change that names a file which was not added to this base, or that lies about one. */
-  allow(base: string, puts: readonly Put[]): Refusal | undefined {
-    const seen = new Map<string, string>()
-    for (const named of filesNamed(puts.map(({ after }) => after))) {
-      // Only the name is for people to change.
-      const said = packFile({ ...named, name: '' })
-      if (seen.get(named.id) === said) continue
-      seen.set(named.id, said)
-      const kept = this.find(base, named.id)
-      if (kept === undefined) return notAdded(named.name)
-      if (packFile({ ...kept.file, name: '' }) !== said)
-        return refuse('invalid', `Only the name of ${named.name} can be changed. Write the rest as it was read`)
+  async allow(sql: Sql, base: string, puts: readonly Put[]): Promise<Refusal | undefined> {
+    const named = filesNamed(puts.map(({ after }) => after))
+    if (named.length === 0) return undefined
+    const ids = [...new Set(named.map(({ id }) => id))]
+    const rows = await sql.all('SELECT id, about, hash FROM base_files WHERE base = $1 AND id = ANY($2)', [base, ids]),
+      kept = new Map(rows.map((row) => [String(row.id), keptIn(row)]))
+    // Only the name is for people to change.
+    const said = (file: HeldFile) => packFile({ ...file, name: '' })
+    for (const file of named) {
+      const own = kept.get(file.id)
+      if (own === undefined) return notAdded(file.name)
+      if (said(own.file) !== said(file))
+        return refuse('invalid', `Only the name of ${file.name} can be changed. Write the rest as it was read`)
     }
-    for (const id of seen.keys()) this.#store.run('UPDATE files SET used = 1 WHERE base = ? AND id = ?', base, id)
+    await sql.run('UPDATE base_files SET used = true WHERE base = $1 AND id = ANY($2) AND NOT used', [base, ids])
     return undefined
   }
   /** Whether the files of these records, which are in another base, still fit into this one. */
-  hasRoom(to: string, tree: Json): boolean {
+  async hasRoom(sql: Sql, to: string, tree: Json): Promise<boolean> {
     const more = new Map(filesNamed(tree).map(({ id, size }) => [id, size]))
     if (more.size === 0) return true
-    for (const id of more.keys()) if (this.find(to, id) !== undefined) more.delete(id)
-    const held = Number(this.#store.one('SELECT sum(size) AS held FROM files WHERE base = ?', to)?.held ?? 0)
-    return more.values().reduce((sum, size) => sum + size, held) <= this.limits.base
+    for (const { id } of await sql.all('SELECT id FROM base_files WHERE base = $1 AND id = ANY($2)', [
+      ...[to, [...more.keys()]],
+    ]))
+      more.delete(String(id))
+    return more.values().reduce((sum, size) => sum + size, await this.#held(sql, to)) <= this.limits.base
   }
   /** Lets another base have the files that these records name. Those of comments stay behind with them. They share the content. */
-  share(from: string, to: string, tree: Base): void {
-    for (const id of new Set(filesNamed(tree as unknown as Json).map((file) => file.id)))
-      this.#store.run(
-        'INSERT OR IGNORE INTO files (base, id, about, size, hash, added, used) SELECT ?, id, about, size, hash, added, 1 FROM files WHERE base = ? AND id = ?',
-        to,
-        from,
-        id,
-      )
+  async share(sql: Sql, from: string, to: string, tree: Json): Promise<void> {
+    await sql.run(
+      `INSERT INTO base_files (base, id, about, size, hash, added, used)
+       SELECT $1, id, about, size, hash, added, true FROM base_files WHERE base = $2 AND id = ANY($3)
+       ON CONFLICT DO NOTHING`,
+      [to, from, [...new Set(filesNamed(tree).map(({ id }) => id))]],
+    )
   }
 }
 

@@ -244,8 +244,33 @@ echo "OWNER_KEY=$(openssl rand -base64 18)" >> .env
 docker compose up --detach
 ```
 
-Everything is in one SQLite file, in the `data` volume. The file with `.key` at its end beside it is what
-addresses of shared views are made with. Without it links go on working, but cannot be copied again.
+Everything is in a Postgres database that is built into the server, in the `data` volume. The file with `.key` at its end
+beside it is what addresses of shared views are made with. Without it links go on working, but cannot be copied again.
+
+### On a Postgres server
+
+Set `DATABASE_URL` to an empty database of its own, such as `postgres://tables:password@db.example.com/tables`. The login
+has to own that database and needs no other rights. Set `LINK_SECRET` too, and nothing has to stay on the disk.
+
+Run one copy of Agent Tables for each database, also there. Open bases, live pages and limits on tries are in its memory,
+and each copy would run the workflows by itself. For an update, stop the old copy before you start the new one.
+
+Large files belong in a bucket. The built-in database takes about 1 GB of memory for a moment to store a file of 16 MB, and
+more for larger ones. With `S3_BUCKET`, files go there instead, and the database keeps the rest.
+
+### From a version before 0.10
+
+Before 0.10 there was one SQLite file. It moves by itself when the server starts for the first time: what is in
+`tables.db` goes to the folder `tables.db.postgres` beside it. The old file stays as it was, and nothing reads it any more.
+
+To move it to a server instead, set `DATABASE_URL` to an empty database and `SQLITE_FILE` to the old file for the first
+start. Databases from before 0.4 had accounts of their own, and do not open any more.
+
+### Backups
+
+Stop the server and copy the whole `data` volume, or use `pg_dump` where `DATABASE_URL` is set. Keep the `.key` file or
+`LINK_SECRET` with it, and the bucket if there is one. An older server does not open the data of a newer one, so make a
+copy before an upgrade. Only one program can open the built-in database at a time.
 
 ### Who your people are
 
@@ -265,20 +290,22 @@ groups, everybody in the organization, or somebody outside by their email addres
 at once. Whoever leaves the organization loses it within about a minute, also while they have it open. An organization
 that does not allow opening things to the internet has no open forms and no public links.
 
-Databases from before 0.4 had accounts of their own, and do not open any more. Later ones are brought up to date when
-the server starts, and an older server does not open them then. So copy the database and its `.key` file before an upgrade.
-
 ### Settings
 
 | Setting | |
 | --- | --- |
 | `ORIGIN` | The address people open, such as `https://tables.example.com`. Put a proxy that ends TLS in front |
 | `PORT`, `HOST` | Where it listens. 4500 and 127.0.0.1, or 0.0.0.0 in Docker |
-| `DATABASE` | The SQLite file |
+| `DATABASE` | Where the built-in database is, `/data/tables.db` in Docker. A SQLite file from before 0.10 moves by itself |
+| `DATABASE_URL` | A Postgres server to use instead, such as `postgres://tables:password@db.example.com/tables` |
+| `DATABASE_POOL` | Most connections to that server at once. 5 by default |
+| `SQLITE_FILE` | Fills a new, empty database on that server from the SQLite file of an earlier version |
+| `LINK_SECRET` | At least 32 letters that addresses of shared views are made with. Without it, they are in a file beside `DATABASE`. To keep the addresses you have, take what is in that file |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | A bucket for the contents of files, at Cloudflare R2, Amazon S3 or another service that works the same way. Without it, they are in the database. Files from before stay in the database |
 | `PROXIES` | How many proxies stand in front, such as `1`. Without it, everybody behind a proxy shares one limit on tries and uploads of forms and shared views. Set too high, visitors can get round the limits |
 | `SEND_TO` | Hosts that workflows and change webhooks may send to and tables may be filled from, such as `hooks.slack.com,api.github.com`. None by default |
 | `SMTP_URL`, `MAIL_FROM` | The mail server for emails of workflows and notifications, such as `smtps://user:password@smtp.example.com`, and the address they come from. Without them, there is no email |
-| `MAX_FILE_MB` | How large one file may be. 25 by default, 500 at most. The proxy in front has to let it through too |
+| `MAX_FILE_MB` | How large one file may be. 25 by default, 200 at most, or 500 with a bucket. The proxy in front has to let it through too |
 | `MAX_BASE_FILES_MB` | How much the files of one base may take, with those its history keeps. 1000 by default |
 | `AI_KEY` | A key for the Claude API, for AI fields. Without it everything else works |
 | `AI_MODEL` | The model that writes them. `claude-haiku-5-5` by default |
@@ -288,8 +315,8 @@ the server starts, and an older server does not open them then. So copy the data
 | `MAP_TILES` | Pictures for maps, such as `https://tile.example.com/{z}/{x}/{y}.png`. Browsers then ask that host for them, so it sees which places people look at. Without it, maps show land and borders that come with the app |
 | `MAP_CREDIT` | Who made those pictures. Shown in a corner of each map, as most of their makers ask |
 
-A base is held in memory while it is open. With 40,000 records in one, an edit takes about 7 ms and a
-search with sorting about 45 ms on a laptop.
+A base is held in memory while it is open. With 40,000 records in one, an edit takes about 15 ms and a search with sorting
+about 45 ms on a laptop. Each fiftieth edit takes about 200 ms, because the whole base is saved with it.
 
 Pages may use the camera, to scan barcodes, and the position of the device, to fill in a place, only over
 HTTPS or on localhost. Scanning also needs a browser that can read barcodes, such as Chrome on Android.
@@ -306,7 +333,7 @@ Not there yet: more than one server for the same bases. [The parity map](docs/pa
 | --- | --- |
 | [`packages/engine`](packages/engine) | What a base is, and every edit it takes. Runs in browsers and on servers |
 | [`packages/react`](packages/react) | The editor, and the live connection to a server |
-| [`packages/server`](packages/server) | Sharing, live changes, forms, workflows, MCP and HTTP, on SQLite |
+| [`packages/server`](packages/server) | Sharing, live changes, forms, workflows, MCP and HTTP, on Postgres |
 | [`app`](app) | The app that puts them together |
 
 [Agent Whiteboard](https://github.com/levanify/agent-whiteboard-sdk) and

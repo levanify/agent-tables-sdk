@@ -54,7 +54,6 @@ test('Agent Kit can work with every tool, and a released one stays as it is or g
   const { tools } = await rpc(agent, 'tools/list'),
     { resources } = await rpc(agent, 'resources/list')
   await close()
-  room.end()
   checkContract(fileURLToPath(new URL('kit-contract.json', import.meta.url)), { tools, resources })
   const listed = z
     .array(

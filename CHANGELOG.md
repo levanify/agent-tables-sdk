@@ -1,3 +1,18 @@
+# 0.10.0
+
+**Back up the database before you upgrade.** 0.9 cannot open what 0.10 writes. To go back, start 0.9 with the old file.
+
+- **The data is in Postgres now.** Usually you have nothing to do: the SQLite file of an earlier version moves by itself at
+  the first start, into the folder `tables.db.postgres` beside it. The old file stays as it was. A large one takes a while.
+- **It can use a Postgres server.** Set `DATABASE_URL`, and `SQLITE_FILE` once to take your data along. `DATABASE_POOL` says
+  how many connections it opens. Run one copy of Agent Tables for each database, as before.
+- **Files can go into a bucket** such as Cloudflare R2, with `S3_BUCKET` and the settings beside it. Without one they are
+  in the database, and `MAX_FILE_MB` is then 200 at most. The built-in database needs much memory for large files.
+- `LINK_SECRET` replaces the file with `.key` at its end, for servers without a disk.
+- **In your own server**, `createTables` takes an opened database: `database: await openStore({ url })`. `url` is a
+  server, a folder, `memory:` or the SQLite file from before. `bucket` is new, and `close` waits for what is going on.
+- Only one program can open the built-in database at a time.
+
 # 0.9.0
 
 **Back up the database before you upgrade.** 0.8 cannot open it after 0.9 did. To go back, restore the backup.

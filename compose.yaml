@@ -1,6 +1,12 @@
 # OWNER_KEY="$(openssl rand -base64 18)" docker compose up
 #   Or AGENT_ACCESS_URL, AGENT_ACCESS_ID and AGENT_ACCESS_SECRET in `.env`, for more people than you.
-#   One server, with its SQLite file in a volume, at http://localhost:4500.
+#   One server, with its database in a volume, at http://localhost:4500.
+#
+# DATABASE_URL=postgres://tables:password@db.example.com/tables uses a Postgres server instead. LINK_SECRET, from
+# `openssl rand -base64 32`, then replaces the file that addresses of shared views are made with. SQLITE_FILE=/data/tables.db
+# fills that server once with what was here before 0.10. Run only one copy of this.
+#
+# S3_BUCKET, S3_ENDPOINT, S3_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY keep files in a bucket.
 #
 # For other people to reach it, put ORIGIN=https://tables.example.com in `.env` and a proxy that ends
 # TLS in front.
@@ -23,6 +29,15 @@ services:
     environment:
       ORIGIN: ${ORIGIN:-http://localhost:${PORT:-4500}}
       OWNER_KEY: ${OWNER_KEY:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_POOL: ${DATABASE_POOL:-}
+      SQLITE_FILE: ${SQLITE_FILE:-}
+      LINK_SECRET: ${LINK_SECRET:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AGENT_ACCESS_URL: ${AGENT_ACCESS_URL:-}
       AGENT_ACCESS_ID: ${AGENT_ACCESS_ID:-}
       AGENT_ACCESS_SECRET: ${AGENT_ACCESS_SECRET:-}

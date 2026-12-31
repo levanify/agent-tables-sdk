@@ -18,8 +18,8 @@ export const personActions = [
       after: z.int().nonnegative().default(0).describe('How many to skip: "next" of the reply before'),
       limit: z.int().min(1).max(200).default(50),
     },
-    ({ inbox, origin }, actor, asked) => {
-      const { unread, items, next } = inbox.list(actor, asked)
+    async ({ inbox, origin }, actor, asked) => {
+      const { unread, items, next } = await inbox.list(actor, asked)
       return {
         unread,
         notifications: items.map((item) => ({
@@ -43,10 +43,10 @@ export const personActions = [
       ids: z.array(z.string().max(100)).min(1).max(1_000).optional().describe('From read_notifications'),
       all: z.literal(true).optional().describe('Everything, instead of ids'),
     },
-    ({ inbox }, actor, { ids, all }) => {
+    async ({ inbox }, actor, { ids, all }) => {
       if ((ids === undefined) === (all === undefined)) return refuse('invalid', 'Send either ids or "all": true')
-      inbox.read(actor.person.id, ids)
-      return { unread: inbox.list(actor, { limit: 1 }).unread }
+      await inbox.read(actor.person.id, ids)
+      return { unread: (await inbox.list(actor, { limit: 1 })).unread }
     },
   ),
   action(
@@ -58,7 +58,7 @@ export const personActions = [
       path: '/notifications/settings',
     },
     {},
-    ({ inbox }, actor) => ({ ...inbox.settings(actor.person.id), sendsMail: inbox.sendsMail }),
+    async ({ inbox }, actor) => ({ ...(await inbox.settings(actor.person.id)), sendsMail: inbox.sendsMail }),
   ),
   action(
     {
@@ -72,10 +72,10 @@ export const personActions = [
       off: inboxSettings.shape.off.optional().describe('All the kinds they do not want'),
       email: z.boolean().optional().describe('Whether they get emails'),
     },
-    ({ inbox }, actor, { off, email }) => {
-      const was = inbox.settings(actor.person.id)
-      inbox.change(actor.person.id, { off: off ?? was.off, email: email ?? was.email })
-      return { ...inbox.settings(actor.person.id), sendsMail: inbox.sendsMail }
+    async ({ inbox }, actor, { off, email }) => {
+      const was = await inbox.settings(actor.person.id)
+      await inbox.change(actor.person.id, { off: off ?? was.off, email: email ?? was.email })
+      return { ...(await inbox.settings(actor.person.id)), sendsMail: inbox.sendsMail }
     },
   ),
   action(
