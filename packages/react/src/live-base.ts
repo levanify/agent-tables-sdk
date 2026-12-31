@@ -157,7 +157,7 @@ export class LiveBase implements BaseHost {
       get(addressOf(server, id), opened),
       peopleOf(addressOf(server, id)),
     ])
-    if (person === null) throw new Error(say('Sign in first'))
+    if (person === null) return Promise.reject(new NotDone({ status: 401, message: say('Sign in first') }))
     return new LiveBase(server, id, person, limits, { ...base, base: { ...base.base, people } }, told)
   }
   readonly loadPeople = async (): Promise<void> => {
@@ -323,7 +323,7 @@ export class LiveBase implements BaseHost {
       workflow,
       records,
     })
-    if (problem !== null) throw new Error(problem)
+    if (problem !== null) await Promise.reject(new NotDone({ status: 0, message: problem }))
   }
   readonly ai: AiHome = {
     now: new Resource(() => get(`${this.#address}/ai`, aiAnswer).then(aiNowOf)),
