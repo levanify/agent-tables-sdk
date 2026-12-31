@@ -48,7 +48,8 @@ test('three changes that are on their way are answered and kept', async () => {
   expect((await Promise.all(changes)).map(({ status }) => status)).toEqual([200, 200, 200])
   const { ask, close } = await start(),
     { base, revision } = (await ask('GET', `/${id}`)).said
-  expect([Object.keys(base.tables), revision]).toEqual([['t_1', 't_2', 't_3'], 3])
+  // Whichever came first.
+  expect([Object.keys(base.tables).sort(), revision]).toEqual([['t_1', 't_2', 't_3'], 3])
   await close()
 })
 test('a server far away that never answers holds it up for ten seconds, and no longer', async () => {
