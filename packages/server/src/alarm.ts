@@ -1,9 +1,6 @@
 import type { Clock } from './clock.ts'
 import type { Going } from './going.ts'
 
-/** Looks at the clock at least this often, in case it was set or the machine slept. */
-const lookEvery = 60_000
-
 /** Looks after what is due, one look at a time, and wakes up for the next. */
 export class Alarm {
   readonly #clock: Clock
@@ -71,7 +68,7 @@ export class Alarm {
     } catch (error) {
       console.error('It is not known what is due next, so that is asked again later:', error)
     }
-    this.#wakeIn(Math.max(this.#shortestWait, Math.min(next - this.#clock.now(), lookEvery)), plan)
+    this.#wakeIn(Math.max(this.#shortestWait, Math.min(next - this.#clock.now(), this.#clock.lookEvery)), plan)
   }
   #wakeIn(milliseconds: number, plan: number): void {
     if (this.#isClosed || plan !== this.#plan) return

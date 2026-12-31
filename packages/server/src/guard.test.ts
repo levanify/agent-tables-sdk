@@ -93,7 +93,7 @@ test('the name of a hidden workflow stays hidden after it is renamed or deleted'
     { edit: 'setAccess', table: 'Pay', see: 'owner' },
   )
   await change({ edit: 'addRecords', table: 'Pay', records: [{ values: { Name: 'One' } }] })
-  await vi.waitFor(async () => expect(JSON.stringify((await read()).base.tables.t_open.records)).toContain('Zebra'))
+  await expect.poll(async () => JSON.stringify((await read()).base.tables.t_open.records)).toContain('Zebra')
   await change({ edit: 'addRecords', table: 'Open', records: [{ values: { Name: 'By hand' } }] })
   const makers = async (who = ben) =>
     Object.values((await read(who)).base.tables.t_open.records as Record<string, { by: string }>).map(({ by }) => by)
@@ -118,7 +118,7 @@ test('a page hears nothing more once its person has signed out', async () => {
       heard += new TextDecoder().decode(value)
     }
   })()
-  await vi.waitFor(() => expect(heard).not.toBe(''))
+  await expect.poll(() => heard).not.toBe('')
   await app.request('/access/signout', { method: 'POST', headers: { Origin: origin, Cookie: ben.who.cookie } })
   await change({ edit: 'addTable', name: 'After', fields: [{ name: 'Name', kind: 'text' }] })
   await done

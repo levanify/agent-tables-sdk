@@ -547,9 +547,7 @@ describe('a synced table', () => {
     await server.clock.pass(10 * minute)
     expect(site.asked()).toBe(1)
     await server.clock.pass(6 * minute)
-    await vi.waitFor(async () =>
-      expect(await server.rows(base, 'Stock')).toEqual(['B2|Broad bean|5|Mine', 'C3|Corn|1|']),
-    )
+    await expect.poll(() => server.rows(base, 'Stock')).toEqual(['B2|Broad bean|5|Mine', 'C3|Corn|1|'])
     // The address may have a key in it. Neither the base nor the list shows it.
     const shown = [(await server.read(base)).base, await server.ok('GET', `/api/bases/${base}/syncs`)]
     expect(JSON.stringify(shown)).not.toMatch(/private|stock\.csv/)

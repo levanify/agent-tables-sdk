@@ -14,7 +14,7 @@ export const origin = 'http://localhost:4500'
 const secret = 'only for tests, and long enough for them'
 /** Time stands still, and nothing happens later by itself. */
 const began = Date.now(),
-  standing: Clock = { now: () => began, after: () => () => undefined }
+  standing: Clock = { now: () => began, lookEvery: 60_000, after: () => () => undefined }
 /** What the server says is whatever it is, and the tests look at it. */
 export type Answer = ReturnType<typeof JSON.parse>
 /** What `role` stands for: Ben with that role, Cy who works there too, or Zoe from elsewhere. */

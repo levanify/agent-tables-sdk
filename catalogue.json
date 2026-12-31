@@ -267,7 +267,7 @@
   },
   "endpoints": {
     "ALL /mcp": [
-      "packages/server/src/endpoints.test.ts: an agent without a key is asked for one, and a page on another site may not ask",
+      "packages/server/src/addresses.test.ts: an agent without a key is asked for one, and a page on another site may not ask",
       "packages/server/src/actions.test.ts: gives the same over MCP and HTTP, and Agent Access hears of it once"
     ],
     "DELETE /api/bases/:id": ["packages/server/src/endpoints.test.ts: DELETE /api/bases/:id"],
@@ -281,7 +281,7 @@
     "GET /api/bases/:id/form-passwords": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/form-passwords"],
     "GET /api/bases/:id/history": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/history"],
     "GET /api/bases/:id/links": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/links"],
-    "GET /api/bases/:id/live": ["packages/server/src/endpoints.test.ts: only somebody with the base hears it live"],
+    "GET /api/bases/:id/live": ["packages/server/src/addresses.test.ts: only somebody with the base hears it live"],
     "GET /api/bases/:id/people": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/people"],
     "GET /api/bases/:id/runs": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/runs"],
     "GET /api/bases/:id/secrets": ["packages/server/src/endpoints.test.ts: GET /api/bases/:id/secrets"],
@@ -304,7 +304,7 @@
     "GET /api/views/:token/csv": ["packages/server/src/endpoints.test.ts: GET /api/views/:token/csv"],
     "GET /api/views/:token/files/:file": ["packages/server/src/endpoints.test.ts: GET /api/views/:token/files/:file"],
     "GET /app/:base/:page?": [
-      "packages/server/src/endpoints.test.ts: an address of the pages of a base goes to them, whatever is in it"
+      "packages/server/src/addresses.test.ts: an address of the pages of a base goes to them, whatever is in it"
     ],
     "GET /healthz": ["packages/server/src/endpoints.test.ts: GET /healthz"],
     "GET /v1/bases": [
@@ -393,7 +393,7 @@
     "POST /api/bases/:id/ai": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/ai"],
     "POST /api/bases/:id/ai/cancel": ["packages/server/src/endpoints.test.ts: POST /api/bases/:id/ai/cancel"],
     "POST /api/bases/:id/bring-back": [
-      "packages/server/src/endpoints.test.ts: a deleted base is gone for everybody, and only an owner brings it back"
+      "packages/server/src/addresses.test.ts: a deleted base is gone for everybody, and only an owner brings it back"
     ],
     "POST /api/bases/:id/change-hooks/remove": [
       "packages/server/src/endpoints.test.ts: POST /api/bases/:id/change-hooks/remove"

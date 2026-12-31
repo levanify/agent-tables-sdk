@@ -202,7 +202,7 @@ test('a page closes soon after its person has left, though nothing happens on th
       heard += new TextDecoder().decode(part.value)
     }
   })()
-  await vi.waitFor(() => expect(heard).not.toBe(''))
+  await expect.poll(() => heard).not.toBe('')
   people.leave(ben.id, home)
   await done
   expect(heard).toContain('no_access')
@@ -269,10 +269,10 @@ test('an answer of AI is paid by the organization of the base, and not asked for
   const run = (record: string) =>
     send('POST', `/api/bases/${id}/ai`, { table: 'Requests', field: 'Sum', records: [record] })
   await run('r_1')
-  await vi.waitFor(() => expect(ledger).toEqual([`${team.home} ${ann.id} holds 1`, 'pays 1']))
+  await expect.poll(() => ledger).toEqual([`${team.home} ${ann.id} holds 1`, 'pays 1'])
   await run('r_2')
-  await vi.waitFor(async () =>
-    expect(JSON.stringify(await send('GET', `/api/bases/${id}/ai`))).toContain('Studio has no credits left'),
-  )
+  await expect
+    .poll(async () => JSON.stringify(await send('GET', `/api/bases/${id}/ai`)))
+    .toContain('Studio has no credits left')
   expect(asked).toBe(1)
 })

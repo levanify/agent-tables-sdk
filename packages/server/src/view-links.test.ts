@@ -92,7 +92,7 @@ describe('a link to a view', () => {
     expect((await open('another one')).status).toBe(429)
     await server.clock.pass(16 * minute)
     expect((await open('another one')).status).toBe(200)
-  }, 20_000)
+  })
   test('counts the tries of each visitor apart', async () => {
     const server = await setUp({ proxies: 1 })
     const { token } = await share(server, { password: 'open sesame' })

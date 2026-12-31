@@ -66,6 +66,8 @@ export class TestClock implements Clock {
     this.#now = Date.parse(start)
   }
   readonly now = () => this.#now
+  /** Days pass in a test, and looking each minute would take it long. */
+  readonly lookEvery = 10 * 60_000
   readonly after = (milliseconds: number, wake: () => Promise<void>) => {
     const one = { at: this.#now + milliseconds, wake }
     this.#waiting.add(one)
