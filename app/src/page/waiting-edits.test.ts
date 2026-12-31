@@ -343,7 +343,10 @@ test('somebody who loses the base while an edit is on its way hears why', async 
   open()
   await over.opened
   expect(ben.edit([add('r_3', 'Wall')], 'Add a wall')?.message).toBe('This base is no longer open here')
-  expect(ben.view().waiting).toBe(1)
+  await vi.waitFor(() => expect(ben.view().waiting).toBe(0))
+  expect(ben.view().notices.map(({ message }) => message)).toEqual([
+    '“Add a door” was taken back. There is no such base, or you have no access to it',
+  ])
 })
 test('a page that closes finishes the request it has begun, and a page that opens again has what was saved', async () => {
   const { ann, page, ways, kept, sent } = await setUp(),
@@ -404,4 +407,18 @@ test('an answer that says to wait is no refusal: the edit is sent again', async 
   await saved(ann)
   expect(await kept()).toEqual({ r_1: 'Roof', r_2: 'Door' })
   expect(ann.view().notices).toEqual([])
+})
+test('an answer that breaks off is no refusal: the edit is sent again, and done once', async () => {
+  const { ann, ways, kept, history } = await setUp()
+  const brokenOff: Way = async (send) => {
+    await send()
+    return new Response('{"change":{"id', { status: 200 })
+  }
+  ways.ann.push(brokenOff)
+  ann.edit([add('r_2', 'Door')], 'Add a door')
+  await saved(ann)
+  expect(ann.view().notices).toEqual([])
+  await ann.undo()
+  expect([await kept(), shown(ann)]).toEqual([{ r_1: 'Roof' }, { r_1: 'Roof' }])
+  expect((await history()).filter((says) => says === 'Add a door')).toHaveLength(1)
 })

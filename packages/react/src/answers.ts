@@ -29,7 +29,6 @@ export const known = Schema.Struct({
   ),
 })
 export const saved = Schema.Struct({ change: Schema.Unknown })
-export const refused = Schema.Struct({ message: Schema.String })
 export const ran = Schema.Struct({
   runs: Schema.Array(
     Schema.Struct({

@@ -19,7 +19,7 @@ import {
   sizeText,
 } from '@agent-tables/engine'
 import { stored } from '@agent-tables/engine/schema'
-import { Effect, type Schema } from 'effect'
+import { Effect, Result, type Schema } from 'effect'
 import { type AiHome, aiNowOf } from './ai-host.ts'
 import {
   aiAnswer,
@@ -61,12 +61,16 @@ import {
   type ViewLinks,
 } from './host.ts'
 import { Resource } from './resource.ts'
-import { messageIn, NotDone, posting, readAs, send, tryToSend } from './send.ts'
+import { type Came, messageIn, NotDone, posting, readAs, send, tryToSend } from './send.ts'
 import { say, sayHeard } from './words/say.ts'
 
 type Answer = { readonly change: Change } | { readonly refused: string }
 
-const readEvent = stored(liveEvent)
+const readEvent = stored(liveEvent),
+  readSaved = stored(saved)
+/** The change that the server did, or undefined if the answer cannot be read. */
+const changeIn = ({ answer }: Came): Change | undefined =>
+  Result.getOrUndefined(Result.try(() => readChange(readSaved(answer).change)))
 const pause = (milliseconds: number) => new Promise<void>((done) => setTimeout(done, milliseconds))
 /** Reads from the server, or sends something when there is a body. It rejects with a reason for people. */
 const get = <T>(
@@ -368,12 +372,12 @@ export class LiveBase implements BaseHost {
   async #ask(what: 'changes' | 'undo', body: unknown): Promise<Answer | undefined> {
     for (let wait = 500; this.#closed === undefined; wait = Math.min(wait * 2, 15_000)) {
       const response = await Effect.runPromise(tryToSend(`${this.#address}/${what}`, posting(body))),
-        answer = response?.answer
-      if (response?.ok === true && answer !== undefined)
-        return { change: readChange((await Effect.runPromise(readAs(saved, response))).change) }
+        change = response?.ok === true ? changeIn(response) : undefined
+      if (change !== undefined) return { change }
       if (response?.status === 401) this.#end('signed_out')
-      else if (response !== undefined && response.status < 500 && response.status !== 429)
-        return { refused: messageIn(answer) ?? say('The server refused this change') }
+      // An answer that broke off says nothing about the change, which the server may have done.
+      else if (response?.ok === false && response.status < 500 && response.status !== 429)
+        return { refused: messageIn(response.answer) ?? say('The server refused this change') }
       this.#connected = false
       this.#tell()
       await pause(wait)
