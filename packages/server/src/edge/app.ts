@@ -7,8 +7,8 @@ import { httpApp, type Route, respond, route, within } from '@agent-kit/product/
 import { Effect } from 'effect'
 import { outward } from '../actions/action.ts'
 import { refuse } from '../data/refusals.ts'
-import { Rooms } from '../moving.ts'
 import { mayBeFramed } from '../rules/framing.ts'
+import { Rooms } from '../services/live.ts'
 import { again, answered, bodyOf, held, part, type Question } from './answers.ts'
 import * as doors from './doors.ts'
 import { liveRoute } from './live.ts'
@@ -67,9 +67,7 @@ const notOurs = () =>
 const mcpDoor = (ask: Question) =>
   outward(doors.agent(ask)).pipe(
     Effect.catch((error) =>
-      error._tag === 'Respond'
-        ? Effect.fail(error)
-        : respond(Response.json(bodyOf(error), { status: error.status })),
+      error._tag === 'Respond' ? Effect.fail(error) : respond(Response.json(bodyOf(error), { status: error.status })),
     ),
   )
 /** A page on another site can make a browser send the cookie. It cannot make it send our Origin. */
@@ -111,8 +109,8 @@ const pageRoutes = [
   ...[...personRoutes, ...baseRoutes, ...changeRoutes, ...recordRoutes],
   ...[...workflowRoutes, ...shareRoutes, liveRoute],
 ]
-/** `origin` is the address people open, such as https://tables.example.com. */
-export function tablesApp(origin: string) {
+/** `origin` is the address people open, such as https://tables.example.com. `pages` are files that everybody may load. */
+export function tablesApp(origin: string, pages: readonly Route[] = []) {
   const headers = securityHeaders(origin)
   const routes = [
     ...within('', mcpDoor, [mcp]).map(plain),
@@ -120,6 +118,7 @@ export function tablesApp(origin: string) {
     ...within('', doors.agent, programRoutes).map(unkept),
     ...[...formRoutes, ...viewRoutes, meRoute],
     ...within('', doors.page, pageRoutes).map(plain),
+    ...pages,
   ]
   return httpApp({
     open: [healthz, appPage],

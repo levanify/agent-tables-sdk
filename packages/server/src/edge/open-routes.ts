@@ -9,7 +9,20 @@ import { Automation, Forms, ViewLinks } from '../moving.ts'
 import { headersFor } from '../rules/files.ts'
 import { Crowd } from '../services/crowd.ts'
 import { Files } from '../services/files.ts'
-import { checked, csvFile, held, json, keepable, nameSent, no, on, parsed, part, type Question } from './answers.ts'
+import {
+  checked,
+  csvFile,
+  done,
+  held,
+  json,
+  keepable,
+  nameSent,
+  no,
+  on,
+  parsed,
+  part,
+  type Question,
+} from './answers.ts'
 import { visitorOf } from './visitors.ts'
 
 const kilobyte = 1024
@@ -84,7 +97,7 @@ export const formRoutes = [
 ]
 
 // The page sends the pass along, and an address of a file or a download has it in itself.
-const passIn = ({ header, query }: Question) => header('X-View-Pass') ?? query['pass'] ?? ''
+const passIn = ({ header, query }: Question) => header('X-View-Pass') ?? query.pass ?? ''
 /** The token in the address is all that lets somebody in. */
 export const viewRoutes = [
   on(
@@ -124,7 +137,7 @@ export const viewRoutes = [
     Effect.fnUntraced(function* (ask) {
       const files = yield* Files,
         kept = yield* (yield* ViewLinks).file(part(ask, 'token'), passIn(ask), part(ask, 'file')),
-        headers = headersFor(kept.file, kept.file.name, ask.query['download'] !== undefined)
+        headers = headersFor(kept.file, kept.file.name, ask.query.download !== undefined)
       return yield* keepable(ask, kept.hash, headers, files.content(kept))
     }),
   ),
@@ -139,8 +152,8 @@ export const hookRoute = on(
       automation = yield* Automation,
       [base, workflow] = [part(ask, 'base'), part(ask, 'workflow')],
       bearer = /^Bearer (.+)$/.exec(ask.header('Authorization') ?? '')?.[1]
-    yield* automation.opens(base, workflow, ask.params['secret'] ?? bearer ?? '')
+    yield* automation.opens(base, workflow, ask.params.secret ?? bearer ?? '')
     const data = text.trim() === '' ? {} : yield* bodyIn(text, Schema.Json)
-    return json(yield* automation.call(base, workflow, data))
+    return yield* done(automation.call(base, workflow, data))
   }),
 )

@@ -21,9 +21,31 @@ const paramsOf = {
   }),
   'resources/read': Schema.Struct({ uri: Schema.String }),
 }
+/** What a client reads before it calls. */
+const listed = Schema.decodeUnknownResult(
+  Schema.fromJsonString(Schema.Struct({ method: Schema.Literals(['initialize', 'tools/list', 'resources/list']) })),
+)
+const about = Schema.decodeUnknownResult(
+  Schema.Struct({
+    result: Schema.Struct({
+      protocolVersion: Schema.optionalKey(Schema.Json),
+      capabilities: Schema.optionalKey(
+        Schema.Struct({ resources: Schema.optionalKey(Schema.Json), tools: Schema.optionalKey(Schema.Json) }),
+      ),
+      serverInfo: Schema.optionalKey(Schema.Json),
+      instructions: Schema.optionalKey(Schema.Json),
+      tools: Schema.optionalKey(Schema.Json),
+      resources: Schema.optionalKey(
+        Schema.Array(Schema.Struct({ uri: Schema.String, name: Schema.String, mimeType: Schema.String })),
+      ),
+    }),
+    jsonrpc: Schema.Json,
+    id: Schema.Json,
+  }),
+  { onExcessProperty: 'error' },
+)
 /** The version whose requests say by themselves what a client can. It has texts of its own. */
-const isNewest = (params: unknown) =>
-  JSON.stringify(params ?? {}).includes('"io.modelcontextprotocol/protocolVersion"')
+const isNewest = (params: unknown) => JSON.stringify(params ?? {}).includes('"io.modelcontextprotocol/protocolVersion"')
 
 interface Wrong {
   readonly message: string
@@ -47,6 +69,14 @@ function wrongIn({ method, params }: typeof message.Type): Wrong | undefined {
   return undefined
 }
 
+/** The parts of an answer in the order in which they were released. */
+const inOrder = Effect.fnUntraced(function* (answer: Response) {
+  const said = answer.status === 200 ? about(yield* Effect.promise(() => answer.clone().json())) : undefined
+  return said !== undefined && Result.isSuccess(said)
+    ? Response.json(said.success, { headers: answer.headers })
+    : answer
+})
+
 const { handler, ...route } = mcpRoute(tables, { path: '/mcp', by: () => Entrance })
 export const mcp: Route<Effect.Services<ReturnType<typeof handler>> | Sent> = {
   ...route,
@@ -54,7 +84,10 @@ export const mcp: Route<Effect.Services<ReturnType<typeof handler>> | Sent> = {
     const { text } = yield* Sent,
       asked = read(text),
       wrong = Result.isSuccess(asked) && !isNewest(asked.success.params) ? wrongIn(asked.success) : undefined
-    if (wrong === undefined || Result.isFailure(asked)) return yield* handler({ ...ask, text: Effect.succeed(text) })
+    if (wrong === undefined || Result.isFailure(asked)) {
+      const answer = yield* handler({ ...ask, text: Effect.succeed(text) })
+      return Result.isSuccess(listed(text)) ? yield* inOrder(answer) : answer
+    }
     // Without its params it is refused too, unless something about the request is wrong already.
     const without = JSON.stringify({ ...asked.success, params: {} }),
       refused = yield* handler({ ...ask, text: Effect.succeed(without) })

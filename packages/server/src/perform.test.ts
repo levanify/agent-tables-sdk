@@ -1,5 +1,5 @@
 /** What Agent Access hears of the calls that do not work, and what the caller hears. */
-import { type Entered, perform, type Product, product, reply } from '@agent-kit/product/effect'
+import { type Entered, type Product, perform, product, reply } from '@agent-kit/product/effect'
 import { Context, Effect } from 'effect'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { actions } from './actions/index.ts'
@@ -59,7 +59,9 @@ test('a panel that looks for news is no agent that did something, but what it ch
   const run = () => Effect.succeed(reply({ base: 'x' }, {}))
   for (const action of [read, write] as const) {
     for (const hidden of [true, false])
-      await Effect.runPromise(perform(tables as unknown as Product<never>, { ...action, hidden, run }, entered, {}, null))
+      await Effect.runPromise(
+        perform(tables as unknown as Product<never>, { ...action, hidden, run }, entered, {}, null),
+      )
   }
   expect(people.actions).toMatchObject(
     ['read_base', 'edit_base', 'edit_base'].map((action) => ({ action, organization: home })),

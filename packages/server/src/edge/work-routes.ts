@@ -7,7 +7,7 @@ import { formPassword } from '../forms.ts'
 import { Automation, Forms, Syncs, ViewLinks } from '../moving.ts'
 import { syncAsked, syncChanged } from '../sync-input.ts'
 import { linkSettings } from '../view-links.ts'
-import { body, exactBody, json, on, part } from './answers.ts'
+import { body, done, exactBody, json, on, part } from './answers.ts'
 import { Person } from './doors.ts'
 import { base } from './page-routes.ts'
 
@@ -57,7 +57,7 @@ export const workflowRoutes = [
     '/api/bases/:id/secrets',
     Effect.fnUntraced(function* (ask) {
       const { host, name, value } = yield* body(secretHeader)
-      return json(yield* (yield* Automation).setSecret(yield* Person, base(ask), host, name, value))
+      return yield* done((yield* Automation).setSecret(yield* Person, base(ask), host, name, value))
     }),
   ),
   on(
@@ -65,7 +65,7 @@ export const workflowRoutes = [
     '/api/bases/:id/connections',
     Effect.fnUntraced(function* (ask) {
       const given = yield* exactBody(connectionInput)
-      return json(yield* (yield* Automation).setConnection(yield* Person, base(ask), given))
+      return yield* done((yield* Automation).setConnection(yield* Person, base(ask), given))
     }),
   ),
   on(
@@ -73,7 +73,7 @@ export const workflowRoutes = [
     '/api/bases/:id/connections/remove',
     Effect.fnUntraced(function* (ask) {
       const { name } = yield* body(Schema.Struct({ name: Schema.String }))
-      return json(yield* (yield* Automation).removeConnection(yield* Person, base(ask), name))
+      return yield* done((yield* Automation).removeConnection(yield* Person, base(ask), name))
     }),
   ),
   on(
@@ -96,7 +96,7 @@ export const workflowRoutes = [
     '/api/bases/:id/change-hooks/remove',
     Effect.fnUntraced(function* (ask) {
       const { hook } = yield* body(Schema.Struct({ hook: Schema.String }))
-      return json(yield* (yield* Automation).removeChangeHook(yield* Person, base(ask), hook))
+      return yield* done((yield* Automation).removeChangeHook(yield* Person, base(ask), hook))
     }),
   ),
 ]
@@ -157,7 +157,7 @@ export const shareRoutes = [
     'GET',
     '/api/bases/:id/syncs/from',
     Effect.fnUntraced(function* (ask) {
-      return json(yield* (yield* Syncs).choices(yield* Person, base(ask), ask.query['base']))
+      return json(yield* (yield* Syncs).choices(yield* Person, base(ask), ask.query.base))
     }),
   ),
   on(

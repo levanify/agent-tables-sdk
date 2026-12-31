@@ -1,9 +1,9 @@
 {
   "maxLines": {
-    "packages/engine/src/cells.ts": 509,
+    "packages/engine/src/cells.ts": 508,
     "packages/engine/src/describe.ts": 649,
     "packages/engine/src/edits/tables.ts": 580,
-    "packages/engine/src/edits/workflows.ts": 630,
+    "packages/engine/src/edits/workflows.ts": 623,
     "packages/engine/src/functions/pattern.ts": 545,
     "packages/engine/src/model.ts": 899,
     "packages/engine/src/pages.test.ts": 512,
@@ -161,14 +161,8 @@
   "old": [
     "app/src/main.ts",
     "app/src/running.ts",
-    "packages/engine/src/cells.ts",
-    "packages/engine/src/days.ts",
-    "packages/engine/src/edits/access.ts",
-    "packages/engine/src/edits/workflows.ts",
+    "packages/engine/src/clock.ts",
     "packages/engine/src/excel.ts",
-    "packages/engine/src/files.ts",
-    "packages/engine/src/local-copy.ts",
-    "packages/engine/src/workflows.ts",
     "packages/engine/src/zip.ts",
     "packages/server/src/action.ts",
     "packages/server/src/actions.ts",

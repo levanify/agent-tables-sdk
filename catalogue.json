@@ -698,6 +698,15 @@
     "@agent-tables/engine exactDuration": [
       "packages/engine/src/filters.test.ts: people, lengths of time and lookups work in groups, summaries and workflows"
     ],
+    "@agent-tables/engine excelIn": [
+      "packages/engine/src/slow.test.ts: a very long look of an Excel cell is read at once"
+    ],
+    "@agent-tables/engine excelOf": [
+      "packages/engine/src/views-and-exchange.test.ts: files that are damaged, not Excel, or made to fill the memory are refused"
+    ],
+    "@agent-tables/engine excelOfBase": [
+      "packages/engine/src/views-and-exchange.test.ts: text never goes into Excel as a formula"
+    ],
     "@agent-tables/engine fieldFor": ["packages/engine/src/share.test.ts: moves few records when one of many moves"],
     "@agent-tables/engine fieldTakes": [
       "packages/engine/src/fields.test.ts: it cannot be turned on over values that repeat, nor go with a default"

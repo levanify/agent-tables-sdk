@@ -19,6 +19,8 @@ export const usual = 12 * megabyte
 const unkept = { 'Cache-Control': 'no-store' }
 export const json = (data: object | undefined, status = 200, headers: Readonly<Record<string, string>> = {}) =>
   Response.json(data ?? {}, { status, headers: { ...unkept, ...headers } })
+/** The answer to what gives nothing back. */
+export const done = <E, R>(work: Effect.Effect<unknown, E, R>) => Effect.map(work, () => json({}))
 export const bodyOf = ({ code, message }: Pick<Refusal, 'code' | 'message'>) => ({ refused: code, message })
 export const no = (refusal: Refusal, headers?: Readonly<Record<string, string>>) =>
   json(bodyOf(refusal), refusal.status, headers)

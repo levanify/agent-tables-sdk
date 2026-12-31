@@ -9,7 +9,7 @@ import { Site } from '../actions/site.ts'
 import { trashItems } from '../bases.ts'
 import { csvOf } from '../csv.ts'
 import { orRefuse, refuse } from '../data/refusals.ts'
-import { AiFields, Automation, Inbox } from '../moving.ts'
+import { AiFields, Automation } from '../moving.ts'
 import { headersFor } from '../rules/files.ts'
 import { personOf } from '../rules/people.ts'
 import { Bases } from '../services/bases.ts'
@@ -17,11 +17,13 @@ import { Catalog } from '../services/catalog.ts'
 import { Changes } from '../services/changes.ts'
 import { Crowd } from '../services/crowd.ts'
 import { Files } from '../services/files.ts'
+import { Inbox } from '../services/inbox.ts'
 import {
   again,
   body,
   checked,
   csvFile,
+  done,
   held,
   json,
   keepable,
@@ -46,8 +48,7 @@ const revision = Schema.Unknown.pipe(
   }),
 )
 export const revisionIn = (given: unknown) => checked(loosely(revision)(given))
-const beforeIn = ({ query }: Question) =>
-  query['before'] === undefined ? Effect.undefined : revisionIn(query['before'])
+const beforeIn = ({ query }: Question) => (query.before === undefined ? Effect.undefined : revisionIn(query.before))
 export const base = (ask: Question) => part(ask, 'id')
 
 /** What a page hears before anybody is signed in. */
@@ -86,7 +87,7 @@ export const personRoutes = [
     '/api/inbox',
     Effect.fnUntraced(function* ({ query }) {
       const inbox = yield* Inbox
-      return json(yield* inbox.list(yield* Person, { after: yield* revisionIn(query['after'] ?? 0) }))
+      return json(yield* inbox.list(yield* Person, { after: yield* revisionIn(query.after ?? 0) }))
     }),
   ),
   on(
@@ -164,7 +165,7 @@ export const baseRoutes = [
     '/api/bases/import',
     Effect.fnUntraced(function* ({ query }) {
       const file = yield* sentJson,
-        organization = yield* checked(loosely(Schema.UndefinedOr(text(100)))(query['organization']))
+        organization = yield* checked(loosely(Schema.UndefinedOr(text(100)))(query.organization))
       return json({ id: yield* (yield* Catalog).createFrom(yield* Person, file, { organization }) })
     }),
   ),
@@ -192,21 +193,21 @@ export const baseRoutes = [
     '/api/bases/:id',
     Effect.fnUntraced(function* (ask) {
       const asked = yield* body(Schema.Struct({ title }))
-      return json(yield* (yield* Catalog).rename(yield* Person, base(ask), asked.title))
+      return yield* done((yield* Catalog).rename(yield* Person, base(ask), asked.title))
     }),
   ),
   on(
     'DELETE',
     '/api/bases/:id',
     Effect.fnUntraced(function* (ask) {
-      return json(yield* (yield* Catalog).remove(yield* Person, base(ask)))
+      return yield* done((yield* Catalog).remove(yield* Person, base(ask)))
     }),
   ),
   on(
     'POST',
     '/api/bases/:id/bring-back',
     Effect.fnUntraced(function* (ask) {
-      return json(yield* (yield* Catalog).bringBack(yield* Person, base(ask)))
+      return yield* done((yield* Catalog).bringBack(yield* Person, base(ask)))
     }),
   ),
   on(
@@ -270,7 +271,7 @@ export const changeRoutes = [
     'GET',
     '/api/bases/:id/trash',
     Effect.fnUntraced(function* (ask) {
-      const after = yield* revisionIn(ask.query['after'] ?? 0)
+      const after = yield* revisionIn(ask.query.after ?? 0)
       return json(yield* (yield* Changes).trash(yield* Person, base(ask), after))
     }),
   ),
@@ -332,7 +333,7 @@ export const recordRoutes = [
     '/api/bases/:id/tables/:table/csv',
     Effect.fnUntraced(function* (ask) {
       const now = yield* (yield* Bases).open(yield* Person, base(ask))
-      return csvFile(yield* orRefuse(csvOf(now.base, part(ask, 'table'), ask.query['view'])), 'table.csv')
+      return csvFile(yield* orRefuse(csvOf(now.base, part(ask, 'table'), ask.query.view)), 'table.csv')
     }),
   ),
   on(

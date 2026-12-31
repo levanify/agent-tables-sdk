@@ -1,10 +1,13 @@
+import { Effect } from 'effect'
 import { expect, test } from 'vitest'
 import { guessKind } from './csv.ts'
 import { readExcel } from './excel.ts'
 import { emptyBase } from './model.ts'
 import { fieldNamed, made } from './testing.ts'
 import { valueIn } from './values.ts'
-import { writeZip } from './zip.ts'
+import { zipped } from './zip.ts'
+
+const writeZip = (files: Parameters<typeof zipped>[0]) => Effect.runPromise(zipped(files))
 
 /** Strangers send such things through a form, and while one is read, the server does nothing else. */
 async function expectQuick(work: () => unknown) {

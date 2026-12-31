@@ -12,12 +12,15 @@ const offered = actions.filter(({ kit }) => kit !== false)
 const listEdits = (input: object) => {
   const list = actions.find(({ name }) => name === 'list_edits')
   if (list === undefined) throw new Error('No list_edits')
-  const agent = Context.make(Agent, { mayEdit: true } as Agent['Service'])
-  const said = Effect.match(list.run(input), {
+  type Run = ReturnType<typeof list.run>
+  // It needs no more than who asks, though all actions together need more.
+  const agent = Context.make(Agent, { mayEdit: true } as Agent['Service']) as Context.Context<Effect.Services<Run>>,
+    run: Effect.Effect<Effect.Success<Run>, Effect.Error<Run>, Effect.Services<Run>> = list.run(input)
+  const said = Effect.match(run, {
     onSuccess: ({ data }) => data,
     onFailure: (error) => ('code' in error ? { refused: error.code } : error),
   })
-  return Effect.runPromise(Effect.provideContext(said, agent as Context.Context<never>))
+  return Effect.runPromise(Effect.provideContext(said, agent))
 }
 
 test('what Agent Kit offers sends nobody to a tool that it leaves out', async () => {

@@ -55,16 +55,21 @@ const baseIn = (...said: readonly unknown[]): string | undefined =>
     .find((base): base is string => typeof base === 'string' && baseId.test(base))
 
 /** A tool as it was released: only one that changes something says whether it destroys anything. */
-const dressed = (made: Tool, { scope }: Pick<Action, 'scope'>): Tool => ({
-  ...made,
-  inputSchema: { $schema: 'https://json-schema.org/draft/2020-12/schema', ...made.inputSchema },
-  annotations: {
-    ...{ readOnlyHint: scope === 'read', openWorldHint: false },
-    ...(scope === 'read' ? {} : { destructiveHint: false }),
-  },
-})
+function dressed(made: Tool, { scope }: Pick<Action, 'scope'>): Tool {
+  const { type, ...shape } = made.inputSchema,
+    { _meta: { kit, ...meta } = {} } = made
+  return {
+    ...made,
+    inputSchema: { type, $schema: 'https://json-schema.org/draft/2020-12/schema', ...shape },
+    annotations: {
+      ...{ readOnlyHint: scope === 'read', openWorldHint: false },
+      ...(scope === 'read' ? {} : { destructiveHint: false }),
+    },
+    ...(typeof kit === 'object' ? { _meta: { kit: { v: undefined, actionVersion: undefined, ...kit }, ...meta } } : {}),
+  }
+}
 /** Lists of this server never change while it runs, but clients were told that they can. */
-const capabilities = { tools: { listChanged: true }, resources: { listChanged: true } }
+const capabilities = { resources: { listChanged: true }, tools: { listChanged: true } }
 
 export const makeTables = <const Actions extends readonly Action<unknown>[]>(all: Actions) =>
   product({
@@ -116,8 +121,8 @@ export const programRoutes = actionRoutes(tables, {
 const isSimple = (field: unknown) =>
   typeof field === 'object' && field !== null && 'type' in field && field.type !== 'object' && field.type !== 'array'
 function operation({ name, description, method, path = '/', inputSchema }: Action<unknown>) {
-  const fields = Object.entries(inputSchema['properties'] ?? {}),
-    needed: readonly unknown[] = Array.isArray(inputSchema['required']) ? inputSchema['required'] : [],
+  const fields = Object.entries(inputSchema.properties ?? {}),
+    needed: readonly unknown[] = Array.isArray(inputSchema.required) ? inputSchema.required : [],
     inPath = (field: string) => path.split('/').includes(`:${field}`)
   const parameters = fields
     .filter(([field]) => inPath(field) || method === 'GET')
@@ -159,5 +164,5 @@ export const openApi = (origin: string) =>
     ...{ title: 'Agent Tables', version: manifest.version, server: `${origin}/v1` },
     description: 'Read and change bases. The MCP server at /mcp does the same.',
     operation: (_made, action) => operation(action),
-    document: (made) => ({ ...made, security: [{ key: [] }], components }),
+    document: ({ paths, components: _, ...made }) => ({ ...made, security: [{ key: [] }], paths, components }),
   })

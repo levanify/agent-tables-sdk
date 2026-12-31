@@ -15,7 +15,12 @@ type Copy = Awaited<ReturnType<typeof room.copy>>
 
 const statusFor = { ok: 200, not_allowed: 403, not_there: 404 }
 /** Calls /v1 as a program does: what is in the path there, and the rest in the query or as JSON. */
-function overHttp({ app }: Copy, token: string, { method, path = '' }: (typeof actions)[number], input: Record<string, unknown>) {
+function overHttp(
+  { app }: Copy,
+  token: string,
+  { method, path = '/' }: (typeof actions)[number],
+  input: Record<string, unknown>,
+) {
   const rest = new Map(Object.entries(input)),
     filled = path.replace(/:(\w+)/g, (_, field: string) => {
       const value = String(rest.get(field))

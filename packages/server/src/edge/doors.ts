@@ -37,7 +37,7 @@ export const page = Effect.fnUntraced(function* (ask: Question) {
   const actor = yield* whoIsIt(ask),
     body = yield* sent(ask)
   // Whom a base can name is known elsewhere, and what follows cannot wait for it.
-  if (ask.params['id'] !== undefined) yield* (yield* Crowd).load(part(ask, 'id'))
+  if (ask.params.id !== undefined) yield* (yield* Crowd).load(part(ask, 'id'))
   return Context.make(Person, actor).pipe(Context.add(Sent, body))
 })
 const signIn = new SignedOut({ message: 'Say which agent this is: Authorization: Bearer ...' })

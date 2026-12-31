@@ -3,8 +3,8 @@ import { People } from '@agent-access/client/effect'
 import { events, type ServerEvent } from '@agent-kit/product/effect'
 import type { LiveEvent } from '@agent-tables/engine'
 import { Cause, Effect, Stream } from 'effect'
-import { Rooms, type Who } from '../moving.ts'
 import { personOf } from '../rules/people.ts'
+import { Rooms, type Who } from '../services/live.ts'
 import { on } from './answers.ts'
 import { Person } from './doors.ts'
 import { base, revisionIn } from './page-routes.ts'
@@ -26,7 +26,7 @@ export const liveRoute = on(
       now: Effect.map(people.who(request), (identity) => (identity === null ? undefined : personOf(identity))),
     }
     // A browser that connects again says which change it had last.
-    const after = yield* revisionIn(header('Last-Event-ID') ?? query['after'] ?? 0),
+    const after = yield* revisionIn(header('Last-Event-ID') ?? query.after ?? 0),
       heard = (yield* Rooms).join(who, yield* Person, base(ask), after)
     const said = heard.pipe(
       Stream.map(written),
