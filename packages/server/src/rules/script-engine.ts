@@ -1,7 +1,8 @@
 /** Runs one script in an engine made for it alone. It calculates, and reaches nothing outside of itself. */
 import type { ScriptAnswer } from '@agent-tables/engine'
-import { type QuickJSWASMModule, shouldInterruptAfterDeadline } from 'quickjs-emscripten'
+import type { QuickJSWASMModule } from 'quickjs-emscripten'
 import { mostTime, type ScriptAsked } from './scripts.ts'
+import { jsonIn } from './sending.ts'
 
 const mostMemory = 32 * 1024 * 1024,
   mostStack = 256 * 1024,
@@ -24,14 +25,14 @@ function problemIn(error: unknown): string {
 }
 /**
  * Runs a script by itself, in an engine made for it alone. It finds the language and `input`, and nothing of Node,
- * the network, files or the scripts before it.
+ * the network, files or the scripts before it. `now` is any clock that counts milliseconds.
  */
-export function runIn(engine: QuickJSWASMModule, { code, input }: ScriptAsked): ScriptAnswer {
+export function runIn(engine: QuickJSWASMModule, { code, input }: ScriptAsked, now: () => number): ScriptAnswer {
   const runtime = engine.newRuntime()
   runtime.setMemoryLimit(mostMemory)
   runtime.setMaxStackSize(mostStack)
-  const until = Date.now() + mostTime
-  runtime.setInterruptHandler(shouldInterruptAfterDeadline(until))
+  const until = now() + mostTime
+  runtime.setInterruptHandler(() => now() > until)
   const vm = runtime.newContext(),
     text = vm.newString(input)
   vm.setProp(vm.global, 'input', text)
@@ -42,7 +43,7 @@ export function runIn(engine: QuickJSWASMModule, { code, input }: ScriptAsked): 
   // What promises still have to do. A script that ends in one, as an async function does, has to see it through.
   const later = runtime.executePendingJobs()
   if (later.error !== undefined) return { problem: problemIn(later.error.context.dump(later.error)) }
-  if (Date.now() >= until) return { problem: tooSlow }
+  if (now() >= until) return { problem: tooSlow }
   const end = vm.getPromiseState(ran.value)
   if (end.type === 'rejected') return { problem: problemIn(vm.dump(end.error)) }
   if (end.type === 'pending') return { problem: 'It waits for something that never comes' }
@@ -51,5 +52,5 @@ export function runIn(engine: QuickJSWASMModule, { code, input }: ScriptAsked): 
   const said: unknown = vm.dump(out.value)
   if (typeof said !== 'string') return { problem: 'The output does not fit into JSON' }
   if (said.length > mostOutput) return { problem: `The output is larger than ${mostOutput / 1_000} kB` }
-  return { output: JSON.parse(said) }
+  return { output: jsonIn(said) }
 }

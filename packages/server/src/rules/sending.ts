@@ -1,6 +1,7 @@
 /** What goes to other servers, and what their answers mean. */
 import { createHmac } from 'node:crypto'
 import type { Json } from '@agent-tables/engine'
+import { Option, Schema } from 'effect'
 
 export interface Request {
   readonly method: string
@@ -29,13 +30,9 @@ export function answerOf(host: string, status: number): Answer {
   }
 }
 export const noAnswer = (host: string): Answer => ({ problem: `${host} did not answer`, tryAgain: true })
-export function jsonIn(text: string): Json {
-  try {
-    return JSON.parse(text) as Json
-  } catch {
-    return null
-  }
-}
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+/** Null also for what is no JSON. */
+export const jsonIn = (text: string): Json => Option.getOrNull(readJson(text))
 
 /** The code of a refusal that trying again does not change, such as an address that is not there. */
 export function refusedFor(error: unknown): number | undefined {

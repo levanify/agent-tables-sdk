@@ -1,11 +1,10 @@
 /** What Agent Access hears of the calls that do not work, and what the caller hears. */
+import { type Entered, type Product, perform, product, reply } from '@agent-kit/product/effect'
+import { Context, Effect } from 'effect'
 import { beforeAll, expect, test, vi } from 'vitest'
-import { perform } from './action.ts'
-import { actions } from './actions.ts'
+import { actions } from './actions/index.ts'
 import { crew } from './crew.ts'
-import type { Parts } from './http.ts'
-import { kitTool } from './kit.ts'
-import { agentOf } from './people.ts'
+import { tables } from './edge/programs.ts'
 import { origin, stockroom } from './stock.ts'
 
 let room: Awaited<ReturnType<typeof stockroom>>
@@ -50,20 +49,26 @@ test('a panel that looks for news is no agent that did something, but what it ch
     headers = { Authorization: `Bearer ${allow(join('Ann'))}` },
     identity = await people.agent(new Request(`${origin}/mcp`, { headers }))
   if (identity instanceof Response) throw new Error('Nobody')
-  const agent = agentOf(identity),
-    parts = { people } as unknown as Parts
+  const entered: Entered<never> = {
+    scopes: identity.scopes,
+    services: Context.empty(),
+    record: (done) => Effect.sync(() => people.record(identity, done)),
+  }
   const [read, write] = ['read_base', 'edit_base'].map((name) => actions.find((one) => one.name === name))
   if (read === undefined || write === undefined) throw new Error('No such action')
-  const run = () => ({ base: 'x' })
+  const run = () => Effect.succeed(reply({ base: 'x' }, {}))
   for (const action of [read, write] as const) {
-    await perform(parts, agent, { ...action, panel: 'only', run }, {}, null)
-    await perform(parts, agent, { ...action, run }, {}, null)
+    for (const hidden of [true, false])
+      await Effect.runPromise(
+        perform(tables as unknown as Product<never>, { ...action, hidden, run }, entered, {}, null),
+      )
   }
   expect(people.actions).toMatchObject(
     ['read_base', 'edit_base', 'edit_base'].map((action) => ({ action, organization: home })),
   )
   // Agent Kit and chat apps keep it from the model.
-  expect(kitTool({ ...read, panel: 'only' }, 'ui://panel')).toMatchObject({ _meta: { ui: { visibility: ['app'] } } })
+  const [shown] = product({ ...tables, actions: [{ ...read, hidden: true }] }).tools
+  expect(shown?.tool).toMatchObject({ _meta: { ui: { visibility: ['app'] } } })
 })
 
 test('a call that breaks is reported as failed, and its cause stays here', async () => {

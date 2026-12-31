@@ -1,7 +1,7 @@
 import { Database } from '@agent-kit/database/effect'
 import { makeLanes } from '@agent-kit/product/effect'
 import { carryOut, type Due, hasScripts, idsFrom, type Script } from '@agent-tables/engine'
-import { Clock, Context, Deferred, Effect, Layer, Result } from 'effect'
+import { Clock, Context, Deferred, Effect, Exit, Layer, Result } from 'effect'
 import { type Fails, isRefused, refuse } from '../data/refusals.ts'
 import { fromJson } from '../data/stored.ts'
 import { momentOf } from '../rules/moments.ts'
@@ -136,9 +136,14 @@ export class Runner extends Context.Service<
               yield* runs.add(base, { ...about, problem: 'Something went wrong on the server', steps: [] }, started)
           }),
         )
-        return Effect.catchCause(all, (cause) =>
-          Effect.logError(`Workflow ${workflow.id} failed:`, cause).pipe(Effect.andThen(noted), Effect.as(undefined)),
-        )
+        return Effect.gen(function* () {
+          // Whatever went wrong, also a mistake of ours, the run is over and says so.
+          const done = yield* Effect.exit(all)
+          if (Exit.isSuccess(done)) return done.value
+          yield* Effect.logError(`Workflow ${workflow.id} failed:`, done.cause)
+          yield* noted
+          return undefined
+        })
       }
       const runScripts = Effect.fnUntraced(function* (base: string, id: string) {
         if (isClosed) return
@@ -217,24 +222,28 @@ export class Runner extends Context.Service<
             yield* carryOutNow(base, one, { id, started, claim })
             return { id, finished: Effect.void }
           }
-          const problem = yield* changes.alone(base, () =>
-            Effect.gen(function* () {
-              const row = yield* db.one('SELECT count(*) AS count FROM script_runs WHERE base = $1', [base]),
-                waiting = Number(row?.count)
-              if (waiting >= mostScriptRuns)
-                return yield* leaveOut(
-                  `${waiting} runs with scripts are waiting already, so this one was left out`,
-                  true,
-                )
-              if (yield* claim)
-                yield* db.run('INSERT INTO script_runs VALUES ($1, $2, $3, $4, 0)', [
-                  ...[id, base, JSON.stringify(one), started],
-                ])
-              return undefined
-            }),
-          )
-          if (problem !== undefined) return yield* refuse('too_many', problem)
-          return yield* afterOthers(base, id, settled)
+          const take = Effect.gen(function* (): Effect.gen.Return<Begun, Fails> {
+            const problem = yield* changes.alone(base, () =>
+              Effect.gen(function* () {
+                const row = yield* db.one('SELECT count(*) AS count FROM script_runs WHERE base = $1', [base]),
+                  waiting = Number(row?.count)
+                if (waiting >= mostScriptRuns)
+                  return yield* leaveOut(
+                    `${waiting} runs with scripts are waiting already, so this one was left out`,
+                    true,
+                  )
+                if (yield* claim)
+                  yield* db.run('INSERT INTO script_runs VALUES ($1, $2, $3, $4, 0)', [
+                    ...[id, base, JSON.stringify(one), started],
+                  ])
+                return undefined
+              }),
+            )
+            if (problem !== undefined) return yield* refuse('too_many', problem)
+            return yield* afterOthers(base, id, settled)
+          })
+          // Whoever asked may be gone by now. Once it is in the database, it runs.
+          return yield* Effect.uninterruptible(take)
         }),
       })
     }),

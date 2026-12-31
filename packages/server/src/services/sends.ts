@@ -5,10 +5,10 @@ import { stored } from '@agent-tables/engine/schema'
 import { Context, Effect, Layer } from 'effect'
 import type { Fails } from '../data/refusals.ts'
 import { fromJson } from '../data/stored.ts'
-import { type Letter, type Posting, type Waiting, waiting } from '../data/work.ts'
 import { momentOf } from '../rules/moments.ts'
 import type { Answer } from '../rules/sending.ts'
 import { newId } from '../rules/tokens.ts'
+import { type Letter, type Posting, type Waiting, waiting } from '../rules/work.ts'
 import { Bases } from './bases.ts'
 import { Connections } from './connections.ts'
 import { Crowd } from './crowd.ts'
@@ -146,12 +146,15 @@ export class Sends extends Context.Service<
         const id = String(row.id),
           base = String(row.base),
           tries = Number(row.tries)
-        return Effect.gen(function* () {
+        const reach = Effect.gen(function* () {
           const isOn = (yield* bases.whole(base)).base.workflows[String(row.workflow)]?.on === true
-          const answer: Answer | undefined = isOn
+          return isOn
             ? yield* deliver(base, id, waitingIn(fromJson(String(row.request))))
             : { problem: 'The workflow was turned off before this was sent' }
-          if (answer === undefined || (yield* post.isStopping)) return
+        })
+        const note = Effect.fnUntraced(function* (answer: Answer | undefined) {
+          // What arrived is noted also while the server stops, or it would be sent again. All else waits as it was.
+          if (answer === undefined || (answer.problem !== undefined && (yield* post.isStopping))) return
           const { problem, tryAgain = false } = answer,
             wait = tryAgain ? waits[tries] : undefined,
             again = wait === undefined ? undefined : (yield* time.now) + wait
@@ -164,7 +167,11 @@ export class Sends extends Context.Service<
           )
           sending.delete(id)
           yield* settled
-        }).pipe(Effect.ignoreCause({ log: 'Error', message: `Send ${id} could not be noted:` }))
+        })
+        // Nothing comes between the answer and its note.
+        return Effect.uninterruptibleMask((restore) => Effect.flatMap(restore(reach), note)).pipe(
+          Effect.ignoreCause({ log: 'Error', message: `Send ${id} could not be noted:` }),
+        )
       }
 
       return Sends.of({

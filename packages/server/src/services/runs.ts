@@ -3,9 +3,9 @@ import type { Ran } from '@agent-tables/engine'
 import { stored } from '@agent-tables/engine/schema'
 import { Context, Effect, Layer, Schema } from 'effect'
 import { fromJson } from '../data/stored.ts'
-import { type Noted, noted } from '../data/work.ts'
 import { momentOf } from '../rules/moments.ts'
 import { notesAfter, notesOf, since } from '../rules/runs.ts'
+import { type Noted, noted } from '../rules/work.ts'
 import { Time } from './time.ts'
 
 const kept = 200

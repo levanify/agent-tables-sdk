@@ -1270,9 +1270,6 @@
     "@agent-tables/server smtpMail": [
       "packages/server/src/automation.test.ts: SMTP gets one address and one line of subject, whatever is in them"
     ],
-    "@agent-tables/server tablesOn": [
-      "packages/server/src/guard.test.ts: a large body is not taken in from somebody unknown"
-    ],
     "edit addBaseline": [
       "packages/engine/src/share.test.ts: has the days of the saved plan that a gantt compares with, and not what it is called"
     ],

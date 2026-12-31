@@ -1,5 +1,5 @@
 import { type Json, type Refusal, refuse as refusal, sizeText } from '@agent-tables/engine'
-import { Context, Effect, Latch, Layer, Schema, Stream } from 'effect'
+import { Context, Effect, Latch, Layer, Schema } from 'effect'
 import { orRefuse, type Refused, refuse } from '../data/refusals.ts'
 import { type Answer, answerOf, jsonIn, noAnswer, notAllowed, type Request } from '../rules/sending.ts'
 
@@ -11,25 +11,38 @@ const longestSend = '10 seconds',
   mostOfAnswer = 100_000
 
 class NoAnswer extends Schema.TaggedError<NoAnswer, { readonly brand: unique symbol }>()('NoAnswer', {}) {}
-const partsOf = ({ body }: Response): Stream.Stream<Uint8Array, NoAnswer> =>
+/** Nobody reads what else is in it, and whether that can be said does not matter. */
+const letGo = (cancel: () => Promise<void> | undefined) =>
+  Effect.tryPromise({ try: () => cancel() ?? Promise.resolve(), catch: () => new NoAnswer() }).pipe(
+    Effect.catchTag('NoAnswer', () => Effect.void),
+  )
+/** Reads part after part, until `goesOn` says that it is enough or the answer ends. */
+const readParts = ({ body }: Response, goesOn: (part: Uint8Array) => boolean): Effect.Effect<void, NoAnswer> =>
   body === null
-    ? Stream.empty
-    : Stream.fromReadableStream<Uint8Array, NoAnswer>({ evaluate: () => body, onError: () => new NoAnswer() })
+    ? Effect.void
+    : Effect.acquireUseRelease(
+        Effect.sync(() => body.getReader()),
+        Effect.fnUntraced(function* (reader) {
+          for (;;) {
+            const { done, value } = yield* Effect.tryPromise({
+              try: () => reader.read(),
+              catch: () => new NoAnswer(),
+            })
+            if (done || !goesOn(value)) return
+          }
+        }),
+        (reader) => letGo(() => reader.cancel()),
+      )
 /** The first part of an answer. The rest is not read, however long it is. */
-const startOf = (response: Response) =>
-  Effect.suspend(() => {
-    let text = ''
-    const reading = Stream.runForEachWhile(Stream.decodeText(partsOf(response)), (part) =>
-      Effect.sync(() => {
-        text += part
-        return text.length <= mostOfAnswer
-      }),
-    )
-    return Effect.map(reading, () => text)
+const startOf = Effect.fnUntraced(function* (response: Response) {
+  const decoder = new TextDecoder()
+  let text = ''
+  yield* readParts(response, (part) => {
+    text += decoder.decode(part, { stream: true })
+    return text.length <= mostOfAnswer
   })
-/** Nobody reads what else is in it. */
-const letGo = ({ body }: Response) =>
-  Effect.ignore(Effect.tryPromise({ try: () => body?.cancel() ?? Promise.resolve(), catch: () => new NoAnswer() }))
+  return text
+})
 
 /** Requests to other servers. They go only to hosts on the list, follow no redirect, and end when the server stops. */
 export class Post extends Context.Service<
@@ -81,12 +94,12 @@ export class Post extends Context.Service<
                   const problem = wrong(jsonIn(yield* startOf(response)))
                   return problem === undefined ? {} : { problem: `${host}: ${problem.slice(0, 200)}` }
                 }
-                yield* letGo(response)
+                yield* letGo(() => response.body?.cancel())
                 return answerOf(host, response.status)
               })
               return asked.pipe(
                 Effect.timeoutOrElse({ duration: longestSend, orElse: () => new NoAnswer() }),
-                Effect.catchCause(() => Effect.succeed(noAnswer(host))),
+                Effect.catchTag('NoAnswer', () => Effect.succeed(noAnswer(host))),
                 untilStop,
               )
             }),
@@ -103,7 +116,7 @@ export class Post extends Context.Service<
                 const response = yield* ask(url, { headers }),
                   { status } = response
                 if (!response.ok) {
-                  yield* letGo(response)
+                  yield* letGo(() => response.body?.cancel())
                   return refusal(
                     'not_there',
                     status >= 300 && status < 400
@@ -113,20 +126,18 @@ export class Post extends Context.Service<
                 }
                 const parts: Uint8Array[] = []
                 let size = 0
-                yield* Stream.runForEachWhile(partsOf(response), (part) =>
-                  Effect.sync(() => {
-                    size += part.length
-                    parts.push(part)
-                    return size <= mostToRead
-                  }),
-                )
+                yield* readParts(response, (part) => {
+                  size += part.length
+                  parts.push(part)
+                  return size <= mostToRead
+                })
                 return size > mostToRead
                   ? refusal('too_large', `${host} sent more than ${sizeText(mostToRead)}`)
                   : new TextDecoder().decode(Buffer.concat(parts))
               })
               return asked.pipe(
                 Effect.timeoutOrElse({ duration: longestRead, orElse: () => new NoAnswer() }),
-                Effect.catchCause(() => Effect.succeed(nobody)),
+                Effect.catchTag('NoAnswer', () => Effect.succeed(nobody)),
                 untilStop,
                 Effect.flatMap((read) => orRefuse(read ?? nobody)),
               )

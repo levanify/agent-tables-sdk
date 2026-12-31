@@ -230,25 +230,19 @@ export class Changes extends Context.Service<
         saved: Saved[],
       ) {
         const thens: Then[] = []
-        const done = yield* turns.take(
+        const tellAll = Effect.gen(function* () {
+          for (const one of saved) {
+            kept.keep(base, { base: one.after, revision: one.change.revision })
+            const news = newsOf((person, role) => bases.sight(base, person, role), one)
+            yield* tell(base, { kind: 'changed', news })
+          }
+        })
+        return yield* turns.follow(
           base,
-          Effect.gen(function* () {
-            const done = yield* turns.transaction(
-              base,
-              work({ write: (author, said, make) => save(base, author, said, make, saved, thens) }),
-            )
-            for (const one of saved) {
-              kept.keep(base, { base: one.after, revision: one.change.revision })
-              yield* tell(base, {
-                kind: 'changed',
-                news: newsOf((person, role) => bases.sight(base, person, role), one),
-              })
-            }
-            return done
-          }),
+          work({ write: (author, said, make) => save(base, author, said, make, saved, thens) }),
+          tellAll,
+          Effect.suspend(() => Effect.forEach(thens, (then) => then, { concurrency: 1, discard: true })),
         )
-        for (const then of thens) yield* then
-        return done
       })
       const alone = <A, E, R>(base: string, work: (turn: Turn) => Effect.Effect<A, E, R>) => turn(base, work, [])
 
