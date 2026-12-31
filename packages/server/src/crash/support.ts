@@ -404,3 +404,19 @@ export const posts = (name: string, url: string, more: object = {}) => ({
   steps: [{ kind: 'send', url, body: '"{Name}"' }],
   ...more,
 })
+/**
+ * Something that is set off by a change and takes a while: many people come, and forty workflows, one after another,
+ * write a line about each of them. A program with its database in itself does all of it in one go, and nobody hears
+ * anything before the end.
+ */
+export const greeting = {
+  ...{ workflows: 40, people: 150 },
+  setUp: Array.from({ length: 40 }, (_, at) => ({
+    ...{ edit: 'addWorkflow', table: 'People', id: `w_g${at}`, name: `Greeting ${at}`, when: 'added' },
+    steps: [{ kind: 'add', table: 'Log', values: { Text: `Greeting ${at}` } }],
+  })),
+  comes: {
+    ...{ edit: 'addRecords', table: 'People' },
+    records: Array.from({ length: 150 }, (_, at) => ({ id: `r_p${at}`, values: { Name: `P${at}` } })),
+  },
+}
