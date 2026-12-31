@@ -15,11 +15,13 @@
     "@agent-tables/engine": "workspace:*",
     "@agent-tables/react": "workspace:*",
     "@agent-tables/server": "workspace:*",
+    "@effect/atom-react": "4.2.3",
     "@hono/node-server": "^2.1.13",
     "effect": "4.2.3",
     "hono": "5.0.5",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "scheduler": "0.28.0"
   },
   "devDependencies": {
     "@rolldown/plugin-babel": "0.3.2",

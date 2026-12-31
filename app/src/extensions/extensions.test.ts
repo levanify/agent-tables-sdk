@@ -12,17 +12,13 @@ import {
   textOf,
 } from '@agent-tables/engine'
 import { BaseEditor, type Extension, type ExtensionProps, MemoryBase } from '@agent-tables/react'
+import { RegistryProvider } from '@effect/atom-react'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { DashboardScreen } from '../../../packages/react/src/editor/screens/dashboard.tsx'
-import {
-  CellActions,
-  ExtensionsHere,
-  ExtensionView,
-  Guard,
-  PickedRecords,
-} from '../../../packages/react/src/extensions/extension.tsx'
+import { editorNow, startWith } from '../../../packages/react/src/editor/state.ts'
+import { CellActions, ExtensionsHere, ExtensionView, Guard } from '../../../packages/react/src/extensions/extension.tsx'
 import { ExtensionList } from '../../../packages/react/src/extensions/extension-list.tsx'
 import { aboutFields } from './about-fields.ts'
 import { changesOf, cleanEdits, cleaned, splitEdits, splitOf, textFields } from './clean.ts'
@@ -87,30 +83,28 @@ const nothing = () => undefined
 const show = (element: ReactNode) => renderToStaticMarkup(element)
 /** Draws something as if it stood in an editor with these extensions. */
 const within = (list: readonly Extension[], element: ReactNode, chosen: readonly string[] = [], base = people) => {
-  const picked = new PickedRecords()
-  picked.pick(view?.id ?? '', chosen)
-  return createElement(
-    ExtensionsHere,
-    {
-      value: {
-        list,
-        common: {
-          base,
-          role: 'owner',
-          mayWrite: () => true,
-          mayBuild: true,
-          me: { id: 'u_ann', name: 'Ann' },
-          edit: () => true,
-          say: nothing,
-          open: nothing,
+  const start = { ...startWith(undefined), picked: { view: view?.id ?? '', records: chosen } },
+    here = createElement(
+      ExtensionsHere,
+      {
+        value: {
+          list,
+          common: {
+            base,
+            role: 'owner',
+            mayWrite: () => true,
+            mayBuild: true,
+            me: { id: 'u_ann', name: 'Ann' },
+            edit: () => true,
+            say: nothing,
+            open: nothing,
+          },
+          screen: { table: table(base), view },
         },
-        screen: { table: table(base), view },
-        picked,
-        opened: undefined,
       },
-    },
-    element,
-  )
+      element,
+    )
+  return createElement(RegistryProvider, { initialValues: [[editorNow, start]] }, here)
 }
 
 test('a table is described with counts, blanks and the values that stand out', () => {

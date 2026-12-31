@@ -150,8 +150,6 @@ test('the panel of a record has nothing for visitors but what the view shows', a
       act: () => false,
       view,
       opened: { table: table?.id ?? '', record: 'r_plan' },
-      open: () => undefined,
-      close: () => undefined,
     }),
   )
   expect(page).toMatch(/Plan it.*Mood/s)

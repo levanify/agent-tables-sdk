@@ -13,6 +13,7 @@ import { LinksDialog } from '../dialogs/links-dialog.tsx'
 import { NameDialog } from '../dialogs/name-dialog.tsx'
 import { SyncBar } from '../dialogs/sync.tsx'
 import { changeView } from '../fields.ts'
+import { useEditor, useTell } from '../state.ts'
 import { Calendar } from './calendar.tsx'
 import { ChartView } from './chart-view.tsx'
 import { foundIn } from './find.ts'
@@ -56,18 +57,11 @@ export function TableView({
   act,
   now: { base, role, limited, title, me },
   table,
-  viewId,
-  pickView,
-  open: openAmong,
 }: {
   readonly host: BaseHost
   readonly act: Act
   readonly now: BaseView
   readonly table: Table
-  readonly viewId: string | undefined
-  readonly pickView: (view: string) => void
-  /** Opens a record of a table, with the ones it is shown among. */
-  readonly open: (record: string, among: readonly string[] | undefined, table: string) => void
 }): ReactNode {
   const [search, setSearch] = useState(''),
     [hides, setHides] = useState(true),
@@ -75,6 +69,9 @@ export function TableView({
     /** An extension that shows the records instead of the view. */
     [extended, extend] = useState<string>(),
     [looks, setLooks] = useState<Readonly<Record<string, Look>>>({})
+  const tell = useTell(),
+    pickView = (id: string) => tell({ is: 'pick view', table: table.id, view: id }),
+    viewId = useEditor(({ views }) => views[table.id])
   const words = useDeferredValue(search),
     step = useRef<(way: 1 | -1) => void>(null)
   const views = viewsOf(table, me.id),
@@ -98,7 +95,9 @@ export function TableView({
     { Show } = screens[view.kind]
   const open = (record: string, of = table.id) => {
     const among = rows.map(({ id }) => id)
-    openAmong(record, of !== table.id ? undefined : among.includes(record) ? among : [...among, record], of)
+    // A record of another table is shown among all of its own.
+    const others = of === table.id ? { among: among.includes(record) ? among : [...among, record] } : {}
+    tell({ is: 'open', record: { table: of, record, ...others } })
   }
   const add = (kind: View['kind']) => {
     const id = `v_${newId()}`,

@@ -34,6 +34,7 @@ import { type BaseHost, newId } from '../../host.ts'
 import { say } from '../../words/say.ts'
 import { changeView, startValues } from '../fields.ts'
 import type { Paper } from '../print/paper.ts'
+import { useTell } from '../state.ts'
 import { AddFromTemplate } from './add-from-template.tsx'
 import { copied, pasteEdits } from './clipboard.ts'
 import { fillBox, fillEdits } from './fill.ts'
@@ -112,7 +113,8 @@ export function Grid({
 }: ViewProps): ReactNode {
   const [seen, watch, onScroll] = useSeen(),
     box = useRef<HTMLDivElement>(null)
-  const picked = useContext(ExtensionsHere)?.picked,
+  const hasExtensions = useContext(ExtensionsHere) !== undefined,
+    tell = useTell(),
     [chosen, setChosen] = useState<Chosen>(),
     [writing, write] = useState<{ readonly at: Place; readonly start?: string }>(),
     [sizing, size] = useState<{ readonly field: string; readonly width: number }>(),
@@ -146,10 +148,11 @@ export function Grid({
   const rowsOf = (box: Box | undefined): readonly Row[] => (box === undefined ? [] : rowsIn(box.top, box.bottom))
   const choose = (next: Chosen | undefined) => {
     setChosen(next)
-    if (picked === undefined) return
+    // Only extensions want to know, and every arrow key comes here.
+    if (!hasExtensions) return
     const [at, from] = next === undefined ? [] : [spotOf(next.at), spotOf(next.from)],
       box = at === undefined || from === undefined ? undefined : boxOf(at, from)
-    picked.pick(view.id, [...new Set(rowsOf(box).map(({ id }) => id))])
+    tell({ is: 'pick records', view: view.id, records: [...new Set(rowsOf(box).map(({ id }) => id))] })
   }
   const at = chosen === undefined ? undefined : spotOf(chosen.at),
     from = chosen === undefined ? undefined : (spotOf(chosen.from) ?? at),

@@ -1,12 +1,12 @@
 import { type Base, base as baseShape, emptyBase, inOrder, type Refusal, refuse } from '@agent-tables/engine'
 import { loosely } from '@agent-tables/engine/schema'
 import { Effect, Result, Schema } from 'effect'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { mapTiles, onePass } from './answers.ts'
-import { BaseNow, MayNow } from './cells/base-now.ts'
-import { FilesFrom } from './cells/files.tsx'
 import { actOn } from './cells/input.tsx'
-import { type Opened, RecordPanel } from './editor/record-panel.tsx'
+import { Around } from './editor/around.tsx'
+import { RecordPanel } from './editor/record-panel.tsx'
+import { itsOpened, useEditor } from './editor/state.ts'
 import { TableView } from './editor/views/table-view.tsx'
 import { type BaseHost, type BaseView, type FileHome, type MapTiles, useBase } from './host.ts'
 import { messageIn, posting, readAs, tryToSend } from './send.ts'
@@ -146,35 +146,23 @@ export class VisitedView implements BaseHost {
 }
 
 /** One table view alone, with the panel of a record beside it. For a host that `visits`. */
-export function SharedView({ host }: { readonly host: BaseHost }): ReactNode {
+export const SharedView = ({ host }: { readonly host: BaseHost }): ReactNode => (
+  <Around host={host}>
+    <OneView host={host} />
+  </Around>
+)
+function OneView({ host }: { readonly host: BaseHost }): ReactNode {
   const now = useBase(host),
     [table] = inOrder(now.base.tables),
-    [opened, open] = useState<Opened>()
-  const act = actOn(host)
+    opened = useEditor(itsOpened),
+    act = actOn(host)
   if (table === undefined) return null
   return (
-    <BaseNow value={now.base}>
-      <MayNow value={now}>
-        <FilesFrom value={host.files}>
-          <div className="ao at-editor">
-            <main className="at-main">
-              <TableView
-                key={table.id}
-                host={host}
-                act={act}
-                now={now}
-                table={table}
-                viewId={undefined}
-                pickView={() => undefined}
-                open={(record, among, of) => open({ table: of, record, ...(among === undefined ? {} : { among }) })}
-              />
-            </main>
-            {opened === undefined ? null : (
-              <RecordPanel host={host} act={act} view={now} opened={opened} open={open} close={() => open(undefined)} />
-            )}
-          </div>
-        </FilesFrom>
-      </MayNow>
-    </BaseNow>
+    <div className="ao at-editor">
+      <main className="at-main">
+        <TableView key={table.id} host={host} act={act} now={now} table={table} />
+      </main>
+      {opened === undefined ? null : <RecordPanel host={host} act={act} view={now} opened={opened} />}
+    </div>
   )
 }

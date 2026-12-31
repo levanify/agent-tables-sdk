@@ -10,17 +10,10 @@ import {
   type Table,
   type View,
 } from '@agent-tables/engine'
-import {
-  Component,
-  type ComponentType,
-  createContext,
-  type ReactNode,
-  useContext,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { Component, type ComponentType, createContext, type ReactNode, useContext, useState } from 'react'
 import type { IconName } from '../controls/icon.tsx'
 import { Press } from '../controls/press.tsx'
+import { itsOpened, itsPicked, useEditor } from '../editor/state.ts'
 import { say } from '../words/say.ts'
 
 /** What every part of an extension gets. New things may come, and nothing here goes away or changes its meaning. */
@@ -99,43 +92,26 @@ export interface Extension {
   readonly cellAction?: CellAction
 }
 
-/** The records chosen in a grid. The grid tells it, so that the editor is not drawn again for every arrow key. */
-export class PickedRecords {
-  readonly #listeners = new Set<() => void>()
-  #now: { readonly view: string; readonly records: readonly string[] } | undefined
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener)
-    return () => this.#listeners.delete(listener)
-  }
-  readonly now = () => this.#now
-  pick(view: string, records: readonly string[]): void {
-    this.#now = { view, records }
-    for (const listener of this.#listeners) listener()
-  }
-}
 interface Here {
   readonly list: readonly Extension[]
   readonly common: Pick<ExtensionProps, 'base' | 'role' | 'mayWrite' | 'mayBuild' | 'me' | 'edit' | 'say' | 'open'>
   /** The table and view on the screen. */
   readonly screen: Pick<ExtensionProps, 'table' | 'view'>
-  readonly picked: PickedRecords
-  readonly opened: { readonly table: string; readonly record: string } | undefined
 }
 /** The extensions of the editor around it. Undefined is none. */
 export const ExtensionsHere = createContext<Here | undefined>(undefined)
 
-const neverChanges = () => () => undefined
 /** What an extension gets: about the table on the screen, or about another one, whose view is not there. */
 export function useExtensionProps(about?: Table): ExtensionProps | undefined {
   const here = useContext(ExtensionsHere),
-    now = () => here?.picked.now(),
-    picked = useSyncExternalStore(here?.picked.subscribe ?? neverChanges, now, now)
+    picked = useEditor(itsPicked),
+    opened = useEditor(itsOpened)
   if (here === undefined) return undefined
-  const { common, opened, screen } = here,
+  const { common, screen } = here,
     table = about ?? screen.table,
     view = table?.id === screen.table?.id ? screen.view : undefined
   const ids =
-    picked !== undefined && picked.view === view?.id && picked.records.length > 0
+    picked.view === view?.id && picked.records.length > 0
       ? picked.records
       : opened !== undefined && opened.table === table?.id
         ? [opened.record]

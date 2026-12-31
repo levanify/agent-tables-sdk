@@ -31,30 +31,24 @@ import { Comments } from './comments.tsx'
 import { NameDialog } from './dialogs/name-dialog.tsx'
 import { PrintRecords } from './print/print-records.tsx'
 import { RecordHistory } from './record-history.tsx'
+import { type Opened, useTell } from './state.ts'
 import { kindIcons } from './views/kind-icons.ts'
 
-export interface Opened {
-  readonly table: string
-  readonly record: string
-  /** The records it is shown among, in their order. All of the table if left out. */
-  readonly among?: readonly string[]
-}
 export function RecordPanel({
   host,
   act,
   view,
   opened,
-  open,
-  close,
 }: {
   readonly host: BaseHost
   readonly act: Act
   readonly view: BaseView
   readonly opened: Opened
-  readonly open: (next: Opened) => void
-  readonly close: () => void
 }): ReactNode {
   const mayWrite = useMayWrite(),
+    tell = useTell(),
+    open = (record: Opened) => tell({ is: 'open', record }),
+    close = () => tell({ is: 'close record' }),
     { base } = view,
     table = base.tables[opened.table],
     row = table?.records[opened.record]
