@@ -130,13 +130,14 @@ export class Catalog extends Context.Service<
         kind: 'renamed' | 'shared' | 'deleted',
         work: Effect.Effect<unknown, Fails>,
       ): Effect.Effect<void, Fails> =>
-        turns.take(
+        turns.follow(
           base,
+          Effect.asVoid(work),
           Effect.gen(function* () {
-            yield* turns.transaction(base, work)
             if (kind === 'deleted') kept.close(base)
             yield* changes.tell(base, { kind })
           }),
+          Effect.void,
         )
       const keepingAnOwner = (base: string, check: Check, work: Effect.Effect<unknown, Fails>) =>
         change(
