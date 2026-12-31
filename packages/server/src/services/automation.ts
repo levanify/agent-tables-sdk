@@ -214,7 +214,7 @@ export class Automation extends Context.Service<
           )
         yield* runner.run(base, { workflow, records: [] }, { settled, claim: schedules.moveOn(base, workflow) })
       })
-      /** Runs the schedules that are due, and starts what is to be sent. */
+      /** Runs the schedules that are due and the runs that were forgotten, and starts what is to be sent. */
       const look = Effect.gen(function* () {
         for (const { base, workflow } of yield* schedules.due)
           yield* runSchedule(base, workflow).pipe(
@@ -222,6 +222,7 @@ export class Automation extends Context.Service<
             Effect.catchIf(isRefused, () => Effect.void),
             Effect.ignoreCause({ log: 'Error', message: `The schedule of workflow ${workflow} could not run:` }),
           )
+        yield* runner.takeUp(settled)
         yield* sends.start(settled)
         yield* hooks.start(settled)
       }).pipe(Effect.ignoreCause({ log: 'Error', message: 'Workflows could not be looked after:' }))

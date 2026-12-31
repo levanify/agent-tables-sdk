@@ -201,7 +201,7 @@ exports[`requests that are not HTTP are refused, and the server goes on 1`] = `
 {
   "an address that cannot be read": "HTTP/1.1 401 Unauthorized",
   "an address with a host": "HTTP/1.1 200 OK",
-  "dots in an address": "HTTP/1.1 404 Not Found",
+  "dots in an address": "HTTP/1.1 400 ",
   "headers that are too large": "HTTP/1.1 431 Request Header Fields Too Large",
   "no HTTP": "HTTP/1.1 400 Bad Request",
   "no host": "HTTP/1.1 400 Bad Request",

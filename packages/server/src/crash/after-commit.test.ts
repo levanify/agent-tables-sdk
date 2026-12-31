@@ -1,5 +1,5 @@
 /** What a change sets off, where whoever made it leaves or the server ends right after the change was saved. */
-import { Database as DatabaseService } from '@agent-kit/database/effect'
+import { Database as DatabaseService, DatabaseUnavailable } from '@agent-kit/database/effect'
 import { handlerOf } from '@agent-kit/product/effect'
 import { Deferred, Effect, Fiber, Layer, ManagedRuntime } from 'effect'
 import { expect, test } from 'vitest'
@@ -22,7 +22,10 @@ const flows = [
   ],
   did = ['Hi Grace', 'One Grace', 'Two Grace']
 
-/** A database that several servers have, and one that holds on right after a transaction whose work `holds` finds. */
+/**
+ * A database that several servers have, and one that holds on right after a transaction whose work `holds` finds. With
+ * `isLost` the connection is gone then, so the server does not hear that the transaction was saved.
+ */
 async function setUp() {
   const { url, remove } = await testDatabase(),
     store = await openStore({ url }),
@@ -33,7 +36,7 @@ async function setUp() {
     await store.close()
     await remove()
   })
-  const start = (holds = '') => {
+  const start = (holds = '', isLost = false) => {
     const saved = Deferred.makeUnsafe<void>(),
       goOn = Deferred.makeUnsafe<void>()
     let isHeld = false
@@ -44,11 +47,12 @@ async function setUp() {
           if (isHeld || holds === '' || (yield* db.isInside) || (yield* db.one(holds)) === undefined) return
           isHeld = true
           yield* Deferred.succeed(saved, undefined)
+          if (isLost) return yield* new DatabaseUnavailable({ maybeSaved: true, reason: 'lost' })
           yield* Deferred.await(goOn)
         })
         return DatabaseService.of({
           ...db,
-          transaction: (work, options) => Effect.tap(db.transaction(work, options), () => Effect.orDie(hold)),
+          transaction: (work, options) => Effect.tap(db.transaction(work, options), () => hold),
         })
       }),
     ).pipe(Layer.provide(DatabaseService.layerFrom(store)))
@@ -85,11 +89,13 @@ async function setUp() {
 const change = 'change-of-grace'
 
 /** A change is saved, and what it sets off has not begun. */
-async function saved() {
+async function saved(isLost = false) {
   const { store, clock, start } = await setUp(),
-    server = start(`SELECT 1 FROM changes WHERE change_id = '${change}'`),
+    server = start(`SELECT 1 FROM changes WHERE change_id = '${change}'`, isLost),
     base = await newBase(server.page)
   await base.edit(...flows)
+  // It has looked after what waited from before.
+  await clock.pass(0)
   const body = sent(change, await base.revision(), [addPerson('Grace')]),
     asked = server.ask('POST', `${base.path}/changes`, body)
   await server.saved
@@ -139,6 +145,19 @@ test('it happens at the next start when the server is killed, and only once if t
   now.server.goOn()
   await Effect.runPromise(Fiber.await(now.asked))
   await happenedOnce(now, next)
+})
+
+test('it happens a minute later when the connection broke right after the change was saved, without a restart', async () => {
+  const now = await saved(true),
+    { store, clock, server, asked } = now
+  await Effect.runPromise(Fiber.await(asked))
+  const waiting = async () => (await store.all('SELECT id FROM script_runs')).length
+  await clock.pass(30_000)
+  expect(await waiting()).toBe(3)
+  // It looks as often as this.
+  await clock.pass(clock.lookEvery)
+  await happenedOnce(now, server)
+  expect(await waiting()).toBe(0)
 })
 
 test('a run that waited does what its workflow said when the change was made, and is given up after three starts', async () => {

@@ -21,6 +21,8 @@ export const longestRun = 3_000
 /** Runs of one base that wait for their scripts, and how often one is started again after the server stopped. */
 const mostScriptRuns = 100,
   mostStarts = 3
+/** After this time, in milliseconds, a run that nobody has in hand was forgotten: when it was saved, nobody heard of it. */
+const overdue = 60_000
 
 /** Notes that whatever set the run off is taken care of. False if it was already, so that it does not run twice. */
 export type Claim = Effect.Effect<boolean, Fails>
@@ -42,11 +44,13 @@ export class Runner extends Context.Service<
   {
     /**
      * Notes a run in the transaction of the change that sets it off, and gives its ID for `run`. If the server stops
-     * before it ran, `goOn` takes it up.
+     * before it ran, or never hears that the change was saved, `goOn` or `takeUp` does it.
      */
     readonly note: (base: string, one: Due) => Effect.Effect<string, DatabaseError>
     /** Takes up the runs that waited when the server stopped. */
     readonly goOn: (settled: Effect.Effect<void>) => Effect.Effect<void, Fails>
+    /** Takes up the runs that wait for longer than a minute and that nobody has in hand. */
+    readonly takeUp: (settled: Effect.Effect<void>) => Effect.Effect<void, Fails>
     /**
      * Runs a workflow and saves what it did, what it still has to send and that it ran in one step, so a restart in
      * between neither loses nor repeats any of it. One with scripts goes on after this: `finished` waits for it. The
@@ -74,7 +78,9 @@ export class Runner extends Context.Service<
         sends = yield* Sends,
         time = yield* Time,
         // The runs with scripts of each base, one after another.
-        lanes = makeLanes<string>()
+        lanes = makeLanes<string>(),
+        /** Until when nobody else takes up a run: as long as it is in hand here, and a while after it went wrong. */
+        inHand = new Map<string, number>()
       let isClosed = false
       const put = Effect.fnUntraced(function* (base: string, id: string, one: Due, started: number) {
         yield* db.run('INSERT INTO script_runs VALUES ($1, $2, $3, $4, 0)', [id, base, JSON.stringify(one), started])
@@ -192,15 +198,25 @@ export class Runner extends Context.Service<
        */
       const afterOthers = Effect.fnUntraced(function* (base: string, id: string, settled: Effect.Effect<void>) {
         const over = Deferred.makeUnsafe<void>()
-        const mine = lanes
-          .in(base, runScripts(base, id))
-          .pipe(
-            Effect.ignoreCause({ log: 'Error', message: `Run ${id} could not be finished:` }),
-            Effect.andThen(Effect.suspend(() => (isClosed ? Effect.void : settled))),
-            Effect.ensuring(Deferred.succeed(over, undefined)),
-          )
+        inHand.set(id, Infinity)
+        const mine = lanes.in(base, runScripts(base, id)).pipe(
+          Effect.tap(Effect.sync(() => inHand.delete(id))),
+          Effect.tapCause(() => Effect.map(time.now, (now) => inHand.set(id, now + overdue))),
+          Effect.ignoreCause({ log: 'Error', message: `Run ${id} could not be finished:` }),
+          Effect.andThen(Effect.suspend(() => (isClosed ? Effect.void : settled))),
+          Effect.ensuring(Deferred.succeed(over, undefined)),
+        )
         yield* going.start(`Run ${id}`, mine)
         return { id, finished: Deferred.await(over) }
+      })
+
+      const takeUp = Effect.fnUntraced(function* (settled: Effect.Effect<void>, notedBefore: number) {
+        const waiting = yield* db.all<{ id: string; base: string }>(
+            'SELECT id, base FROM script_runs WHERE started < $1 ORDER BY nr',
+            [notedBefore],
+          ),
+          now = yield* time.now
+        for (const { id, base } of waiting) if ((inHand.get(id) ?? 0) <= now) yield* afterOthers(base, id, settled)
       })
 
       return Runner.of({
@@ -209,10 +225,8 @@ export class Runner extends Context.Service<
           yield* put(base, id, one, yield* time.now)
           return id
         }),
-        goOn: Effect.fnUntraced(function* (settled) {
-          for (const { id, base } of yield* db.all('SELECT id, base FROM script_runs ORDER BY nr'))
-            yield* afterOthers(String(base), String(id), settled)
-        }),
+        goOn: (settled) => takeUp(settled, Number.MAX_SAFE_INTEGER),
+        takeUp: (settled) => Effect.flatMap(time.now, (now) => takeUp(settled, now - overdue)),
         run: Effect.fn('Runner.run')(function* (
           base,
           one,
