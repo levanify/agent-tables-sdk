@@ -39,8 +39,8 @@ importers:
   app:
     dependencies:
       '@agent-access/client':
-        specifier: file:../vendor/agent-access-client-0.3.0.tgz
-        version: file:vendor/agent-access-client-0.3.0.tgz
+        specifier: file:../vendor/agent-access-client-0.5.0.tgz
+        version: file:vendor/agent-access-client-0.5.0.tgz(effect@4.2.3)
       '@agent-tables/engine':
         specifier: workspace:*
         version: link:../packages/engine
@@ -53,6 +53,9 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.13
         version: 2.1.13(hono@5.0.5)
+      effect:
+        specifier: 4.2.3
+        version: 4.2.3
       hono:
         specifier: 5.0.5
         version: 5.0.5
@@ -62,9 +65,6 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@rolldown/plugin-babel':
         specifier: 0.3.2
@@ -84,6 +84,7 @@ importers:
       effect:
         specifier: 4.2.3
         version: 4.2.3
+    devDependencies:
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -93,24 +94,24 @@ importers:
       '@agent-tables/engine':
         specifier: workspace:*
         version: link:../engine
+      effect:
+        specifier: 4.2.3
+        version: 4.2.3
       react:
         specifier: 19.3.1
         version: 19.3.1
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
 
   packages/server:
     dependencies:
       '@agent-access/client':
-        specifier: file:../../vendor/agent-access-client-0.3.0.tgz
-        version: file:vendor/agent-access-client-0.3.0.tgz
+        specifier: file:../../vendor/agent-access-client-0.5.0.tgz
+        version: file:vendor/agent-access-client-0.5.0.tgz(effect@4.2.3)
       '@agent-kit/database':
-        specifier: file:../../vendor/agent-kit-database-0.1.0.tgz
-        version: file:vendor/agent-kit-database-0.1.0.tgz
+        specifier: file:../../vendor/agent-kit-database-0.2.0.tgz
+        version: file:vendor/agent-kit-database-0.2.0.tgz(effect@4.2.3)
       '@agent-kit/product':
-        specifier: file:../../vendor/agent-kit-product-0.1.0.tgz
-        version: file:vendor/agent-kit-product-0.1.0.tgz
+        specifier: file:../../vendor/agent-kit-product-0.2.0.tgz
+        version: file:vendor/agent-kit-product-0.2.0.tgz(effect@4.2.3)
       '@agent-tables/engine':
         specifier: workspace:*
         version: link:../engine
@@ -123,6 +124,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.6.0
         version: 2.6.0
+      effect:
+        specifier: 4.2.3
+        version: 4.2.3
       hono:
         specifier: 5.0.5
         version: 5.0.5
@@ -132,28 +136,43 @@ importers:
       quickjs-emscripten:
         specifier: 0.32.0
         version: 0.32.0
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@modelcontextprotocol/client':
         specifier: 2.6.0
         version: 2.6.0
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
 packages:
 
-  '@agent-access/client@file:vendor/agent-access-client-0.3.0.tgz':
-    resolution: {integrity: sha512-6XjXEjbD81FsNDtFKkz92wsDPwJPiGt06gP780Nq04aQSawNTZFv3eDr5hZnCiPa+uXY4W8KxIksemjxP8pmSw==, tarball: file:vendor/agent-access-client-0.3.0.tgz}
-    version: 0.3.0
+  '@agent-access/client@file:vendor/agent-access-client-0.5.0.tgz':
+    resolution: {integrity: sha512-W+PSPI2WyjagHgT6mA8oPTQn07EEUB3dQVRs+5LVaFMQvCrSvaFDglY0uA7PD6+wPRnDBEVVaA83qcwrEXqBqA==, tarball: file:vendor/agent-access-client-0.5.0.tgz}
+    version: 0.5.0
+    peerDependencies:
+      effect: 4.2.3
 
-  '@agent-kit/database@file:vendor/agent-kit-database-0.1.0.tgz':
-    resolution: {integrity: sha512-nbCiwYL4/wUT5zGPH00w1WvGPZgsBa+9wf8xEaWObVKL3POn+vdRHqgdX6I8eag3LezlsGpnIy/1FaMQ90GCZA==, tarball: file:vendor/agent-kit-database-0.1.0.tgz}
-    version: 0.1.0
+  '@agent-kit/database@file:vendor/agent-kit-database-0.2.0.tgz':
+    resolution: {integrity: sha512-nQJtFKMYmTe42fWh0qaT38zjPwbQjJfLvd16L7yIjAc5pADlK7S3rojUGG13es+D+4G/mhFyPSM7dqlSzgqicQ==, tarball: file:vendor/agent-kit-database-0.2.0.tgz}
+    version: 0.2.0
     engines: {node: '>=26'}
+    peerDependencies:
+      effect: 4.2.3
+    peerDependenciesMeta:
+      effect:
+        optional: true
 
-  '@agent-kit/product@file:vendor/agent-kit-product-0.1.0.tgz':
-    resolution: {integrity: sha512-mnRGNPwuzedii6IGDYcBWswqmis62+ZObtmwU7PXQnNNGnpwhzD+tFruVyLNtGaFGC+9eXjoL8bXnPRKJMEq8A==, tarball: file:vendor/agent-kit-product-0.1.0.tgz}
-    version: 0.1.0
+  '@agent-kit/product@file:vendor/agent-kit-product-0.2.0.tgz':
+    resolution: {integrity: sha512-Q2Zd6lfKK3rwlzfIPxzICG+xy68YbmlJu4jpfEulR65xAxGhOqYtjPb5Q5fOcvjRWJUSM79KkhiV7YiXZQGing==, tarball: file:vendor/agent-kit-product-0.2.0.tgz}
+    version: 0.2.0
+    peerDependencies:
+      '@effect/platform-node': 4.2.3
+      effect: 4.2.3
+    peerDependenciesMeta:
+      '@effect/platform-node':
+        optional: true
+      effect:
+        optional: true
 
   '@anthropic-ai/sdk@1.25.0':
     resolution: {integrity: sha512-+PBRxK7amKUKyBpP32pyTOZlStogmvBf36RBeBK5osjWmpCupq9Z6FrdN+UiIR6+KdwbCR6196UWH9YOJAiuQQ==}
@@ -1155,17 +1174,23 @@ packages:
 
 snapshots:
 
-  '@agent-access/client@file:vendor/agent-access-client-0.3.0.tgz': {}
+  '@agent-access/client@file:vendor/agent-access-client-0.5.0.tgz(effect@4.2.3)':
+    dependencies:
+      effect: 4.2.3
 
-  '@agent-kit/database@file:vendor/agent-kit-database-0.1.0.tgz':
+  '@agent-kit/database@file:vendor/agent-kit-database-0.2.0.tgz(effect@4.2.3)':
     dependencies:
       '@electric-sql/pglite': 0.6.4
       aws4fetch: 1.0.20
       pg: 8.23.1
+    optionalDependencies:
+      effect: 4.2.3
     transitivePeerDependencies:
       - pg-native
 
-  '@agent-kit/product@file:vendor/agent-kit-product-0.1.0.tgz': {}
+  '@agent-kit/product@file:vendor/agent-kit-product-0.2.0.tgz(effect@4.2.3)':
+    optionalDependencies:
+      effect: 4.2.3
 
   '@anthropic-ai/sdk@1.25.0(zod@4.6.7)':
     dependencies:

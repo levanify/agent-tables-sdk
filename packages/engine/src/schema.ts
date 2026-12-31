@@ -19,6 +19,9 @@ export {
   withDefault,
 } from './shape/fields.ts'
 
+export { type Problem, problemText } from './shape/explain.ts'
+export { inputJsonSchema } from './shape/json-schema.ts'
+
 export type Fields = Schema.Struct.Fields
 /** Text with at most so many characters. An emoji is one character. */
 export const text = (most: number, least = 0) =>
