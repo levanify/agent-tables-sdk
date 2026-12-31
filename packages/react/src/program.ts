@@ -2,6 +2,7 @@ import { useAtom, useAtomValue } from '@effect/atom-react'
 import { Effect, Fiber } from 'effect'
 import * as Atom from 'effect/reactivity/Atom'
 import { useState } from 'react'
+import { doAll } from './do-all.ts'
 
 /** Something to do beside the page. One that is `alone` ends an earlier one of its kind that still runs. */
 interface AnyCommand {
@@ -35,13 +36,13 @@ export function program<Model, Message, Command extends AnyCommand = never>(
     },
     (now, message) => {
       const [model, commands] = update(now.get(part), message)
-      now.setSelf(model)
-      for (const command of commands) {
+      const start = (command: Command) => {
         if (command.alone === true) end(command.do)
         const fiber = Effect.runFork(carryOut(command, (next) => now.set(part, next)))
         running.set(fiber, command.do)
         fiber.addObserver(() => running.delete(fiber))
       }
+      doAll([() => now.setSelf(model), ...commands.map((command) => () => start(command))])
     },
   )
   return part

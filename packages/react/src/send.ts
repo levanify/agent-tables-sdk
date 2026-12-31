@@ -4,7 +4,7 @@ import { Effect, Result, Schema } from 'effect'
 /** Nothing came back. The message is what the browser says about it. */
 export class NoConnection extends Schema.TaggedError<NoConnection, { readonly brand: unique symbol }>()(
   'NoConnection',
-  { message: Schema.String },
+  { message: Schema.String, cause: Schema.Defect() },
 ) {}
 /** Something that a person asked for and that did not happen. The message is for people. */
 export class NotDone extends Schema.TaggedError<NotDone, { readonly brand: unique symbol }>()('NotDone', {
@@ -27,13 +27,13 @@ const textOf = (cause: unknown): string => (cause instanceof Error ? cause.messa
 export const send = Effect.fnUntraced(function* (address: string, about: RequestInit = {}) {
   const response = yield* Effect.tryPromise({
     try: (signal) => fetch(address, { ...about, signal }),
-    catch: (cause) => new NoConnection({ message: textOf(cause) }),
+    catch: (cause) => new NoConnection({ message: textOf(cause), cause }),
   })
   const { ok, status, headers } = response,
     read = yield* Effect.result(
       Effect.tryPromise({
         try: (): Promise<unknown> => response.json(),
-        catch: (cause) => new NoConnection({ message: textOf(cause) }),
+        catch: (cause) => new NoConnection({ message: textOf(cause), cause }),
       }),
     )
   const came: Came = Result.isSuccess(read)
