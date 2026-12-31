@@ -1,3 +1,18 @@
+# Unreleased
+
+Agent Tables is built with Effect now. The tools, the addresses, the pages and the database are the same, and there is
+nothing to do for an upgrade. To go back, start 0.10.0 with the same database.
+
+- **Fixed: an edit could be lost on a bad connection.** The page took one that was saved, but whose answer broke off, for a
+  refused one. Edits that waited were dropped when somebody left a base at that moment. Both are sent again now.
+- **Fixed:** an edit that was saved while an undo ran could not be undone. After one lost request the page went on saying that
+  it was not connected.
+- A form that could not be sent says why.
+- **In your own server**, `@agent-tables/server/effect` is new, for programs with Effect. Everything in
+  `@agent-tables/server` keeps its name and its promises.
+- **In your own program**, `excelIn`, `excelOf` and `excelOfBase` of `@agent-tables/engine` are new: what `readExcel`,
+  `writeExcel` and `writeBaseExcel` do, as effects. What the engine checks input with are schemas of Effect and no longer of Zod.
+
 # 0.10.0
 
 **Back up the database before you upgrade.** 0.9 cannot open what 0.10 writes. To go back, start 0.9 with the old file.
