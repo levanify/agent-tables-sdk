@@ -112,6 +112,9 @@ test('somebody who may not do what they ask is still known in the base after it'
     ['fay', 'POST', '/links', { table: 'People', view: 'All records' }],
     ['gus', 'POST', '/ai', { table: 'People', field: 'Name', records: ['r_ada'] }],
     ['hal', 'PATCH', '/syncs/People', { keeps: true }],
+    ['ida', 'POST', '/syncs', { name: 'Stock', csv: { url: 'https://shop.example/stock.csv' } }],
+    ['jon', 'PATCH', '/links/l_any', { csv: true }],
+    ['kim', 'POST', '/ai/cancel', { table: 'People', field: 'Name' }],
   ] as const) {
     const one = people.person(name, home)
     expect(await known(one.id)).toBeUndefined()
