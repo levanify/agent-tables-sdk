@@ -18,13 +18,9 @@
     "packages/react/src/editor/screens/workflow-steps.tsx": 588,
     "packages/react/src/editor/views/grid.tsx": 733,
     "packages/server/src/access.test.ts": 1103,
-    "packages/server/src/ai.test.ts": 533,
-    "packages/server/src/ai.ts": 556,
     "packages/server/src/automation.test.ts": 578,
     "packages/server/src/bases.ts": 913,
-    "packages/server/src/notify.test.ts": 545,
-    "packages/server/src/syncs.test.ts": 606,
-    "packages/server/src/syncs.ts": 522
+    "packages/server/src/notify.test.ts": 545
   },
   "map": [
     {
