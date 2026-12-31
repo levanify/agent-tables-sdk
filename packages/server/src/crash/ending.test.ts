@@ -71,6 +71,40 @@ test.each(['SIGTERM', 'SIGINT'] as const)('%s ends it at once with code 0, also 
   expect(await base.deal()).toBe(2)
 })
 
+test('a page goes on where it was after the server ended or was killed', async () => {
+  const base = await newBase(page),
+    before = await base.revision(),
+    heard: number[] = []
+  const line = async () =>
+    listenTo(
+      await program.fetch(`${base.path}/live?after=${before}`, {
+        headers: { Cookie: program.cookie, ...(heard.length > 0 && { 'Last-Event-ID': String(heard.at(-1)) }) },
+      }),
+    )
+  for (const end of ['stop', 'kill'] as const) {
+    const one = await line()
+    await base.edit(setDeal(2))
+    await base.edit(setDeal(3))
+    await expect.poll(() => one.revisions().at(-1)).toBe(await base.revision())
+    // Made while nobody tells this page any more: it left before the server did.
+    const missed = await line()
+    await missed.leave()
+    const last = await base.edit(setDeal(4))
+    await program[end]()
+    // The connection ends with the server, and nothing says that the page should give up.
+    await one.ended
+    expect(one.isOver()).toBe(true)
+    expect(one.kinds()).not.toContain('closed')
+    heard.push(...one.revisions())
+    expect(heard.at(-1)).toBeLessThanOrEqual(last.revision)
+    await program.again()
+  }
+  const { revision } = await base.edit(setDeal(5)),
+    end = await line()
+  await expect.poll(() => end.revisions().at(-1)).toBe(revision)
+  expect([...heard, ...end.revisions()]).toEqual(Array.from({ length: revision - before }, (_, at) => before + 1 + at))
+})
+
 test('today a request that waits for somebody else is cut off, and nothing of it is left', async () => {
   const base = await newBase(page),
     revision = await base.revision()

@@ -5,19 +5,22 @@
  */
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'
 import { type AddressInfo, createServer as createSocket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Pretender } from '@agent-access/client/testing'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { afterAll } from 'vitest'
+import { afterAll, vi } from 'vitest'
 import { crew } from '../crew.ts'
 import { openStore, type Settings } from '../index.ts'
 import { closing, newStore, serve, TestClock } from '../test-server.ts'
 
 export { closing }
+
+// A program makes its database and starts again many times here, which takes a busy computer long.
+vi.setConfig({ hookTimeout: 180_000, testTimeout: 180_000 })
 /** For what all tests of a file use: it gives that and what ends it, where a test would end it after itself. */
 export async function forAll<T>(start: () => Promise<T>): Promise<readonly [T, () => Promise<void>]> {
   const started = await start(),
@@ -128,23 +131,15 @@ const ahead = (milliseconds: number) =>
     construct: (of, given, made) => Reflect.construct(of, given.length === 0 ? [Real.now()] : given, made),
   })`)}`
 
-let empty: Promise<string> | undefined
-const folders: string[] = []
-afterAll(() => {
-  for (const folder of folders) rmSync(folder, { recursive: true, force: true })
-})
-const newFolder = () => {
-  const folder = mkdtempSync(join(tmpdir(), 'agent-tables-crash-'))
-  folders.push(folder)
-  return folder
+const folders = new Set<string>(),
+  children = new Set<ReturnType<typeof spawn>>()
+/** Leaves nothing behind, also where a test was given up while a program was starting. */
+const tidy = () => {
+  for (const child of children) child.kill('SIGKILL')
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
 }
-/** Making an empty database takes seconds, so each file of tests makes one and copies it. */
-async function emptyFolder(): Promise<string> {
-  const folder = newFolder(),
-    database = await openStore({ url: join(folder, 'tables.db') })
-  await database.close()
-  return folder
-}
+afterAll(tidy)
+process.once('exit', tidy)
 
 /** The app as a program of its own, on one folder and one address. Everything it had in memory ends with it. */
 export class Program {
@@ -164,10 +159,10 @@ export class Program {
     this.#settings = settings
     this.origin = `http://localhost:${port}`
   }
+  /** Making an empty database takes a second or more, so a file of tests shares one program. */
   static async start(settings: Readonly<Record<string, string>> = {}): Promise<Program> {
-    empty ??= emptyFolder()
-    const folder = newFolder()
-    cpSync(await empty, folder, { recursive: true })
+    const folder = mkdtempSync(join(tmpdir(), 'agent-tables-crash-'))
+    folders.add(folder)
     const program = new Program(folder, await freePort(), settings)
     closing.push(() => program.kill())
     await program.again()
@@ -198,6 +193,7 @@ export class Program {
       },
     )
     this.#child = child
+    children.add(child)
     this.#ended = once(child, 'exit').then(([code, signal]) => ({ code, signal }))
     const isUp = new Promise<void>((up) => {
       for (const stream of [child.stdout, child.stderr])

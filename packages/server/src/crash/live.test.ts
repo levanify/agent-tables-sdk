@@ -1,6 +1,6 @@
 /** The line on which an open page hears what others do: every change once and in order, also after it was cut. */
 import { expect, test } from 'vitest'
-import { addPerson, company, listenTo, newBase, Program, sent, setDeal } from './support.ts'
+import { addPerson, company, listenTo, newBase, sent, setDeal } from './support.ts'
 
 async function studio(settings: Parameters<typeof company>[0] = {}) {
   const here = await company(settings),
@@ -151,39 +151,4 @@ test('signing out ends all lines of that browser', async () => {
     expect(heard.at(-1)?.data).toEqual({ kind: 'closed', why: 'signed_out' })
   }
   expect(ben.isOver()).toBe(false)
-})
-
-test('a page goes on where it was after the server ended or was killed', async () => {
-  const program = await Program.start(),
-    base = await newBase(program.page.bind(program)),
-    before = await base.revision(),
-    heard: number[] = []
-  const line = async () =>
-    listenTo(
-      await program.fetch(`${base.path}/live?after=${before}`, {
-        headers: { Cookie: program.cookie, ...(heard.length > 0 && { 'Last-Event-ID': String(heard.at(-1)) }) },
-      }),
-    )
-  for (const end of ['stop', 'kill'] as const) {
-    const one = await line()
-    await base.edit(setDeal(2))
-    await base.edit(setDeal(3))
-    await expect.poll(() => one.revisions().at(-1)).toBe(await base.revision())
-    // Made while nobody tells this page any more: it left before the server did.
-    const missed = await line()
-    await missed.leave()
-    const last = await base.edit(setDeal(4))
-    await program[end]()
-    // The connection ends with the server, and nothing says that the page should give up.
-    await one.ended
-    expect(one.isOver()).toBe(true)
-    expect(one.kinds()).not.toContain('closed')
-    heard.push(...one.revisions())
-    expect(heard.at(-1)).toBeLessThanOrEqual(last.revision)
-    await program.again()
-  }
-  const { revision } = await base.edit(setDeal(5)),
-    end = await line()
-  await expect.poll(() => end.revisions().at(-1)).toBe(revision)
-  expect([...heard, ...end.revisions()]).toEqual(upTo(before + 1, revision))
 })
