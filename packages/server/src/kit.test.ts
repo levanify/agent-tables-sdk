@@ -1,19 +1,23 @@
 import { fileURLToPath } from 'node:url'
 import { checkContract } from '@agent-kit/product/check'
 import { inputJsonSchema, stored, withDefault } from '@agent-tables/engine/schema'
-import { Schema } from 'effect'
+import { Context, Effect, Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { actions } from './actions.ts'
-import type { Parts } from './http.ts'
-import type { Agent } from './people.ts'
+import { Agent } from './actions/action.ts'
+import { actions } from './actions/index.ts'
 import { stockroom } from './stock.ts'
 
-const offered = actions.filter(({ kit }) => kit !== undefined)
+const offered = actions.filter(({ kit }) => kit !== false)
 
 const listEdits = (input: object) => {
   const list = actions.find(({ name }) => name === 'list_edits')
   if (list === undefined) throw new Error('No list_edits')
-  return list.run({} as Parts, { mayEdit: true } as Agent, input)
+  const agent = Context.make(Agent, { mayEdit: true } as Agent['Service'])
+  const said = Effect.match(list.run(input), {
+    onSuccess: ({ data }) => data,
+    onFailure: (error) => ('code' in error ? { refused: error.code } : error),
+  })
+  return Effect.runPromise(Effect.provideContext(said, agent as Context.Context<never>))
 }
 
 test('what Agent Kit offers sends nobody to a tool that it leaves out', async () => {
@@ -21,11 +25,11 @@ test('what Agent Kit offers sends nobody to a tool that it leaves out', async ()
     await listEdits({}),
   )
   const texts = [
-    ...offered.map(({ says, input }) => says + JSON.stringify(inputJsonSchema(input))),
+    ...offered.map(({ description, input }) => description + JSON.stringify(inputJsonSchema(input))),
     ...(await Promise.all(edits.map(async ({ edit }) => JSON.stringify(await listEdits({ names: [edit] }))))),
   ]
   const missing = actions.filter(
-    ({ name, kit }) => kit === undefined && texts.some((text) => new RegExp(`\\b${name}\\b`).test(text)),
+    ({ name, kit }) => kit === false && texts.some((text) => new RegExp(`\\b${name}\\b`).test(text)),
   )
   expect(missing.map(({ name }) => name).toSorted()).toEqual([
     // For comments with files, AI fields and workflows, which are set up in Agent Tables itself.

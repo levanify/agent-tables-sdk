@@ -16,7 +16,7 @@ import {
 import { inputJsonSchema, stored } from '@agent-tables/engine/schema'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { expect, test } from 'vitest'
-import { actions } from './actions.ts'
+import { actions } from './actions/index.ts'
 import { crew } from './crew.ts'
 import type { createTables } from './index.ts'
 import { closing, serve, TestClock } from './test-server.ts'
@@ -565,7 +565,9 @@ test('no action gives somebody anything that is hidden from them, whatever they 
   const key1 = await key(ben),
     call = await agent(app, key1)
   // What reads goes first, before anything is changed.
-  for (const { name, input, reads, method, path } of actions.toSorted((a, b) => Number(b.reads) - Number(a.reads))) {
+  const reads = ({ scope }: { readonly scope: string }) => Number(scope === 'read')
+  for (const action of actions.toSorted((a, b) => reads(b) - reads(a))) {
+    const { name, input, scope, method, path = '' } = action
     if (name === 'import_base' || name === 'create_base') continue
     const { properties = {}, required = [] } = inputJsonSchema(input) as { properties?: object; required?: string[] }
     const known = Object.keys(properties).filter((part) => part !== 'changeId' && parts[part] !== undefined)
@@ -589,7 +591,7 @@ test('no action gives somebody anything that is hidden from them, whatever they 
       if (!answer.includes('"isError":true')) worked++
       expect(leakIn(withoutAsked(answer, given)), `${name} ${JSON.stringify(given)}`).toBe('nothing')
       expect(answer.replaceAll('zebra file', '')).toBe(answer)
-      if (!reads) continue
+      if (scope !== 'read') continue
       // The same for programs.
       const query = new URLSearchParams(
         Object.entries(given).map(([part, value]) => [part, typeof value === 'string' ? value : JSON.stringify(value)]),

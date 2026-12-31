@@ -2,23 +2,27 @@ import type { People } from '@agent-access/client'
 import { layerFrom } from '@agent-access/client/effect'
 import type { Bucket, Database } from '@agent-kit/database'
 import { Database as DatabaseLayer } from '@agent-kit/database/effect'
-import { Layer, ManagedRuntime } from 'effect'
+import { Stopping, webHandler } from '@agent-kit/product/effect'
+import { Deferred, Exit, Layer, ManagedRuntime } from 'effect'
+import { Site } from './actions/site.ts'
 import { AiFields } from './ai.ts'
 import type { Ai } from './asks.ts'
 import { Automation } from './automation.ts'
 import { type Clock, realClock, timeBy } from './clock.ts'
+import { tablesApp } from './edge/app.ts'
 import type { FileLimits } from './files.ts'
 import { Forms } from './forms.ts'
 import { Going } from './going.ts'
-import { createApp } from './http.ts'
 import { Inbox } from './inbox.ts'
 import { Rooms } from './live.ts'
 import type { Mail } from './mail.ts'
-import type { MapTiles } from './maps.ts'
+import { aiFieldsFrom, automationFrom, formsFrom, inboxFrom, roomsFrom, syncsFrom, viewLinksFrom } from './moving.ts'
 import { oldCore } from './old-core.ts'
+import type { MapTiles } from './rules/maps.ts'
 import { newToken } from './rules/tokens.ts'
 import { coreLayer } from './services/core.ts'
 import { Going as GoingOn } from './services/going.ts'
+import { plainLog } from './services/log.ts'
 import { Time } from './services/time.ts'
 import { Syncs } from './syncs.ts'
 import { ViewLinks } from './view-links.ts'
@@ -26,9 +30,9 @@ import { ViewLinks } from './view-links.ts'
 export { type Bucket, bucketFrom } from '@agent-kit/database'
 export type { Ai, Answer, Ask } from './asks.ts'
 export { type ClaudeSettings, claude, usualModel } from './claude.ts'
-export { mayBeFramed } from './framing.ts'
 export { type Mail, smtpMail } from './mail.ts'
-export { type MapTiles, pagePolicy, readMaps } from './maps.ts'
+export { mayBeFramed } from './rules/framing.ts'
+export { type MapTiles, pagePolicy, readMaps } from './rules/maps.ts'
 export { openStore, type StoreSettings } from './store.ts'
 
 export interface Settings {
@@ -77,9 +81,52 @@ export const peopleOf = (origin: string) =>
   }) as const
 /** How long what is going on may take when the server stops, in milliseconds. */
 const longestEnd = 10_000
+/** What can be put behind any server that gives a `Request` and takes a `Response`. */
+export interface TablesApp {
+  /** `incoming` is what Node has about the connection. Without it, visitors without an account are one. */
+  readonly fetch: (request: Request, connection?: Connection) => Promise<Response>
+  /** The same with a path, for tests. */
+  readonly request: (path: string | Request, init?: RequestInit) => Promise<Response>
+  /** Every address, for documents. */
+  readonly routes: readonly { readonly method: string; readonly path: string }[]
+}
+interface Connection {
+  readonly incoming?: { readonly socket?: { readonly remoteAddress?: string | undefined } }
+}
 export const createTables = (settings: Settings) => tablesOn(DatabaseLayer.layerFrom(settings.database), settings)
 /** The same with a database of effects beside that of promises. Both are the same one. */
-export function tablesOn(database: Layer.Layer<DatabaseLayer>, settings: Settings) {
+export function tablesOn(
+  database: Layer.Layer<DatabaseLayer>,
+  settings: Settings,
+): { readonly app: TablesApp; readonly close: () => Promise<void> } {
+  const { layer, watch, close } = partsOn(database, settings),
+    origin = new URL(settings.origin).origin,
+    app = tablesApp(origin),
+    stopping = Deferred.makeUnsafe<void>(),
+    runtime = ManagedRuntime.make(Layer.merge(layer, Layer.succeed(Stopping, stopping)))
+  let handler: Promise<(request: Request, peer?: string) => Promise<Response>> | undefined
+  const fetch = (request: Request, connection?: Connection) => {
+    handler ??= runtime.runPromise(webHandler(app))
+    return watch(handler.then((handle) => handle(request, connection?.incoming?.socket?.remoteAddress)))
+  }
+  return {
+    app: {
+      fetch,
+      request: (path, init) =>
+        fetch(path instanceof Request ? path : new Request(new URL(path, 'http://localhost'), init)),
+      routes: [...(app.open ?? []), ...app.routes].flatMap(({ methods, path }) =>
+        path === '/mcp' ? { method: 'ALL', path } : methods.map((method) => ({ method, path })),
+      ),
+    },
+    close: async () => {
+      Deferred.doneUnsafe(stopping, Exit.void)
+      await close()
+      await runtime.dispose()
+    },
+  }
+}
+/** The services of the server, and what ends them. */
+export function partsOn(database: Layer.Layer<DatabaseLayer>, settings: Settings) {
   const {
     database: db,
     bucket,
@@ -103,6 +150,7 @@ export function tablesOn(database: Layer.Layer<DatabaseLayer>, settings: Setting
         Layer.mergeAll(database, layerFrom(people), settings.clock === undefined ? Time.layer : timeBy(settings.clock)),
       ),
       Layer.provideMerge(GoingOn.layer),
+      Layer.provideMerge(plainLog),
     ),
   )
   const { turns, crowd, files, bases } = oldCore(runtime, fileLimits)
@@ -120,24 +168,13 @@ export function tablesOn(database: Layer.Layer<DatabaseLayer>, settings: Setting
       aiPerDay,
       aiCredits,
     )
+  const here = Layer.succeed(Site, { origin: new URL(origin).origin, proxies, maps })
   return {
-    app: createApp({
-      people,
-      crowd,
-      bases,
-      going,
-      rooms,
-      automation,
-      inbox,
-      forms,
-      aiFields,
-      links,
-      syncs,
-      mostInFile: files.limits.file,
-      proxies,
-      maps,
-      origin: new URL(origin).origin,
-    }),
+    layer: Layer.mergeAll(
+      ...[automationFrom(automation), inboxFrom(inbox), formsFrom(forms), viewLinksFrom(links)],
+      ...[syncsFrom(syncs), aiFieldsFrom(aiFields), roomsFrom(rooms), here, plainLog],
+    ).pipe(Layer.provideMerge(Layer.effectContext(runtime.contextEffect))),
+    watch: <T>(work: Promise<T>) => going.watch(work),
     /** Lets what is going on come to an end, closes the database, and waits until Agent Access has heard of it all. */
     close: async (): Promise<void> => {
       rooms.close()

@@ -5,5 +5,5 @@ import { panelPage } from '@agent-kit/product/page'
 export const panel = panelPage(
   'agent-tables',
   'Tables',
-  readFileSync(new URL('../panel/tables.js', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../panel/tables.js', import.meta.url), 'utf8'),
 )

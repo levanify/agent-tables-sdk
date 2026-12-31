@@ -3,9 +3,8 @@
  * the example is then run over MCP and HTTP, as each role, by an agent that only reads, and twice.
  */
 import { beforeAll, describe, expect, test } from 'vitest'
-import type { Action } from './action.ts'
 import { examples } from './action-examples.ts'
-import { actions } from './actions.ts'
+import { actions } from './actions/index.ts'
 import { type Answer, everybody, type Somebody, stockroom } from './stock.ts'
 
 let room: Awaited<ReturnType<typeof stockroom>>
@@ -16,7 +15,7 @@ type Copy = Awaited<ReturnType<typeof room.copy>>
 
 const statusFor = { ok: 200, not_allowed: 403, not_there: 404 }
 /** Calls /v1 as a program does: what is in the path there, and the rest in the query or as JSON. */
-function overHttp({ app }: Copy, token: string, { method, path }: Action, input: Record<string, unknown>) {
+function overHttp({ app }: Copy, token: string, { method, path = '' }: (typeof actions)[number], input: Record<string, unknown>) {
   const rest = new Map(Object.entries(input)),
     filled = path.replace(/:(\w+)/g, (_, field: string) => {
       const value = String(rest.get(field))
@@ -39,7 +38,8 @@ test('every action has an example', () => {
 })
 
 describe.each(actions.filter(({ name }) => name !== 'edit_outcome'))('$name', (action) => {
-  const { name, reads } = action
+  const { name } = action,
+    reads = action.scope === 'read'
   if (name === 'edit_outcome') return
   const { input, gives, least, after, repeats } = examples[name]
 

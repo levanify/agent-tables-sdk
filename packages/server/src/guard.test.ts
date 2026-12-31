@@ -1,9 +1,8 @@
 import type { RawEdit } from '@agent-tables/engine'
-import { Hono } from 'hono'
 import { afterEach, expect, test, vi } from 'vitest'
 import { crew } from './crew.ts'
+import { visitorOf } from './edge/visitors.ts'
 import { serve } from './test-server.ts'
-import { visitorOf } from './visitors.ts'
 
 const origin = 'http://localhost:4500'
 afterEach(() => {
@@ -127,8 +126,8 @@ test('a page hears nothing more once its person has signed out', async () => {
 })
 
 test('a visitor is the same one from every port', async () => {
-  const app = new Hono().get('/', (c) => c.text(visitorOf(c, 1)))
-  const who = async (from: string) => (await app.request('/', { headers: { 'X-Forwarded-For': from } })).text()
+  const who = async (from: string) =>
+    visitorOf({ header: (name) => new Headers({ 'X-Forwarded-For': from }).get(name) ?? undefined, peer: undefined }, 1)
   expect(await who('1.2.3.4:5678')).toBe(await who('1.2.3.4'))
   expect(await who('[2001:db8:1:2::1]:443')).toBe(await who('2001:db8:1:2::9'))
   expect(await who('[2001:db8:1:3::1]:443')).not.toBe(await who('2001:db8:1:2::9'))
