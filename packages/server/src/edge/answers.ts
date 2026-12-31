@@ -1,10 +1,10 @@
 /** What the routes share: reading a request, and writing the answer to it. */
 import type { Respond as OfAccess } from '@agent-access/client/effect'
 import { type Ask, type Refusal, type Respond, type Route, route } from '@agent-kit/product/effect'
-import { explain, loosely, strictly } from '@agent-tables/engine/schema'
-import { Context, Effect, Result, Schema, type SchemaIssue, Stream } from 'effect'
-import { Asked, outward } from '../actions/action.ts'
-import { type Fails, Invalid, refuse, TooLarge } from '../data/refusals.ts'
+import { Context, Effect, Stream } from 'effect'
+import { Asked, type Broken, outward } from '../actions/action.ts'
+import type { Kept } from '../actions/page/asking.ts'
+import { type Fails, TooLarge } from '../data/refusals.ts'
 
 /** A request without its body. Nobody reads one that is not held to a limit, so it comes from `Sent`. */
 export type Question = Omit<Ask, 'text' | 'bytes' | 'json' | 'form'>
@@ -19,33 +19,29 @@ export const usual = 12 * megabyte
 const unkept = { 'Cache-Control': 'no-store' }
 export const json = (data: object | undefined, status = 200, headers: Readonly<Record<string, string>> = {}) =>
   Response.json(data ?? {}, { status, headers: { ...unkept, ...headers } })
-/** The answer to what gives nothing back. */
-export const done = <E, R>(work: Effect.Effect<unknown, E, R>) => Effect.map(work, () => json({}))
 export const bodyOf = ({ code, message }: Pick<Refusal, 'code' | 'message'>) => ({ refused: code, message })
 export const no = (refusal: Refusal, headers?: Readonly<Record<string, string>>) =>
   json(bodyOf(refusal), refusal.status, headers)
 
-export const notJson = new Invalid({ message: 'Send JSON' })
 export const tooLarge = new TooLarge({ message: 'Send less at a time' })
 
 /** Reads the body, and stops where it is larger than `most` bytes. */
 export const held = Effect.fnUntraced(function* (
   { request }: Question,
   most: number,
-  message: string = tooLarge.message,
-): Effect.fn.Return<Sent['Service'], TooLarge> {
-  const refused = new TooLarge({ message })
+  refusal: TooLarge | Broken = tooLarge,
+): Effect.fn.Return<Sent['Service'], TooLarge | Broken> {
   const { body, headers } = request
   if (body === null) return { bytes: new Uint8Array(), text: '' }
   if (!headers.has('Transfer-Encoding') && Number.parseInt(headers.get('Content-Length') ?? '0', 10) > most)
-    return yield* refused
+    return yield* refusal
   const parts: Uint8Array[] = []
   let size = 0
   yield* Stream.fromReadableStream({ evaluate: () => body, onError: (error) => error }).pipe(
     Stream.orDie,
     Stream.runForEach((part: Uint8Array) => {
       size += part.byteLength
-      if (size > most) return Effect.fail(refused)
+      if (size > most) return Effect.fail(refusal)
       parts.push(part)
       return Effect.void
     }),
@@ -64,41 +60,10 @@ export const again = ({ request }: Question, { bytes }: Sent['Service']): Reques
         body: bytes,
       })
 
-/** What somebody sent, or what is wrong with it first. */
-export const checked = <T>(
-  read: Result.Result<T, Schema.SchemaError | SchemaIssue.Issue>,
-): Effect.Effect<T, Invalid> =>
-  Result.isSuccess(read)
-    ? Effect.succeed(read.success)
-    : refuse('invalid', explain(read.failure)[0]?.message ?? 'Check what you sent')
-const inJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
-export const parsed = (text: string): Effect.Effect<unknown, Invalid> => Effect.mapError(inJson(text), () => notJson)
-export const sentJson = Effect.flatMap(Sent, ({ text }) => parsed(text))
-/** Fields that are not known are left out. */
-export const body = <T>(shape: Schema.ConstraintDecoder<T>) =>
-  Effect.flatMap(sentJson, (given) => checked(loosely(shape)(given)))
-/** Fields that are not known are refused. */
-export const exactBody = <T>(shape: Schema.ConstraintDecoder<T>) =>
-  Effect.flatMap(sentJson, (given) => checked(strictly(shape)(given)))
-/** Headers hold no letters beyond ASCII, so the name comes percent-encoded. */
-export function nameSent({ header }: Question): string {
-  const text = header('X-File-Name') ?? ''
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
-}
 /** A named part of the path. Its route is not found without it. */
 export const part = ({ params }: Question, name: string) => params[name] ?? ''
 
-/** Content that a browser may keep, if it asks each time whether it still is the same. */
-export const keepable = <E, R>(
-  { header }: Question,
-  print: string,
-  headers: Readonly<Record<string, string>>,
-  content: Effect.Effect<BodyInit, E, R>,
-) => {
+export const keepable = ({ header }: Question, { print, headers, content }: Kept) => {
   const tagged = { ...headers, ETag: `"${print}"` }
   return header('If-None-Match')?.includes(tagged.ETag) === true
     ? Effect.succeed(new Response(null, { status: 304, headers: tagged }))
