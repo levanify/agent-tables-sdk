@@ -139,7 +139,9 @@ export class Catalog extends Context.Service<
         )
       /** A refusal takes back all of a transaction, and that this person was here has to stay known. */
       const askedBy = (actor: Actor, base: string, work: Effect.Effect<void, Fails>) =>
-        Effect.tapError(work, (error) => (isRefused(error) ? crowd.enter(base, actor.identity) : Effect.void))
+        Effect.tapError(work, (error) =>
+          isRefused(error) ? Effect.asVoid(crowd.enter(base, actor.identity)) : Effect.void,
+        )
       const keepingAnOwner = (base: string, check: Check, work: Effect.Effect<unknown, Fails>) =>
         change(
           base,
