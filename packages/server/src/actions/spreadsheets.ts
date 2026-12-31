@@ -21,7 +21,9 @@ class ExcelBroke extends Schema.TaggedError<ExcelBroke, { readonly brand: unique
   cause: Schema.Defect(),
 }) {}
 const excel = <T>(work: () => Promise<T>) =>
-  Effect.orDie(Effect.tryPromise({ try: work, catch: (cause) => new ExcelBroke({ cause }) }))
+  Effect.tryPromise({ try: work, catch: (cause) => new ExcelBroke({ cause }) }).pipe(
+    Effect.catchTag('ExcelBroke', ({ cause }) => Effect.die(cause)),
+  )
 
 const sheetsOf = Effect.fnUntraced(function* (sent: string, name: string | undefined) {
   const bytes = new Uint8Array(Buffer.from(sent, 'base64')),
