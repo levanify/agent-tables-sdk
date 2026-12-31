@@ -1,15 +1,16 @@
 /** Workflows, what they reach, and programs that hear of changes. */
 import { find, isRefusal } from '@agent-tables/engine'
-import { z } from 'zod'
-import { action, type Result } from '../action.ts'
+import { list, text, withDefault } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
+import { type Answer, action } from '../action.ts'
 import { hookInput } from '../change-hooks.ts'
 import { connectionInput } from '../connections.ts'
 import type { Parts } from '../http.ts'
 import type { Actor } from '../people.ts'
 import { base } from './inputs.ts'
 
-const workflow = z.string().describe('The ID or name of a workflow')
-async function connectionsOf(automation: Parts['automation'], actor: Actor, base: string): Promise<Result> {
+const workflow = Schema.String.annotate({ description: 'The ID or name of a workflow' })
+async function connectionsOf(automation: Parts['automation'], actor: Actor, base: string): Promise<Answer> {
   const kept = await automation.secrets(actor, base)
   return isRefusal(kept) ? kept : { connections: kept.connections }
 }
@@ -26,8 +27,10 @@ export const workflowActions = [
     {
       base,
       workflow,
-      record: z.string().optional().describe('The ID of a record, r_..., unless it runs on a schedule or webhook'),
-      data: z.json().optional().describe('What a webhook would bring'),
+      record: Schema.optional(Schema.String).annotate({
+        description: 'The ID of a record, r_..., unless it runs on a schedule or webhook',
+      }),
+      data: Schema.optional(Schema.Json).annotate({ description: 'What a webhook would bring' }),
     },
     ({ automation }, actor, { base, workflow, record, data }) => automation.tryOut(actor, base, workflow, record, data),
   ),
@@ -39,7 +42,11 @@ export const workflowActions = [
       method: 'POST',
       path: '/bases/:base/workflows/run',
     },
-    { base, workflow, records: z.array(z.string()).max(1_000).default([]).describe('IDs of records, r_...') },
+    {
+      base,
+      workflow,
+      records: list(Schema.String, 1_000).pipe(withDefault([])).annotate({ description: 'IDs of records, r_...' }),
+    },
     ({ automation }, actor, { base, workflow, records }) => automation.press(actor, base, workflow, records),
   ),
   action(
@@ -50,7 +57,7 @@ export const workflowActions = [
       method: 'GET',
       path: '/bases/:base/workflows/runs',
     },
-    { base, workflow: workflow.optional() },
+    { base, workflow: Schema.optional(workflow) },
     async ({ bases, automation }, actor, { base, workflow }) => {
       const now = await bases.open(actor, base),
         runs = await automation.runs(actor, base)
@@ -82,9 +89,9 @@ export const workflowActions = [
     },
     {
       base,
-      host: z.string().max(300).describe('With its port if the address has one, such as hooks.example.com'),
-      name: z.string().max(100).describe('The name of the header'),
-      value: z.string().max(4_000).nullable().describe('Null takes it away'),
+      host: text(300).annotate({ description: 'With its port if the address has one, such as hooks.example.com' }),
+      name: text(100).annotate({ description: 'The name of the header' }),
+      value: Schema.NullOr(text(4_000)).annotate({ description: 'Null takes it away' }),
     },
     async ({ automation }, actor, { base, host, name, value }) => {
       const no = await automation.setSecret(actor, base, host, name, value)
@@ -110,7 +117,7 @@ export const workflowActions = [
       method: 'POST',
       path: '/bases/:base/workflows/connections',
     },
-    { base, ...connectionInput.shape },
+    { base, ...connectionInput.fields },
     async ({ automation }, actor, { base, ...given }) =>
       (await automation.setConnection(actor, base, given)) ?? (await connectionsOf(automation, actor, base)),
   ),
@@ -122,7 +129,7 @@ export const workflowActions = [
       method: 'POST',
       path: '/bases/:base/workflows/connections/remove',
     },
-    { base, name: z.string().describe('From list_connections') },
+    { base, name: Schema.String.annotate({ description: 'From list_connections' }) },
     async ({ automation }, actor, { base, name }) =>
       (await automation.removeConnection(actor, base, name)) ?? (await connectionsOf(automation, actor, base)),
   ),
@@ -156,7 +163,7 @@ export const workflowActions = [
       method: 'POST',
       path: '/bases/:base/change-webhooks/remove',
     },
-    { base, hook: z.string().describe('From list_change_webhooks, l_...') },
+    { base, hook: Schema.String.annotate({ description: 'From list_change_webhooks, l_...' }) },
     async ({ automation }, actor, { base, hook }) => (await automation.removeChangeHook(actor, base, hook)) ?? {},
   ),
 ] as const

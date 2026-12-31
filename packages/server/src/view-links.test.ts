@@ -1,6 +1,7 @@
 import { type Base, fieldsOf } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { describe, expect, test } from 'vitest'
-import { z } from 'zod'
 import { mayBeFramed } from './index.ts'
 import { hour, minute, type Said, type Server, said, setUp } from './share-setup.ts'
 
@@ -66,7 +67,7 @@ describe('a link to a view', () => {
         { 'Content-Type': 'application/json' },
         JSON.stringify({ password }),
       )
-      return { status: response.status, body: said.parse(await response.json()) }
+      return { status: response.status, body: stored(said)(await response.json()) }
     }
     const locked = await visit(server, token)
     expect(locked.text).toBe('{"locked":true}')
@@ -198,7 +199,7 @@ describe('a link to a view', () => {
         { Cookie: signedIn, 'X-File-Name': name, 'Content-Type': 'application/octet-stream' },
         `The content of ${name}`,
       )
-      return z.object({ file: z.looseObject({ id: z.string() }) }).parse(await reply.json()).file
+      return stored(Schema.Struct({ file: keeping({ id: Schema.String }) }))(await reply.json()).file
     }
     const [photo, scan, other] = [await upload('photo.txt'), await upload('scan.txt'), await upload('other.txt')]
     await server.edit(server.sales, {

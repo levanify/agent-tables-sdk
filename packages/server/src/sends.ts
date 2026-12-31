@@ -11,7 +11,8 @@ import {
   type Sending,
   sizeText,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import type { Clock } from './clock.ts'
 import type { Connections } from './connections.ts'
 import type { Going } from './going.ts'
@@ -30,19 +31,24 @@ const mostWaiting = 1_000,
   mostMail = 500,
   mostToRead = 10_000_000
 export const noMail = 'This server has no mail set up. Its owner can do that with SMTP_URL and MAIL_FROM'
-const request = z.object({
-  method: z.string(),
-  url: z.string(),
-  headers: z.record(z.string(), z.string()),
-  body: z.string().optional(),
+const request = Schema.Struct({
+  method: Schema.String,
+  url: Schema.String,
+  headers: Schema.Record(Schema.String, Schema.String),
+  body: Schema.optional(Schema.String),
 })
-const letter = z.object({
-  to: z.union([z.object({ address: z.string() }), z.object({ person: z.string() })]),
-  subject: z.string(),
-  text: z.string(),
+const letter = Schema.Struct({
+  to: Schema.Union([Schema.Struct({ address: Schema.String }), Schema.Struct({ person: Schema.String })]),
+  subject: Schema.String,
+  text: Schema.String,
 })
-const posting = z.object({ app: z.enum(appNames), connection: z.string(), fields: z.record(z.string(), z.string()) })
-const waiting = z.union([request, letter, posting])
+const posting = Schema.Struct({
+  app: Schema.Literals(appNames),
+  connection: Schema.String,
+  fields: Schema.Record(Schema.String, Schema.String),
+})
+const waiting = Schema.Union([request, letter, posting])
+const waitingIn = stored(waiting)
 const isLetter = (one: Sending): one is Letter => 'subject' in one
 /** What the sends are made of and go out with. */
 export interface Means {
@@ -168,7 +174,7 @@ export class Sends {
       tries = Number(row.tries)
     try {
       const { problem, tryAgain = false } = (await this.#isOn(base, String(row.workflow)))
-        ? await this.#deliver(base, id, waiting.parse(JSON.parse(String(row.request))))
+        ? await this.#deliver(base, id, waitingIn(JSON.parse(String(row.request))))
         : { problem: 'The workflow was turned off before this was sent' }
       if (this.#stop.signal.aborted) return
       const wait = tryAgain ? waits[tries] : undefined,
@@ -186,7 +192,7 @@ export class Sends {
     this.#sending.delete(id)
     this.#settled()
   }
-  async #deliver(base: string, id: string, what: z.output<typeof waiting>): Promise<Answer> {
+  async #deliver(base: string, id: string, what: typeof waiting.Type): Promise<Answer> {
     if ('url' in what)
       return post(
         {
@@ -213,7 +219,7 @@ export class Sends {
       wrong,
     )
   }
-  async #mailTo(base: string, { to, subject, text }: z.output<typeof letter>): Promise<Answer> {
+  async #mailTo(base: string, { to, subject, text }: typeof letter.Type): Promise<Answer> {
     if (this.#mail === undefined) return { problem: noMail }
     const address = 'person' in to ? await this.#addressOf(base, to.person) : to.address
     if (address === '') return { problem: 'Nobody here has an email address. Write the address itself' }

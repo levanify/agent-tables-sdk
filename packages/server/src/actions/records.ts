@@ -18,7 +18,8 @@ import {
   summary,
   type Table,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { int, list, text, whole, withDefault, without } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { action } from '../action.ts'
 import type { OpenBase } from '../bases.ts'
 import { ask, base, changeId, record, revision } from './inputs.ts'
@@ -35,21 +36,15 @@ function fieldsNamed(table: Table, names: readonly string[]): readonly Field[] |
 }
 const replacing = {
   ...ask,
-  fields: z
-    .array(z.string())
-    .min(1)
-    .max(200)
-    .optional()
-    .describe('Only these. All text, numbers, dates and choices if left out'),
-  find: z.string().min(1).max(1_000),
-  replace: z.string().max(10_000),
-  matchCase: z.boolean().default(false),
-  whole: z.boolean().default(false).describe('Only cells that hold nothing else'),
+  fields: Schema.optional(list(Schema.String, 200, 1)).annotate({
+    description: 'Only these. All text, numbers, dates and choices if left out',
+  }),
+  find: text(1_000, 1),
+  replace: text(10_000),
+  matchCase: Schema.Boolean.pipe(withDefault(false)),
+  whole: Schema.Boolean.pipe(withDefault(false)).annotate({ description: 'Only cells that hold nothing else' }),
 }
-function wouldReplace(
-  now: OpenBase,
-  { base: _base, fields: names, ...asked }: z.output<z.ZodObject<typeof replacing>>,
-) {
+function wouldReplace(now: OpenBase, { base: _base, fields: names, ...asked }: Schema.Struct.Type<typeof replacing>) {
   const found = findRecords(now.base, asked)
   if (isRefusal(found)) return found
   const { table, rows } = found,
@@ -73,7 +68,11 @@ export const recordActions = [
       method: 'GET',
       path: '/bases/:base/records/:table/:record',
     },
-    { base, table: z.string().min(1), record: z.string().min(1) },
+    {
+      base,
+      table: Schema.String.check(Schema.isMinCodePoints(1)),
+      record: Schema.String.check(Schema.isMinCodePoints(1)),
+    },
     async ({ bases }, actor, { base, table, record }) => {
       const now = await bases.open(actor, base)
       if (isRefusal(now)) return now
@@ -94,11 +93,14 @@ export const recordActions = [
     },
     {
       ...ask,
-      sorts: z.array(sortInput).max(10).optional(),
-      ids: z.array(z.string()).max(1_000).optional(),
-      fields: z.array(z.string()).max(200).optional().describe('Only these fields'),
-      after: z.int().nonnegative().default(0).describe('How many records to skip: "next" of the reply before'),
-      limit: z.int().min(1).max(1_000).default(100),
+      sorts: Schema.optional(list(sortInput, 10)),
+      ids: Schema.optional(list(Schema.String, 1_000)),
+      fields: Schema.optional(list(Schema.String, 200)).annotate({ description: 'Only these fields' }),
+      after: int
+        .check(Schema.isGreaterThanOrEqualTo(0))
+        .pipe(withDefault(0))
+        .annotate({ description: 'How many records to skip: "next" of the reply before' }),
+      limit: whole(1, 1_000).pipe(withDefault(100)),
     },
     async ({ bases }, actor, { base, after, limit, ...asked }) => {
       const now = await bases.open(actor, base)
@@ -118,11 +120,10 @@ export const recordActions = [
     },
     {
       ...ask,
-      by: z.string().optional().describe('The field to split by'),
-      measure: z
-        .strictObject({ how: z.enum(hows).exclude(['list']), field: z.string().optional() })
-        .optional()
-        .describe('Counts if left out'),
+      by: Schema.optional(Schema.String).annotate({ description: 'The field to split by' }),
+      measure: Schema.optional(
+        Schema.Struct({ how: Schema.Literals(without(hows, ['list'])), field: Schema.optional(Schema.String) }),
+      ).annotate({ description: 'Counts if left out' }),
     },
     async ({ bases }, actor, { base, ...asked }) => {
       const now = await bases.open(actor, base)
@@ -142,8 +143,10 @@ export const recordActions = [
       base,
       table: ask.table,
       record,
-      before: revision.optional().describe('Only changes before this revision: "next" of the reply before'),
-      limit: z.int().min(1).max(200).default(50),
+      before: Schema.optional(revision).annotate({
+        description: 'Only changes before this revision: "next" of the reply before',
+      }),
+      limit: whole(1, 200).pipe(withDefault(50)),
     },
     ({ bases }, actor, { base, ...asked }) => bases.recordHistory(actor, base, asked),
   ),
@@ -158,10 +161,13 @@ export const recordActions = [
     },
     {
       ...ask,
-      fields: z.array(z.string()).min(1).max(10),
-      loose: z.boolean().default(false).describe('Leave out case and spaces'),
-      after: z.int().nonnegative().default(0).describe('How many groups to skip: "next" of the reply before'),
-      limit: z.int().min(1).max(500).default(50),
+      fields: list(Schema.String, 10, 1),
+      loose: Schema.Boolean.pipe(withDefault(false)).annotate({ description: 'Leave out case and spaces' }),
+      after: int
+        .check(Schema.isGreaterThanOrEqualTo(0))
+        .pipe(withDefault(0))
+        .annotate({ description: 'How many groups to skip: "next" of the reply before' }),
+      limit: whole(1, 500).pipe(withDefault(50)),
     },
     async ({ bases }, actor, { base, fields: names, loose, after, limit, ...asked }) => {
       const now = await bases.open(actor, base)
@@ -187,7 +193,11 @@ export const recordActions = [
       method: 'GET',
       path: '/bases/:base/replace',
     },
-    { ...replacing, after: z.int().nonnegative().default(0), limit: z.int().min(1).max(1_000).default(100) },
+    {
+      ...replacing,
+      after: int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(withDefault(0)),
+      limit: whole(1, 1_000).pipe(withDefault(100)),
+    },
     async ({ bases }, actor, { after, limit, ...asked }) => {
       const now = await bases.open(actor, asked.base)
       if (isRefusal(now)) return now
@@ -212,7 +222,7 @@ export const recordActions = [
       method: 'POST',
       path: '/bases/:base/replace',
     },
-    { ...replacing, revision: revision.describe('From preview_replace'), changeId },
+    { ...replacing, revision: revision.annotate({ description: 'From preview_replace' }), changeId },
     async ({ bases }, actor, { revision, changeId, ...asked }) => {
       const now = await bases.open(actor, asked.base, 'editor')
       if (isRefusal(now)) return now

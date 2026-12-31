@@ -15,7 +15,8 @@ import {
   type Value,
   valueIn,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { loosely } from '@agent-tables/engine/schema'
+import { Result, Schema } from 'effect'
 
 /** One question to a language model. It gets no tools, and its answer has to fit the JSON Schema. */
 export interface Ask {
@@ -114,12 +115,12 @@ ${JSON.stringify(material, null, 1).replaceAll('<', '\\u003c')}
     shape: { type: 'object', properties: { value: shape }, required: ['value'], additionalProperties: false },
   }
 }
-const answered = z.object({ value: z.json() })
+const answered = Schema.Struct({ value: Schema.Json })
 /** The answer as the field keeps it. Nothing is believed only because a model says it. */
 export function readAnswer(base: Base, field: Field, json: unknown): Value | null | Refusal {
-  const read = answered.safeParse(json)
-  if (!read.success) return refuse('invalid', 'AI gave no value')
-  let value = read.data.value as Json
+  const read = loosely(answered)(json)
+  if (Result.isFailure(read)) return refuse('invalid', 'AI gave no value')
+  let value = read.success.value as Json
   if (typeof value === 'string')
     value = field.kind === 'text' ? value.trim().replaceAll(/\s*\n\s*/g, ' ') : value.trim()
   const fits = valueIn(base, field, value)

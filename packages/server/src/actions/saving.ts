@@ -1,6 +1,6 @@
 /** How an agent saves edits, and what it hears of them. */
 import { type Change, isRefusal, pushesOthers, type RawEdit, unseenStay } from '@agent-tables/engine'
-import type { Result } from '../action.ts'
+import type { Answer } from '../action.ts'
 import type { Parts } from '../http.ts'
 import type { Actor } from '../people.ts'
 import { newId } from '../tokens.ts'
@@ -20,7 +20,7 @@ export async function save(
   changeId = newId(''),
   operation?: { intent: string; fingerprint: string },
   how?: (change: Change) => object,
-): Promise<Result> {
+): Promise<Answer> {
   const change = await bases.edit(actor, base, {
     changeId,
     says,

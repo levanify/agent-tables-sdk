@@ -2,8 +2,9 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Pretender } from '@agent-access/client/testing'
 import type { Base, RawEdit } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { describe, expect, test } from 'vitest'
-import { z } from 'zod'
 import { crew } from './crew.ts'
 import { type Ai, type Answer, type Ask, claude } from './index.ts'
 import { closing, newStore, serve, TestClock } from './test-server.ts'
@@ -11,18 +12,18 @@ import { closing, newStore, serve, TestClock } from './test-server.ts'
 const origin = 'http://localhost:4500',
   second = 1_000,
   minute = 60 * second
-const said = z.looseObject({ message: z.string().optional() })
-const stateShape = z.object({
-  isOn: z.boolean(),
-  usedToday: z.number(),
-  mostADay: z.number(),
-  fields: z.array(
-    z.object({
-      table: z.string(),
-      field: z.string(),
-      waiting: z.array(z.string()),
-      trouble: z.string().optional(),
-      problems: z.array(z.object({ record: z.string(), says: z.string() })),
+const said = keeping({ message: Schema.optional(Schema.String) })
+const stateShape = Schema.Struct({
+  isOn: Schema.Boolean,
+  usedToday: Schema.Finite,
+  mostADay: Schema.Finite,
+  fields: Schema.Array(
+    Schema.Struct({
+      table: Schema.String,
+      field: Schema.String,
+      waiting: Schema.Array(Schema.String),
+      trouble: Schema.optional(Schema.String),
+      problems: Schema.Array(Schema.Struct({ record: Schema.String, says: Schema.String })),
     }),
   ),
 })
@@ -62,7 +63,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true } = {}) {
       headers: { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   const id = String((await send('POST', '/api/bases', { title: 'Help desk' })).body.id),
     path = `/api/bases/${id}`
@@ -113,7 +114,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true } = {}) {
       send('POST', `${path}/ai`, { table: 'Requests', field, records }, who),
     values: async (field = 'f_sum') =>
       Object.values((await base()).tables.t_asks?.records ?? {}).map(({ values }) => values[field]),
-    state: async () => stateShape.parse((await send('GET', `${path}/ai`)).body),
+    state: async () => stored(stateShape)((await send('GET', `${path}/ai`)).body),
     history: async () =>
       (await send('GET', `${path}/history`)).body.changes as { byName: string; via: string; says: string }[],
     live: async () => {
@@ -139,7 +140,7 @@ async function setUp({ aiPerDay = 1_000, hasAi = true } = {}) {
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
-      return { status: response.status, body: said.parse(await response.json()) }
+      return { status: response.status, body: stored(said)(await response.json()) }
     },
   }
 }

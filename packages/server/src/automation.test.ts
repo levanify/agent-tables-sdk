@@ -2,8 +2,9 @@ import { createServer } from 'node:http'
 import { type AddressInfo, createServer as createSocket } from 'node:net'
 import type { Pretender } from '@agent-access/client/testing'
 import type { RawEdit } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { z } from 'zod'
 import { signatureOf } from './change-hooks.ts'
 import { crew } from './crew.ts'
 import { type Mail, smtpMail } from './mail.ts'
@@ -14,8 +15,8 @@ const origin = 'http://localhost:4500',
   minute = 60_000,
   hour = 60 * minute
 /** Until it is so. A busy machine takes its time. */
-const said = z.record(z.string(), z.json())
-type Said = z.output<typeof said>
+const said = Schema.Record(Schema.String, Schema.Json)
+type Said = typeof said.Type
 const base = (steps: readonly object[], parts: object = {}): RawEdit => ({
   edit: 'addWorkflow',
   id: 'w_1',
@@ -45,7 +46,7 @@ async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: read
         : { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   const id = String((await send('POST', '/api/bases', { title: 'Sales' })).body.id),
     path = `/api/bases/${id}`,
@@ -96,10 +97,14 @@ async function setUp({ sendTo = [] as readonly string[], mail }: { sendTo?: read
     attempt: async (who = key) =>
       (await send('POST', `${v1}/workflows/try`, { workflow: 'W', record: 'r_ada' }, who)).body,
     log: async () => {
-      const { tables } = z
-        .looseObject({ tables: z.record(z.string(), z.looseObject({ records: z.record(z.string(), z.any()) })) })
-        .parse((await send('GET', path)).body.base)
-      return Object.values(tables.t_log?.records ?? {}).map(({ values }) => values.f_text as unknown)
+      const { tables } = stored(
+        keeping({
+          tables: Schema.Record(Schema.String, keeping({ records: Schema.Record(Schema.String, Schema.Unknown) })),
+        }),
+      )((await send('GET', path)).body.base)
+      return Object.values(tables.t_log?.records ?? {}).map(
+        (record) => (record as { values: Record<string, unknown> }).values.f_text,
+      )
     },
     agent,
     invite: async (name: string, role: string | null) => {

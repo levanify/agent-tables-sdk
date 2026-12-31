@@ -1,6 +1,7 @@
 /** What the person of an agent is told. */
 import { inboxSettings, inboxText, refuse } from '@agent-tables/engine'
-import { z } from 'zod'
+import { int, list, text, whole, withDefault } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { action } from '../action.ts'
 import { ask, base, record } from './inputs.ts'
 
@@ -14,9 +15,12 @@ export const personActions = [
       path: '/notifications',
     },
     {
-      unread: z.boolean().default(true).describe('Only what the person has not read yet'),
-      after: z.int().nonnegative().default(0).describe('How many to skip: "next" of the reply before'),
-      limit: z.int().min(1).max(200).default(50),
+      unread: Schema.Boolean.pipe(withDefault(true)).annotate({ description: 'Only what the person has not read yet' }),
+      after: int
+        .check(Schema.isGreaterThanOrEqualTo(0))
+        .pipe(withDefault(0))
+        .annotate({ description: 'How many to skip: "next" of the reply before' }),
+      limit: whole(1, 200).pipe(withDefault(50)),
     },
     async ({ inbox, origin }, actor, asked) => {
       const { unread, items, next } = await inbox.list(actor, asked)
@@ -40,8 +44,8 @@ export const personActions = [
       path: '/notifications/read',
     },
     {
-      ids: z.array(z.string().max(100)).min(1).max(1_000).optional().describe('From read_notifications'),
-      all: z.literal(true).optional().describe('Everything, instead of ids'),
+      ids: Schema.optional(list(text(100), 1_000, 1)).annotate({ description: 'From read_notifications' }),
+      all: Schema.optional(Schema.Literal(true)).annotate({ description: 'Everything, instead of ids' }),
     },
     async ({ inbox }, actor, { ids, all }) => {
       if ((ids === undefined) === (all === undefined)) return refuse('invalid', 'Send either ids or "all": true')
@@ -69,8 +73,8 @@ export const personActions = [
       path: '/notifications/settings',
     },
     {
-      off: inboxSettings.shape.off.optional().describe('All the kinds they do not want'),
-      email: z.boolean().optional().describe('Whether they get emails'),
+      off: Schema.optional(inboxSettings.fields.off).annotate({ description: 'All the kinds they do not want' }),
+      email: Schema.optional(Schema.Boolean).annotate({ description: 'Whether they get emails' }),
     },
     async ({ inbox }, actor, { off, email }) => {
       const was = await inbox.settings(actor.person.id)
@@ -86,7 +90,7 @@ export const personActions = [
       method: 'POST',
       path: '/bases/:base/watch',
     },
-    { base, table: ask.table, record, on: z.boolean().default(true) },
+    { base, table: ask.table, record, on: Schema.Boolean.pipe(withDefault(true)) },
     ({ inbox }, actor, { base, ...asked }) => inbox.watch(actor, base, asked),
   ),
 ] as const

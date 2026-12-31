@@ -1,10 +1,12 @@
 import { traceOf } from '@agent-access/client'
 import { isRefusal } from '@agent-tables/engine'
+import { inputJsonSchema, loosely } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { Hono } from 'hono'
-import { z } from 'zod'
 import manifest from '../package.json' with { type: 'json' }
 import { type Action, perform } from './action.ts'
 import { actions } from './actions.ts'
+import { checked } from './answers.ts'
 import type { Env, Parts } from './http.ts'
 import { statusOf } from './refusals.ts'
 
@@ -44,7 +46,9 @@ export function apiFor(parts: Parts): Hono<Env> {
         textFields.has(name) ? text : valueIn(text ?? ''),
       ])
       const given =
-        method === 'GET' ? Object.fromEntries(query) : z.record(z.string(), z.unknown()).parse(await c.req.json())
+        method === 'GET'
+          ? Object.fromEntries(query)
+          : checked(loosely(Schema.Record(Schema.String, Schema.Unknown))(await c.req.json()))
       const asked = { ...given, ...c.req.param() },
         result = await perform(parts, c.get('agent'), action, asked, traceOf(c.req.raw))
       return isRefusal(result)
@@ -56,8 +60,12 @@ export function apiFor(parts: Parts): Hono<Env> {
   return api
 }
 
+interface Printed {
+  readonly properties?: Readonly<Record<string, unknown>>
+  readonly required?: readonly string[]
+}
 function operation({ name, says, method, path, input }: Action) {
-  const schema = z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' }),
+  const schema: Printed = inputJsonSchema(input),
     fields = Object.entries(schema.properties ?? {}),
     inPath = (field: string) => path.split('/').includes(`:${field}`)
   const isSimple = (field: unknown) =>

@@ -8,6 +8,7 @@ import {
   type KnownPerson,
   readChange,
 } from '@agent-tables/engine'
+import { stored } from '@agent-tables/engine/schema'
 import { knownIn } from './crowd.ts'
 import { type Database, mostInPart } from './store.ts'
 
@@ -19,6 +20,7 @@ export interface Held {
 const snapshotEvery = 50
 const openAtOnce = 50
 
+const baseIn = stored(baseShape)
 export const changeIn = (row: Readonly<Record<string, unknown>>): Change => readChange(JSON.parse(String(row.content)))
 
 /**
@@ -62,7 +64,7 @@ export class OpenBases {
     const parts = await sql.all('SELECT revision, bytes FROM snapshots WHERE base = $1 ORDER BY part', [base])
     if (parts[0] === undefined) throw new Error('This base has no snapshot')
     const bytes = Buffer.concat(parts.map(({ bytes }) => bytes as Uint8Array))
-    return { base: baseShape.parse(JSON.parse(bytes.toString())), revision: Number(parts[0].revision) }
+    return { base: baseIn(JSON.parse(bytes.toString())), revision: Number(parts[0].revision) }
   }
   /** Keeps the ones used last, and never an older one instead of a newer one. */
   keep(base: string, held: Held): Held {

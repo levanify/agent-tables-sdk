@@ -25,7 +25,8 @@ import {
   submission,
   tryOut,
 } from '@agent-tables/engine'
-import type { z } from 'zod'
+import { explain, strictly } from '@agent-tables/engine/schema'
+import { Result, type Schema } from 'effect'
 import { isQuiet } from './ai.ts'
 import { Alarm } from './alarm.ts'
 import type { Bases } from './bases.ts'
@@ -234,7 +235,7 @@ export class Automation {
     if (chosen.length === 0 && needsRecord(workflow)) return refuse('invalid', 'Choose at least one record')
     if (chosen.length > mostPressed) return refuse('too_large', `Choose at most ${mostPressed} records`)
     for (const id of chosen) {
-      const row = recordId.safeParse(id).success ? table?.records[id] : undefined
+      const row = Result.isSuccess(strictly(recordId)(id)) ? table?.records[id] : undefined
       if (table === undefined || row === undefined)
         return refuse('not_there', `There is no record ${id} in ${table?.name ?? 'the table of this workflow'}`)
       if (!passesAll(now, table, row, workflow.filter))
@@ -326,8 +327,8 @@ export class Automation {
     return this.#build(actor, base, async (sql) => {
       if (!this.sendTo.includes(host))
         return refuse('invalid', `This server does not send to ${host}. Its owner can allow that with SEND_TO`)
-      const read = headerName.safeParse(name)
-      if (!read.success) return refuse('invalid', `${name}: ${read.error.issues[0]?.message}`)
+      const read = strictly(headerName)(name)
+      if (Result.isFailure(read)) return refuse('invalid', `${name}: ${explain(read.failure)[0]?.message}`)
       if (value !== null && !/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(value))
         return refuse('invalid', 'The value of a header is one line of plain letters, digits and signs')
       if (value !== null && (await this.#sends.secrets(base, sql)).length >= 100)
@@ -359,7 +360,7 @@ export class Automation {
     const { connections, headers } = kept
     return { connections, secretHeaders: headers, sendTo: this.sendTo, canEmail: this.canMail, apps: describeApps() }
   }
-  setConnection(actor: Actor, base: string, given: z.output<typeof connectionInput>): Promise<Refusal | undefined> {
+  setConnection(actor: Actor, base: string, given: typeof connectionInput.Type): Promise<Refusal | undefined> {
     return this.#build(actor, base, (sql) => this.#connections.set(sql, base, given, this.#clock.now()))
   }
   removeConnection(actor: Actor, base: string, name: string): Promise<Refusal | undefined> {
@@ -380,7 +381,7 @@ export class Automation {
       return refuse('not_allowed', 'Only editors can have changes sent to a program')
     return seen.limited ? notAll() : undefined
   }
-  addChangeHook(actor: Actor, base: string, asked: z.output<z.ZodObject<typeof hookInput>>) {
+  addChangeHook(actor: Actor, base: string, asked: Schema.Struct.Type<typeof hookInput>) {
     return this.#bases.alone(base, async ({ sql }) => {
       const open = await this.#bases.open(actor, base, 'editor', sql)
       if (isRefusal(open)) return open

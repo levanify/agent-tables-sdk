@@ -1,21 +1,23 @@
 import type { Sql } from '@agent-kit/database'
 import type { Ran } from '@agent-tables/engine'
-import { z } from 'zod'
+import { int, stored as read } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import type { Clock } from './clock.ts'
 import type { Database } from './store.ts'
 
 const kept = 200
 /** What a step did. The last four are there for one that sends. */
-const noted = z.object({
-  step: z.string(),
-  says: z.string(),
-  waiting: z.int().optional(),
-  sent: z.int().optional(),
-  problem: z.string().optional(),
+const noted = Schema.Struct({
+  step: Schema.String,
+  says: Schema.String,
+  waiting: Schema.optional(int),
+  sent: Schema.optional(int),
+  problem: Schema.optional(Schema.String),
   /** When a send that failed is tried again. */
-  again: z.string().optional(),
+  again: Schema.optional(Schema.String),
 })
-type Noted = z.output<typeof noted>
+type Noted = typeof noted.Type
+const notedIn = read(Schema.Array(noted))
 export interface Run {
   readonly id: string
   readonly workflow: string
@@ -106,5 +108,4 @@ export class Runs {
     })
   }
 }
-const stepsIn = (stored: unknown): readonly Noted[] =>
-  typeof stored === 'string' ? z.array(noted).parse(JSON.parse(stored)) : []
+const stepsIn = (stored: unknown): readonly Noted[] => (typeof stored === 'string' ? notedIn(JSON.parse(stored)) : [])

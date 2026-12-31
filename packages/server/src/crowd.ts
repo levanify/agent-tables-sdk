@@ -1,13 +1,17 @@
 import { AccessError, type Identity, type People, type Principal, roleFrom, type Share } from '@agent-access/client'
 import type { Sql } from '@agent-kit/database'
 import { atLeast, type KnownPerson, type Role, roles } from '@agent-tables/engine'
-import { z } from 'zod'
+import { stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import type { Database } from './store.ts'
 
-const role = z.enum(roles),
-  share = z.object({ principal: z.string(), role }),
-  known = z.object({ person: z.string(), name: z.string(), role: role.nullable() })
-type Known = z.output<typeof known>
+const role = Schema.Literals(roles),
+  share = Schema.Struct({ principal: Schema.String, role }),
+  known = Schema.Struct({ person: Schema.String, name: Schema.String, role: Schema.NullOr(role) })
+type Known = typeof known.Type
+const roleIn = stored(role),
+  knownRows = stored(Schema.Array(known)),
+  shareRows = stored(Schema.Array(share))
 /** What is kept about who can open a base. */
 interface About {
   readonly organization: string | null
@@ -89,7 +93,7 @@ export class Crowd {
        WHERE c.base = $1 AND c.person = ANY($2) AND c.role IS NOT NULL AND b.deleted IS NULL`,
       [base, [...people]],
     )
-    return new Map(rows.map((row) => [String(row.person), role.parse(row.role)]))
+    return new Map(rows.map((row) => [String(row.person), roleIn(row.role)]))
   }
   /** Everybody this base can name: who has it, and who had it once. By name. */
   async people(base: string, sql: Sql = this.#db): Promise<readonly KnownPerson[]> {
@@ -143,7 +147,7 @@ export class Crowd {
     return {
       organization: typeof row?.organization === 'string' ? row.organization : null,
       shares: sharesIn((row?.shares ?? []) as readonly object[]),
-      there: z.array(known).parse(row?.there ?? []),
+      there: knownRows(row?.there ?? []),
     }
   }
   /** Works out everybody's role from what was heard. Most often nothing is different, and nothing is written. */
@@ -212,11 +216,12 @@ export class Crowd {
     await sql.run('UPDATE crowd SET role = NULL WHERE base = $1 AND person = $2', [base, person])
   }
 }
-const sharesIn = (rows: readonly object[]): Share[] => z.array(share).parse(rows) as Share[]
+const sharesIn = (rows: readonly object[]): Share[] => shareRows(rows) as Share[]
 const isNew = (at: number | undefined): boolean => at !== undefined && Date.now() - at < fresh
 /** People as records name them, from rows of the crowd. */
 export const knownIn = (rows: unknown): readonly KnownPerson[] =>
-  z
-    .array(known)
-    .parse(rows ?? [])
-    .map(({ person, name, role }) => ({ id: person, name, ...(role === null ? { gone: true } : {}) }))
+  knownRows(rows ?? []).map(({ person, name, role }) => ({
+    id: person,
+    name,
+    ...(role === null ? { gone: true } : {}),
+  }))

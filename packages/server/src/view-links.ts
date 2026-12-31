@@ -9,7 +9,8 @@ import {
   type Refusal,
   refuse,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { isoDateTime, stored, text } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
 import type { Crowd } from './crowd.ts'
@@ -30,28 +31,32 @@ const mostLinks = 100,
 const tries = { visitor: 10, link: 200 }
 /** What can be set about a link. */
 export const linkSettings = {
-  password: z.string().min(6).max(200).nullable().optional().describe('Visitors need it. Null takes it away'),
-  ends: z.iso.datetime().nullable().optional().describe('When it stops working, such as 2027-01-31T17:00:00Z'),
-  csv: z
-    .boolean()
-    .optional()
-    .describe('Whether visitors may download what they see as CSV. They may not if left out. A chart has none'),
+  password: Schema.optional(Schema.NullOr(text(200, 6))).annotate({
+    description: 'Visitors need it. Null takes it away',
+  }),
+  ends: Schema.optional(Schema.NullOr(isoDateTime)).annotate({
+    description: 'When it stops working, such as 2027-01-31T17:00:00Z',
+  }),
+  csv: Schema.optional(Schema.Boolean).annotate({
+    description: 'Whether visitors may download what they see as CSV. They may not if left out. A chart has none',
+  }),
 }
-type Settings = z.output<z.ZodObject<typeof linkSettings>>
-const row = z.object({
-  id: z.string(),
-  base: z.string(),
-  in_table: z.string(),
-  view: z.string(),
-  print: z.string(),
-  turn: z.number(),
-  person: z.string(),
-  created: z.string(),
-  ends: z.number().nullable(),
-  password: z.string().nullable(),
-  csv: z.boolean(),
+type Settings = Schema.Struct.Type<typeof linkSettings>
+const row = Schema.Struct({
+  id: Schema.String,
+  base: Schema.String,
+  in_table: Schema.String,
+  view: Schema.String,
+  print: Schema.String,
+  turn: Schema.Finite,
+  person: Schema.String,
+  created: Schema.String,
+  ends: Schema.NullOr(Schema.Finite),
+  password: Schema.NullOr(Schema.String),
+  csv: Schema.Boolean,
 })
-type Row = z.output<typeof row>
+type Row = typeof row.Type
+const rowIn = stored(row)
 /** The one view as visitors get it, ready to send. */
 interface Shown {
   readonly from: Base
@@ -110,7 +115,7 @@ export class ViewLinks {
       names = new Map((await this.#bases.people(base)).map(({ id, name }) => [id, name])),
       isPublic = await this.#bases.mayBePublic(base),
       rows = await this.#db.all('SELECT * FROM view_links WHERE base = $1 ORDER BY created, id', [base]),
-      all = rows.map((one) => row.parse(one)),
+      all = rows.map((one) => rowIn(one)),
       shows = await stillShows(
         this.#bases,
         base,
@@ -192,7 +197,7 @@ export class ViewLinks {
       if (no !== undefined) return no
       const found = await sql.one('SELECT * FROM view_links WHERE base = $1 AND id = $2', [base, id])
       if (found === undefined) return refuse('not_there', 'There is no such link')
-      const old = row.parse(found)
+      const old = rowIn(found)
       if (asked.csv === true && may.base.tables[old.in_table]?.views[old.view]?.kind === 'chart') return noCsv()
       const ends = asked.ends === undefined ? old.ends : this.#endsAt(asked.ends),
         turn = asked.newAddress === true ? old.turn + 1 : old.turn
@@ -235,7 +240,7 @@ export class ViewLinks {
   /** What follows is for visitors. They have the token and nothing else. */
   async #find(token: string): Promise<{ readonly link: Row; readonly shown: Shown } | Refusal> {
     const found = await this.#db.one('SELECT * FROM view_links WHERE print = $1', [printOf(token)]),
-      link = found === undefined ? undefined : row.parse(found)
+      link = found === undefined ? undefined : rowIn(found)
     if (link === undefined || (link.ends !== null && link.ends <= this.#clock.now())) return notThere()
     await this.#crowd.load(link.base)
     if (!(await stillShows(this.#bases, link.base, [link.person]))(link.person)) return notThere()

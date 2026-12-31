@@ -1,23 +1,31 @@
 import type { Sql } from '@agent-kit/database'
 import { type AppName, appNames, isRefusal, type Kept, keptIn, type Refusal, refuse } from '@agent-tables/engine'
-import { z } from 'zod'
+import { stored, text, trimmedText } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import type { Database } from './store.ts'
 
 const mostConnections = 50
 /** What somebody gives for a connection. Which parts it needs depends on the service. */
-export const connectionInput = z.strictObject({
-  name: z.string().trim().min(1).max(100).describe('What steps call it, such as "Sales channel"'),
-  app: z.enum(appNames),
-  address: z.string().max(2_000).optional().describe('The webhook URL, or the address of the site'),
-  account: z.string().max(300).optional().describe('jira: the email address of the account'),
-  token: z.string().max(4_000).optional().describe('jira, github, linear, notion: the token or key'),
+export const connectionInput = Schema.Struct({
+  name: trimmedText(100, 1).annotate({ description: 'What steps call it, such as "Sales channel"' }),
+  app: Schema.Literals(appNames),
+  address: Schema.optional(text(2_000)).annotate({ description: 'The webhook URL, or the address of the site' }),
+  account: Schema.optional(text(300)).annotate({ description: 'jira: the email address of the account' }),
+  token: Schema.optional(text(4_000)).annotate({ description: 'jira, github, linear, notion: the token or key' }),
 })
-const kept = z.object({ address: z.string(), account: z.string().optional(), token: z.string().optional() })
+const appIn = stored(Schema.Literals(appNames))
+const kept = Schema.Struct({
+  address: Schema.String,
+  account: Schema.optional(Schema.String),
+  token: Schema.optional(Schema.String),
+})
 
 /**
  * The connections of bases to other services. Their addresses and keys have to be sent, so they are kept as they are,
  * but nobody gets them back: not in a base, its history or a file.
  */
+const keptAs = stored(kept)
+const savedIn = (about: unknown) => keptAs(JSON.parse(String(about)))
 export class Connections {
   readonly #db: Database
   constructor(db: Database) {
@@ -30,7 +38,7 @@ export class Connections {
   async set(
     sql: Sql,
     base: string,
-    { name, app, ...given }: z.output<typeof connectionInput>,
+    { name, app, ...given }: typeof connectionInput.Type,
     now: number,
   ): Promise<Refusal | undefined> {
     const read = keptIn(app, given)
@@ -49,17 +57,15 @@ export class Connections {
   /** For sending only. */
   async find(base: string, name: string): Promise<{ readonly app: AppName; readonly kept: Kept } | undefined> {
     const row = await this.#db.one(`SELECT app, kept FROM connections WHERE ${named}`, [base, name])
-    return row === undefined
-      ? undefined
-      : { app: z.enum(appNames).parse(row.app), kept: kept.parse(JSON.parse(String(row.kept))) }
+    return row === undefined ? undefined : { app: appIn(row.app), kept: savedIn(row.kept) }
   }
   /** Without what is secret. The path of an address can be, so only the host is said. */
   async list(base: string, sql: Sql = this.#db) {
     const rows = await sql.all('SELECT name, app, kept FROM connections WHERE base = $1 ORDER BY lower(name)', [base])
     return rows.map(({ name, app, kept: about }) => ({
       name: String(name),
-      app: z.enum(appNames).parse(app),
-      host: new URL(kept.parse(JSON.parse(String(about))).address).host,
+      app: appIn(app),
+      host: new URL(savedIn(about).address).host,
     }))
   }
 }

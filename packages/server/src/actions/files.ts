@@ -12,7 +12,8 @@ import {
   sizeText,
   threadsOf,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { text, withDefault } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { action } from '../action.ts'
 import { newId } from '../tokens.ts'
 import { placeOf } from '../watches.ts'
@@ -53,13 +54,12 @@ export const fileActions = [
     {
       base,
       table: ask.table,
-      record: z.string().describe('The ID of a record, r_...'),
-      field: z.string().describe('The ID or name of a files field'),
-      name: z.string().min(1).max(300).describe('What the file is called, such as contract.pdf'),
-      content: z
-        .string()
-        .min(1)
-        .describe(`The content as base64, at most ${sizeText(mostForAgents)} of it`),
+      record: Schema.String.annotate({ description: 'The ID of a record, r_...' }),
+      field: Schema.String.annotate({ description: 'The ID or name of a files field' }),
+      name: text(300, 1).annotate({ description: 'What the file is called, such as contract.pdf' }),
+      content: Schema.String.check(Schema.isMinCodePoints(1)).annotate({
+        description: `The content as base64, at most ${sizeText(mostForAgents)} of it`,
+      }),
       changeId,
     },
     async ({ bases }, actor, { base, table: tableName, record, field: fieldName, name, content, changeId }) => {
@@ -104,7 +104,7 @@ export const fileActions = [
       method: 'GET',
       path: '/bases/:base/files/:file',
     },
-    { base, file: z.string().describe('The ID of a file, x_...') },
+    { base, file: Schema.String.annotate({ description: 'The ID of a file, x_...' }) },
     async ({ bases }, actor, { base, file: id }) => {
       const kept = await bases.readFile(actor, base, id)
       if (isRefusal(kept)) return kept
@@ -164,14 +164,15 @@ export const fileActions = [
       base,
       table: ask.table,
       record,
-      comment: z.string().optional().describe('The comment to add it to, c_.... Makes a new one if left out'),
-      text: z.string().max(10_000).default('').describe('What a new comment says. It can be blank'),
-      replyTo: z.string().optional().describe('The comment that a new one answers'),
-      name: z.string().min(1).max(300).describe('What the file is called, such as photo.png'),
-      content: z
-        .string()
-        .min(1)
-        .describe(`The content as base64, at most ${sizeText(mostForAgents)} of it`),
+      comment: Schema.optional(Schema.String).annotate({
+        description: 'The comment to add it to, c_.... Makes a new one if left out',
+      }),
+      text: text(10_000).pipe(withDefault('')).annotate({ description: 'What a new comment says. It can be blank' }),
+      replyTo: Schema.optional(Schema.String).annotate({ description: 'The comment that a new one answers' }),
+      name: text(300, 1).annotate({ description: 'What the file is called, such as photo.png' }),
+      content: Schema.String.check(Schema.isMinCodePoints(1)).annotate({
+        description: `The content as base64, at most ${sizeText(mostForAgents)} of it`,
+      }),
       changeId,
     },
     async ({ bases }, actor, { base, table: tableName, record, comment, text, replyTo, name, content, changeId }) => {

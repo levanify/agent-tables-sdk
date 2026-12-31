@@ -34,6 +34,7 @@ export async function emptyStore(): Promise<{ readonly database: Database; reado
     database: {
       all: (text, values) => counted(db.all(text, values)),
       one: (text, values) => counted(db.one(text, values)),
+      query: (text, values) => counted(db.query(text, values)),
       run: (text, values) => counted(db.run(text, values)),
       transaction: (work, options) => counted(db.transaction(work, options)),
       copy: db.copy,

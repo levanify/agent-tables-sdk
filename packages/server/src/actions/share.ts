@@ -1,5 +1,5 @@
 import { isRefusal } from '@agent-tables/engine'
-import { z } from 'zod'
+import { Schema } from 'effect'
 import { action } from '../action.ts'
 import { formPassword } from '../forms.ts'
 import { syncAsked, syncChanged } from '../sync-input.ts'
@@ -7,7 +7,7 @@ import { linkSettings } from '../view-links.ts'
 import { ask, base } from './inputs.ts'
 
 const { table } = ask,
-  link = z.string().describe('The ID of a link, l_...')
+  link = Schema.String.annotate({ description: 'The ID of a link, l_...' })
 
 /** What outsiders reach, and tables that are filled from elsewhere. */
 export const shareActions = [
@@ -30,7 +30,7 @@ export const shareActions = [
       method: 'POST',
       path: '/bases/:base/links',
     },
-    { base, table, view: z.string().describe('The ID or name of a view'), ...linkSettings },
+    { base, table, view: Schema.String.annotate({ description: 'The ID or name of a view' }), ...linkSettings },
     ({ links }, actor, { base, ...asked }) => links.add(actor, base, asked),
   ),
   action(
@@ -41,7 +41,7 @@ export const shareActions = [
       method: 'POST',
       path: '/bases/:base/links/:link',
     },
-    { base, link, ...linkSettings, newAddress: z.boolean().optional() },
+    { base, link, ...linkSettings, newAddress: Schema.optional(Schema.Boolean) },
     ({ links }, actor, { base, link, ...asked }) => links.change(actor, base, link, asked),
   ),
   action(
@@ -110,7 +110,7 @@ export const shareActions = [
       method: 'POST',
       path: '/bases/:base/forms/password',
     },
-    { base, form: z.string().describe('The ID or name of a form'), password: formPassword },
+    { base, form: Schema.String.annotate({ description: 'The ID or name of a form' }), password: formPassword },
     ({ forms }, actor, { base, form, password }) => forms.setPassword(actor, base, form, password),
   ),
 ] as const

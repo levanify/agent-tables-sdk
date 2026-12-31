@@ -1,10 +1,11 @@
 /** AI fields. */
 import { find, findRecords, isRefusal, refuse } from '@agent-tables/engine'
-import { z } from 'zod'
+import { list, withDefault } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { action } from '../action.ts'
 import { ask, base } from './inputs.ts'
 
-const field = z.string().describe('The ID or name of a field that has "ai"')
+const field = Schema.String.annotate({ description: 'The ID or name of a field that has "ai"' })
 
 export const aiActions = [
   action(
@@ -18,8 +19,10 @@ export const aiActions = [
     {
       ...ask,
       field,
-      records: z.array(z.string()).min(1).max(20_000).optional().describe('Only these, by ID'),
-      all: z.boolean().default(false).describe('Also those that have a value, also where a person wrote it'),
+      records: Schema.optional(list(Schema.String, 20_000, 1)).annotate({ description: 'Only these, by ID' }),
+      all: Schema.Boolean.pipe(withDefault(false)).annotate({
+        description: 'Also those that have a value, also where a person wrote it',
+      }),
     },
     async ({ bases, aiFields }, actor, { base, field: name, records, all, ...asked }) => {
       const now = await bases.open(actor, base, 'editor')
@@ -60,7 +63,7 @@ export const aiActions = [
       base,
       table: ask.table,
       field,
-      records: z.array(z.string()).min(1).max(20_000).optional().describe('Only these, by ID'),
+      records: Schema.optional(list(Schema.String, 20_000, 1)).annotate({ description: 'Only these, by ID' }),
     },
     ({ aiFields }, actor, { base, ...asked }) => aiFields.cancel(actor, base, asked),
   ),

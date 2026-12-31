@@ -10,7 +10,8 @@ import {
   reportKinds,
   reportOf,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { stored, urlOf } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import type { Clock } from './clock.ts'
 import type { Going } from './going.ts'
 import type { Actor } from './people.ts'
@@ -25,14 +26,20 @@ const mostHooks = 10,
   mostWaiting = 1_000,
   atOnce = 16
 export const hookInput = {
-  address: z
-    .url({ protocol: /^https?$/ })
-    .max(2_000)
-    .describe('Where reports are sent, with POST'),
-  table: z.string().optional().describe('The ID or name of a table. All tables without it'),
-  kinds: z.array(z.enum(reportKinds)).min(1).optional().describe('All of them without it'),
+  address: urlOf(/^https?$/)
+    .check(Schema.isMaxCodePoints(2_000))
+    .annotate({ description: 'Where reports are sent, with POST' }),
+  table: Schema.optional(Schema.String).annotate({ description: 'The ID or name of a table. All tables without it' }),
+  kinds: Schema.optional(Schema.Array(Schema.Literals(reportKinds)).check(Schema.isMinLength(1))).annotate({
+    description: 'All of them without it',
+  }),
 }
-const wanted = z.object({ table: z.string().optional(), kinds: z.array(z.enum(reportKinds)) })
+const wanted = Schema.Struct({
+  table: Schema.optional(Schema.String),
+  kinds: Schema.Array(Schema.Literals(reportKinds)),
+})
+
+const wantedIn = stored(wanted)
 
 /**
  * Tells other programs what changed in a base. Each report is signed and tried again like what workflows send. One
@@ -86,7 +93,7 @@ export class ChangeHooks {
   /**
    * In a turn with the base. The caller has checked that all of it is open to the actor. The secret is shown this once.
    */
-  async add(sql: Sql, actor: Actor, id: string, base: Base, asked: z.output<z.ZodObject<typeof hookInput>>) {
+  async add(sql: Sql, actor: Actor, id: string, base: Base, asked: Schema.Struct.Type<typeof hookInput>) {
     const { host, username, password } = new URL(asked.address),
       table = asked.table === undefined ? undefined : find('table', base.tables, asked.table)
     if (isRefusal(table)) return table
@@ -124,7 +131,7 @@ export class ChangeHooks {
       ),
       firstOf = new Map(firsts.map((first) => [String(first.hook), first]))
     return rows.map((row) => {
-      const { table, kinds } = wanted.parse(JSON.parse(String(row.wanted))),
+      const { table, kinds } = wantedIn(JSON.parse(String(row.wanted))),
         first = firstOf.get(String(row.id))
       return {
         hook: String(row.id),
@@ -159,7 +166,7 @@ export class ChangeHooks {
     for (const row of await this.#rows(sql, id)) {
       if (row.stopped !== null) continue
       const hook = String(row.id),
-        { changes, more } = reportOf(before, after, puts, wanted.parse(JSON.parse(String(row.wanted))))
+        { changes, more } = reportOf(before, after, puts, wantedIn(JSON.parse(String(row.wanted))))
       if (changes.length === 0) continue
       if (Number(row.waiting) >= mostWaiting) {
         await stopHook(sql, hook, `More than ${mostWaiting} reports were waiting`)

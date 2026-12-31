@@ -1,7 +1,8 @@
 import type { Pretender } from '@agent-access/client/testing'
 import { type Base, fieldsOf, type RawEdit, recordsOf } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { expect } from 'vitest'
-import { z } from 'zod'
 import { crew } from './crew.ts'
 import type { Ai, MapTiles } from './index.ts'
 import { newStore, serve, TestClock } from './test-server.ts'
@@ -10,8 +11,8 @@ const origin = 'http://localhost:4500'
 export const second = 1_000,
   minute = 60 * second,
   hour = 60 * minute
-export const said = z.looseObject({ message: z.string().optional() })
-export type Said = z.output<typeof said>
+export const said = keeping({ message: Schema.optional(Schema.String) })
+export type Said = typeof said.Type
 
 /** For tests: a server that can be started again on the same file. Ann has a base with people in it. */
 export async function setUp({
@@ -59,7 +60,7 @@ export async function setUp({
       { Cookie: cookieOf(who), 'Content-Type': 'application/json' },
       body === undefined ? undefined : JSON.stringify(body),
     )
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   /** The answer, or a failed test with the reason. */
   const ok = async (method: string, path: string, body?: unknown, who = 'ann'): Promise<Said> => {
@@ -76,7 +77,7 @@ export async function setUp({
   const edit = async (base: string, ...edits: readonly RawEdit[]) => {
     const { status, body } = await change(base, edits)
     if (status !== 200) throw new Error(body.message ?? '')
-    return z.object({ change: z.looseObject({ id: z.string() }) }).parse(body).change.id
+    return stored(Schema.Struct({ change: keeping({ id: Schema.String }) }))(body).change.id
   }
   const read = async (base: string, who = 'ann') =>
     (await ok('GET', `/api/bases/${base}`, undefined, who)) as unknown as { base: Base; revision: number }
@@ -155,7 +156,7 @@ export async function setUp({
           { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body === undefined ? undefined : JSON.stringify(body),
         )
-        return { status: response.status, body: said.parse(await response.json()) }
+        return { status: response.status, body: stored(said)(await response.json()) }
       }
     },
   }

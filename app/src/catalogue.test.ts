@@ -2,10 +2,11 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as engine from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
 import * as react from '@agent-tables/react'
 import * as server from '@agent-tables/server'
+import { Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { z } from 'zod'
 import catalogue from '../../catalogue.json' with { type: 'json' }
 import { stockroom } from '../../packages/server/src/stock.ts'
 import { scripts } from '../package.json' with { type: 'json' }
@@ -16,9 +17,9 @@ const functionsOf = (name: string, parts: object) =>
 test('every tool, address, panel, function and command is in the catalogue', async () => {
   const { copy } = await stockroom(),
     { app, agent, rpc, close } = await copy()
-  const { tools } = z
-    .object({ tools: z.array(z.object({ name: z.string(), _meta: z.looseObject({}).optional() })) })
-    .parse(await rpc(agent, 'tools/list'))
+  const { tools } = stored(
+    Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String, _meta: Schema.optional(keeping({})) })) }),
+  )(await rpc(agent, 'tools/list'))
   const names = (list: typeof tools) => list.map(({ name }) => name).toSorted()
   expect(Object.keys(catalogue.tools).toSorted()).toEqual(names(tools))
   // A panel is called by the tool that opens it.

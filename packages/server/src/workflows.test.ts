@@ -2,25 +2,26 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Pretender } from '@agent-access/client/testing'
 import type { Base, RawEdit } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { expect, test } from 'vitest'
-import { z } from 'zod'
 import { crew } from './crew.ts'
 import { closing, newStore, serve, TestClock } from './test-server.ts'
 
 const origin = 'http://localhost:4500',
   minute = 60_000,
   day = 24 * 60 * minute
-const said = z.looseObject({ message: z.string().optional() })
-const ranShape = z.object({
-  runs: z.array(
-    z.object({
-      id: z.string().nullable(),
-      workflow: z.string(),
-      records: z.number(),
-      problem: z.string().nullable(),
-      took: z.number().nullable(),
-      waiting: z.number(),
-      steps: z.array(z.looseObject({ says: z.string() })),
+const said = keeping({ message: Schema.optional(Schema.String) })
+const ranShape = Schema.Struct({
+  runs: Schema.Array(
+    Schema.Struct({
+      id: Schema.NullOr(Schema.String),
+      workflow: Schema.String,
+      records: Schema.Finite,
+      problem: Schema.NullOr(Schema.String),
+      took: Schema.NullOr(Schema.Finite),
+      waiting: Schema.Finite,
+      steps: Schema.Array(keeping({ says: Schema.String })),
     }),
   ),
 })
@@ -44,7 +45,7 @@ async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly s
       headers: { Cookie: cookieOf(who), Origin: origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   const id = String((await send('POST', '/api/bases', { title: 'Sales' })).body.id),
     path = `/api/bases/${id}`
@@ -84,7 +85,7 @@ async function setUp({ start = '2026-01-05T10:00:00Z', sendTo = [] as readonly s
       const { tables } = (await send('GET', path)).body.base as Base
       return Object.values(tables.t_log?.records ?? {}).map(({ values }) => values.f_text)
     },
-    runs: async () => ranShape.parse((await send('GET', `${path}/runs`)).body).runs,
+    runs: async () => stored(ranShape)((await send('GET', `${path}/runs`)).body).runs,
     invite: async (name: string, role: string) => {
       const them = enter(name)
       expect(await team.share(tables.app, cookieOf('ann'), id, them, role)).toBe(200)
@@ -426,7 +427,7 @@ test('an agent tries a workflow, runs it, reads its runs and sets up a webhook',
       headers: { Authorization: `Bearer ${token}` },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: response.status, body: said.parse(await response.json()) }
+    return { status: response.status, body: stored(said)(await response.json()) }
   }
   await server.edit(
     addWorkflow({ when: 'pressed', steps: [{ kind: 'set', values: { Deal: 7 } }] }),

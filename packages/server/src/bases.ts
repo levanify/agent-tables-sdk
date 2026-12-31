@@ -45,7 +45,8 @@ import {
   wasAt,
   withoutSources,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { list, stored, text } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import type { Crowd } from './crowd.ts'
 import { type Files, hasFile, notAdded } from './files.ts'
 import { changeIn, type Held, OpenBases } from './open-bases.ts'
@@ -81,7 +82,7 @@ interface Said {
   readonly undoes?: string
 }
 /** The places in the trash that somebody wants back. */
-export const trashItems = z.array(z.string().max(200)).min(1).max(1_000)
+export const trashItems = list(text(200), 1_000, 1)
 export interface RecordAsked {
   readonly table: string
   readonly record: string
@@ -123,7 +124,7 @@ export interface Turn {
 
 const sightsAtOnce = 1_000
 const mostRecords = 100_000
-const role = z.enum(roles)
+const roleIn = stored(Schema.Literals(roles))
 const notThere = () => refuse('not_there', 'There is no such base, or you have no access to it')
 const notAll = (what: string) => refuse('not_allowed', `Not all of this base is open to you, so ${what}`)
 export class Bases {
@@ -269,7 +270,7 @@ export class Bases {
       title: String(row.title),
       updated: String(row.updated),
       revision: Number(row.revision),
-      role: role.parse(row.role),
+      role: roleIn(row.role),
     }))
     // Somebody can have a base in more than one way. The best one counts.
     const mine = new Map<string, (typeof all)[number]>()

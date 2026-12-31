@@ -1,6 +1,7 @@
 /** Bases themselves, their history and their trash. */
 import { describeBase, fileOfBase, isRefusal, refuse } from '@agent-tables/engine'
-import { z } from 'zod'
+import { int, trimmedText, whole, withDefault } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { action } from '../action.ts'
 import { trashItems } from '../bases.ts'
 import { newId } from '../tokens.ts'
@@ -17,7 +18,7 @@ export const baseActions = [
       method: 'GET',
       path: '/bases',
     },
-    { text: z.string().trim().min(1).max(200).optional() },
+    { text: Schema.optional(trimmedText(200, 1)) },
     async ({ bases, origin }, actor, { text = '' }) => ({
       bases: (await bases.list(actor))
         .filter(({ title }) => title.toLowerCase().includes(text.toLowerCase()))
@@ -58,7 +59,7 @@ export const baseActions = [
       method: 'POST',
       path: '/bases/:base/duplicate',
     },
-    { base, title: title.describe('The name of the copy') },
+    { base, title: title.annotate({ description: 'The name of the copy' }) },
     async ({ bases, origin }, actor, { base, title }) => {
       const made = await bases.duplicate(actor, base, title)
       return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
@@ -126,7 +127,10 @@ export const baseActions = [
       method: 'POST',
       path: '/bases/import',
     },
-    { file: z.record(z.string(), z.unknown()).describe('"file" of export_base'), title: title.optional() },
+    {
+      file: Schema.Record(Schema.String, Schema.Unknown).annotate({ description: '"file" of export_base' }),
+      title: Schema.optional(title),
+    },
     async ({ bases, origin }, actor, { file, title }) => {
       const made = await bases.createFrom(actor, file, { title })
       return isRefusal(made) ? made : { base: made, revision: 0, address: `${origin}/#${made}` }
@@ -141,7 +145,7 @@ export const baseActions = [
       method: 'POST',
       path: '/bases/:base/undo',
     },
-    { base, change: z.string().describe('The ID of a change, h_...'), changeId },
+    { base, change: Schema.String.annotate({ description: 'The ID of a change, h_...' }), changeId },
     async ({ bases }, actor, { base, change, changeId }) => {
       const undone = await bases.undo(actor, base, {
         undoes: change,
@@ -159,7 +163,7 @@ export const baseActions = [
       method: 'POST',
       path: '/bases/:base/restore',
     },
-    { base, revision: revision.describe('From base_history. What this change did stays'), changeId },
+    { base, revision: revision.annotate({ description: 'From base_history. What this change did stays' }), changeId },
     async ({ bases }, actor, { base, revision, changeId }) => {
       const change = await bases.restore(actor, base, revision, changeId ?? newId(''))
       return isRefusal(change) ? change : { revision: change.revision, change: change.id }
@@ -174,7 +178,7 @@ export const baseActions = [
       method: 'GET',
       path: '/bases/:base/history',
     },
-    { base, before: revision.optional().describe('Only changes before this revision') },
+    { base, before: Schema.optional(revision).annotate({ description: 'Only changes before this revision' }) },
     async ({ bases }, actor, { base, before }) => {
       const changes = await bases.history(actor, base, before)
       return isRefusal(changes) ? changes : { changes }
@@ -188,7 +192,11 @@ export const baseActions = [
       method: 'GET',
       path: '/bases/:base/trash',
     },
-    { base, after: z.int().nonnegative().default(0), limit: z.int().min(1).max(1_000).default(100) },
+    {
+      base,
+      after: int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(withDefault(0)),
+      limit: whole(1, 1_000).pipe(withDefault(100)),
+    },
     ({ bases }, actor, { base, after, limit }) => bases.trash(actor, base, after, limit),
   ),
   action(
@@ -199,7 +207,7 @@ export const baseActions = [
       method: 'POST',
       path: '/bases/:base/trash',
     },
-    { base, items: trashItems.describe('From read_trash'), changeId },
+    { base, items: trashItems.annotate({ description: 'From read_trash' }), changeId },
     async ({ bases }, actor, { base, items, changeId }) => {
       const back = await bases.bringBackFromTrash(actor, base, {
         items,

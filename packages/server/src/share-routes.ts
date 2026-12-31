@@ -1,8 +1,9 @@
 import { isRefusal } from '@agent-tables/engine'
+import { text } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { z } from 'zod'
-import { answer, body } from './answers.ts'
+import { answer, body, exactBody } from './answers.ts'
 import { headersFor } from './files.ts'
 import type { Env, Parts } from './http.ts'
 import { syncAsked, syncChanged } from './sync-input.ts'
@@ -29,7 +30,7 @@ export function visitorRoutes({ links, proxies }: Parts): Hono {
       : c.body(found.text, 200, { ...headers, 'Content-Type': 'application/json' })
   })
   app.post('/:token/open', bodyLimit({ maxSize: 4_096 }), async (c) => {
-    const { password } = z.object({ password: z.string().max(200) }).parse(await c.req.json())
+    const { password } = await body(c, Schema.Struct({ password: text(200) }))
     return answer(c, await links.open(token(c), password, visitorOf(c, proxies)))
   })
   app.get('/:token/csv', async (c) => {
@@ -56,11 +57,11 @@ export function linkRoutes({ links, syncs }: Parts): Hono<Env> {
   const id = (c: Context) => c.req.param('id') ?? ''
   app.get('/links', async (c) => answer(c, await links.list(c.get('actor'), id(c))))
   app.post('/links', async (c) => {
-    const asked = await body(c, z.strictObject({ table: z.string(), view: z.string(), ...linkSettings }))
+    const asked = await exactBody(c, Schema.Struct({ table: Schema.String, view: Schema.String, ...linkSettings }))
     return answer(c, await links.add(c.get('actor'), id(c), asked))
   })
   app.patch('/links/:link', async (c) => {
-    const asked = await body(c, z.strictObject({ ...linkSettings, newAddress: z.boolean().optional() }))
+    const asked = await exactBody(c, Schema.Struct({ ...linkSettings, newAddress: Schema.optional(Schema.Boolean) }))
     return answer(c, await links.change(c.get('actor'), id(c), c.req.param('link'), asked))
   })
   app.delete('/links/:link', async (c) => answer(c, await links.remove(c.get('actor'), id(c), c.req.param('link'))))
@@ -68,12 +69,12 @@ export function linkRoutes({ links, syncs }: Parts): Hono<Env> {
   app.get('/syncs', async (c) => answer(c, await syncs.list(c.get('actor'), id(c))))
   app.get('/syncs/from', async (c) => answer(c, await syncs.choices(c.get('actor'), id(c), c.req.query('base'))))
   app.post('/syncs', async (c) =>
-    answer(c, await syncs.add(c.get('actor'), id(c), await body(c, z.strictObject(syncAsked)))),
+    answer(c, await syncs.add(c.get('actor'), id(c), await exactBody(c, Schema.Struct(syncAsked)))),
   )
   app.patch('/syncs/:table', async (c) =>
     answer(
       c,
-      await syncs.change(c.get('actor'), id(c), c.req.param('table'), await body(c, z.strictObject(syncChanged))),
+      await syncs.change(c.get('actor'), id(c), c.req.param('table'), await exactBody(c, Schema.Struct(syncChanged))),
     ),
   )
   app.post('/syncs/:table/update', async (c) =>

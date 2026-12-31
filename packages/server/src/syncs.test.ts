@@ -1,8 +1,9 @@
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { inOrder, type RawEdit, recordsOf } from '@agent-tables/engine'
+import { keeping, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { describe, expect, test, vi } from 'vitest'
-import { z } from 'zod'
 import { hour, minute, type Said, type Server, said, second, setUp } from './share-setup.ts'
 import { closing } from './test-server.ts'
 
@@ -18,7 +19,7 @@ describe('a synced table', () => {
     return { base, table: String(table) }
   }
   const status = async (server: Server, base: string) =>
-    (z.array(said).parse((await server.ok('GET', `/api/bases/${base}/syncs`)).syncs)[0] ?? {}) as Partial<Said>
+    (stored(Schema.Array(said))((await server.ok('GET', `/api/bases/${base}/syncs`)).syncs)[0] ?? {}) as Partial<Said>
   const deal = (record: string, amount: number): RawEdit => ({
     edit: 'setValues',
     table: 'People',
@@ -150,7 +151,7 @@ describe('a synced table', () => {
     await server.clock.pass(10 * second)
     expect(await rowsOf()).toEqual(['Ada|5'])
     const { syncs } = await server.ok('GET', `/api/bases/${base}/syncs`, undefined, 'ben')
-    expect(z.array(said).parse(syncs)[0]?.problem).toBe('ben no longer sees all of the base this is filled from')
+    expect(stored(Schema.Array(said))(syncs)[0]?.problem).toBe('ben no longer sees all of the base this is filled from')
     const again = await server.send('POST', `/api/bases/${base}/syncs`, { ...asked, name: 'Again' }, 'ben')
     expect(again.status).toBe(403)
     expect(again.body.message).toMatch(/you cannot pass on what is in it/)
@@ -180,7 +181,9 @@ describe('a synced table', () => {
       seen = await server.read(base, 'eve'),
       { syncs } = await server.ok('GET', `${path}/syncs`, undefined, 'eve')
     expect(seen.base.tables[table]?.source).toEqual({ kind: 'view', name: 'elsewhere' })
-    expect(z.array(said).parse(syncs)).toEqual([expect.objectContaining({ table, from: 'elsewhere', problem: null })])
+    expect(stored(Schema.Array(said))(syncs)).toEqual([
+      expect.objectContaining({ table, from: 'elsewhere', problem: null }),
+    ])
     expect(JSON.stringify([seen, syncs])).not.toMatch(/Sales|Big deals|ann"/)
     for (const [method, at, body] of [
       ['POST', `${path}/syncs`, { name: 'X', view: { base: server.sales, table: 'People', view: 'Big deals' } }],
@@ -199,7 +202,7 @@ describe('a synced table', () => {
     await server.send('POST', `${path}/syncs/Deals/update`)
     expect((await status(server, base)).problem).toMatch(/ann can no longer open/)
     const late = await server.ok('GET', `${path}/syncs`, undefined, 'eve')
-    expect(z.array(said).parse(late.syncs)[0]?.problem).toBe('This could not be updated. An owner can see why')
+    expect(stored(Schema.Array(said))(late.syncs)[0]?.problem).toBe('This could not be updated. An owner can see why')
   })
   test('keeps the rule of a field that goes away at the source and comes back', async () => {
     const server = await setUp(),
@@ -593,7 +596,7 @@ describe('a synced table', () => {
       'Content-Type': 'application/octet-stream',
     }
     const sent = await server.raw('POST', `/api/bases/${server.sales}/files`, headers, 'A photo')
-    const { file } = z.object({ file: z.looseObject({ id: z.string() }) }).parse(await sent.json())
+    const { file } = stored(Schema.Struct({ file: keeping({ id: Schema.String }) }))(await sent.json())
     await server.edit(server.sales, {
       edit: 'setValues',
       table: 'People',

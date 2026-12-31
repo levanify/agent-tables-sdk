@@ -15,6 +15,7 @@ import {
   refuse,
   sizeText,
 } from '@agent-tables/engine'
+import { stored } from '@agent-tables/engine/schema'
 import type { Database } from './store.ts'
 import { newId } from './tokens.ts'
 import type { Turns } from './turns.ts'
@@ -33,8 +34,9 @@ interface Kept {
   /** The print of the content. Files with the same content share it. */
   readonly hash: string
 }
+const aboutIn = stored(heldFile)
 const keptIn = (row: Readonly<Record<string, unknown>>): Kept => ({
-  file: heldFile.parse(JSON.parse(String(row.about))),
+  file: aboutIn(JSON.parse(String(row.about))),
   hash: String(row.hash),
 })
 

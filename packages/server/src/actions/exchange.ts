@@ -1,6 +1,7 @@
 /** CSV and Excel, in and out. */
 import { isRefusal, refuse, tableFromCsv } from '@agent-tables/engine'
-import { z } from 'zod'
+import { text, withDefault } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { action } from '../action.ts'
 import { csvOf } from '../csv.ts'
 import { excelOf, planImport, tablesFromExcel } from '../exchange.ts'
@@ -8,7 +9,7 @@ import { newId } from '../tokens.ts'
 import { ask, base, changeId, title } from './inputs.ts'
 import { save } from './saving.ts'
 
-const excel = z.string().min(1).max(11_000_000).describe('An .xlsx file, its bytes in base64')
+const excel = text(11_000_000, 1).annotate({ description: 'An .xlsx file, its bytes in base64' })
 
 export const exchangeActions = [
   action(
@@ -20,7 +21,7 @@ export const exchangeActions = [
       method: 'POST',
       path: '/bases/:base/import',
     },
-    { base, name: title.describe('The name of the new table'), csv: z.string().min(1).max(10_000_000), changeId },
+    { base, name: title.annotate({ description: 'The name of the new table' }), csv: text(10_000_000, 1), changeId },
     async ({ bases }, actor, { base, name, csv, changeId }) => {
       const now = await bases.open(actor, base, 'editor')
       if (isRefusal(now)) return now
@@ -53,7 +54,12 @@ export const exchangeActions = [
       method: 'POST',
       path: '/bases/:base/import-excel',
     },
-    { base, excel, sheet: z.string().optional().describe('Only the sheet with this name'), changeId },
+    {
+      base,
+      excel,
+      sheet: Schema.optional(Schema.String).annotate({ description: 'Only the sheet with this name' }),
+      changeId,
+    },
     async ({ bases }, actor, { base, excel, sheet, changeId }) => {
       const now = await bases.open(actor, base, 'editor')
       if (isRefusal(now)) return now
@@ -74,22 +80,22 @@ export const exchangeActions = [
     {
       base,
       table: ask.table,
-      csv: z.string().min(1).max(10_000_000).optional().describe('Text with headings in the first line'),
-      excel: excel.optional(),
-      sheet: z.string().optional().describe('The sheet to take, if the Excel file has several'),
-      columns: z
-        .record(z.string(), z.string().nullable())
-        .optional()
-        .describe(
+      csv: Schema.optional(text(10_000_000, 1)).annotate({ description: 'Text with headings in the first line' }),
+      excel: Schema.optional(excel),
+      sheet: Schema.optional(Schema.String).annotate({
+        description: 'The sheet to take, if the Excel file has several',
+      }),
+      columns: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))).annotate({
+        description:
           'Headings and the field each goes to. Null leaves one out. The others go to the field of the same name',
-        ),
-      match: z
-        .string()
-        .optional()
-        .describe(
+      }),
+      match: Schema.optional(Schema.String).annotate({
+        description:
           'A field. A row whose value in it is in the table already changes that record, and blanks leave it as it is',
-        ),
-      preview: z.boolean().default(false).describe('Say what would happen, and change nothing'),
+      }),
+      preview: Schema.Boolean.pipe(withDefault(false)).annotate({
+        description: 'Say what would happen, and change nothing',
+      }),
       changeId,
     },
     async ({ bases }, actor, { base, preview, changeId, ...asked }) => {
@@ -120,7 +126,7 @@ export const exchangeActions = [
       method: 'GET',
       path: '/bases/:base/excel',
     },
-    { base, table: ask.table.optional(), view: ask.view },
+    { base, table: Schema.optional(ask.table), view: ask.view },
     async ({ bases }, actor, { base, table, view }) => {
       const now = await bases.open(actor, base)
       if (isRefusal(now)) return now

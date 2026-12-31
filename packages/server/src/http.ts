@@ -10,13 +10,14 @@ import {
   sentUndo,
   sizeText,
 } from '@agent-tables/engine'
+import { int, list, loosely, text, trimmedText } from '@agent-tables/engine/schema'
+import { Schema, SchemaGetter } from 'effect'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
-import { z } from 'zod'
 import type { AiFields } from './ai.ts'
-import { answer, atMost, body, nameSent } from './answers.ts'
+import { answer, atMost, body, checked, exactBody, nameSent, WrongInput } from './answers.ts'
 import { apiFor } from './api.ts'
 import type { Automation } from './automation.ts'
 import { type Bases, trashItems } from './bases.ts'
@@ -61,18 +62,26 @@ export interface Parts {
 /** Requests of agents have an `agent`, and those of a page an `actor`. */
 export type Env = { Variables: { actor: Actor; agent: Agent } }
 
-const title = z.string().trim().min(1).max(200),
-  organization = z.string().max(100).optional()
-const secretHeader = z.object({
-  host: z.string().max(300),
-  name: z.string().max(100),
-  value: z.string().max(4_000).nullable(),
+const title = trimmedText(200, 1),
+  organization = Schema.optional(text(100))
+const { undoes: _undoes, ...rest } = sentUndo.fields
+const secretHeader = Schema.Struct({
+  host: text(300),
+  name: text(100),
+  value: Schema.NullOr(text(4_000)),
 })
-const aiAsked = z.object({ table: z.string(), field: z.string(), records: z.array(z.string()).min(1).max(50_000) })
-const scripts = z.object({
-  scripts: z.array(z.object({ code: z.string().max(20_000), input: z.json() })).max(200),
+const aiAsked = Schema.Struct({ table: Schema.String, field: Schema.String, records: list(Schema.String, 50_000, 1) })
+const scripts = Schema.Struct({
+  scripts: list(Schema.Struct({ code: text(20_000), input: Schema.Json }), 200),
 })
-const revision = z.coerce.number().int().nonnegative()
+/** A revision in a query, a header or a body, where it can be text. */
+const revision = Schema.Unknown.pipe(
+  Schema.decodeTo(int.check(Schema.isGreaterThanOrEqualTo(0)), {
+    decode: SchemaGetter.transform(Number),
+    encode: SchemaGetter.passthrough(),
+  }),
+)
+const revisionIn = (given: unknown) => checked(loosely(revision)(given))
 
 /** Whoever is asked for by a request that only an agent sends. */
 const isForAgents = (path: string) => path === '/mcp' || path.startsWith('/v1/')
@@ -86,8 +95,7 @@ export function createApp(parts: Parts): Hono<Env> {
   const id = (c: Context<Env>) => c.req.param('id') ?? ''
 
   app.onError((error, c) => {
-    if (error instanceof z.ZodError)
-      return c.json({ refused: 'invalid', message: error.issues[0]?.message ?? 'Check what you sent' }, 400)
+    if (error instanceof WrongInput) return c.json({ refused: 'invalid', message: error.message }, 400)
     if (error instanceof SyntaxError) return c.json({ refused: 'invalid', message: 'Send JSON' }, 400)
     if (error instanceof AccessError) return c.json({ refused: error.code, message: error.message }, error.status)
     // The address of a webhook has its secret in it, and so has a shared view.
@@ -196,7 +204,11 @@ export function createApp(parts: Parts): Hono<Env> {
       const text = await c.req.text()
       return answer(
         c,
-        await automation.call(base, workflow, z.json().parse(text.trim() === '' ? {} : JSON.parse(text))),
+        await automation.call(
+          base,
+          workflow,
+          checked(loosely(Schema.Json)(text.trim() === '' ? {} : JSON.parse(text))),
+        ),
       )
     },
   )
@@ -219,10 +231,10 @@ export function createApp(parts: Parts): Hono<Env> {
   app.get('/api/connecting', async (c) => c.json(await people.connecting(c.get('actor').identity)))
 
   app.get('/api/inbox', async (c) =>
-    c.json(await inbox.list(c.get('actor'), { after: revision.parse(c.req.query('after') ?? 0) })),
+    c.json(await inbox.list(c.get('actor'), { after: revisionIn(c.req.query('after') ?? 0) })),
   )
   app.post('/api/inbox/read', async (c) => {
-    const { ids } = await body(c, z.object({ ids: z.array(z.string().max(100)).max(1_000).optional() }))
+    const { ids } = await body(c, Schema.Struct({ ids: Schema.optional(list(text(100), 1_000)) }))
     await inbox.read(c.get('actor').person.id, ids)
     return c.json({})
   })
@@ -238,13 +250,13 @@ export function createApp(parts: Parts): Hono<Env> {
     c.json({ bases: await bases.list(c.get('actor')), deleted: await bases.deleted(c.get('actor')) }),
   )
   app.post('/api/bases', async (c) => {
-    const asked = await body(c, z.object({ title, organization }))
+    const asked = await body(c, Schema.Struct({ title, organization }))
     const made = await bases.create(c.get('actor'), asked.title, { organization: asked.organization })
     return answer(c, isRefusal(made) ? made : { id: made })
   })
   app.post('/api/bases/import', async (c) => {
     const made = await bases.createFrom(c.get('actor'), await c.req.json(), {
-      organization: organization.parse(c.req.query('organization')),
+      organization: checked(loosely(Schema.UndefinedOr(text(100)))(c.req.query('organization'))),
     })
     return answer(c, isRefusal(made) ? made : { id: made })
   })
@@ -260,12 +272,12 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, isRefusal(role) ? role : { people: await bases.people(id(c)) })
   })
   app.patch('/api/bases/:id', async (c) =>
-    answer(c, await bases.rename(c.get('actor'), id(c), (await body(c, z.object({ title }))).title)),
+    answer(c, await bases.rename(c.get('actor'), id(c), (await body(c, Schema.Struct({ title }))).title)),
   )
   app.delete('/api/bases/:id', async (c) => answer(c, await bases.delete(c.get('actor'), id(c))))
   app.post('/api/bases/:id/bring-back', async (c) => answer(c, await bases.bringBack(c.get('actor'), id(c))))
   app.post('/api/bases/:id/duplicate', async (c) => {
-    const made = await bases.duplicate(c.get('actor'), id(c), (await body(c, z.object({ title }))).title)
+    const made = await bases.duplicate(c.get('actor'), id(c), (await body(c, Schema.Struct({ title }))).title)
     return answer(c, isRefusal(made) ? made : { id: made })
   })
 
@@ -300,7 +312,7 @@ export function createApp(parts: Parts): Hono<Env> {
   })
   app.get('/api/bases/:id/history', async (c) => {
     const before = c.req.query('before'),
-      changes = await bases.history(c.get('actor'), id(c), before === undefined ? undefined : revision.parse(before))
+      changes = await bases.history(c.get('actor'), id(c), before === undefined ? undefined : revisionIn(before))
     return answer(c, isRefusal(changes) ? changes : { changes })
   })
   app.get('/api/bases/:id/tables/:table/records/:record/history', async (c) => {
@@ -310,19 +322,19 @@ export function createApp(parts: Parts): Hono<Env> {
       await bases.recordHistory(c.get('actor'), id(c), {
         table: c.req.param('table'),
         record: c.req.param('record'),
-        before: before === undefined ? undefined : revision.parse(before),
+        before: before === undefined ? undefined : revisionIn(before),
       }),
     )
   })
   app.get('/api/bases/:id/trash', async (c) =>
-    answer(c, await bases.trash(c.get('actor'), id(c), revision.parse(c.req.query('after') ?? 0))),
+    answer(c, await bases.trash(c.get('actor'), id(c), revisionIn(c.req.query('after') ?? 0))),
   )
   app.post('/api/bases/:id/trash', async (c) => {
-    const sent = sentUndo.omit({ undoes: true }).extend({ items: trashItems })
+    const sent = Schema.Struct({ ...rest, items: trashItems })
     return answer(c, await bases.bringBackFromTrash(c.get('actor'), id(c), await body(c, sent)))
   })
   app.post('/api/bases/:id/restore', async (c) => {
-    const asked = await body(c, z.object({ revision, changeId: z.string().min(8).max(100) }))
+    const asked = await body(c, Schema.Struct({ revision, changeId: text(100, 8) }))
     const change = await bases.restore(c.get('actor'), id(c), asked.revision, asked.changeId)
     return answer(c, isRefusal(change) ? change : { change })
   })
@@ -331,11 +343,11 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, isRefusal(runs) ? runs : { runs })
   })
   app.post('/api/bases/:id/press', async (c) => {
-    const asked = await body(c, z.object({ workflow: z.string(), records: z.array(z.string()).max(1_000) }))
+    const asked = await body(c, Schema.Struct({ workflow: Schema.String, records: list(Schema.String, 1_000) }))
     return answer(c, await automation.press(c.get('actor'), id(c), asked.workflow, asked.records))
   })
   app.post('/api/bases/:id/watch', async (c) => {
-    const asked = await body(c, z.object({ table: z.string(), record: z.string(), on: z.boolean() }))
+    const asked = await body(c, Schema.Struct({ table: Schema.String, record: Schema.String, on: Schema.Boolean }))
     return answer(c, await inbox.watch(c.get('actor'), id(c), asked))
   })
   app.get('/api/bases/:id/ai', async (c) => answer(c, await aiFields.state(c.get('actor'), id(c))))
@@ -343,10 +355,17 @@ export function createApp(parts: Parts): Hono<Env> {
     answer(c, await aiFields.run(c.get('actor'), id(c), await body(c, aiAsked))),
   )
   app.post('/api/bases/:id/ai/cancel', async (c) =>
-    answer(c, await aiFields.cancel(c.get('actor'), id(c), await body(c, aiAsked.partial({ records: true })))),
+    answer(
+      c,
+      await aiFields.cancel(
+        c.get('actor'),
+        id(c),
+        await body(c, Schema.Struct({ ...aiAsked.fields, records: Schema.optional(aiAsked.fields.records) })),
+      ),
+    ),
   )
   app.post('/api/bases/:id/webhooks', async (c) => {
-    const { workflow } = await body(c, z.object({ workflow: z.string() }))
+    const { workflow } = await body(c, Schema.Struct({ workflow: Schema.String }))
     return answer(c, await automation.makeWebhook(c.get('actor'), id(c), workflow, origin))
   })
   app.get('/api/bases/:id/form-passwords', async (c) => {
@@ -354,7 +373,7 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, isRefusal(locked) ? locked : { forms: locked })
   })
   app.post('/api/bases/:id/form-passwords', async (c) => {
-    const asked = await body(c, z.object({ form: z.string(), password: formPassword }))
+    const asked = await body(c, Schema.Struct({ form: Schema.String, password: formPassword }))
     return answer(c, await forms.setPassword(c.get('actor'), id(c), asked.form, asked.password))
   })
   app.get('/api/bases/:id/secrets', async (c) => answer(c, await automation.secrets(c.get('actor'), id(c))))
@@ -363,10 +382,10 @@ export function createApp(parts: Parts): Hono<Env> {
     return answer(c, await automation.setSecret(c.get('actor'), id(c), asked.host, asked.name, asked.value))
   })
   app.post('/api/bases/:id/connections', async (c) =>
-    answer(c, await automation.setConnection(c.get('actor'), id(c), await body(c, connectionInput))),
+    answer(c, await automation.setConnection(c.get('actor'), id(c), await exactBody(c, connectionInput))),
   )
   app.post('/api/bases/:id/connections/remove', async (c) => {
-    const { name } = await body(c, z.object({ name: z.string() }))
+    const { name } = await body(c, Schema.Struct({ name: Schema.String }))
     return answer(c, await automation.removeConnection(c.get('actor'), id(c), name))
   })
   app.post('/api/bases/:id/scripts', async (c) =>
@@ -374,7 +393,7 @@ export function createApp(parts: Parts): Hono<Env> {
   )
   app.get('/api/bases/:id/change-hooks', async (c) => answer(c, await automation.changeHooks(c.get('actor'), id(c))))
   app.post('/api/bases/:id/change-hooks/remove', async (c) => {
-    const { hook } = await body(c, z.object({ hook: z.string() }))
+    const { hook } = await body(c, Schema.Struct({ hook: Schema.String }))
     return answer(c, await automation.removeChangeHook(c.get('actor'), id(c), hook))
   })
   app.get('/api/bases/:id/tables/:table/csv', async (c) => {
@@ -425,7 +444,7 @@ export function createApp(parts: Parts): Hono<Env> {
         },
       }
     // A browser that connects again says which change it had last.
-    const after = revision.parse(c.req.header('Last-Event-ID') ?? c.req.query('after') ?? 0)
+    const after = revisionIn(c.req.header('Last-Event-ID') ?? c.req.query('after') ?? 0)
     c.header('X-Accel-Buffering', 'no')
     return streamSSE(c, async (stream) => {
       const queue: LiveEvent[] = []

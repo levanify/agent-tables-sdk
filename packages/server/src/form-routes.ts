@@ -1,7 +1,8 @@
 import { isRefusal, sizeText } from '@agent-tables/engine'
+import { text } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { z } from 'zod'
 import { answer, atMost, body, nameSent } from './answers.ts'
 import type { Door } from './forms.ts'
 import type { Parts } from './http.ts'
@@ -22,12 +23,12 @@ export function formRoutes({ forms, proxies }: Parts): Hono {
     return answer(c, isRefusal(open) ? open : { ...open, mostInFile: forms.mostInFile })
   })
   app.post('/:base/:form/pass', little, async (c) => {
-    const { password } = await body(c, z.object({ password: z.string().max(200) })),
+    const { password } = await body(c, Schema.Struct({ password: text(200) })),
       { base, form } = door(c)
     return answer(c, await forms.unlock(base, form, password, visitor(c)))
   })
   app.post('/:base/:form/records', little, async (c) => {
-    const { field, search } = await body(c, z.object({ field: z.string(), search: z.string().max(200) }))
+    const { field, search } = await body(c, Schema.Struct({ field: Schema.String, search: text(200) }))
     return answer(c, await forms.search(door(c), field, search, visitor(c)))
   })
   app.post(
@@ -66,7 +67,7 @@ export function formRoutes({ forms, proxies }: Parts): Hono {
     },
     atMost(2),
     async (c) => {
-      const { answers } = await body(c, z.object({ answers: z.record(z.string(), z.json()) }))
+      const { answers } = await body(c, Schema.Struct({ answers: Schema.Record(Schema.String, Schema.Json) }))
       return answer(c, await forms.submit(door(c), answers))
     },
   )

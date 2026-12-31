@@ -1,15 +1,14 @@
 /** Changing a base, and what edits and formulas there are. */
 import { edits as allEdits, formulaFunctions, patternLimit, refuse } from '@agent-tables/engine'
-import { z } from 'zod'
+import { inputJsonSchema, keeping, list, text, trimmedText } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { action, fingerprint } from '../action.ts'
 import { base, changeId, revision } from './inputs.ts'
 import { save } from './saving.ts'
 
-const operationKey = z
-  .string()
-  .min(1)
-  .max(128)
-  .describe('One intent for this connection and base. Reuse only with identical inputs, including revision.')
+const operationKey = text(128, 1).annotate({
+  description: 'One intent for this connection and base. Reuse only with identical inputs, including revision.',
+})
 
 export const editActions = [
   action(
@@ -23,14 +22,11 @@ export const editActions = [
     },
     {
       base,
-      revision: revision.describe('From read_base, read_records, create_base or your last edit_base'),
-      edits: z
-        .array(z.looseObject({ edit: z.string().max(60) }))
-        .min(1)
-        .max(1_000),
-      says: z.string().trim().min(1).max(300).describe('What you did, in a few words. People see it in the history'),
+      revision: revision.annotate({ description: 'From read_base, read_records, create_base or your last edit_base' }),
+      edits: list(keeping({ edit: text(60) }), 1_000, 1),
+      says: trimmedText(300, 1).annotate({ description: 'What you did, in a few words. People see it in the history' }),
       changeId,
-      operationKey: operationKey.optional(),
+      operationKey: Schema.optional(operationKey),
     },
     ({ bases }, actor, args) => {
       const { base, revision, edits, says, changeId, operationKey } = args
@@ -62,7 +58,7 @@ export const editActions = [
       method: 'GET',
       path: '/edits',
     },
-    { names: z.array(z.string()).max(40).optional() },
+    { names: Schema.optional(list(Schema.String, 40)) },
     (_parts, _actor, { names }) => {
       const unknown = (names ?? []).filter((name) => allEdits.every((edit) => edit.name !== name))
       if (unknown.length > 0 && unknown.length === names?.length)
@@ -74,9 +70,7 @@ export const editActions = [
             edit: edit.name,
             says: edit.says,
             example: { edit: edit.name, ...edit.example },
-            ...(names === undefined
-              ? {}
-              : { input: z.toJSONSchema(edit.input, { io: 'input', unrepresentable: 'any', reused: 'ref' }) }),
+            ...(names === undefined ? {} : { input: inputJsonSchema(edit.input, { reused: 'ref' }) }),
           })),
         ...(unknown.length === 0 ? {} : { unknown }),
       }

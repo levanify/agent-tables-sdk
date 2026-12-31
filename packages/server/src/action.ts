@@ -1,12 +1,13 @@
 import type { Done } from '@agent-access/client'
 import type { KitTool } from '@agent-kit/product'
 import { isRefusal, type Refusal, refuse } from '@agent-tables/engine'
-import { z } from 'zod'
+import { type Fields, inputOf, strictly, wrongWith } from '@agent-tables/engine/schema'
+import { Result, type Schema } from 'effect'
 import type { Parts } from './http.ts'
 import { type Agent, mayOnlyRead } from './people.ts'
 import { printOf } from './tokens.ts'
 
-export type Result = object | Refusal
+export type Answer = object | Refusal
 /** What Agent Kit needs to know beyond the rest of an action. */
 export type ForKit = Pick<KitTool, 'reference' | 'actionVersion'> & {
   /** On the action that lists what somebody worked on last. It names the input that takes words to look for. */
@@ -24,9 +25,9 @@ export interface Action<Name extends string = string> {
   readonly kit?: ForKit
   /** Its result `opens` the panel beside a chat, or `only` that panel calls it and no agent. */
   readonly panel?: 'opens' | 'only'
-  readonly input: z.ZodObject
+  readonly input: Schema.Top
   /** Checks the input first. `perform` calls it. */
-  readonly run: (parts: Parts, agent: Agent, given: unknown) => Result | Promise<Result>
+  readonly run: (parts: Parts, agent: Agent, given: unknown) => Answer | Promise<Answer>
 }
 const sorted = (_: string, value: unknown) =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -41,19 +42,20 @@ function ownId<Asked extends object>(name: string, asked: Asked): Asked {
   return { ...asked, changeId: printOf(JSON.stringify([name, wish], sorted)) }
 }
 export const fingerprint = (input: object) => printOf(JSON.stringify(input, sorted))
-export function action<const Name extends string, Shape extends z.ZodRawShape>(
+export function action<const Name extends string, Shape extends Fields>(
   about: Omit<Action<Name>, 'input' | 'run'>,
   shape: Shape,
-  run: (parts: Parts, agent: Agent, input: z.output<z.ZodObject<Shape, z.core.$strict>>) => Result | Promise<Result>,
+  run: (parts: Parts, agent: Agent, input: Schema.Struct.Type<Shape>) => Answer | Promise<Answer>,
 ): Action<Name> {
-  const input = z.strictObject(shape)
+  const input = inputOf(shape),
+    readIn = strictly(input)
   return {
     ...about,
     input,
     run: async (parts, agent, given) => {
-      const read = input.safeParse(given)
-      if (!read.success) return refuse('invalid', z.prettifyError(read.error))
-      const asked = read.data,
+      const read = readIn(given)
+      if (Result.isFailure(read)) return refuse('invalid', wrongWith(read.failure))
+      const asked = read.success,
         // An import that only says what it would do changes nothing.
         isLook = about.reads || ('preview' in asked && asked.preview === true)
       if (!isLook && !agent.mayEdit) return refuse('not_allowed', mayOnlyRead)
@@ -87,9 +89,9 @@ export async function perform(
   { name, run, reads, panel }: Action,
   given: unknown,
   trace: string | null,
-): Promise<Result> {
+): Promise<Answer> {
   const began = performance.now()
-  const report = (outcome: Done['outcome'], result?: Result) => {
+  const report = (outcome: Done['outcome'], result?: Answer) => {
     if (reads && panel === 'only') return
     parts.people.record(agent.identity, {
       ...{ action: name, outcome, trace, item: baseIn(given, result) },

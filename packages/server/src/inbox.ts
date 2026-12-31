@@ -18,7 +18,8 @@ import {
   type Refusal,
   refuse,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { Alarm } from './alarm.ts'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
@@ -44,21 +45,24 @@ const mostMails = 3
 const mostKept = 500
 const mostInMail = 50
 
-const texts = z.array(z.string())
-const kept = z.object({
-  id: z.string(),
-  base: z.string(),
+const texts = Schema.fromJsonString(Schema.Array(Schema.String))
+const kept = Schema.Struct({
+  id: Schema.String,
+  base: Schema.String,
   kind: inboxKind,
-  tbl: z.string(),
-  record: z.string(),
-  comment: z.string().nullable(),
-  who: z.string().transform((text) => texts.parse(JSON.parse(text))),
-  fields: z.string().transform((text) => texts.parse(JSON.parse(text))),
-  more: z.number(),
-  at: z.number(),
-  read: z.boolean(),
+  tbl: Schema.String,
+  record: Schema.String,
+  comment: Schema.NullOr(Schema.String),
+  who: texts,
+  fields: texts,
+  more: Schema.Finite,
+  at: Schema.Finite,
+  read: Schema.Boolean,
 })
-type Kept = z.output<typeof kept>
+type Kept = typeof kept.Type
+const keptIn = stored(kept),
+  namesIn = stored(Schema.Struct({ who: texts, fields: texts })),
+  kindsIn = stored(Schema.fromJsonString(Schema.Array(inboxKind)))
 interface Shown {
   readonly now: Base
   readonly title: string
@@ -198,7 +202,7 @@ export class Inbox {
             [person, base, kind, table, record, now - together],
           )
     if (last !== undefined) {
-      const { who, fields: before } = kept.pick({ who: true, fields: true }).parse(last)
+      const { who, fields: before } = namesIn(last)
       await sql.run('UPDATE notifications SET who = $1, fields = $2, more = $3, at = $4 WHERE id = $5', [
         ...[joined(who, [byName]), joined(before, fields), Math.max(more, Number(last.more)), now, String(last.id)],
       ])
@@ -230,7 +234,7 @@ export class Inbox {
   }
   async #rows(person: string): Promise<readonly Kept[]> {
     const rows = await this.#db.all('SELECT * FROM notifications WHERE person = $1 ORDER BY at DESC, nr DESC', [person])
-    return rows.map((row) => kept.parse(row))
+    return rows.map((row) => keptIn(row))
   }
   /** A base as this person sees it now, with what they read instead of the names of hidden forms and workflows. */
   async #shown(actor: Actor, base: string): Promise<Shown | undefined> {
@@ -303,10 +307,7 @@ export class Inbox {
       [...people],
     ])
     const known = new Map(
-      rows.map(({ person, off, email }) => [
-        String(person),
-        { off: z.array(inboxKind).parse(JSON.parse(String(off))), email: email === true },
-      ]),
+      rows.map(({ person, off, email }) => [String(person), { off: kindsIn(off), email: email === true }]),
     )
     return (person) => known.get(person) ?? { off: [], email: true }
   }
@@ -387,7 +388,7 @@ export class Inbox {
   async #send(person: string, sent: readonly Readonly<Record<string, unknown>>[]): Promise<void> {
     const rows = sent
       .toSorted((one, other) => Number(other.at) - Number(one.at) || Number(other.nr) - Number(one.nr))
-      .map((row) => kept.parse(row))
+      .map((row) => keptIn(row))
     try {
       const identity = await this.#people.identity(person)
       if (identity === null || this.#isClosed || !(await this.settings(person)).email) return

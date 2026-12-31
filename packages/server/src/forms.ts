@@ -18,7 +18,7 @@ import {
   refuse,
   sizeText,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { Schema } from 'effect'
 import type { Automation } from './automation.ts'
 import type { Bases } from './bases.ts'
 import type { Clock } from './clock.ts'
@@ -47,12 +47,12 @@ const mostInFile = 10_000_000,
   mostInAnswer = 50_000_000,
   mostInHour = 1.5 * mostInAnswer
 
-export const formPassword = z
-  .string()
-  .min(6, 'Use a password of at least 6 characters')
-  .max(200)
-  .nullable()
-  .describe('Null takes it away')
+export const formPassword = Schema.NullOr(
+  Schema.String.check(
+    Schema.isMinCodePoints(6, { message: 'Use a password of at least 6 characters' }),
+    Schema.isMaxCodePoints(200),
+  ),
+).annotate({ description: 'Null takes it away' })
 /** A form at its address, as somebody without an account reaches it. */
 export interface Door {
   readonly base: string

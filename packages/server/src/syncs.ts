@@ -16,7 +16,8 @@ import {
   type Source,
   tableFrom,
 } from '@agent-tables/engine'
-import { z } from 'zod'
+import { byTag, stored } from '@agent-tables/engine/schema'
+import { Schema } from 'effect'
 import { isQuiet } from './ai.ts'
 import { Alarm } from './alarm.ts'
 import type { Author, Bases } from './bases.ts'
@@ -44,25 +45,27 @@ const settles = 2_000,
   mostAsks = 30,
   /** How often one sync may set itself off again through others. */
   mostRounds = 3
-const origin = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('view'), base: z.string(), table: z.string(), view: z.string() }),
-  z.object({ kind: z.literal('csv'), url: z.string(), match: z.string().optional(), minutes }),
+const origin = byTag('kind', [
+  Schema.Struct({ kind: Schema.Literal('view'), base: Schema.String, table: Schema.String, view: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal('csv'), url: Schema.String, match: Schema.optional(Schema.String), minutes }),
 ])
-type Origin = z.output<typeof origin>
-type Asked = z.output<z.ZodObject<typeof syncAsked>>
-type Changed = z.output<z.ZodObject<typeof syncChanged>>
+type Origin = typeof origin.Type
+type Asked = Schema.Struct.Type<typeof syncAsked>
+type Changed = Schema.Struct.Type<typeof syncChanged>
 
-const row = z.object({
-  base: z.string(),
-  in_table: z.string(),
-  person: z.string(),
-  source: z.string(),
-  next: z.number().nullable(),
-  updated: z.string().nullable(),
-  problem: z.string().nullable(),
+const row = Schema.Struct({
+  base: Schema.String,
+  in_table: Schema.String,
+  person: Schema.String,
+  source: Schema.String,
+  next: Schema.NullOr(Schema.Finite),
+  updated: Schema.NullOr(Schema.String),
+  problem: Schema.NullOr(Schema.String),
 })
-type Row = z.output<typeof row>
-const originIn = ({ source }: Row): Origin => origin.parse(JSON.parse(source))
+type Row = typeof row.Type
+const rowIn = stored(row),
+  originOf = stored(origin)
+const originIn = ({ source }: Row): Origin => originOf(JSON.parse(source))
 const keyOf = ({ base, in_table }: Pick<Row, 'base' | 'in_table'>): string => `${base} ${in_table}`
 /** What a source holds now, and what to call it. */
 interface Read {
@@ -128,7 +131,7 @@ export class Syncs {
 
   /** The syncs that read from this base. */
   async #from(sql: Sql, base: string): Promise<readonly Row[]> {
-    return (await sql.all('SELECT * FROM syncs WHERE source_base = $1', [base])).map((one) => row.parse(one))
+    return (await sql.all('SELECT * FROM syncs WHERE source_base = $1', [base])).map((one) => rowIn(one))
   }
   async #follow(sql: Sql, base: string, change: Change) {
     const { puts, via, undoes, changeId } = change,
@@ -148,7 +151,7 @@ export class Syncs {
     return async () => {
       await this.#plan(from, trail ?? [])
       await this.#plan(
-        back.map((one) => row.parse(one)),
+        back.map((one) => rowIn(one)),
         [],
       )
     }
@@ -178,7 +181,7 @@ export class Syncs {
          WHERE s.next <= $1 AND b.deleted IS NULL ORDER BY s.next, s.base, s.in_table LIMIT 100`,
         [this.#clock.now()],
       )
-      for (const one of due.map((one) => row.parse(one)))
+      for (const one of due.map((one) => rowIn(one)))
         if (!before.has(keyOf(one)) && !this.#running.has(keyOf(one)) && this.#running.size < mostAtOnce)
           this.#going.start(
             'A synced table',
@@ -351,7 +354,7 @@ export class Syncs {
     if (isRefusal(may)) return may
     const { tables } = may.base,
       names = new Map((await this.#bases.people(base)).map(({ id, name }) => [id, name])),
-      rows = (await this.#db.all('SELECT * FROM syncs WHERE base = $1', [base])).map((one) => row.parse(one))
+      rows = (await this.#db.all('SELECT * FROM syncs WHERE base = $1', [base])).map((one) => rowIn(one))
     return {
       syncs: inOrder(tables).flatMap((table) => {
         if (table.source === undefined) return []
@@ -409,7 +412,7 @@ export class Syncs {
   async #viewAsked(
     actor: Actor,
     base: string,
-    asked: z.output<typeof fromView>,
+    asked: typeof fromView.Type,
   ): Promise<Extract<Origin, { kind: 'view' }> | Refusal> {
     if (asked.base === base)
       return refuse('invalid', 'Choose another base. In this one, a link or another view does the same')
@@ -484,7 +487,7 @@ export class Syncs {
     const one = await sql.one('SELECT * FROM syncs WHERE base = $1 AND in_table = $2', [base, table.id])
     return one === undefined || table.source === undefined
       ? refuse('not_there', `${table.name} is not filled from elsewhere`)
-      : row.parse(one)
+      : rowIn(one)
   }
   /** Changes where from or how, and updates at once. Whoever changes where from is then the one it is read for. */
   async change(actor: Actor, base: string, table: string, { view, csv, keeps }: Changed): Promise<object | Refusal> {
