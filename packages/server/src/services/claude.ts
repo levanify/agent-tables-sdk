@@ -52,11 +52,11 @@ export function askClaude({ key, model = usualModel, url }: ClaudeSettings): (as
 function answerIn({ stop_reason, content }: Anthropic.Message): Answer {
   if (stop_reason === 'refusal') return { problem: 'AI declined to answer this' }
   if (stop_reason === 'max_tokens') return { problem: 'The answer of AI was too long' }
-  const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).at(-1),
-    json = readJson(text ?? '')
-  return stop_reason !== 'end_turn' || Result.isFailure(json)
-    ? { problem: 'AI gave no complete answer', tryAgain: true }
-    : { json: json.success }
+  const incomplete: Answer = { problem: 'AI gave no complete answer', tryAgain: true }
+  // What a gateway gives need not be a message at all, and then there is no content either.
+  if (stop_reason !== 'end_turn') return incomplete
+  const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).at(-1)
+  return Result.match(readJson(text ?? ''), { onSuccess: (json) => ({ json }), onFailure: () => incomplete })
 }
 const problemOf: (error: unknown, model: string) => Effect.Effect<Answer> = Effect.fnUntraced(function* (
   error: unknown,

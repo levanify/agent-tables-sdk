@@ -246,6 +246,11 @@ test('SMTP gets one address and one line of subject, whatever is in them', async
   await mail({ to: 'ada@example.com, eve@example.com', subject: 'x', text: 'x' }).catch(() => undefined)
   expect(lines.filter((line) => /RCPT.*eve/.test(line) && !line.includes('ada'))).toEqual([])
   await expect(mail({ to: 'gone@example.com', subject: 'x', text: 'x' })).rejects.toMatchObject({ responseCode: 550 })
+  // Programs without types can leave something out.
+  const broken = mail(JSON.parse('{"to":"ada@example.com","text":"x"}'))
+  await expect(broken).rejects.toThrow(TypeError)
+  await mail({ to: 'ada@example.com', subject: 'Again', text: 'x' })
+  expect(lines).toContain('Subject: Again')
 })
 
 test('each service gets its request over a connection that nobody can read again', async () => {
