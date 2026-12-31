@@ -69,7 +69,7 @@ test('what a change, a form, a webhook, a button and an agent set off is done an
   expect(new Set(got.map(({ headers }) => headers['idempotency-key'])).size).toBe(2)
 })
 
-test('today what a change sets off is lost if the program is killed after the change and before the run', async () => {
+test('what a change sets off is done once if the program is killed after the change and before the run', async () => {
   // How long all of it takes on this computer says when it is in the middle.
   const first = await newBase(page)
   await first.edit(...greeting.setUp)
@@ -87,23 +87,28 @@ test('today what a change sets off is lost if the program is killed after the ch
     await answer
     const runs = (await program.rows('SELECT id FROM runs WHERE base = $1', [base.id])).length,
       changes = (await program.rows('SELECT id FROM changes WHERE base = $1', [base.id])).length
-    await program.again()
-    // At every moment each run is there as a whole or not at all.
-    expect(await base.revision()).toBe(changes)
-    expect(await base.runs()).toHaveLength(runs)
-    expect(await base.texts('t_log')).toHaveLength(runs * greeting.people)
     if (changes === revision || runs === greeting.workflows) {
       // It was too early or too late to see anything.
       expect(round).toBeLessThan(6)
       wait *= changes === revision ? 1.4 : 0.6
+      await program.again()
       continue
     }
+    // At every moment each run is over or still waits.
+    const waiting = await program.rows('SELECT id FROM script_runs WHERE base = $1', [base.id])
+    expect(waiting).toHaveLength(greeting.workflows - runs)
+    await program.again()
+    await expect.poll(async () => (await base.runs()).length, { timeout: 60_000 }).toBe(greeting.workflows)
+    expect((await base.runs()).filter(({ problem }) => problem !== null)).toEqual([])
+    expect(await base.revision()).toBe(changes + waiting.length)
+    expect(await base.texts('t_log')).toHaveLength(greeting.workflows * greeting.people)
     expect(await base.texts()).toHaveLength(1 + greeting.people)
-    // Nothing takes up the others, and the next change sets them off as ever.
-    await sleep(200)
-    expect(await base.runs()).toHaveLength(runs)
+    // Nothing of it comes again at the next start or with the next change.
+    expect((await program.stop()).code).toBe(0)
+    expect(await program.rows('SELECT id FROM script_runs WHERE base = $1', [base.id])).toEqual([])
+    await program.again()
     await base.edit(addPerson('Alan'))
-    expect(await base.texts('t_log')).toHaveLength(runs * greeting.people + greeting.workflows)
+    expect(await base.texts('t_log')).toHaveLength(greeting.workflows * (greeting.people + 1))
     return
   }
 })

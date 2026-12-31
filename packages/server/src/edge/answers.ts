@@ -25,6 +25,11 @@ export const no = (refusal: Refusal, headers?: Readonly<Record<string, string>>)
 
 export const tooLarge = new TooLarge({ message: 'Send less at a time' })
 
+/** Why a body ended too early. The error around it says the whole address, and a secret can be in that. */
+const whyBroken = (error: unknown): unknown =>
+  typeof error === 'object' && error !== null && 'cause' in error && error.cause instanceof Error
+    ? error.cause
+    : 'The body broke off'
 /** Reads the body, and stops where it is larger than `most` bytes. */
 export const held = Effect.fnUntraced(function* (
   { request }: Question,
@@ -37,7 +42,7 @@ export const held = Effect.fnUntraced(function* (
     return yield* refusal
   const parts: Uint8Array[] = []
   let size = 0
-  yield* Stream.fromReadableStream({ evaluate: () => body, onError: (error) => error }).pipe(
+  yield* Stream.fromReadableStream({ evaluate: () => body, onError: whyBroken }).pipe(
     Stream.orDie,
     Stream.runForEach((part: Uint8Array) => {
       size += part.byteLength

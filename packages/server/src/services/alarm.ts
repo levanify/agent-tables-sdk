@@ -75,18 +75,20 @@ export const makeAlarm = Effect.fnUntraced(function* (
       yield* wait
     } while (isAskedAgain && !isClosed)
   })
-  /** Gives what is over when the look is. */
-  const begin = Effect.suspend(() => {
-    isAskedAgain = true
-    if (looking !== undefined) return Effect.succeed(looking)
-    const mine = Deferred.makeUnsafe<void>()
-    looking = mine
-    const over = Effect.suspend(() => {
-      looking = undefined
-      return Deferred.succeed(mine, undefined)
-    })
-    return going.start('Looking after what is due', Effect.ensuring(lookUntilDone, over)).pipe(Effect.as(mine))
-  })
+  /** Gives what is over when the look is. In one piece, or who leaves in the middle would leave it looking for ever. */
+  const begin = Effect.uninterruptible(
+    Effect.suspend(() => {
+      isAskedAgain = true
+      if (looking !== undefined) return Effect.succeed(looking)
+      const mine = Deferred.makeUnsafe<void>()
+      looking = mine
+      const over = Effect.suspend(() => {
+        looking = undefined
+        return Deferred.succeed(mine, undefined)
+      })
+      return going.start('Looking after what is due', Effect.ensuring(lookUntilDone, over)).pipe(Effect.as(mine))
+    }),
+  )
   const lookNow: Effect.Effect<void> = Effect.suspend(() =>
     isClosed ? Effect.void : Effect.flatMap(begin, Deferred.await),
   )

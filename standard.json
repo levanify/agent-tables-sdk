@@ -148,11 +148,6 @@
       "holds": "the keys that it makes for itself once"
     },
     {
-      "path": "app/src/last-answers.ts",
-      "kind": "start",
-      "holds": "what becomes of requests when it stops"
-    },
-    {
       "path": "app/src/page-files.ts",
       "kind": "start",
       "holds": "the page as it was built"

@@ -2,12 +2,12 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { readPeople } from '@agent-access/client'
+import type { App } from '@agent-kit/product/effect'
 import { runProduct, serve } from '@agent-kit/product/effect/node'
 import { claude, type MapTiles, openStore, peopleOf, readMaps, smtpMail } from '@agent-tables/server'
 import { tablesApp, tablesLayer } from '@agent-tables/server/effect'
 import { Console, Context, Effect, Layer } from 'effect'
 import { linkSecretBeside, ownerKeyBeside } from './kept.ts'
-import { cutOff, lastAnswers } from './last-answers.ts'
 import { pageFiles } from './page-files.ts'
 import { readSettings, WrongSetting } from './settings.ts'
 
@@ -85,13 +85,22 @@ const beside = Effect.fnUntraced(function* (api: number, { port, host }: Start['
   )
   yield* Effect.promise(() => vite.listen())
 })
+/** A text says its type as it always did here. A `Response` leaves out the space. */
+const spaced = <R>({ after, ...app }: App<R>): App<R> => ({
+  ...app,
+  after: (response, ask) => {
+    const said = after?.(response, ask) ?? response
+    if (said.headers.get('Content-Type') === 'text/plain;charset=UTF-8')
+      said.headers.set('Content-Type', 'text/plain; charset=UTF-8')
+    return said
+  },
+})
 const listening = Effect.gen(function* () {
   const start = yield* Start,
     { port, host, origin, ownerKey, maps } = start,
     at = new URL(origin).origin
-  if (isDev)
-    yield* beside((yield* serve(cutOff(tablesApp(at)), { port: 0, host: '127.0.0.1', lastAnswers })).port, start)
-  else yield* serve(cutOff(tablesApp(at, pageFiles(resolve(root, 'dist'), maps))), { port, host, lastAnswers })
+  if (isDev) yield* beside((yield* serve(spaced(tablesApp(at)), { port: 0, host: '127.0.0.1' })).port, start)
+  else yield* serve(spaced(tablesApp(at, pageFiles(resolve(root, 'dist'), maps))), { port, host })
   // In one piece, so that who waits for the address has the key with it.
   const key = ownerKey === undefined ? [] : [`Sign in with this key: ${ownerKey}`]
   yield* Console.log([`Agent Tables is at ${origin}`, ...key].join('\n'))

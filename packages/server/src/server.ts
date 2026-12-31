@@ -160,7 +160,11 @@ export function tablesOn(
       ),
     },
     /** Lets what is going on come to an end, closes the database, and waits until Agent Access has heard of it all. */
-    close: () => Effect.runPromise(Effect.andThen(Deferred.succeed(stopping, undefined), runtime.disposeEffect)),
+    close: async () => {
+      // After this, `Going` knows of every request that came before.
+      await handler.catch(() => undefined)
+      await Effect.runPromise(Effect.andThen(Deferred.succeed(stopping, undefined), runtime.disposeEffect))
+    },
   }
 }
 /** What `@agent-access/client` has to know about Agent Tables. */
