@@ -1,7 +1,7 @@
-import { parentPort } from 'node:worker_threads'
+/** Runs one script in an engine made for it alone. It calculates, and reaches nothing outside of itself. */
 import type { ScriptAnswer } from '@agent-tables/engine'
-import { newQuickJSWASMModule, shouldInterruptAfterDeadline } from 'quickjs-emscripten'
-import { mostTime, type ScriptAsked } from './script-limits.ts'
+import { type QuickJSWASMModule, shouldInterruptAfterDeadline } from 'quickjs-emscripten'
+import { mostTime, type ScriptAsked } from './scripts.ts'
 
 const mostMemory = 32 * 1024 * 1024,
   mostStack = 256 * 1024,
@@ -26,9 +26,8 @@ function problemIn(error: unknown): string {
  * Runs a script by itself, in an engine made for it alone. It finds the language and `input`, and nothing of Node,
  * the network, files or the scripts before it.
  */
-async function run({ code, input }: ScriptAsked): Promise<ScriptAnswer> {
-  const engine = await newQuickJSWASMModule(),
-    runtime = engine.newRuntime()
+export function runIn(engine: QuickJSWASMModule, { code, input }: ScriptAsked): ScriptAnswer {
+  const runtime = engine.newRuntime()
   runtime.setMemoryLimit(mostMemory)
   runtime.setMaxStackSize(mostStack)
   const until = Date.now() + mostTime
@@ -54,9 +53,3 @@ async function run({ code, input }: ScriptAsked): Promise<ScriptAnswer> {
   if (said.length > mostOutput) return { problem: `The output is larger than ${mostOutput / 1_000} kB` }
   return { output: JSON.parse(said) }
 }
-parentPort?.on('message', (asked: ScriptAsked) => {
-  void run(asked)
-    .catch((): ScriptAnswer => ({ problem: 'It broke the engine that runs it' }))
-    .then((answer) => parentPort?.postMessage(answer))
-})
-parentPort?.postMessage('ready')

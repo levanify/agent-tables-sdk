@@ -5,7 +5,7 @@ import { Database as DatabaseLayer } from '@agent-kit/database/effect'
 import { Layer, ManagedRuntime } from 'effect'
 import { AiFields } from './ai.ts'
 import type { Ai } from './asks.ts'
-import { Automation } from './automation.ts'
+import { automationOn } from './automation.ts'
 import { type Clock, realClock, timeBy } from './clock.ts'
 import type { FileLimits } from './files.ts'
 import { Forms } from './forms.ts'
@@ -105,11 +105,11 @@ export function tablesOn(database: Layer.Layer<DatabaseLayer>, settings: Setting
       Layer.provideMerge(GoingOn.layer),
     ),
   )
-  const { turns, crowd, files, bases } = oldCore(runtime, fileLimits)
+  const { crowd, files, bases } = oldCore(runtime, fileLimits)
   const going = new Going(),
     // Before the workflows, so that what sets one off is told before what it does.
     inbox = new Inbox({ db, bases, crowd, people, clock, going }, new URL(origin).origin, mail),
-    automation = new Automation({ db, turns, bases, crowd, people, clock, going }, sendTo, mail),
+    automation = automationOn(runtime, sendTo, mail),
     forms = new Forms(db, bases, files, automation, clock, going),
     links = new ViewLinks({ db, bases, crowd, files, clock }, { key: secret, origin: new URL(origin).origin, maps }),
     syncs = new Syncs({ db, bases, people, files, clock, going }, (base, url) => automation.readFrom(base, url)),
