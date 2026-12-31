@@ -1,1 +1,1 @@
-export { connectionInput } from './data/work.ts'
+export { connectionInput } from './rules/work.ts'
