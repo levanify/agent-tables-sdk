@@ -149,5 +149,5 @@ These need judgment:
   change the check.
 - A bug fix starts with a test that fails without it. Commits read `type(scope): subject`.
 - Releases are plain numbers. Raise the version in every `package.json`, write what changed for users in `CHANGELOG.md`,
-  merge, and publish a release with the tag `v0.10.0`. The workflow attaches the app.
+  merge, and publish a release with the tag `v0.11.0`. The workflow attaches the app.
 - `scripts/standard.mjs` and `.github/workflows/guard.yml` are copies from agent-kit. Change them there.

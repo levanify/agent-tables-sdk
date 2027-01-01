@@ -1,33 +1,50 @@
-# Unreleased
+# 0.11.0
 
-Agent Tables is built with Effect now. The tools, the addresses, the pages and the database are the same, and there is
-nothing to do for an upgrade. To go back, start 0.10.0 with the same database.
+Released on 1 January 2027. Agent Tables is written anew with Effect. The tools, the addresses, the pages and the
+database are the same.
 
-- **Fixed: an edit could be lost on a bad connection.** The page took one that was saved, but whose answer broke off, for a
-  refused one. Edits that waited were dropped when somebody left a base at that moment. Both are sent again now.
-- **Fixed:** an edit that was saved while an undo ran could not be undone. After one lost request the page went on saying that
-  it was not connected.
-- **Fixed:** an email that the mail server took while Agent Tables was stopping was sent once more after the restart.
-- **Fixed:** what a change sets off was lost if the server was killed right after the change was saved. It runs at the next
-  start now.
-- A form that could not be sent says why.
-- **In your own server**, `app` of `createTables` is no longer an app of Hono, and has no `get`, `use` or `route`. It
-  has `fetch`, `request` and `routes`. Put your pages in an app of your own, and give it the rest:
+**To upgrade:** update Agent Access to 0.5.1 first, because it repairs a security fault, and then start this version with the
+same database. This version brings the part of that repair that belongs in a product. Make a backup, as before every
+upgrade. To go back, start 0.10.0 with the same database.
+
+**What can break, in programs of your own.** If you only run the app, nothing does.
+
+- `app` of `createTables` is no longer an app of Hono, and has no `get`, `use` or `route`. It has `fetch`, `request` and
+  `routes`. Put your pages in an app of your own, and give it the rest:
   `mine.all('*', (c) => app.fetch(c.req.raw, c.env))`. `c.env` tells visitors apart.
-- **In your own server**, `@agent-tables/server/effect` is new, for programs with Effect. Everything else in
-  `@agent-tables/server` keeps its name and its promises.
-- **In your own program**, `close()` takes 12 seconds at most when something hangs. A program that never calls it ends by
-  itself once it has nothing left to do, now also with the built-in database.
-- **In your own pages**, what `LiveBase` or `MemoryBase` could not do fails with a `NotDone`. It is an `Error` with the
-  same message, so `instanceof Error` and `error.message` work as before. Do not compare `error.name` with `'Error'`.
-  `error.status` is new.
-- **In your own program**, `excelIn`, `excelOf` and `excelOfBase` of `@agent-tables/engine` are new: what `readExcel`,
-  `writeExcel` and `writeBaseExcel` do, as effects. What the engine checks input with are schemas of Effect and no
-  longer of Zod.
-- **In your own program**, `readChange` throws an `Error` that begins with "What is stored here is wrong", and no
-  `ZodError`. Read `error.message` instead of `error.issues`.
-- **In your own program**, `kinds` of `@agent-tables/engine` and the lists in what the engine and `LiveBase` give have
-  the type `readonly`. Copy one before you change it: `[...kinds].sort()`.
+- What the engine checks input with are schemas of Effect and no longer of Zod. If your program uses Effect too, take
+  exactly `4.2.3`.
+- What `LiveBase` or `MemoryBase` could not do fails with a `NotDone`. It is an `Error` with the same message, so
+  `instanceof Error` and `error.message` work as before. Do not compare `error.name` with `'Error'`. `error.status` is new.
+- `readChange` throws an `Error` that begins with "What is stored here is wrong", and no `ZodError`. Read `error.message`
+  instead of `error.issues`.
+- `kinds` of `@agent-tables/engine` and the lists in what the engine and `LiveBase` give have the type `readonly`. Copy
+  one before you change it: `[...kinds].sort()`.
+- `close()` takes 12 seconds at most when something hangs. A program that never calls it ends by itself once it has nothing
+  left to do, now also with the built-in database.
+- An address with broken codes, such as `%zz`, or with a fixed part in codes, such as `/%761/bases`, is not found. Names,
+  IDs and secrets in codes work as before.
+
+**What is better**
+
+- **An edit is no longer lost on a bad connection.** The page took one that was saved, but whose answer broke off, for a
+  refused one. Edits that waited were dropped when somebody left a base at that moment. Both are sent again now.
+- What a change sets off is no longer lost if the server ends, or loses its database, right after the change was saved. It
+  runs at the next start, or about two minutes after the database is back.
+- An email that the mail server took while Agent Tables was stopping is not sent once more after the restart.
+- An edit that was saved while an undo ran can be undone. After one lost request the page no longer goes on saying that it
+  is not connected.
+- A form that could not be sent says why.
+- New for programs with Effect: `@agent-tables/server/effect`, and `excelIn`, `excelOf` and `excelOfBase` of
+  `@agent-tables/engine`, which do what `readExcel`, `writeExcel` and `writeBaseExcel` do.
+
+**Known limits**
+
+- The server needs more of the processor than 0.10.0: about 18 ms in place of 8 to open a base of 5,000 records, and 1 ms
+  in place of 0.3 for a small request. It starts about 0.3 seconds later and needs about 14 MB more memory.
+- As in 0.10.0: if the connection to the database breaks while the run of a webhook is written, the sender can hear that it
+  worked although the run failed. The list of runs says so.
+- As in 0.10.0: if it breaks just when a change is saved, pages that are open can miss that change until they connect again.
 
 # 0.10.0
 
