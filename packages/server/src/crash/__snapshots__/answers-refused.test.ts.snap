@@ -3962,7 +3962,7 @@ A table with filledFrom follows a view of another base or a CSV address. Its rec
         "serverInfo": {
           "name": "agent-tables",
           "title": "Agent Tables",
-          "version": "0.10.0",
+          "version": "0.11.0",
         },
       },
     },
@@ -4023,7 +4023,7 @@ A table with filledFrom follows a view of another base or a CSV address. Its rec
         "serverInfo": {
           "name": "agent-tables",
           "title": "Agent Tables",
-          "version": "0.10.0",
+          "version": "0.11.0",
         },
       },
     },
