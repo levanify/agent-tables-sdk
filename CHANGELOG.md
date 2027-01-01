@@ -7,7 +7,7 @@ database are the same.
 same database. This version brings the part of that repair that belongs in a product. Make a backup, as before every
 upgrade. To go back, start 0.10.0 with the same database.
 
-**What can break, in programs of your own.** If you only run the app, nothing does.
+**What can break.** If you only run the app, only the last point is about you. The others are about programs of your own.
 
 - `app` of `createTables` is no longer an app of Hono, and has no `get`, `use` or `route`. It has `fetch`, `request` and
   `routes`. Put your pages in an app of your own, and give it the rest:
